@@ -8,6 +8,7 @@ import { qualityJournalScopeKey, requireQualityJournalOwnership } from '../../ut
 import { getQualityJournalRevision, qualityJournalMutationIssue, QUALITY_JOURNAL_MUTATED } from '../../utils/qualityJournalEvents';
 import { ownedAliasesEnabled } from '../material-control/ownedAliases';
 import { workMaterialAccountingEnabled } from '../work-material-accounting/materialSources';
+import { timesheetMapFromRows } from '../../utils/appRuntimeUtils';
 
 const ESTIMATES_SUMMARY_PATH = '/estimates?summary=true';
 const PEOPLE_DATA_ROLES = ['директор', 'зам_директора', 'бухгалтер', 'прораб', 'главный_инженер', 'сметчик', 'кладовщик', 'снабженец', 'стройконтроль'];
@@ -823,12 +824,12 @@ export const useAppDataLoaders = (ctx) => {
       ]);
       setStaff(Array.isArray(s)?s:[]); setPiecework(Array.isArray(pw)?pw:[]);
       setUsers(Array.isArray(u)?u:[]); setMasterProfiles(Array.isArray(mp)?mp:[]);
-      if (Array.isArray(ts)) setTimesheet(Object.fromEntries(ts.map(t=>[t.staffId+'-'+t.day, true])));
+      if (Array.isArray(ts)) setTimesheet(timesheetMapFromRows(ts));
       setPdConsents(Array.isArray(pdc)?pdc:[]);
       setInviteCodes(Array.isArray(ic)?ic:[]);
     });
     if (page === 'accounting') return loadMobileScopeOnce('mobile:accounting', async () => {
-      const [pp,acp,oe,me,ct,ia,expR,supI,winv,sup,cd,sp,s,pw,u,bc] = await Promise.all([
+      const [pp,acp,oe,me,ct,ia,expR,supI,winv,sup,cd,sp,s,pw,u,bc,ts] = await Promise.all([
         isFinanceRole ? getApi('/project-payments') : Promise.resolve([]),
         isFinanceRole ? getApi('/accountable-payments') : Promise.resolve([]),
         ownExpensesRequest(role),
@@ -843,8 +844,9 @@ export const useAppDataLoaders = (ctx) => {
         isFinanceRole && payrollAllowed ? getApi('/salary-payments') : Promise.resolve([]),
         canLoadPeopleData ? getApi('/staff') : Promise.resolve([]),
         (canLoadPeopleData || isWorkerRole) && payrollAllowed ? getApi('/piecework') : Promise.resolve([]),
-        canLoadUserDirectory ? getApi('/users') : Promise.resolve([]),
+        canLoadPeopleData ? getApi('/users') : Promise.resolve([]),
         canLoadBrigadeData ? getApi('/brigade-contracts') : Promise.resolve([]),
+        canLoadPeopleData && payrollAllowed ? getApi('/timesheet') : Promise.resolve([]),
         loadCostSources(isFinanceRole, 'accounting'),
       ]);
       if (expensesCurrent() && role !== 'заказчик') setProjectPayments(Array.isArray(pp)?pp:[]);
@@ -857,6 +859,7 @@ export const useAppDataLoaders = (ctx) => {
       setCompanyDocuments(Array.isArray(cd)?cd:[]); setSalaryPayments(Array.isArray(sp)?sp:[]);
       setStaff(Array.isArray(s)?s:[]); setPiecework(Array.isArray(pw)?pw:[]); setUsers(Array.isArray(u)?u:[]);
       setBrigadeContracts(Array.isArray(bc)?bc:[]);
+      if (Array.isArray(ts)) setTimesheet(timesheetMapFromRows(ts));
     });
     if (page === 'history') return loadMobileScopeOnce('mobile:history', async () => {
       const loadWorkMaterials = isWorkerRole && workMaterialAccountingEnabled();

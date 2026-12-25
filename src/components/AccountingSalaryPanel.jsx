@@ -9,6 +9,9 @@ import { Plus, Search, Trash2 } from 'lucide-react';
 import { API } from '../api';
 import NpdReceipt, {isNpd, completeReceipt} from '../features/payments/NpdReceipt';
 import { formatRub } from '../utils/formatMoney';
+import { confirmedHoursForStaff } from '../utils/payrollUtils';
+import { daysInMonthFor } from '../utils/appRuntimeUtils';
+import { uniqueAccrualTotal } from '../utils/performerDebt';
 
 function SalaryField({value,revision,onSave,label,style,onDirty}) {
   const [draft,setDraft]=useState(null);
@@ -50,6 +53,8 @@ export default function AccountingSalaryPanel({
   payrollExtras,
   piecework,
   interimActs,
+  timesheet = {},
+  daysInMonth = [],
   tools,
   staff,
   matchSearch,
@@ -122,12 +127,19 @@ export default function AccountingSalaryPanel({
   const buildRow = staffRow => {
     const pieceworkRows = ledger.journal.filter(row => Number(row.staffId) === Number(staffRow.id));
     const acts = ledger.rows.filter(row => row.staffId === Number(staffRow.id));
-    const actAmount = acts.reduce((s,a)=>s+a.total,0);
     const remaining = acts.reduce((s,a)=>s+a.remaining,0);
-    const pieceworkSum = pieceworkRows.reduce((sum, row) => sum + Number(row.total || 0), 0);
     const salary = Number(staffRow.salary || 0);
     const payTypeKind = contractorRole(staffRow) && !salary ? 'piecework' : normalizePayType(staffRow.payType);
-    const baseRaw = payTypeKind === 'piecework' ? pieceworkSum : (payTypeKind === 'salary' ? salary : salary + pieceworkSum);
+    const monthDays = daysInMonthFor(monthStr);
+    const confirmedHours = confirmedHoursForStaff(staffRow.id, timesheet, monthDays, monthStr);
+    const hourlyBase = Math.round(salary * confirmedHours * 100) / 100;
+    const uniqueJournal = uniqueAccrualTotal(pieceworkRows.map(row => ({
+      basis: row.workJournalId ? ('journal:' + row.workJournalId) : ('piecework:' + row.id),
+      amount: row.total,
+    })));
+    const uniqueActs = uniqueAccrualTotal(acts.map(row => ({ basis: 'act:' + row.actId, amount: row.total })));
+    const baseRaw = payTypeKind === 'piecework' ? uniqueJournal
+      : (payTypeKind === 'salary' ? salary : hourlyBase + uniqueJournal);
     const editRow = edits[staffRow.id] || {};
     const bonus = Number(editRow.bonus || 0);
     const toolSnapshot = stateCurrent ? toolState.rows.find(r => Number(r.staffId) === Number(staffRow.id)) : null;
@@ -145,7 +157,8 @@ export default function AccountingSalaryPanel({
       payTypeKind,
       employmentType: staffRow.employmentType || '',
       salary,
-      pwSum: pieceworkSum, actAmount, remaining, acts,
+      confirmedHours,
+      pwSum: uniqueJournal, actAmount: uniqueActs, remaining, acts,
       base: baseRaw,
       bonus,
       toolHold,

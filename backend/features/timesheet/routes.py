@@ -6,6 +6,8 @@ company scope. all_companies reads stay inside the caller's companies, and
 a change requires one concrete company.
 """
 
+import datetime
+import re
 from collections.abc import Mapping
 from typing import Optional
 
@@ -22,6 +24,39 @@ except ModuleNotFoundError:
 class TimesheetModel(BaseModel):
     staffId: int
     day: str
+
+
+def iso_timesheet_day(value):
+    text = str(value or "").strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        raise HTTPException(status_code=400, detail="День табеля должен быть датой ГГГГ-ММ-ДД")
+    year, month, day = (int(part) for part in text.split("-"))
+    try:
+        datetime.date(year, month, day)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Некорректная дата табеля")
+    return text
+
+
+def iso_timesheet_month(value):
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if not re.fullmatch(r"\d{4}-\d{2}", text):
+        raise HTTPException(status_code=400, detail="Месяц табеля должен быть в формате ГГГГ-ММ")
+    year, month = (int(part) for part in text.split("-"))
+    if month < 1 or month > 12:
+        raise HTTPException(status_code=400, detail="Некорректный месяц табеля")
+    datetime.date(year, month, 1)
+    return text
+
+
+def timesheet_row(staff_id, day):
+    text = str(day or "")
+    row = {"staffId": staff_id, "day": text}
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        row["month"] = text[:7]
+    return row
 
 
 def register_timesheet_module(app, deps):
@@ -241,6 +276,7 @@ def register_timesheet_module(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = write_actor(cur, current_user, x_company_id, x_company_mode)
+            day = iso_timesheet_day(data.day)
             staff = verified_staff(cur, actor["companyId"], data.staffId)
             names = project_limit(actor)
             if names is not None and staff["project"] not in names:
@@ -253,7 +289,7 @@ def register_timesheet_module(app, deps):
                       AND s.company_id=%s
                       AND s.company_scope_verified IS TRUE
                     FOR UPDATE OF t""",
-                (staff["id"], data.day, actor["companyId"]),
+                (staff["id"], day, actor["companyId"]),
             )
             existing = cur.fetchone()
             if existing:
@@ -264,7 +300,7 @@ def register_timesheet_module(app, deps):
                           AND t.staff_id=%s AND t.day=%s
                           AND s.company_id=%s
                           AND s.company_scope_verified IS TRUE""",
-                    (staff["id"], data.day, actor["companyId"]),
+                    (staff["id"], day, actor["companyId"]),
                 )
                 if cur.rowcount < 1:
                     raise HTTPException(status_code=409, detail="Табель сотрудника изменился")
@@ -276,7 +312,7 @@ def register_timesheet_module(app, deps):
                          FROM public.staff s
                         WHERE s.id=%s AND s.company_id=%s
                           AND s.company_scope_verified IS TRUE""",
-                    (data.day, staff["id"], actor["companyId"]),
+                    (day, staff["id"], actor["companyId"]),
                 )
                 if cur.rowcount != 1:
                     raise HTTPException(status_code=409, detail="Табель сотрудника изменился")
@@ -288,7 +324,7 @@ def register_timesheet_module(app, deps):
                 action,
                 "timesheet",
                 staff["id"],
-                ("Табель: " + (staff["name"] or str(staff["id"])) + ", день " + str(data.day))[:250],
+                ("Табель: " + (staff["name"] or str(staff["id"])) + ", день " + str(day))[:250],
                 staff["project"] or "",
                 company_id=actor["companyId"],
                 owner_scope="company",
@@ -303,6 +339,7 @@ def register_timesheet_module(app, deps):
 
     @app.get("/timesheet")
     def get_timesheet_all(
+        month: Optional[str] = None,
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(get_current_user),
@@ -312,20 +349,21 @@ def register_timesheet_module(app, deps):
         try:
             context = read_scope(cur, current_user, x_company_id, x_company_mode)
             scope_sql, scope_params = timesheet_filter(context)
+            selected_month = iso_timesheet_month(month)
+            month_sql = " AND t.day LIKE %s" if selected_month else ""
+            month_params = (selected_month + "-%",) if selected_month else ()
             cur.execute(
                 """SELECT t.staff_id, t.day
                      FROM public.timesheet t
                      JOIN public.staff s ON s.id = t.staff_id
                     WHERE s.company_scope_verified IS TRUE"""
                 + scope_sql
+                + month_sql
                 + " ORDER BY t.staff_id, t.day",
-                tuple(scope_params),
+                tuple(scope_params) + month_params,
             )
             return [
-                {
-                    "staffId": _row_value(row, "staff_id", 0),
-                    "day": _row_value(row, "day", 1),
-                }
+                timesheet_row(_row_value(row, "staff_id", 0), _row_value(row, "day", 1))
                 for row in (cur.fetchall() or [])
             ]
         finally:

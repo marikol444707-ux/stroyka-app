@@ -27,8 +27,8 @@ it('shows one compact performer card and expands documents on request', () => {
   render(<AccountingContractsPanel
     C={{}} card={{}} inp={{}} btnO={{}} btnG={{}} btnB={{}} btnR={{}}
     brigadeContracts={[
-      {id: 3, projectId: 10, projectName: 'Лицей', brigadeName: 'Бригада Север', status: 'Подписан'},
-      {id: 4, projectId: 11, projectName: 'Школа', brigadeName: 'Бригада Север', status: 'Подписан'},
+      {id: 3, contractorId: 9, projectId: 10, projectName: 'Лицей', brigadeName: 'Бригада Север', status: 'Подписан'},
+      {id: 4, contractorId: 9, projectId: 11, projectName: 'Школа', brigadeName: 'Бригада Север', status: 'Подписан'},
     ]}
   />);
 
@@ -126,7 +126,7 @@ it('still requires an NPD receipt after paying a self-employed canonical act', (
 it.each([0,500])('legacy performer contracts use only confirmed retention %i',retentionAmount=>{
   render(<AccountingContractsPanel C={{}} card={{}} inp={{}}
     contracts={[{id:70,masterId:100,masterName:'Тест',project:'Объект',status:'Подписан'}]}
-    interimActs={[{id:10,contractId:70,masterId:100,masterName:'Тест',project:'Объект',totalAmount:10000,retentionAmount,retentionReleased:0,paidAmount:0}]}/>);
+    interimActs={[{id:10,contractId:70,masterId:100,masterName:'Тест',project:'Объект',status:'Подписан',totalAmount:10000,retentionAmount,retentionReleased:0,paidAmount:0}]}/>);
   const label=screen.getByText('Подтверждённое удержание');
   expect(label.parentElement.querySelector('b').textContent).toBe(formatRub(retentionAmount));
 });

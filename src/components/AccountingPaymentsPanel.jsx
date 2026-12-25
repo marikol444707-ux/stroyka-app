@@ -1,6 +1,6 @@
 import ReceiptDownload from '../features/payments/ReceiptDownload';
 import RegistryExcel from './RegistryExcel';
-import { isSettlementAct, actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
+import { isConfirmedDebtAct, actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, DollarSign, Plus, Search } from 'lucide-react';
 import AccountingIncomingPaymentForm from './AccountingIncomingPaymentForm';
@@ -172,7 +172,7 @@ export default function AccountingPaymentsPanel({
     allMovesByProject[projectName].supplierInv.push(invoice);
     allMovesByProject[projectName].supplyDebt += supplierInvoiceSettlement(invoice).debt;
   });
-  (interimActs || []).filter(isSettlementAct).forEach(act => {
+  (interimActs || []).filter(isConfirmedDebtAct).forEach(act => {
     const projectName = projectKey(act, act.project);
     if (!allMovesByProject[projectName]) {
       allMovesByProject[projectName] = {

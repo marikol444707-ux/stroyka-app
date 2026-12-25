@@ -108,7 +108,31 @@ export const mobileScopeForPage = (page) => {
   return '';
 };
 
-export const daysInMonth = Array.from({length: 31}, (_, i) => String(i + 1));
+export const payrollMonthNow = (now = new Date()) => {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
+};
+
+export const isIsoTimesheetDay = day => /^\d{4}-\d{2}-\d{2}$/.test(String(day || ''));
+
+export const daysInMonthFor = (month) => {
+  const match = String(month || '').match(/^(\d{4})-(\d{2})$/);
+  if (!match) return [];
+  const year = Number(match[1]);
+  const mon = Number(match[2]);
+  if (mon < 1 || mon > 12) return [];
+  const count = new Date(Date.UTC(year, mon, 0)).getUTCDate();
+  return Array.from({length: count}, (_, i) => `${match[1]}-${match[2]}-${String(i + 1).padStart(2, '0')}`);
+};
+
+export const daysInMonth = daysInMonthFor(payrollMonthNow());
+
+export const timesheetMapFromRows = (rows = []) => Object.fromEntries(
+  (rows || [])
+    .filter(row => isIsoTimesheetDay(row?.day))
+    .map(row => [`${row.staffId}-${row.day}`, row.hours ?? true])
+);
 
 export const requestPushPermission = async () => {
   if (!('Notification' in window)) return false;

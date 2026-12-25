@@ -7,6 +7,7 @@ import StaffAssignmentSummary, { staffAssignment } from '../features/personnel/S
 import { Check, CheckCircle, ChevronDown, ChevronUp, Edit2, Eye, FileText, Plus, Search, Trash2, X } from 'lucide-react';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { canEditTimesheet } from '../features/personnel/personnelActions';
+import { daysInMonthFor, payrollMonthNow } from '../utils/appRuntimeUtils';
 import { useCompanyPdContext } from '../features/pd-consent/useCompanyPdContext';
 import { formatRub } from '../utils/formatMoney';
 import {
@@ -172,6 +173,11 @@ export default function PersonnelPage({
   const workPayTotal = (work) => Number(work.executionTotal ?? work.execution_total ?? 0);
   const [revealedProfiles, setRevealedProfiles] = React.useState({});
   const [revealedStaff, setRevealedStaff] = React.useState({});
+  const [timesheetMonth, setTimesheetMonth] = React.useState(() => {
+    const firstIso = (daysInMonth || []).find(day => /^\d{4}-\d{2}-\d{2}$/.test(String(day)));
+    return firstIso ? String(firstIso).slice(0, 7) : payrollMonthNow();
+  });
+  const timesheetDays = daysInMonthFor(timesheetMonth);
   const emptyStaffForm = () => ({name:'',role:'',phone:'',salary:'',project:'',payType:'оклад',email:'',password:'',systemRole:'',lastName:'',firstName:'',middleName:'',birthDate:'',citizenship:'РФ',address:'',photoUrl:'',emailWork:'',emailPersonal:'',phoneExtra:'',passportSeries:'',passportNumber:'',passportIssuedBy:'',passportIssuedDate:'',inn:'',snils:'',specialization:'',category:'',employmentType:'',hiredDate:'',firedDate:'',status:'Активен',brigade:'',bankAccount:'',bankName:'',bankBik:'',bankCorr:'',ogrnip:'',cardNumber:'',signatureUrl:'',notes:'',assignedProjects:[],assignedPackages:[]});
   const showSecrets = async (loader) => {
     const reason = await promptPersonalDataReason();
@@ -1034,6 +1040,10 @@ export default function PersonnelPage({
       {personnelTab==='timesheet'&&(
         <div>
           <h3 style={{color:C.text,marginBottom:'15px',fontSize:'15px',fontWeight:'700'}}>Табель учёта</h3>
+          <div style={{display:'flex',gap:'8px',alignItems:'center',marginBottom:'12px',flexWrap:'wrap'}}>
+            <label style={{color:C.textSec,fontSize:'12px'}} htmlFor="timesheet-month">Месяц табеля</label>
+            <input id="timesheet-month" type="month" value={timesheetMonth} onChange={event => setTimesheetMonth(event.target.value)} style={{padding:'5px 8px',fontSize:'12px'}} />
+          </div>
           {!timesheetEditable && (
             <p style={{color:C.textSec,margin:'-6px 0 14px',fontSize:'12px',lineHeight:1.45}}>
               Чтобы отметить день, выберите одну компанию вверху экрана. В режиме «Все компании» табель только для просмотра.
@@ -1044,7 +1054,7 @@ export default function PersonnelPage({
               <thead>
                 <tr>
                   <th style={{...tblH,minWidth:'150px'}}>Сотрудник</th>
-                  {daysInMonth.map(d=><th key={d} style={{...tblH,textAlign:'center',padding:'6px 4px',minWidth:'28px'}}>{d}</th>)}
+                  {timesheetDays.map(d=><th key={d} style={{...tblH,textAlign:'center',padding:'6px 4px',minWidth:'28px'}}>{Number(String(d).slice(-2))}</th>)}
                   <th style={tblH}>Дни</th>
                   {payrollAllowed && <th style={tblH}>Итого</th>}
                 </tr>
@@ -1053,15 +1063,15 @@ export default function PersonnelPage({
                 {visibleStaff.map(s=>(
                   <tr key={s.id}>
                     <td style={tblC}><b style={{fontSize:'12px'}}>{s.name}</b><p style={{color:C.textSec,margin:'1px 0',fontSize:'11px'}}>{s.role}</p></td>
-                    {daysInMonth.map(d=>(
+                    {timesheetDays.map(d=>(
                       <td key={d} style={{...tblC,textAlign:'center',padding:'4px',cursor:timesheetEditable?'pointer':'default'}} onClick={timesheetEditable?()=>toggleDay(s.id,d):undefined}>
                         <div style={{width:'22px',height:'22px',borderRadius:'6px',backgroundColor:timesheet[s.id+'-'+d]?C.success:'transparent',border:'1.5px solid '+(timesheet[s.id+'-'+d]?C.success:C.border),display:'flex',alignItems:'center',justifyContent:'center',margin:'auto',fontSize:'10px',color:'white',fontWeight:'700'}}>
                           {timesheet[s.id+'-'+d]?'✓':''}
                         </div>
                       </td>
                     ))}
-                    <td style={{...tblC,fontWeight:'600'}}>{workedDays(s.id)}</td>
-                    {payrollAllowed && <td style={{...tblC,fontWeight:'700',color:C.success}}>{formatRub(calcSalary(s))}</td>}
+                    <td style={{...tblC,fontWeight:'600'}}>{workedDays(s.id, timesheetMonth)}</td>
+                    {payrollAllowed && <td style={{...tblC,fontWeight:'700',color:C.success}}>{formatRub(calcSalary(s, timesheetMonth))}</td>}
                   </tr>
                 ))}
               </tbody>
