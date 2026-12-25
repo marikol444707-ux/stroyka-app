@@ -46,3 +46,67 @@ export function estimateProjectScope(projects) {
 
   return {isClosed, belongsTo, currentProjects: rows.filter(p => !projectIsClosed(p))};
 }
+
+// Presentation keys for the shared estimate register. Use stored object identity,
+// not a display name, and only resolve against the already visible project list.
+export function estimateRegisterProjectKey(project) {
+  const id = positiveStoredId(project?.id ?? project?.projectId);
+  return id ? 'project:' + (owner(project) || 0) + ':' + id : '';
+}
+
+export function estimateRegisterScope(projects, scope = estimateProjectScope(projects)) {
+  const rows = scope.currentProjects.filter(p => estimateRegisterProjectKey(p));
+  const keys = rows.map(estimateRegisterProjectKey);
+  const unique = rows.filter(p => keys.filter(k => k === estimateRegisterProjectKey(p)).length === 1);
+  const options = unique.map(p => {
+    const name = String(p.name ?? p.projectName ?? 'Объект');
+    const namesakes = rows.filter(row => projectName(row.name ?? row.projectName) === projectName(name));
+    const sameId = namesakes.filter(row => positiveStoredId(row.id ?? row.projectId) === positiveStoredId(p.id ?? p.projectId));
+    const label = namesakes.length > 1
+      ? name + ' · объект №' + (p.id ?? p.projectId) + (sameId.length > 1 ? ' · компания №' + (owner(p) || '—') : '')
+      : name;
+    return { value: estimateRegisterProjectKey(p), label, project: p };
+  }).sort((a,b) => a.label.localeCompare(b.label, 'ru'));
+
+  function resolve(filter) {
+    if (!filter) return null;
+    const exact = options.find(option => option.value === filter);
+    if (exact) return exact;
+    // An old name-only filter may refer to a closed namesake as well.
+    if (String(filter).startsWith('project:')) return null;
+    const legacy = (Array.isArray(projects) ? projects : []).filter(p =>
+      p && projectName(p.name ?? p.projectName) === projectName(filter));
+    return legacy.length === 1 ? options.find(option => option.project === legacy[0]) || null : null;
+  }
+
+  function group(estimate) {
+    const matched = options.filter(option => scope.belongsTo(estimate,option.project));
+    if (matched.length === 1) return { key: matched[0].value, label: matched[0].label };
+    const name = estimate?.projectName || estimate?.project || 'Без объекта';
+    // Keep ambiguous/unassigned legacy estimates visible in the global register,
+    // but do not merge their cards with a same-named confirmed project.
+    return { key: 'unassigned:' + (positiveStoredId(estimate?.id) || name), label: name + ' · без однозначной привязки' };
+  }
+
+  return {options, resolve, group};
+}
+
+export function openProjectEstimateRegister(project, actions, keepSelection = false) {
+  const key = estimateRegisterProjectKey(project);
+  if (!key || projectIsClosed(project)) return false;
+  if (!keepSelection && actions.hasUnsavedEstimateChanges) {
+    // Preserve the editor and its pending changes. The user can finish saving
+    // before choosing a different object.
+    actions.setEstimatesTab?.('list');
+    actions.navigateTo?.('estimates');
+    return false;
+  }
+  actions.setEstimateProjectFilter?.(key);
+  actions.setEstimatesTab?.('list');
+  if (!keepSelection) {
+    actions.setSelectedEstimate?.(null);
+    actions.setEstimateSearch?.('');
+  }
+  actions.navigateTo?.('estimates');
+  return true;
+}
