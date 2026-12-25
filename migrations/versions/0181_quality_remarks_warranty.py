@@ -1,8 +1,8 @@
 """Quality remarks, supervisor acts and warranty close evidence."""
 from alembic import op
 
-revision = "0180_quality_remarks_warranty"
-down_revision = "0179_project_document_lifecycle"
+revision = "0181_quality_remarks_warranty"
+down_revision = "0180_crm_site_handoff"
 branch_labels = None
 depends_on = None
 

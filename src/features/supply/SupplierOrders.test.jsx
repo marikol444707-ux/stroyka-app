@@ -9,6 +9,7 @@ it('renders a partial order, own documents and navigation without closing the re
  global.fetch=jest.fn(async url=>({ok:true,json:async()=>responses[url]}));
  render(<SupplierOrders API="" user={{id:3,role:'поставщик'}} C={{}} onOpen={open}/>);
  expect(await screen.findByText('Частично принято')).toBeInTheDocument();
+ expect(screen.getByText(/Заказчик №2/)).toBeInTheDocument();
  expect(screen.getByText(/новой партией по этому КП/)).toBeInTheDocument();
  expect(screen.getByRole('button',{name:'Открыть счёт',hidden:true})).toBeInTheDocument();
  expect(screen.queryByText('Счёт №9')).not.toBeInTheDocument();

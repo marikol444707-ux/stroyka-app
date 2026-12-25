@@ -251,8 +251,8 @@ export default function OpportunityCandidatesPanel({ API = '', C = {}, compact =
     <section aria-label="Кандидаты заказов" style={panelStyle}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
         <div>
-          <h3 style={{ margin: 0, color: C.text || '#101828', fontSize: compact ? 15 : 17 }}>Кандидаты заказов</h3>
-          <p style={{ margin: '4px 0 0', color: C.textSec || '#667085', fontSize: 12 }}>Найденные закупки и объекты. Решение остаётся за вами.</p>
+          <h3 style={{ margin: 0, color: C.text || '#101828', fontSize: compact ? 15 : 17 }}>Возможные заказы</h3>
+          <p style={{ margin: '4px 0 0', color: C.textSec || '#667085', fontSize: 12 }}>Найденные закупки. Это не обращения клиентов и не заключённые договоры.</p>
         </div>
         <div style={{alignItems:'center', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" onClick={() => load()} disabled={loading} style={buttonStyle}><RefreshCw size={14} />Обновить</button>
@@ -346,7 +346,8 @@ export default function OpportunityCandidatesPanel({ API = '', C = {}, compact =
               {item.evidence && <p style={{ color: C.textSec || '#667085', margin: '6px 0 0', fontSize: 12, whiteSpace: 'pre-wrap' }}>Заметка проверки: {item.evidence}</p>}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginTop: 9 }}>
                 <a href={item.url} target="_blank" rel="noreferrer" style={{ ...buttonStyle, textDecoration: 'none' }}><ExternalLink size={13} />Открыть источник</a>
-                {item.status !== 'Подходит' && <button type="button" onClick={() => review(item, 'Подходит')} style={buttonStyle}><Check size={13} />Подходит</button>}
+                {item.leadId ? <span style={{ color: C.success || '#067647', fontSize: 12 }}>Карточка CRM #{item.leadId}</span> : null}
+                {item.status !== 'Подходит' && <button type="button" onClick={() => review(item, 'Подходит')} style={buttonStyle}><Check size={13} />Принять в CRM</button>}
                 {item.status !== 'Не подходит' && <button type="button" onClick={() => review(item, 'Не подходит')} style={buttonStyle}><X size={13} />Не подходит</button>}
                 {item.status !== 'Дубль' && <button type="button" onClick={() => review(item, 'Дубль')} style={buttonStyle}>Дубль</button>}
               </div>

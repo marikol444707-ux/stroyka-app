@@ -11,6 +11,7 @@ import { AssignmentLink } from '../features/notifications/AssignmentLink';
 import { RecordFocus } from '../features/navigation/RecordFocus';
 import { openOrCreateSourceAssignment, sourceAssignmentPayload } from '../features/assignments/openSourceAssignment';
 import { remainingJournalRows } from '../features/documents/ks2Volumes';
+import CustomerSettlementPanel from '../features/customer-settlement/CustomerSettlementPanel';
 
 const DOC_TYPES = ['Договор', 'Акт КС-2', 'Акт КС-3', 'АОСР', 'Доп.соглашение', 'Акт выполненных работ', 'Журнал', 'Счёт', 'Письмо', 'Другое'];
 const SIGN_STATUSES = ['Не подписан', 'На подписи', 'Подписан'];
@@ -343,6 +344,8 @@ export default function ProjectDocumentsRegistryPanel({
       {projectId && (readOnly || user?.role==='директор') && projectDocuments.some(d=>belongs(d) && (d.scanUrl || d.originalApprovalRequired)) &&
         <ControlOriginals key={projectId+':'+user.id+':'+user.role} projectId={projectId} director={!readOnly}
           fileSrc={fileSrc} docs={projectDocuments.filter(belongs)}/>}
+      {projectId && showAmounts && ['директор', 'зам_директора', 'бухгалтер'].includes(user?.role) &&
+        <CustomerSettlementPanel project={{ id: projectId, companyId }} C={C} card={card} btnG={btnG} compact />}
       <div style={{display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: '12px'}}>
         <div style={{display: 'flex', gap: 8}}>
           <button type="button" style={btnG} aria-pressed={!archiveView} onClick={() => setArchiveView(false)}>Активные</button>

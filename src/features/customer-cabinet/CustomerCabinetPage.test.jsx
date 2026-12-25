@@ -53,8 +53,9 @@ test('customer decision sends only the displayed revision, not editable prices o
   expect(screen.getByRole('button',{name:'Не согласен'})).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: 'Согласен' }));
   await waitFor(() => expect(refreshData).toHaveBeenCalledTimes(1));
-  expect(fetch.mock.calls[0][0]).toContain('/unexpected-works/5/customer-decision');
-  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ decision: 'approve', revision: 'revision-1' });
+  const decision = fetch.mock.calls.find(([url]) => String(url).includes('/unexpected-works/5/customer-decision'));
+  expect(decision[0]).toContain('/unexpected-works/5/customer-decision');
+  expect(JSON.parse(decision[1].body)).toEqual({ decision: 'approve', revision: 'revision-1' });
   window.confirm.mockRestore();
 });
 

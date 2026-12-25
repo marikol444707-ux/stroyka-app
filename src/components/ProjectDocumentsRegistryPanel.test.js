@@ -414,7 +414,8 @@ test('director submits only eligible KS-2 snapshots matching the period on this 
     expect(submit).toBeEnabled();
     fireEvent.click(submit);
     await waitFor(()=>expect(props.loadAll).toHaveBeenCalled());
-    expect(JSON.parse(writes.mock.calls[0][1].body)).toEqual({
+    const write=writes.mock.calls.find(([,options])=>options?.body);
+    expect(JSON.parse(write[1].body)).toEqual({
       signStatus:'Подписан',bothSignaturesVerified:true,verifiedScanUrl:form.scanUrl,
       ks2Documents:[{documentId:61,partySnapshotHash:'hash-61'},{documentId:62,partySnapshotHash:'hash-62'}]});
   } finally {prompt.mockRestore();global.fetch=prior;}

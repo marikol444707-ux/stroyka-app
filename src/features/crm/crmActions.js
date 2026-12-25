@@ -41,16 +41,12 @@ export const createCrmActions = ({
 
   const createProjectFromLead = async (lead, projectName) => {
     if (!lead?.id) return { error: 'Заявка не выбрана' };
-    if (lead.projectId) {
-      notify('По этой заявке объект уже создан', 'project');
-      return { ok: true };
-    }
-    const cleanName = String(projectName || '').trim();
-    if (!cleanName) return { error: 'Укажите название объекта' };
+    const cleanName = String(projectName || lead.name || '').trim();
+    if (!cleanName && !lead.projectId) return { error: 'Укажите название объекта' };
     const res = await fetch(API + '/crm/leads/' + lead.id + '/create-project', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({projectName: cleanName, budget: Number(lead.budget) || 0}),
+      body: JSON.stringify({projectName: cleanName, budget: Number(lead.budget) || 0, client: lead.name || ''}),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 
-def load_migration(revision="0180_quality_remarks_warranty"):
+def load_migration(revision="0181_quality_remarks_warranty"):
     path = Path(__file__).resolve().parents[3] / "migrations" / "versions" / (revision + ".py")
     spec = importlib.util.spec_from_file_location(revision, path)
     module = importlib.util.module_from_spec(spec)
@@ -23,7 +23,7 @@ class QualityRemarksMigrationTests(unittest.TestCase):
         statements = []
         with patch.object(migration, "op", SimpleNamespace(execute=statements.append)):
             migration.upgrade()
-        self.assertEqual(migration.down_revision, "0179_project_document_lifecycle")
+        self.assertEqual(migration.down_revision, "0180_crm_site_handoff")
         sql = "\n".join(statements)
         for table in ("warranty_defects", "supervisor_acts", "inspection_orders", "prescriptions",
                       "material_inspection_journal"):

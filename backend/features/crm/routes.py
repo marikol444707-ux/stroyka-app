@@ -133,6 +133,19 @@ def _ensure_crm_schema(get_db):
         DROP TRIGGER IF EXISTS trg_crm_lead_tasks_privacy_activity ON crm_lead_tasks;
         CREATE TRIGGER trg_crm_lead_tasks_privacy_activity
         AFTER INSERT OR UPDATE OR DELETE ON crm_lead_tasks FOR EACH ROW EXECUTE FUNCTION touch_crm_lead_privacy_activity();
+
+        CREATE TABLE IF NOT EXISTS crm_lead_stage_history (
+            id SERIAL PRIMARY KEY,
+            company_id INT NOT NULL,
+            lead_id INT NOT NULL,
+            from_stage VARCHAR(80) NOT NULL DEFAULT '',
+            to_stage VARCHAR(80) NOT NULL,
+            changed_by VARCHAR(255) NOT NULL DEFAULT '',
+            changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS idx_crm_lead_stage_history_lead
+            ON crm_lead_stage_history (company_id, lead_id, id);
+        ALTER TABLE IF EXISTS crm_job_candidates ADD COLUMN IF NOT EXISTS lead_id INT;
     """)
     conn.commit()
     cur.close()
@@ -194,6 +207,30 @@ def _lead_dict(row):
     data["documentsCount"] = int(data.get("documentsCount") or 0)
     data["openTasksCount"] = int(data.get("openTasksCount") or 0)
     return data
+
+
+def record_stage_history(cur, *, company_id, lead_id, from_stage, to_stage, changed_by):
+    previous = _text(from_stage, 80)
+    current = _text(to_stage, 80) or "Новый"
+    if previous == current:
+        return
+    cur.execute(
+        """INSERT INTO crm_lead_stage_history
+               (company_id, lead_id, from_stage, to_stage, changed_by)
+           VALUES (%s,%s,%s,%s,%s)""",
+        (company_id, lead_id, previous, current, _text(changed_by, 255)),
+    )
+
+
+def _stage_history_dict(row):
+    data = dict(row or {})
+    return {
+        "id": data.get("id"),
+        "fromStage": data.get("from_stage") or data.get("fromStage") or "",
+        "toStage": data.get("to_stage") or data.get("toStage") or "",
+        "changedBy": data.get("changed_by") or data.get("changedBy") or "",
+        "changedAt": str(data.get("changed_at") or data.get("changedAt") or ""),
+    }
 
 
 def _doc_dict(row):
@@ -463,7 +500,15 @@ def register_crm_module(app, deps):
                 owner_params,
             )
             tasks = [_task_dict(row) for row in cur.fetchall()]
-            return {"lead": lead, "documents": documents, "tasks": tasks}
+            cur.execute(
+                """SELECT id, from_stage, to_stage, changed_by, changed_at
+                     FROM crm_lead_stage_history
+                    WHERE lead_id=%s AND company_id=%s
+                    ORDER BY id""",
+                (lead_id, lead["companyId"]),
+            )
+            history = [_stage_history_dict(row) for row in cur.fetchall()]
+            return {"lead": lead, "documents": documents, "tasks": tasks, "stageHistory": history}
         finally:
             cur.close()
             conn.close()
@@ -518,6 +563,14 @@ def register_crm_module(app, deps):
             ))
             created = cur.fetchone()
             lead_id = created.get("id") if isinstance(created, dict) else created[0]
+            record_stage_history(
+                cur,
+                company_id=owner["companyId"],
+                lead_id=lead_id,
+                from_stage="",
+                to_stage=_text(data.get("stage") or "Новый", 80),
+                changed_by=current_user.get("name") or "",
+            )
             if _bool(data.get("external")):
                 enqueue_lead_owner_notification(
                     cur,
@@ -590,6 +643,14 @@ def register_crm_module(app, deps):
             ))
             if cur.rowcount == 0:
                 raise HTTPException(status_code=404, detail="CRM-заявка не найдена")
+            record_stage_history(
+                cur,
+                company_id=owner["companyId"],
+                lead_id=lead_id,
+                from_stage=lead.get("stage") or "",
+                to_stage=requested_stage,
+                changed_by=current_user.get("name") or "",
+            )
             conn.commit()
             if log_audit:
                 log_audit(current_user.get("name", ""), current_user.get("role", ""), "update", "crm_lead", lead_id, "Обновлена CRM-заявка", "")
@@ -627,6 +688,17 @@ def register_crm_module(app, deps):
                 """, owner_params)
                 if cur.fetchone():
                     raise HTTPException(status_code=409, detail="Данные CRM имеют конфликт владельца. Сначала исправьте привязку.")
+            cur.execute(
+                """DELETE FROM crm_lead_stage_history
+                    WHERE lead_id=%s AND company_id=%s""",
+                (lead_id, owner["companyId"]),
+            )
+            cur.execute(
+                """UPDATE crm_job_candidates
+                      SET lead_id=NULL
+                    WHERE lead_id=%s AND company_id=%s""",
+                (lead_id, owner["companyId"]),
+            )
             cur.execute(
                 """DELETE FROM crm_lead_documents
                     WHERE lead_id=%s AND company_id=%s AND project_id IS NOT DISTINCT FROM %s""",
@@ -701,7 +773,7 @@ def register_crm_module(app, deps):
             from ..company_limits.service import require_project_capacity
             require_project_capacity(cur, owner['companyId'])
             project_name = _text(data.get("projectName") or lead.get("name") or ("Заявка #" + str(lead_id)), 255)
-            client_name = _text(data.get("client") or lead.get("name") or lead.get("phone") or "", 255)
+            client_name = _text(lead.get("name") or lead.get("phone") or data.get("client") or "", 255)
             if not project_name:
                 raise HTTPException(status_code=400, detail="Укажите название объекта")
 
@@ -743,6 +815,14 @@ def register_crm_module(app, deps):
             ))
             if cur.rowcount == 0:
                 raise HTTPException(status_code=409, detail="CRM-заявка изменилась во время создания объекта")
+            record_stage_history(
+                cur,
+                company_id=owner["companyId"],
+                lead_id=lead_id,
+                from_stage=lead.get("stage") or "",
+                to_stage=data.get("stage") or "Передан в объект",
+                changed_by=current_user.get("name") or "",
+            )
             conn.commit()
             if log_audit:
                 log_audit(

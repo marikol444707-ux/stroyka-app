@@ -136,6 +136,15 @@ class TestGoodsReturns(unittest.TestCase):
     def form(self, number):
         return dict(requestId=str(uuid4()), documentDate=self.day, documentNumber=number, confirmed=True)
 
+    def test_supplier_invoice_with_two_receipts(self):
+        self.receive_ten()
+        bill = next(r for r in self.api('supplier', 'GET', '/supplier-invoices') if r['id'] == self.invoice)
+        self.assertEqual(bill['deliveryIds'], [self.delivery, self.other])
+        self.assertIsNone(bill['deliveryId'])
+        self.assertIsNone(bill['warehouseInvoiceId'])
+        self.assertFalse(bill['warehouseInvoicePhotoUrls'])
+        self.assertFalse(bill['deliveryDocumentUrl'])
+
     def test_two_receipts_one_return_credit_and_reversal(self):
         self.receive_ten()
         cash = self.sql('SELECT id,amount FROM project_payments ORDER BY id')
@@ -162,6 +171,7 @@ class TestGoodsReturns(unittest.TestCase):
             return next(d for d in self.api(actor,'GET','/supply-deliveries') if d['id']==self.delivery)
         self.assertEqual(delivery_for('accountant')['pendingReturns'],1)
         self.assertNotIn('pendingReturns',delivery_for('supplier'))
+        self.assertEqual(delivery_for('supplier')['returnedToSupplierQuantity'],2)
         credit = f"/companies/2/supplier-returns/{receipt['id']}/credit"
         note = self.form('К-1')
         self.api('foreman','POST',credit,note,expected=403)
@@ -182,6 +192,7 @@ class TestGoodsReturns(unittest.TestCase):
                          ['500.00','200.00','800.00','300.00'])
         self.assertTrue(self.api('director','GET',self.url)['items'][0]['adjusted'])
         self.assertEqual(delivery_for('accountant')['pendingReturns'],0)
+        self.assertEqual(delivery_for('supplier')['returnedToSupplierQuantity'],2)
         self.operation('reversal', original=result['operationId'])
         self.assertEqual(delivery_for('accountant')['pendingReturns'],1)
         self.assertEqual(self.snapshot()['remainingAmount'],'500.00')
@@ -649,6 +660,9 @@ class TestGoodsReturns(unittest.TestCase):
         self.assertEqual(float(restored['available']), 6)
         self.assertEqual(float(restored['returned']), 0)
         self.assertEqual(self.stock(), 10)
+        supplier_delivery = next(d for d in self.api('supplier', 'GET', '/supply-deliveries') if d['id'] == self.delivery)
+        self.assertEqual(supplier_delivery['returnedToSupplierQuantity'], 2)
+        self.assertEqual(supplier_delivery['replacedToSupplierQuantity'], 2)
         f = self.fixture
         issue = dict(companyId=2, projectName=f['project'], fromLocation=f['project'], projectId=f['projectId'],
                      materialName=f['materialName'], unit='шт', workPackage=f['workPackage'], quantity=7,

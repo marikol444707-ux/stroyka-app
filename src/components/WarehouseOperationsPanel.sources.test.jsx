@@ -23,13 +23,16 @@ test.each([false, true])('movement history includes source and unlinked states, 
     newMovement={{ fromLocation: 'Основной склад', toLocation: '', notes: '', selectedMaterials: [] }}
     warehouseInvoices={[{ id: 5, companyId: 2, number: 'НК-5', supplierName: 'Без кабинета', items: [{ name: 'Кабель', invoiceLineIndex: 0 }] }]}
     warehouseMovements={[
-      { id: 1, companyId: 2, sourceInvoiceId: 5, sourceInvoiceLineIndex: 0, materialName: 'Кабель', fromLocation: 'Основной склад', toLocation: 'Школа', quantity: 10, unit: 'м' },
-      { id: 2, companyId: 2, materialName: 'Краска', fromLocation: 'Основной склад', toLocation: 'Школа', quantity: 3, unit: 'л' },
-    ]} />);
+      { id: 1, companyId: 2, sourceInvoiceId: 5, sourceInvoiceLineIndex: 0, materialName: 'Кабель', fromLocation: 'Основной склад', toLocation: 'Школа', quantity: 10, unit: 'м', createdBy: 'Кладовщик' },
+      { id: 2, companyId: 2, materialName: 'Краска', fromLocation: 'Основной склад', toLocation: 'Школа', quantity: 3, unit: 'л', createdBy: 'Снабженец' },
+    ]} user={{name:'Кладовщик'}} />);
   expect(screen.getByText(/НК-5/)).toHaveTextContent('строка 1');
   expect(screen.getByText('Без кабинета')).toBeInTheDocument();
   expect(screen.getByText('Источник поступления не указан')).toBeInTheDocument();
   expect(screen.getByText(/не создаёт новый долг/)).toBeInTheDocument();
+  expect(screen.getAllByText(/Кладовщик/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/Снабженец/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/Ответственный:/).length).toBeGreaterThan(0);
 });
 
 test.each([false, true])('opens a saved M-11 from movement history, compact=%s', isMobile => {

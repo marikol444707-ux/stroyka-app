@@ -2,8 +2,10 @@ import React from 'react';
 import { ChevronRight, LogOut } from 'lucide-react';
 import { C as DEFAULT_C } from '../constants/uiTheme';
 import { groupMenuItems } from './AppMenuItems';
+import useCrmDueTodayCount from '../features/crm/useCrmDueTodayCount';
 
 export default function AppSidebar({
+  API = '',
   isMobile,
   sidebarRef,
   sidebarVisible,
@@ -27,6 +29,10 @@ export default function AppSidebar({
   const currentUserId = currentUser.id;
   const requests = Array.isArray(supplyRequests) ? supplyRequests : [];
   const items = Array.isArray(menuItems) ? menuItems : [];
+  const crmDueTodayCount = useCrmDueTodayCount({
+    API,
+    enabled: items.some(item => item.id === 'crm'),
+  });
   const setSidebarOpen = typeof setSidebarVisible === 'function' ? setSidebarVisible : () => {};
   const openPage = typeof navigateTo === 'function' ? navigateTo : () => {};
   const logout = typeof handleLogout === 'function' ? handleLogout : () => {};
@@ -62,8 +68,8 @@ export default function AppSidebar({
           {groupMenuItems(items).map(group => (<div key={group.id}>
             <p style={{margin:'14px 12px 4px',fontSize:'11px',fontWeight:'700',letterSpacing:'0.02em',color:'rgba(255,255,255,0.45)'}}>{group.label}</p>
             {group.items.map(item => {
-            const badgeCount = supplyBadgeCount(item);
-            return (<button key={item.id} type="button" aria-label={item.label} aria-current={activePage===item.id ? 'page' : undefined} onClick={()=>{ openPage(item.id); closeAfterNavigate(); }} style={{width:'100%',fontFamily:'inherit',textAlign:'left',display:'flex',alignItems:'center',gap:'10px',padding:'10px 12px',borderRadius:'8px',cursor:'pointer',marginBottom:'2px',backgroundColor:activePage===item.id?'rgba(249,115,22,0.15)':'transparent',border:activePage===item.id?'1px solid rgba(249,115,22,0.3)':'1px solid transparent',transition:'all 0.15s'}}><span style={{color:activePage===item.id?theme.accent:'rgba(255,255,255,0.5)',flexShrink:0,position:'relative'}}>{item.icon}{badgeCount>0&&<span style={{position:'absolute',top:'-6px',right:'-8px',backgroundColor:theme.danger,color:'white',borderRadius:'10px',padding:'1px 5px',fontSize:'9px',fontWeight:'700',minWidth:'14px',textAlign:'center',lineHeight:'1.2'}}>{badgeCount>99?'99+':badgeCount}</span>}</span><span style={{fontSize:'13px',fontWeight:activePage===item.id?'600':'400',color:activePage===item.id?'white':'rgba(255,255,255,0.6)',flex:1}}>{item.label}</span>{activePage===item.id&&<ChevronRight size={14} color={theme.accent}/>}</button>);
+            const badgeCount = item.id === 'crm' ? crmDueTodayCount : supplyBadgeCount(item);
+            return (<button key={item.id} type="button" aria-label={item.label} aria-current={activePage===item.id ? 'page' : undefined} onClick={()=>{ openPage(item.id); closeAfterNavigate(); }} style={{width:'100%',fontFamily:'inherit',textAlign:'left',display:'flex',alignItems:'center',gap:'10px',padding:'10px 12px',borderRadius:'8px',cursor:'pointer',marginBottom:'2px',backgroundColor:activePage===item.id?'rgba(249,115,22,0.15)':'transparent',border:activePage===item.id?'1px solid rgba(249,115,22,0.3)':'1px solid transparent',transition:'all 0.15s'}}><span style={{color:activePage===item.id?theme.accent:'rgba(255,255,255,0.5)',flexShrink:0,position:'relative'}}>{item.icon}{badgeCount>0&&<span style={{position:'absolute',top:'-6px',right:'-8px',backgroundColor:theme.danger,color:'white',borderRadius:'10px',padding:'1px 5px',fontSize:'9px',fontWeight:'700',minWidth:'14px',textAlign:'center',lineHeight:'1.2'}}>{badgeCount>99?'99+':badgeCount}</span>}</span><span style={{fontSize:'13px',fontWeight:activePage===item.id?'600':'400',color:activePage===item.id?'white':'rgba(255,255,255,0.6)',flex:1}}>{item.label}</span>{item.id==='crm'&&crmDueTodayCount>0&&<span aria-label={crmDueTodayCount + ' обращений ждут ответа сегодня'} style={{backgroundColor:theme.danger,color:'white',borderRadius:'10px',padding:'1px 6px',fontSize:'10px',fontWeight:'700'}}>{crmDueTodayCount}</span>}{activePage===item.id&&<ChevronRight size={14} color={theme.accent}/>}</button>);
             })}
           </div>))}
         </nav>

@@ -395,8 +395,17 @@ def require_worker_brigade_contract_access(cur, contract_id: int, user: dict):
     if not contractor_id or str(contractor_id) != str(user_id or ""):
         raise HTTPException(status_code=403, detail="Нет доступа к наряду")
 
+def warehouse_movement_responsible(user):
+    """The authenticated actor is the only trusted responsible person."""
+    name = str((user or {}).get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Не удалось определить ответственного за перемещение")
+    return name
+
+
 def _apply_warehouse_movement(cur, m, company_id, _current_user):
     """Apply one movement inside the caller's transaction; never commit here."""
+    responsible = warehouse_movement_responsible(_current_user)
     material_name = (m.materialName or "").strip()
     from_location = (m.fromLocation or "").strip()
     to_location = (m.toLocation or "").strip()
@@ -592,7 +601,7 @@ def _apply_warehouse_movement(cur, m, company_id, _current_user):
                       to_location as "toLocation",quantity,unit,work_package as "workPackage",
                       date,created_by as "createdBy",notes,source_invoice_id as "sourceInvoiceId",
                       source_invoice_line_index""",
-                (material_name, from_location, to_location, qty, source_unit, work_package, m.date, m.createdBy or _current_user.get("name",""), m.notes, company_id,
+                (material_name, from_location, to_location, qty, source_unit, work_package, m.date, responsible, m.notes, company_id,
                  source_invoice_id, source_invoice_line_index, movement_estimate_control["status"], psycopg2.extras.Json(movement_estimate_control)))
     row = cur.fetchone()
     row["sourceInvoiceLineIndex"] = row.pop("source_invoice_line_index", None)
@@ -603,7 +612,7 @@ def _apply_warehouse_movement(cur, m, company_id, _current_user):
     except ModuleNotFoundError:
         from features.warehouse_movement_documents.storage import freeze_warehouse_movement
     row["documentSnapshot"] = freeze_warehouse_movement(cur, row["id"], _current_user)
-    actor_name = m.createdBy or _current_user.get("name","")
+    actor_name = responsible
     if selected_receipt_lot:
         try:
             from backend.features.material_traceability.receipt_lots import consume_receipt_lot

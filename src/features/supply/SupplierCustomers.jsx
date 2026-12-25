@@ -51,6 +51,8 @@ export function SupplierCustomersView({inbox,C,onOpen,fileSrc,teamContext}) {
      {d.waybillNumber && <> · №{d.waybillNumber} {d.waybillDate}</>}
      {d.shippedQuantity != null && <> · Отгружено {d.shippedQuantity} {d.unit}</>}
      {d.receivedQuantity != null && <> · Принято {d.receivedQuantity} {d.unit}</>}
+     {d.returnedToSupplierQuantity>0 && <> · Возвращено {d.returnedToSupplierQuantity} {d.unit}</>}
+     {d.replacedToSupplierQuantity>0 && <> · Заменено {d.replacedToSupplierQuantity} {d.unit}</>}
      {supplierDocumentUrl(d.documentUrl,fileSrc)&&<> · <a href={supplierDocumentUrl(d.documentUrl,fileSrc)} target="_blank" rel="noopener noreferrer">Накладная №{d.waybillNumber || d.id}</a></>}</p>)}
    </div>}
   </>}

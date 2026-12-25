@@ -1,4 +1,4 @@
-import { shipmentLimits, supplierOrders } from './supplierOrderProjection';
+import { invoiceDelivery, invoiceShipments, shipmentLimits, supplierOrders } from './supplierOrderProjection';
 const request={id:1,companyId:2,items:[{materialName:'Кабель',unit:'м',quantity:10},{materialName:'Крепёж',unit:'шт',quantity:5}]};
 const offer={id:4,requestId:1,companyId:2,supplierId:3,status:'Утверждено'};
 const delivery={id:7,offerId:4,requestId:1,companyId:2,supplierId:3,materialName:'Кабель',unit:'м',shippedQuantity:6,receivedQuantity:4,status:'Принято'};
@@ -53,4 +53,60 @@ it('never unlocks shipment with another company’s invoice or an inconsistent d
   expect(check([delivery], [foreign])).toBe(true);
   expect(check([{ ...delivery, companyId: 9 }], [invoice])).toBe(true);
   expect(check([delivery], [invoice, foreign])).toBe(false);
+});
+
+it('separates physical returns from fulfilment and never reopens shipped units', () => {
+ const scoped={...offer,awardedItemsJson:JSON.stringify([request.items[0]])};
+ const bill={...offer,id:21,offerId:4,status:'Оплачен'};
+ const order=(first,second)=>supplierOrders([request],[scoped],[
+  {...delivery,receivedQuantity:6,returnedToSupplierQuantity:first},
+  {...delivery,id:8,shippedQuantity:4,returnedToSupplierQuantity:second}
+ ],[bill])[0];
+ const partial=order(1.25,0);
+ expect(partial.status).toBe('Частичный возврат');
+ expect(partial.lines[0]).toMatchObject({received:10,returned:1.25,netReceived:8.75,toShip:0,toReceive:0});
+ const full=order(6,4);
+ expect(full.status).toBe('Возвращено полностью');
+ expect(full.lines[0].netReceived).toBe(0);
+ for (const row of [partial,full]) {
+  expect(shipmentLimits([{...delivery,shippedQuantity:1}],row).lines[0].error).toMatch(/не больше 0/);
+ }
+ expect(order(0,5).review).toBe(true);
+ expect(order(-1,0).review).toBe(true);
+});
+
+it('keeps gross return history after a completed replacement and restores net received', () => {
+ const scoped={...offer,awardedItemsJson:JSON.stringify([request.items[0]])};
+ const bill={...offer,id:21,offerId:4,status:'Оплачен'};
+ const replaced=supplierOrders([request],[scoped],[
+  {...delivery,shippedQuantity:10,receivedQuantity:10,returnedToSupplierQuantity:2,replacedToSupplierQuantity:2}
+ ],[bill])[0];
+ expect(replaced.review).toBe(false);
+ expect(replaced.status).toBe('Принято полностью');
+ expect(replaced.lines[0]).toMatchObject({received:10,returned:0,returnedGross:2,replaced:2,netReceived:10,toShip:0});
+ const again=supplierOrders([request],[scoped],[
+  {...delivery,shippedQuantity:10,receivedQuantity:10,returnedToSupplierQuantity:4,replacedToSupplierQuantity:2}
+ ],[bill])[0];
+ expect(again.review).toBe(false);
+ expect(again.status).toBe('Частичный возврат');
+ expect(again.lines[0]).toMatchObject({returned:2,returnedGross:4,replaced:2,netReceived:8});
+ expect(shipmentLimits([{...delivery,shippedQuantity:1}],again).lines[0].error).toMatch(/не больше 0/);
+});
+
+it('links the exact shipment, leaving ambiguous and unrelated bills unmatched', () => {
+ const second={...delivery,id:8};
+ const bill={...offer,id:21,offerId:4};
+ const rows=[delivery,second];
+ expect(invoiceDelivery(bill,null,rows)).toBeNull();
+ const split={...bill,deliveryIds:[7,8]};
+ expect(invoiceDelivery(split,null,[delivery])).toBeNull();
+ expect(invoiceDelivery({...bill,deliveryIds:[]},null,[delivery])).toBeNull();
+ expect(invoiceShipments(split,[second,delivery])).toEqual(rows);
+ expect(invoiceShipments(split,[delivery,{...second,companyId:9}])).toEqual([delivery,null]);
+ expect(invoiceDelivery(bill,{supplyDeliveryId:8},rows)).toBe(second);
+ expect(invoiceDelivery({...bill,deliveryId:7},null,rows)).toBe(delivery);
+ expect(invoiceDelivery({...bill,deliveryId:9},null,rows)).toBeNull();
+ for (const key of ['companyId','supplierId','requestId','offerId']) {
+  expect(invoiceDelivery({...bill,[key]:99,deliveryId:7},null,rows)).toBeNull();
+ }
 });

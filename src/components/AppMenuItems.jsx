@@ -23,8 +23,8 @@ export const MENU_GROUPS = [
   { id: 'supply', label: 'Снабжение и склад', pages: ['supply', 'warehouse'] },
   { id: 'money', label: 'Деньги', pages: ['accounting', 'myexpenses'] },
   { id: 'people', label: 'Люди', pages: ['personnel', 'users'] },
-  { id: 'sales', label: 'Продажи', pages: ['crm'] },
-  { id: 'other', label: 'Прочее', pages: ['analytics', 'site', 'activitylog', 'settings'] },
+  { id: 'sales', label: 'Продажи', pages: ['crm', 'site'] },
+  { id: 'other', label: 'Прочее', pages: ['analytics', 'activitylog', 'settings'] },
 ];
 
 export const groupMenuItems = (items = []) => {

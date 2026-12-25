@@ -454,6 +454,7 @@ export function buildAppShellProps({
     },
     projectsPageContext,
     sidebarProps: {
+      API,
       C,
       activePage,
       handleLogout: safeFn(handleLogout),

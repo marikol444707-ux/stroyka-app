@@ -21,6 +21,24 @@ import ImagePreviewModal from './ImagePreviewModal';
 import MobileBottomNav from './MobileBottomNav';
 import PreviewModal from './PreviewModal';
 import ProjectSitePublicationPage from './ProjectSitePublicationPage';
+import PublicSitePage from './PublicSitePage';
+
+function SiteWorkspace({ role, projectSiteProps }) {
+  const canEditPublication = ['директор', 'зам_директора', 'system_owner', 'platform_admin'].includes(role);
+  const [mode, setMode] = React.useState(canEditPublication ? 'edit' : 'view');
+  if (!canEditPublication) {
+    return <PublicSitePage onLogin={() => {}} />;
+  }
+  return (
+    <div>
+      <div role="tablist" aria-label="Сайт компании" style={{display:'flex',gap:8,marginBottom:12,flexWrap:'wrap'}}>
+        <button type="button" role="tab" aria-selected={mode === 'view'} onClick={() => setMode('view')}>Клиентский вид</button>
+        <button type="button" role="tab" aria-selected={mode === 'edit'} onClick={() => setMode('edit')}>Публикация</button>
+      </div>
+      {mode === 'view' ? <PublicSitePage onLogin={() => {}} /> : <ProjectSitePublicationPage {...(projectSiteProps || {})} />}
+    </div>
+  );
+}
 
 function MaxAppReturnBar({visible, onBack, isMobile, insetTop}) {
   if (!visible) return null;
@@ -140,7 +158,7 @@ export default function AppAuthenticatedShell({
           <React.Suspense fallback={pageFallback}>
             {activePage === 'dashboard' && <DashboardPage {...(dashboardProps || {})} />}
             {activePage === 'projects' && canOpenProjects && <ProjectsPage ctx={projectsPageContext} />}
-            {activePage === 'site' && ['system_owner', 'platform_admin'].includes(headerProps?.user?.role) && <ProjectSitePublicationPage {...(projectSiteProps || {})} />}
+            {activePage === 'site' && <SiteWorkspace role={headerProps?.user?.role} projectSiteProps={projectSiteProps} />}
             <AppDirectoryPages {...(appDirectoryPagesProps || {})} />
             <AppOperationsPages {...(appOperationsPagesProps || {})} />
             <AppBackofficePages {...(appBackofficePagesProps || {})} />

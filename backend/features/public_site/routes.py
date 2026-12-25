@@ -207,7 +207,12 @@ def _public_lead_notes(data: dict) -> str:
         ]
         compact = " · ".join([x for x in calc_parts if x])
         if compact:
-            parts.append("Расчёт сайта: " + compact)
+            submitted_at = _public_text(data.get("submittedAt"), 80)
+            preliminary = "Предварительная оценка сайта: " + compact
+            if submitted_at:
+                preliminary += " · дата: " + submitted_at
+            preliminary += " · это не утверждённая смета и не график поступлений объекта"
+            parts.append(preliminary)
     selected_project = data.get("selectedProject") if isinstance(data.get("selectedProject"), dict) else {}
     if selected_project:
         project_parts = []
@@ -218,6 +223,8 @@ def _public_lead_notes(data: dict) -> str:
         floors = _public_text(selected_project.get("projectFloors"), 80)
         estimate = _public_text(selected_project.get("estimateRange") or selected_project.get("estimateFrom"), 120)
         project_url = _public_text(selected_project.get("projectUrl"), 500)
+        variant = _public_text(selected_project.get("variantLabel") or selected_project.get("variant"), 80)
+        package_label = _public_text(selected_project.get("packageLabel") or selected_project.get("package"), 120)
         if direction:
             project_parts.append("направление: " + direction)
         if project_code:
@@ -232,8 +239,30 @@ def _public_lead_notes(data: dict) -> str:
             project_parts.append("ориентир: " + estimate)
         if project_url:
             project_parts.append("карточка: " + project_url)
+        if variant:
+            project_parts.append("вариант: " + variant)
+        if package_label:
+            project_parts.append("комплектация: " + package_label)
         if project_parts:
             parts.append("Выбранный проект: " + " · ".join(project_parts))
+        layout_preferences = selected_project.get("layoutPreferences") if isinstance(selected_project.get("layoutPreferences"), dict) else {}
+        if layout_preferences:
+            layout_parts = []
+            spaces = layout_preferences.get("spaces")
+            bathrooms = layout_preferences.get("bathrooms")
+            if spaces is not None:
+                layout_parts.append("спальни/зоны: " + _public_text(spaces, 20))
+            if bathrooms is not None:
+                layout_parts.append("санузлы: " + _public_text(bathrooms, 20))
+            if layout_preferences.get("garage") is True:
+                layout_parts.append("гараж нужен")
+            elif layout_preferences.get("garage") is False:
+                layout_parts.append("гараж не нужен")
+            notes = _public_text(layout_preferences.get("notes"), 800)
+            if notes:
+                layout_parts.append("вопрос клиента: " + notes)
+            if layout_parts:
+                parts.append("Пожелания к планировке (копия предложения клиента): " + " · ".join(layout_parts))
         plot_check = selected_project.get("plotCheck") if isinstance(selected_project.get("plotCheck"), dict) else {}
         if plot_check:
             plot_parts = []
@@ -333,7 +362,20 @@ def _public_lead_notes(data: dict) -> str:
     return "\n".join(parts)[:4000]
 
 
+def _public_site_approved(row: dict) -> bool:
+    show = row.get("publicShowOnSite", row.get("public_show_on_site", None))
+    if show is False:
+        return False
+    if show is not True:
+        return True
+    status = _public_text(row.get("publicStatus") or row.get("public_status"), 100)
+    ai_status = _public_text(row.get("publicAiStatus") or row.get("public_ai_status"), 100)
+    return status in {"Опубликован", "Одобрен", "Одобрено"} or ai_status == "Проверено директором"
+
+
 def _public_site_project(row: dict):
+    if not _public_site_approved(row):
+        return None
     enhanced = _site_list_value(row.get("publicEnhancedImages"))
     images = enhanced or _site_list_value(row.get("publicImages")) or _site_list_value(row.get("publicOriginalImages"))
     main = (row.get("publicMainImageUrl") or "").strip()
@@ -511,6 +553,10 @@ def register_public_site_routes(app, deps):
                 FROM projects
                 WHERE company_id=%s AND COALESCE(public_show_on_site,false)=true
                   AND COALESCE(archived,false)=false
+                  AND (
+                    COALESCE(public_status,'') IN ('Опубликован','Одобрен','Одобрено')
+                    OR COALESCE(public_ai_status,'')='Проверено директором'
+                  )
                 ORDER BY COALESCE(public_is_live,false) DESC, public_updated_at DESC NULLS LAST, id DESC
                 LIMIT 60
             """, (public_site_company_id,))
@@ -678,6 +724,12 @@ def register_public_site_routes(app, deps):
                 ),
             )
             new_id = cur.fetchone()[0]
+            cur.execute(
+                """INSERT INTO crm_lead_stage_history
+                       (company_id, lead_id, from_stage, to_stage, changed_by)
+                   VALUES (%s,%s,'','Новый','Сайт')""",
+                (lead_owner["companyId"], new_id),
+            )
             if partner_type and data.get("inn"):
                 inn = _public_text(data.get("inn"), 50)
                 if not inn.isascii() or not inn.isdigit() or len(inn) not in (10, 12):
@@ -755,6 +807,19 @@ def register_public_site_routes(app, deps):
             if not project_row:
                 raise HTTPException(status_code=404, detail="Объект не найден")
             require_project_access(current_user, project_row.get("name") or "")
+            publishing = bool(data.get("publicShowOnSite"))
+            if publishing and data.get("previewConfirmed") is not True:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Перед публикацией подтвердите предпросмотр фото, данных и цен",
+                )
+            if publishing:
+                status = str(data.get("publicStatus") or "").strip()
+                if status in {"", "Черновик", "Снят с публикации"}:
+                    status = "Опубликован"
+                data = {**data, "publicStatus": status}
+            elif "publicShowOnSite" in data and not publishing:
+                data = {**data, "publicStatus": "Снят с публикации"}
             fields = [
                 ("publicShowOnSite", "public_show_on_site"),
                 ("publicIsLive", "public_is_live"),
@@ -805,7 +870,7 @@ def register_public_site_routes(app, deps):
                 conn.rollback()
                 raise HTTPException(
                     status_code=422,
-                    detail="Для публикации заполните отдельное публичное название и добавьте хотя бы одно фото",
+                    detail="Для публикации заполните публичное название, фото и подтвердите одобренные материалы",
                 )
             conn.commit()
             if log_audit:

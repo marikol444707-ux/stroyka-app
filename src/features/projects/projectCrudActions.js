@@ -74,7 +74,10 @@ export const createProjectCrudActions = ({
       await readApiResult(await fetch(API + '/projects/' + p.id + '/site-publication', {
         method: 'PUT',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(projectSitePublicationPayload(p, d)),
+        body: JSON.stringify(projectSitePublicationPayload(p, {
+          ...d,
+          previewConfirmed: d.publicShowOnSite ? Boolean(d.previewConfirmed) : false,
+        })),
       }));
       setSitePublicationDrafts(prev => {
         const next = {...prev};

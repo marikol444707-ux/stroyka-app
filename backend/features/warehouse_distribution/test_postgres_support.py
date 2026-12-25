@@ -70,6 +70,7 @@ def extracted_movement_helper():
     selected = json_nodes + base_unit_nodes
     guards_path = Path(__file__).resolve().parents[1] / 'record_access' / 'guards.py'
     guards_tree = ast.parse(guards_path.read_text())
+    responsible_nodes = [n for n in guards_tree.body if isinstance(n, ast.FunctionDef) and n.name == 'warehouse_movement_responsible']
     movement_nodes = [n for n in guards_tree.body if isinstance(n, ast.FunctionDef) and n.name == '_apply_warehouse_movement']
     calc_path = Path(__file__).resolve().parents[1] / 'estimates' / 'calculations.py'
     calc_tree = ast.parse(calc_path.read_text())
@@ -77,8 +78,9 @@ def extracted_movement_helper():
     norm_path = Path(__file__).resolve().parents[1] / 'material_matching' / 'names.py'
     norm_tree = ast.parse(norm_path.read_text())
     norm_nodes = [n for n in norm_tree.body if isinstance(n, ast.FunctionDef) and n.name == '_norm_key_text']
-    if len(json_nodes) != 1 or len(base_unit_nodes) != 1 or len(movement_nodes) != 1 or len(unit_nodes) != 1 or len(norm_nodes) != 1:
+    if len(json_nodes) != 1 or len(base_unit_nodes) != 1 or len(responsible_nodes) != 1 or len(movement_nodes) != 1 or len(unit_nodes) != 1 or len(norm_nodes) != 1:
         raise RuntimeError('Shared helper contract unavailable')
+    selected.extend(responsible_nodes)
     selected.extend(movement_nodes)
     selected.extend(unit_nodes)
     selected.append(norm_nodes[0])
