@@ -53,10 +53,36 @@ def unique_reserves(reserves):
     }
 
 
+def signed_payment_amount(row):
+    """Keep cash direction: payment +, refund -, reversal follows the original kind."""
+    amount = money(row.get("amount", 0))
+    kind = str(row.get("kind") or "payment").strip()
+    original_kind = str(row.get("original_kind") or row.get("originalKind") or "").strip() or None
+    if kind == "credit" or row.get("cash") is False:
+        return Decimal("0.00")
+    if amount < 0:
+        return amount
+    if kind == "refund" or (kind == "reversal" and original_kind == "payment"):
+        return -amount
+    if kind == "reversal" and original_kind == "refund":
+        return amount
+    if kind == "reversal" and original_kind == "credit":
+        return Decimal("0.00")
+    if kind == "reversal" and not original_kind:
+        raise AdapterInvariantError("reversal original kind is required")
+    return amount
+
+
 def unique_payments(payments):
     unique, duplicates, contradictions = _unique_by_id(payments)
     posted_ids = []
+    signed = {}
     seen = set()
+    rows_by_id = {}
+    for row in payments or []:
+        key = row.get("id")
+        if key not in rows_by_id:
+            rows_by_id[key] = row
     for row in payments or []:
         key = row.get("id")
         if key in seen or key not in unique:
@@ -68,7 +94,8 @@ def unique_payments(payments):
         if kind == "credit" or row.get("cash") is False:
             continue
         posted_ids.append(key)
-    paid = sum((unique[key] for key in posted_ids), Decimal("0.00"))
+        signed[key] = signed_payment_amount(row)
+    paid = sum((signed[key] for key in posted_ids), Decimal("0.00"))
     return {
         "paid": paid,
         "ids": tuple(unique),

@@ -390,6 +390,66 @@ class AdapterContractTests(unittest.TestCase):
         result = classify(snapshot)
         self.assertEqual(result["status"], "contradictory")
 
+    def test_payment_refund_and_reversals_keep_cash_sign(self):
+        payment = obligation_balance(
+            "1000.00",
+            [{"id": 1, "amount": "30.00", "posted": True, "kind": "payment"}],
+        )
+        self.assertEqual(payment["paid"], Decimal("30.00"))
+        self.assertEqual(payment["remainder"], Decimal("970.00"))
+
+        refund = obligation_balance(
+            "1000.00",
+            [
+                {"id": 1, "amount": "30.00", "posted": True, "kind": "payment"},
+                {"id": 2, "amount": "10.00", "posted": True, "kind": "refund"},
+            ],
+        )
+        self.assertEqual(refund["paid"], Decimal("20.00"))
+        self.assertEqual(refund["remainder"], Decimal("980.00"))
+
+        payment_reversal = obligation_balance(
+            "1000.00",
+            [
+                {"id": 1, "amount": "30.00", "posted": True, "kind": "payment"},
+                {
+                    "id": 2,
+                    "amount": "30.00",
+                    "posted": True,
+                    "kind": "reversal",
+                    "original_kind": "payment",
+                },
+            ],
+        )
+        self.assertEqual(payment_reversal["paid"], Decimal("0.00"))
+        self.assertEqual(payment_reversal["remainder"], Decimal("1000.00"))
+
+        refund_reversal = obligation_balance(
+            "1000.00",
+            [
+                {"id": 1, "amount": "30.00", "posted": True, "kind": "payment"},
+                {"id": 2, "amount": "10.00", "posted": True, "kind": "refund"},
+                {
+                    "id": 3,
+                    "amount": "10.00",
+                    "posted": True,
+                    "kind": "reversal",
+                    "original_kind": "refund",
+                },
+            ],
+        )
+        self.assertEqual(refund_reversal["paid"], Decimal("30.00"))
+        self.assertEqual(refund_reversal["remainder"], Decimal("970.00"))
+
+        signed_reversal = obligation_balance(
+            "1000.00",
+            [
+                {"id": 1, "amount": "30.00", "posted": True, "kind": "payment"},
+                {"id": 2, "amount": "-30.00", "posted": True, "kind": "reversal"},
+            ],
+        )
+        self.assertEqual(signed_reversal["paid"], Decimal("0.00"))
+
     def test_credit_correction_is_not_counted_as_cash_payment(self):
         balance = obligation_balance(
             "1000.00",

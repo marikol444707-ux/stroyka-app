@@ -462,6 +462,96 @@ class AdapterCollectTests(unittest.TestCase):
         self.assertNotEqual(projects["status"], "complete")
         self.assertNotEqual(projects["status"], "confirmed_empty")
 
+    def _project_a_payment_tables(self, operations):
+        tables = _tables()
+        tables["supplier_payment_documents"] = [{
+            "id": 1,
+            "company_id": 21,
+            "document_kind": "invoice",
+            "document_id": 18,
+            "project_name": "Объект А",
+        }]
+        tables["supplier_payment_operations"] = operations
+        tables["project_payments"] = [{
+            "id": 31,
+            "company_id": 21,
+            "amount": "30.00",
+            "date": "2026-12-22",
+            "project_name": "Объект А",
+        }]
+        return tables
+
+    def _operation(self, identity, kind, amount, reverses_id=None):
+        return {
+            "id": identity,
+            "company_id": 21,
+            "amount": amount,
+            "payment_date": "2026-12-22",
+            "kind": kind,
+            "document_kind": "invoice",
+            "document_id": 18,
+            "reverses_id": reverses_id,
+            "project_payment_id": 31 if kind == "payment" else None,
+            "reason": "Операция объекта А",
+        }
+
+    def test_collect_keeps_signed_cash_for_payment_refund_and_reversals(self):
+        from backend.features.ai_adapter.collect import collect_ledger
+        from backend.features.ai_adapter.invariants import obligation_balance
+
+        payment_groups = collect_groups(
+            FakeCursor(self._project_a_payment_tables([
+                self._operation(1, "payment", "30.00"),
+            ])),
+            company_id=21, project_id=8, role="директор", as_of="2026-12-25",
+        )
+        self.assertEqual([row["amount"] for row in payment_groups["payments"]["records"]], ["30.00"])
+        paid = obligation_balance("100.00", collect_ledger(payment_groups)["payments"])
+        self.assertEqual(str(paid["paid"]), "30.00")
+
+        refund_groups = collect_groups(
+            FakeCursor(self._project_a_payment_tables([
+                self._operation(1, "payment", "30.00"),
+                self._operation(2, "refund", "10.00"),
+            ])),
+            company_id=21, project_id=8, role="директор", as_of="2026-12-25",
+        )
+        self.assertEqual(
+            [row["amount"] for row in refund_groups["payments"]["records"]],
+            ["30.00", "-10.00"],
+        )
+        paid = obligation_balance("100.00", collect_ledger(refund_groups)["payments"])
+        self.assertEqual(str(paid["paid"]), "20.00")
+
+        reversed_payment = collect_groups(
+            FakeCursor(self._project_a_payment_tables([
+                self._operation(1, "payment", "30.00"),
+                self._operation(2, "reversal", "30.00", reverses_id=1),
+            ])),
+            company_id=21, project_id=8, role="директор", as_of="2026-12-25",
+        )
+        self.assertEqual(
+            [row["amount"] for row in reversed_payment["payments"]["records"]],
+            ["30.00", "-30.00"],
+        )
+        paid = obligation_balance("100.00", collect_ledger(reversed_payment)["payments"])
+        self.assertEqual(str(paid["paid"]), "0.00")
+
+        reversed_refund = collect_groups(
+            FakeCursor(self._project_a_payment_tables([
+                self._operation(1, "payment", "30.00"),
+                self._operation(2, "refund", "10.00"),
+                self._operation(3, "reversal", "10.00", reverses_id=2),
+            ])),
+            company_id=21, project_id=8, role="директор", as_of="2026-12-25",
+        )
+        self.assertEqual(
+            [row["amount"] for row in reversed_refund["payments"]["records"]],
+            ["30.00", "-10.00", "10.00"],
+        )
+        paid = obligation_balance("100.00", collect_ledger(reversed_refund)["payments"])
+        self.assertEqual(str(paid["paid"]), "30.00")
+
     def test_documents_do_not_cross_companies_with_the_same_project_name(self):
         groups = collect_groups(
             FakeCursor(_tables()), company_id=21, project_id=8, role="директор", as_of="2026-12-25"

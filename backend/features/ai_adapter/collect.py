@@ -224,6 +224,7 @@ def collect_ledger(groups):
             "amount": row.get("amount"),
             "posted": row.get("posted"),
             "kind": kind,
+            "original_kind": row.get("original_kind"),
         })
     return {
         "obligation": obligation if obligation_confirmed else None,
@@ -856,11 +857,12 @@ def _collect_payments(cur, company_id, project_id, role, as_of, project_name):
             records.append({
                 "id": "spo-" + str(row.get("id")),
                 "company_id": row.get("company_id"),
-                "amount": str(abs(cash).quantize(Decimal("0.01"))),
+                "amount": str(cash.quantize(Decimal("0.01"))),
                 "posted": True,
                 "allocated": row.get("id") in allocated_ids or bool(row.get("document_id")),
                 "date": _as_text(row.get("payment_date")),
                 "kind": kind,
+                "original_kind": original_kind,
                 "cash": True,
                 "project_id": resolved_project,
             })
