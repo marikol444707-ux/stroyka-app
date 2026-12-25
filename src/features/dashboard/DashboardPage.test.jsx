@@ -248,3 +248,82 @@ test('foreman shortcuts are limited to the objects from the existing active-proj
   fireEvent.click(within(group).getByRole('button',{name:'Журнал работ'}));
   expect(setExpandedProject.mock.calls).toEqual([[12]]);
 });
+
+test.each([false,true])('estimator opens the existing estimate workspace and exact project tabs (mobile: %s)', isMobile => {
+  const setExpandedProject = jest.fn();
+  const setActiveProjectTab = jest.fn();
+  const setActiveTabGroup = jest.fn();
+  const setEstimatesTab = jest.fn();
+  const setSelectedEstimate = jest.fn();
+  const navigateTo = jest.fn(page => {
+    if (page === 'projects') {
+      setExpandedProject(null);
+      setActiveTabGroup('object');
+      setActiveProjectTab('Общее');
+    }
+  });
+  render(<DashboardPage ui={{C:{},isMobile}} data={{initialDataLoaded:true,user:{role:'сметчик'},projects:[
+    {id:17,name:'Корпус',status:'В работе'},
+    {id:48,name:'Корпус',status:'В работе'},
+    {id:61,name:'Архив',archived:true,status:'Завершён'},
+  ]}} actions={{navigateTo,setExpandedProject,setActiveProjectTab,setActiveTabGroup,setEstimatesTab,setSelectedEstimate,
+    canAccess:page=>['estimates','projects'].includes(page)}}/>);
+
+  const registry = within(screen.getByRole('navigation',{name:'Рабочие разделы сметчика'}));
+  fireEvent.click(registry.getByRole('button',{name:'Сметы'}));
+  expect(navigateTo.mock.calls).toEqual([['estimates']]);
+  expect(setEstimatesTab.mock.calls).toEqual([['list']]);
+  expect(setSelectedEstimate).not.toHaveBeenCalled();
+
+  const groups = screen.getAllByRole('group',{name:'Сметы объекта: Корпус'});
+  expect(groups).toHaveLength(2);
+  expect(screen.queryByRole('group',{name:'Сметы объекта: Архив'})).not.toBeInTheDocument();
+  expect(within(groups[0]).getAllByRole('button').map(button=>button.textContent))
+    .toEqual(['Обмеры','Сверки смет','Сверка ЖПР']);
+  for (const [group, label, id, tab, tabGroup] of [
+    [groups[1], 'Обмеры', 48, 'Проект / Обмеры', 'object'],
+    [groups[0], 'Сверки смет', 17, 'Сверки смет', 'work'],
+    [groups[1], 'Сверка ЖПР', 48, 'Сверка ЖПР', 'work'],
+  ]) {
+    const previousNavigationCount = navigateTo.mock.calls.length;
+    fireEvent.click(within(group).getByRole('button',{name:label}));
+    expect(navigateTo.mock.calls.slice(previousNavigationCount)).toEqual([['projects']]);
+    expect(setExpandedProject.mock.calls.slice(-2)).toEqual([[null],[id]]);
+    expect(setActiveProjectTab.mock.calls.slice(-2)).toEqual([['Общее'],[tab]]);
+    expect(setActiveTabGroup.mock.calls.slice(-2)).toEqual([['object'],[tabGroup]]);
+  }
+  expect(screen.queryByRole('navigation',{name:'Снабжение по объектам'})).not.toBeInTheDocument();
+});
+
+test('estimator shortcuts follow the current company role and existing page permissions independently', () => {
+  const actions = {navigateTo:jest.fn(),setExpandedProject:jest.fn(),setActiveProjectTab:jest.fn(),
+    setActiveTabGroup:jest.fn(),setEstimatesTab:jest.fn(),canAccess:jest.fn(()=>true)};
+  const view = (role,companyContext) => <DashboardPage ui={{C:{}}}
+    data={{initialDataLoaded:true,user:{role},companyContext,projects:[{id:5,name:'Тестовый объект',status:'В работе'}]}}
+    actions={actions}/>;
+  const {rerender} = render(view('директор',{mode:'company',selectedCompany:{role:'сметчик'}}));
+  const nav = () => screen.queryByRole('navigation',{name:'Рабочие разделы сметчика'});
+  const group = () => screen.queryByRole('group',{name:'Сметы объекта: Тестовый объект'});
+  expect(nav()).toBeInTheDocument();
+  expect(group()).toBeInTheDocument();
+
+  actions.canAccess.mockImplementation(page=>page==='estimates');
+  rerender(view('сметчик'));
+  expect(nav()).toBeInTheDocument();
+  expect(group()).not.toBeInTheDocument();
+  actions.canAccess.mockImplementation(page=>page==='projects');
+  rerender(view('сметчик'));
+  expect(nav()).not.toBeInTheDocument();
+  expect(group()).toBeInTheDocument();
+
+  actions.canAccess.mockReturnValue(true);
+  for (const [role,context] of [
+    ['сметчик',{loading:true}], ['сметчик',{mode:'all_companies'}],
+    ['сметчик',{mode:'company',selectedCompany:{role:'бухгалтер'}}], ['прораб',undefined],
+    ['директор',undefined],
+  ]) {
+    rerender(view(role,context));
+    expect(nav()).not.toBeInTheDocument();
+    expect(group()).not.toBeInTheDocument();
+  }
+});
