@@ -23,7 +23,7 @@ class CustomerKsVolumesPostgresTest(unittest.TestCase):
     def setUp(self):
         from ..customer_cabinet.test_extra_works_postgres import CustomerExtraWorksTests
         CustomerExtraWorksTests.prepare_customer_contracts(self)
-        migration = import_module("migrations.versions.0177_customer_ks2_volumes")
+        migration = import_module("migrations.versions.0178_customer_ks2_volumes")
         if not self.sql("SELECT to_regclass('public.customer_ks2_volumes')")[0][0]:
             with patch.object(migration.op, "execute", self.sql):
                 migration.upgrade()
