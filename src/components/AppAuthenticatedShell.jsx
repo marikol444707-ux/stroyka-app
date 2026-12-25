@@ -16,12 +16,27 @@ import AppOverlayLayer from './AppOverlayLayer';
 import AppProjectEditModals from './AppProjectEditModals';
 import AppSecondaryPages from './AppSecondaryPages';
 import AppSidebar from './AppSidebar';
+import { peopleMenuTabs } from './AppMenuItems';
 import AppWorkflowModals from './AppWorkflowModals';
 import ImagePreviewModal from './ImagePreviewModal';
 import MobileBottomNav from './MobileBottomNav';
 import PreviewModal from './PreviewModal';
 import ProjectSitePublicationPage from './ProjectSitePublicationPage';
 import PublicSitePage from './PublicSitePage';
+
+function PeopleWorkspaceNav({ activePage, menuItems, navigateTo, theme }) {
+  const tabs = peopleMenuTabs(menuItems);
+  if (tabs.length < 2 || !tabs.some(tab => tab.id === activePage) || typeof navigateTo !== 'function') return null;
+  return (
+    <nav aria-label="Разделы «Люди»" style={{display:'flex',flexWrap:'wrap',gap:8,marginBottom:16}}>
+      {tabs.map(tab => {
+        const active = tab.id === activePage;
+        return <button key={tab.id} type="button" aria-current={active?'page':undefined} onClick={()=>{if (!active) navigateTo(tab.id);}}
+          style={{minHeight:44,padding:'8px 16px',borderRadius:10,border:'1px solid '+(active?theme.accent:theme.border),background:active?theme.accent:theme.bgWhite,color:active?'#fff':theme.text,fontWeight:700,cursor:'pointer'}}>{tab.label}</button>;
+      })}
+    </nav>
+  );
+}
 
 function SiteWorkspace({ role, projectSiteProps }) {
   const canEditPublication = ['директор', 'зам_директора', 'system_owner', 'platform_admin'].includes(role);
@@ -156,6 +171,7 @@ export default function AppAuthenticatedShell({
         <MaxAppReturnBar {...(maxAppReturnProps || {})} isMobile={isMobile} insetTop={activePage==='dashboard'} />
         <div className="app-scroll-content" style={{backgroundColor:activePage==='dashboard'?'#0b1120':theme.bg,paddingTop:activePage==='dashboard'?0:(isMobile?'16px':'24px'),paddingRight:`calc(${activePage==='dashboard'?'0px':(isMobile?'16px':'24px')} + var(--safe-right))`,paddingBottom:activePage==='dashboard'?'0px':(isMobile?'16px':'calc(24px + var(--safe-bottom))'),paddingLeft:`calc(${activePage==='dashboard'?'0px':(isMobile?'16px':'24px')} + var(--safe-left))`,scrollPaddingBottom:isMobile?'16px':undefined}}>
           <React.Suspense fallback={pageFallback}>
+            <PeopleWorkspaceNav activePage={activePage} menuItems={headerProps?.menuItems} navigateTo={headerProps?.navigateTo} theme={theme}/>
             {activePage === 'dashboard' && <DashboardPage {...(dashboardProps || {})} />}
             {activePage === 'projects' && canOpenProjects && <ProjectsPage ctx={projectsPageContext} />}
             {activePage === 'site' && <SiteWorkspace role={headerProps?.user?.role} projectSiteProps={projectSiteProps} />}

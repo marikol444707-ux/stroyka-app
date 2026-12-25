@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { buildAppMenuItems, groupMenuItems } from './AppMenuItems';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { buildAppMenuItems, groupMenuItems, isMenuItemActive, peopleMenuTabs, menuPageLabel } from './AppMenuItems';
 import MobileMenuSheet from './MobileMenuSheet';
 import { ROLES } from '../constants/roles';
 
@@ -19,7 +19,11 @@ test('director items stay inside the short menu groups and do not add pages', ()
   expect(groups.find(group => group.label === 'Работа').items.map(item => item.label)).toEqual([
     'Главная', 'Объекты', 'Сметы', 'Поручения',
   ]);
-  expect(groups.find(group => group.label === 'Люди').items.map(item => item.id)).toEqual(['personnel', 'users']);
+  const people = groups.find(group => group.label === 'Люди').items;
+  expect(people).toHaveLength(1);
+  expect(people[0]).toMatchObject({id:'personnel',label:'Люди',pageIds:['personnel','users']});
+  expect(isMenuItemActive(people[0], 'users')).toBe(true);
+  expect(groups.flatMap(group => group.items.flatMap(item => item.pageIds || [item.id])).sort()).toEqual(items.map(item => item.id).sort());
   expect(groups.find(group => group.label === 'Продажи').items.map(item => item.id)).toEqual(['crm', 'site']);
   expect(items.map(item => item.id)).not.toContain('weather');
   expect(items.map(item => item.id).sort()).toEqual(
@@ -33,5 +37,33 @@ test('the mobile menu sheet uses the same groups', () => {
   expect(screen.getByText('Снабжение и склад')).toBeInTheDocument();
   expect(screen.getByText('Люди')).toBeInTheDocument();
   expect(screen.getByText('Продажи')).toBeInTheDocument();
-  expect(screen.getByText('Пользователи')).toBeInTheDocument();
+  expect(screen.getByRole('button', {name:'Люди'})).toBeInTheDocument();
+  expect(screen.queryByRole('button', {name:'Пользователи'})).not.toBeInTheDocument();
+});
+
+test('the legacy users route highlights the single people entry on mobile', () => {
+  const items = buildAppMenuItems().filter(item => ['personnel','users'].includes(item.id));
+  const navigateTo = jest.fn();
+  const close = jest.fn();
+  render(<MobileMenuSheet showMobileMenu menuItems={items} activePage="users" navigateTo={navigateTo} setShowMobileMenu={close}/>);
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  const people = screen.getByRole('button', {name:'Люди'});
+  expect(people).toHaveAttribute('aria-current','page');
+  expect(people).toHaveStyle({gridColumn:'1 / -1'});
+  fireEvent.click(people);
+  expect(navigateTo).toHaveBeenCalledWith('personnel');
+  expect(close).toHaveBeenCalledWith(false);
+});
+
+test('people navigation retains only pages present in the filtered role menu', () => {
+  const original = buildAppMenuItems();
+  const personnel = original.filter(item => item.id === 'personnel');
+  expect(peopleMenuTabs(personnel)).toEqual([{id:'personnel',label:'Сотрудники'}]);
+  expect(groupMenuItems(personnel)[0].items[0].pageIds).toEqual(['personnel']);
+  expect(peopleMenuTabs([])).toEqual([]);
+  // Preserve the existing users destination even if it is the only permitted page.
+  const users = original.filter(item => item.id === 'users');
+  expect(groupMenuItems(users)[0].items[0]).toMatchObject({id:'users',label:'Люди',pageIds:['users']});
+  expect(menuPageLabel(original,'users')).toBe('Люди');
+  expect(menuPageLabel(original,'personnel')).toBe('Люди');
 });

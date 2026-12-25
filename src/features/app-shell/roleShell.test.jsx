@@ -119,7 +119,9 @@ test('director and deputy menus use the same short groups without new pages', ()
     ['Работа', 'Снабжение и склад', 'Деньги', 'Люди', 'Продажи', 'Прочее'].forEach(label => {
       expect(menu).toHaveTextContent(label);
     });
-    expect(within(menu).getByRole('button', { name: 'Пользователи' })).toBeInTheDocument();
+    expect(within(menu).getAllByRole('button', { name: 'Люди' })).toHaveLength(1);
+    expect(within(menu).queryByRole('button', { name: 'Пользователи' })).not.toBeInTheDocument();
+    expect(within(menu).queryByRole('button', { name: 'Персонал' })).not.toBeInTheDocument();
     expect(menu.textContent).not.toContain('Погода');
     cleanup();
   });
