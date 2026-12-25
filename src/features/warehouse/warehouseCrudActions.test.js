@@ -111,8 +111,44 @@ test('applyWarehouseMovement keeps only unprocessed rows after a partial server 
       expect.objectContaining({name: 'Грунт', quantity: 2, unit: 'кг', requestId: expect.any(String)}),
     ],
     saveError: expect.stringContaining('Перемещено позиций: 1'),
+    date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
   }));
   expect(global.alert).not.toHaveBeenCalled();
+});
+
+test('applyWarehouseMovement keeps the original date and requestId after a lost response', async () => {
+  const posts = [];
+  global.fetch = jest.fn(async (_url, options) => {
+    posts.push(JSON.parse(options.body));
+    throw new Error('Failed to fetch');
+  });
+  const setNewMovement = jest.fn();
+  const draft = {
+    fromLocation: 'Основной склад', toLocation: 'Объект 1', notes: '',
+    selectedMaterials: [{name: 'Кабель', quantity: 20, unit: 'м'}],
+  };
+  const first = createWarehouseCrudActions({
+    API: '/api', editingItem: null, refreshData: jest.fn(), setEditingItem: jest.fn(),
+    setNewTool: jest.fn(), setShowForm: jest.fn(), newMovement: draft, notify: jest.fn(),
+    setNewMovement, user: {name: 'Кладовщик'},
+  });
+
+  await first.applyWarehouseMovement();
+  const retained = setNewMovement.mock.calls.map(call => call[0]).filter(value => value?.date && value?.selectedMaterials?.[0]?.requestId).pop();
+  expect(retained.date).toBe(posts[0].date);
+  expect(retained.selectedMaterials[0].requestId).toBe(posts[0].requestId);
+
+  const retry = createWarehouseCrudActions({
+    API: '/api', editingItem: null, refreshData: jest.fn(), setEditingItem: jest.fn(),
+    setNewTool: jest.fn(), setShowForm: jest.fn(), newMovement: retained, notify: jest.fn(),
+    setNewMovement: jest.fn(), user: {name: 'Кладовщик'},
+  });
+  global.fetch = jest.fn(async (_url, options) => {
+    posts.push(JSON.parse(options.body));
+    return {ok: true, json: async () => ({id: 17})};
+  });
+  await retry.applyWarehouseMovement();
+  expect(posts[1]).toMatchObject({requestId: posts[0].requestId, date: posts[0].date});
 });
 
 test('applyWarehouseMovement sends a stable requestId and does not trust a client responsible name', async () => {
@@ -165,6 +201,8 @@ test('applyWarehouseMovement reports a rejected operation and keeps the draft', 
   expect(result).toEqual({success: false});
   expect(setNewMovement).toHaveBeenCalledWith(expect.objectContaining({
     saveError: 'Используйте распределение конкретной партии',
+    date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    selectedMaterials: [expect.objectContaining({name: 'Кабель', requestId: expect.any(String)})],
   }));
   expect(global.alert).not.toHaveBeenCalled();
   expect(refreshData).not.toHaveBeenCalled();

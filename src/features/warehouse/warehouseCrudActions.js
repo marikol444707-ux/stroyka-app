@@ -253,16 +253,16 @@ export const createWarehouseCrudActions = ({
     const refreshWarehouse = async () => {
       try { await refreshData(); } catch (_error) { /* Operation result remains authoritative. */ }
     };
-    const movementError = (message, selectedMaterials = newMovement.selectedMaterials) => {
-      setNewMovement({ ...newMovement, selectedMaterials, saveError: message });
-      return { success: false };
-    };
-    if (!newMovement.toLocation) return movementError('Выберите куда переместить');
     const selected = (newMovement.selectedMaterials||[]).map(item => ({
       ...item,
       requestId: item.requestId || movementRequestId(),
     }));
     const movementDate = newMovement.date || new Date().toISOString().split('T')[0];
+    const movementError = (message, selectedMaterials = selected) => {
+      setNewMovement({ ...newMovement, date: movementDate, selectedMaterials, saveError: message });
+      return { success: false };
+    };
+    if (!newMovement.toLocation) return movementError('Выберите куда переместить');
     if (selected.length===0) return movementError('Выберите материалы');
     if (selected.some(item => !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0)) {
       return movementError('Укажите положительное количество для каждого выбранного материала');
