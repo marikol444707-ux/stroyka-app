@@ -89,3 +89,10 @@ test('assignment payload adds and removes one object without duplicating names',
   expect(staffAssignmentPayload(row, 'Школа', { assign: true }).assignedProjects).toEqual(['Школа', 'Сад']);
   expect(staffAssignmentPayload(row, 'Сад', { assign: false }).assignedProjects).toEqual(['Школа']);
 });
+
+test('unlinked staff transfer sends only the new primary object', () => {
+  const row = staff[2];
+  expect(staffHasActiveCompanyBinding(row)).toBe(false);
+  expect(staffAssignmentPayload(row, 'Сад', { assign: true }).assignedProjects).toEqual(['Сад']);
+  expect(staffAssignmentPayload(row, 'Школа', { assign: false }).assignedProjects).toEqual([]);
+});

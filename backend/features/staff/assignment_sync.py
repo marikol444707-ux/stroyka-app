@@ -62,6 +62,80 @@ def exact_company_project_names(cur, company_id, names):
     return requested
 
 
+def lock_staff_assignment_targets(cur, company_id, staff_id):
+    """Lock linked account rows before the staff card, matching /users updates."""
+    cur.execute(
+        """SELECT id
+             FROM public.staff
+            WHERE id=%s AND company_id=%s
+              AND company_scope_verified IS TRUE""",
+        (staff_id, company_id),
+    )
+    if _row_value(cur.fetchone(), "id", 0) is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Сотрудник не найден в выбранной компании",
+        )
+    cur.execute(
+        """SELECT user_id
+             FROM public.user_company_roles
+            WHERE company_id=%s AND staff_id=%s
+              AND COALESCE(active, TRUE)=TRUE
+            ORDER BY id DESC
+            LIMIT 1""",
+        (company_id, staff_id),
+    )
+    user_id = _row_value(cur.fetchone(), "user_id", 0)
+    if user_id:
+        cur.execute(
+            "SELECT id FROM public.users WHERE id=%s FOR UPDATE",
+            (user_id,),
+        )
+        if _row_value(cur.fetchone(), "id", 0) is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Связанный аккаунт сотрудника не найден",
+            )
+        cur.execute(
+            """SELECT id
+                 FROM public.user_company_roles
+                WHERE user_id=%s
+                ORDER BY active DESC, id DESC
+                FOR UPDATE""",
+            (user_id,),
+        )
+        cur.fetchall()
+    cur.execute(
+        """SELECT id
+             FROM public.staff
+            WHERE id=%s AND company_id=%s
+              AND company_scope_verified IS TRUE
+            FOR UPDATE""",
+        (staff_id, company_id),
+    )
+    if _row_value(cur.fetchone(), "id", 0) is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Сотрудник не найден в выбранной компании",
+        )
+    if user_id:
+        cur.execute(
+            """SELECT user_id
+                 FROM public.user_company_roles
+                WHERE company_id=%s AND staff_id=%s
+                  AND COALESCE(active, TRUE)=TRUE
+                ORDER BY id DESC
+                LIMIT 1""",
+            (company_id, staff_id),
+        )
+        if _row_value(cur.fetchone(), "user_id", 0) != user_id:
+            raise HTTPException(
+                status_code=409,
+                detail="Связь сотрудника с аккаунтом изменилась",
+            )
+    return user_id
+
+
 def staff_primary_project(cur, company_id, staff_id):
     cur.execute(
         """SELECT COALESCE(project, '') AS project
@@ -133,6 +207,7 @@ def apply_staff_assignment_change(
     system_role=None,
     actor=None,
     revoke_sessions=None,
+    requires_2fa=None,
 ):
     primary_before = staff_primary_project(cur, company_id, staff_id)
     previous = current_staff_assignment_names(
@@ -183,6 +258,7 @@ def apply_staff_assignment_change(
         )
         shared = bool(_row_value(membership, "shared", 6))
         user_company_id = _row_value(membership, "user_company_id", 4)
+        role_requires_2fa = bool(callable(requires_2fa) and requires_2fa(next_role))
         if not shared and user_company_id == company_id:
             primary = next_primary_project("", names)
             project_id = None
@@ -197,12 +273,21 @@ def apply_staff_assignment_change(
             cur.execute(
                 """UPDATE public.users
                       SET role=%s, project_id=%s, project_name=%s,
-                          assigned_projects=%s::jsonb, assigned_packages=%s::jsonb
+                          assigned_projects=%s::jsonb, assigned_packages=%s::jsonb,
+                          two_factor_required=two_factor_required OR %s
                     WHERE id=%s""",
-                (next_role, project_id, primary, _json_list(names), _json_list(packages), user_id),
+                (
+                    next_role, project_id, primary, _json_list(names), _json_list(packages),
+                    role_requires_2fa, user_id,
+                ),
             )
             if next_role != current_role and callable(revoke_sessions):
                 revoke_sessions(cur, user_id)
+        elif shared and role_requires_2fa:
+            cur.execute(
+                "UPDATE public.users SET two_factor_required=TRUE WHERE id=%s",
+                (user_id,),
+            )
     elif len(names) > 1:
         raise HTTPException(
             status_code=400,

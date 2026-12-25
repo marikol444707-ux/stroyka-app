@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from typing import Optional
 
 try:
-    from backend.auth import hash_password, _revoke_user_sessions
+    from backend.auth import hash_password, _revoke_user_sessions, _role_requires_2fa
     from backend.features.personal_data.masking import (
         PURPOSE_ACTIONS,
         access_description,
@@ -31,9 +31,12 @@ try:
         current_staff_assignment_names,
         remember_removed_project_assignments,
     )
-    from backend.features.staff.assignment_sync import apply_staff_assignment_change
+    from backend.features.staff.assignment_sync import (
+        apply_staff_assignment_change,
+        lock_staff_assignment_targets,
+    )
 except ModuleNotFoundError:
-    from auth import hash_password, _revoke_user_sessions
+    from auth import hash_password, _revoke_user_sessions, _role_requires_2fa
     from features.personal_data.masking import (
         PURPOSE_ACTIONS,
         access_description,
@@ -44,7 +47,10 @@ except ModuleNotFoundError:
         current_staff_assignment_names,
         remember_removed_project_assignments,
     )
-    from features.staff.assignment_sync import apply_staff_assignment_change
+    from features.staff.assignment_sync import (
+        apply_staff_assignment_change,
+        lock_staff_assignment_targets,
+    )
 
 
 class StaffModel(BaseModel):
@@ -984,7 +990,7 @@ def register_staff_module(app, deps):
             if actor is None:
                 raise HTTPException(status_code=403, detail="Недостаточно прав для сотрудников")
             company_id = actor["companyId"]
-            _exact_staff(cur, company_id, staff_id, lock="update")
+            lock_staff_assignment_targets(cur, company_id, staff_id)
             result = apply_staff_assignment_change(
                 cur,
                 company_id,
@@ -994,6 +1000,7 @@ def register_staff_module(app, deps):
                 system_role=data.systemRole,
                 actor=actor,
                 revoke_sessions=_revoke_user_sessions,
+                requires_2fa=_role_requires_2fa,
             )
             conn.commit()
             log_audit(

@@ -171,7 +171,13 @@ export default function ProjectTeamPanel({
           >
             <option value="">Назначить сотрудника</option>
             {candidates.map(row => (
-              <option key={row.id} value={row.id}>{staffDisplayName(row)}</option>
+              <option key={row.id} value={row.id}>
+                {staffDisplayName(row) + (
+                  !staffHasActiveCompanyBinding(row) && String(row.project || '').trim()
+                    ? ' · сейчас: ' + String(row.project).trim()
+                    : ''
+                )}
+              </option>
             ))}
           </select>
           <button

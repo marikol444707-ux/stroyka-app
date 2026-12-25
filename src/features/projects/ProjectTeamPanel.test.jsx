@@ -99,6 +99,31 @@ test('director can assign and remove a team member from the object card', async 
   await waitFor(() => expect(refreshData).toHaveBeenCalledWith('projects', { afterWrite: true }));
 });
 
+test('unlinked staff already on another object are transferred with one project', async () => {
+  const refreshData = jest.fn().mockResolvedValue(undefined);
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ ok: true }) }));
+  const unlinked = {
+    id: 7, companyId: 2, name: 'Карточка без входа', role: 'мастер', project: 'Сад', status: 'Активен',
+  };
+  render(<ProjectTeamPanel
+    C={{}}
+    project={project}
+    staff={[...staff, unlinked]}
+    companyId={2}
+    canManage
+    actorRole="директор"
+    API="/api"
+    refreshData={refreshData}
+  />);
+  expect(screen.getByRole('option', { name: 'Карточка без входа · сейчас: Сад' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Сотрудник для назначения на объект'), { target: { value: '7' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Добавить в команду' }));
+  const assigned = JSON.parse(fetch.mock.calls[0][1].body);
+  expect(assigned.assignedProjects).toEqual(['Школа']);
+  expect(assigned.systemRole).toBeUndefined();
+  await waitFor(() => expect(refreshData).toHaveBeenCalledWith('projects', { afterWrite: true }));
+});
+
 test('overview desktop and mobile keep company isolation and skip name-based role binding', () => {
   const { rerender } = render(<ProjectOverviewTab project={project} ctx={overviewCtx()} />);
   expect(screen.getByRole('region', { name: 'Команда объекта' })).toBeInTheDocument();

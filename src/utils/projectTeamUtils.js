@@ -47,15 +47,17 @@ export const staffCurrentProjectNames = (row = {}) => uniqueNames([
 ]);
 
 export const staffAssignmentPayload = (row = {}, projectName, {assign = true} = {}) => {
-  const current = staffHasActiveCompanyBinding(row)
+  const linked = staffHasActiveCompanyBinding(row);
+  const current = linked
     ? uniqueNames(listField(row, 'accessAssignedProjects', 'access_assigned_projects').length
       ? listField(row, 'accessAssignedProjects', 'access_assigned_projects')
       : [row.project])
     : uniqueNames([row.project]);
   const name = String(projectName || '').trim();
-  const assignedProjects = assign
-    ? uniqueNames([...current, name])
-    : current.filter(item => item !== name);
+  // Cards without login keep a single primary object; adding them here transfers that object.
+  const assignedProjects = !linked
+    ? (assign ? uniqueNames([name]) : current.filter(item => item !== name))
+    : (assign ? uniqueNames([...current, name]) : current.filter(item => item !== name));
   return {
     assignedProjects,
     assignedPackages: staffHasActiveCompanyBinding(row)

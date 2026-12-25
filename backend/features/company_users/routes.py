@@ -166,12 +166,17 @@ def register_company_users(app,deps):
         elif requires_2fa(role):
             cur.execute('UPDATE users SET two_factor_required=TRUE WHERE id=%s',(user_id,))
         staff_id = membership.get('staff_id')
-        previous_assignments = (
-            current_staff_assignment_names(
+        previous_assignments = []
+        if staff_id:
+            cur.execute(
+                '''SELECT id FROM staff
+                    WHERE id=%s AND company_id=%s AND company_scope_verified IS TRUE
+                    FOR UPDATE''',
+                (staff_id, company),
+            )
+            previous_assignments = current_staff_assignment_names(
                 cur, company, staff_id, staff_primary_project(cur, company, staff_id)
             )
-            if staff_id else []
-        )
         save_membership(cur,user_id,company,role,names,packages,active,membership)
         if staff_id:
             sync_staff_card_assignments(
