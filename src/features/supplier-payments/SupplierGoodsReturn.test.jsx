@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import SupplierGoodsReturn, {MainWarehouseReturn} from './SupplierGoodsReturn';
+import {confirmedSettlement} from './returnConfirmation';
 
 jest.mock('../../utils/commandUuid', () => ({commandUuid:()=> 'aaf39fd9-1f8e-4571-84fe-ac1e4ccdee12'}));
 const original = global.fetch;
@@ -20,6 +21,13 @@ async function open(card) {
   await screen.findByText(/Доступно к возврату/);
   return refresh;
 }
+
+test('warehouse replacement receipt is confirmed without a financial amount',()=>{
+  const note = {id:8, documentNumber:'В-1', documentDate:'2026-12-15', quantity:'2', adjusted:false};
+  expect(confirmedSettlement({id:8, kind:'replace', status:'replaced', stockUnchanged:false}, note, 'replace_receive')).toBe(true);
+  expect(confirmedSettlement({id:8, kind:'replace', status:'replaced', stockUnchanged:false, amount:'200.00'}, note, 'replace_receive')).toBe(true);
+  expect(confirmedSettlement({id:8, kind:'replace', status:'awaiting_replacement', stockUnchanged:true}, note, 'replace_receive')).toBe(false);
+});
 
 test('return card shows goods movement separately from settlement',async()=>{
   await open({...pending, items:[{...row, goodsMovement:'handed', stockReduced:true,

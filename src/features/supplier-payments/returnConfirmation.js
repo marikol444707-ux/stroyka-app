@@ -29,14 +29,15 @@ export function confirmedReturn(data, note, main) {
 }
 
 export function confirmedSettlement(data, note, kind) {
-  if (!recordId(data?.id) || data.id !== note.id || !decimal(note.amount) ||
-      !decimal(data.amount) || normalized(data.amount) !== normalized(note.amount)) return false;
-  if (kind === 'refund_cash') {
-    return data.kind === 'refund' && data.status === 'refunded' && data.nonCash === false &&
-      data.stockUnchanged === true && recordId(data.operationId);
-  }
+  if (!recordId(data?.id) || data.id !== note?.id) return false;
   if (kind === 'replace_receive') {
     return data.kind === 'replace' && data.status === 'replaced' && data.stockUnchanged === false;
+  }
+  if (!decimal(note.amount) || !decimal(data.amount) ||
+      normalized(data.amount) !== normalized(note.amount)) return false;
+  if (kind === 'refund_cash') {
+    return data.kind === 'refund' && data.status === 'refunded' && data.nonCash === false &&
+      data.stockUnchanged === true && (recordId(data.operationId) || recordId(data.projectPaymentId));
   }
   if (kind === 'replace') {
     return data.kind === 'replace' && data.status === 'awaiting_replacement' &&

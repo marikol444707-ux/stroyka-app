@@ -86,5 +86,9 @@ def require_remaining_after_return(cur, company, receipt, requested):
         WHERE h.company_id=%s AND h.source_invoice_id=%s AND h.source_type='supplier_return'
         GROUP BY d.id,d.received_quantity""", (company,receipt))
     row = cur.fetchone()
-    if row and outbound_from_receipt(cur,company,receipt) + Decimal(str(requested)) > row['received'] - row['returned']:
+    if not row:
+        return
+    from ..supplier_payments.goods_return_settlement import replaced_quantity
+    restored = replaced_quantity(cur, company, 'delivery', receipt=receipt)
+    if outbound_from_receipt(cur,company,receipt) + Decimal(str(requested)) > row['received'] - row['returned'] + restored:
         raise HTTPException(409, 'По этой накладной недостаточно материала после возврата поставщику')

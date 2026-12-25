@@ -160,7 +160,9 @@ def _load(cur, row, writing, finance):
                           WHERE rev.company_id=t.company_id AND rev.reverses_id=c.operation_id)
         WHERE t.company_id=%s AND t.delivery_id=%s ORDER BY t.id""", (row['company_id'],row['id']))
     previous = cur.fetchall()
+    from ..supplier_payments.goods_return_settlement import replaced_quantity
     qty = sum((v['quantity'] for v in previous),Decimal(0))
+    qty -= replaced_quantity(cur, row['company_id'], 'delivery', receipt=row['receipt_id'], delivery=row['id'])
     stock, source_left = _stock(cur,row,writing)
     available = max(Decimal(0), min(source_left-qty, Decimal(str(stock['quantity'] or 0)))) if stock else Decimal(0)
     if writing:

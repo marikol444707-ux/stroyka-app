@@ -10,6 +10,7 @@ from .engine import execute_in_transaction
 from .goods_return_schema import settlements_ready
 from .mixed_payments import resolve_if_bound, validate_dispatch
 from .settlements import credits
+from .statuses import payment_status_eligible
 from . import reads
 from ..warehouse_distribution.service import exact_stock_quantity
 from ..warehouse_history.clock import movement_timestamp
@@ -37,6 +38,12 @@ def project_item(item, settlement, finance):
     adjusted = bool(item.get('adjusted'))
     kind = (settlement or {}).get('kind')
     status = (settlement or {}).get('status')
+    # A reversed credit restores the debt; a leftover credited/awaiting_cash row
+    # must not keep the card settled or hide the next settlement action.
+    if settlement and not adjusted and status in ('credited', 'awaiting_cash'):
+        settlement = None
+        kind = None
+        status = None
     if not status:
         status = 'credited' if adjusted else 'pending'
         kind = 'credit' if adjusted else 'pending'
@@ -51,6 +58,28 @@ def project_item(item, settlement, finance):
         if settlement.get('document_number'):
             item['settlementDocument'] = settlement['document_number']
     return item
+
+
+def replaced_quantity(cur, company, source_kind, *, receipt=None, delivery=None, line_index=None):
+    if not settlements_ready(cur):
+        return Decimal(0)
+    if source_kind == 'delivery':
+        cur.execute("""SELECT COALESCE(sum(t.quantity),0) AS quantity
+            FROM supplier_goods_returns t
+            JOIN supplier_goods_return_settlements s
+              ON s.company_id=t.company_id AND s.source_kind='delivery' AND s.return_id=t.id
+            WHERE t.company_id=%s AND t.warehouse_invoice_id=%s AND s.status='replaced'""" +
+                    (' AND t.delivery_id=%s' if delivery is not None else ''),
+                    (company, receipt, delivery) if delivery is not None else (company, receipt))
+    else:
+        cur.execute("""SELECT COALESCE(sum(t.quantity),0) AS quantity
+            FROM supplier_main_goods_returns t
+            JOIN supplier_goods_return_settlements s
+              ON s.company_id=t.company_id AND s.source_kind='main' AND s.return_id=t.id
+            WHERE t.company_id=%s AND t.warehouse_invoice_id=%s AND t.line_index=%s
+              AND s.status='replaced'""", (company, receipt, line_index))
+    row = cur.fetchone()
+    return Decimal(str((row['quantity'] if isinstance(row, dict) else row[0]) or 0))
 
 
 def load_settlements(cur, company, source_kind, return_ids):
@@ -288,6 +317,8 @@ def _credit(cur, deps, authorize, user, actor, company, row, key, number, day, s
 def _choose_refund(cur, deps, authorize, user, actor, company, row, key, number, day, source_kind):
     if os.getenv('SUPPLIER_PAYMENTS_ENABLED') != '1' or os.getenv('SUPPLIER_SETTLEMENTS_ENABLED') != '1':
         raise HTTPException(409, 'Возвраты денег и корректировки пока отключены')
+    if source_kind == 'main':
+        _require_main_refund_ready(cur, deps, user, company, row)
     preview = _invoice_balance(cur, company, row['supplier_invoice_id'])
     projected = preview['paid'] - (preview['effective'] - Decimal(str(row['amount'])))
     if projected < Decimal(str(row['amount'])):
@@ -313,20 +344,79 @@ def _confirm_cash(cur, deps, authorize, user, actor, company, row, existing, key
     command = dict(requestId=key, documentKind='invoice', documentId=row['supplier_invoice_id'],
                    kind='refund', amount=str(row['amount']), paidAt=day.isoformat(),
                    reason=f"Возврат денег № {number} по возврату #{row['id']}")
-    result = execute_in_transaction(cur, authorize, user['id'], company, command,
-                                    validate_new=validate_dispatch)
+    if source_kind == 'main':
+        result = _refund_main_invoice(cur, deps, user, company, row, command)
+    else:
+        result = execute_in_transaction(cur, authorize, user['id'], company, command,
+                                        validate_new=validate_dispatch)
     cur.execute("""UPDATE supplier_goods_return_settlements
         SET status='refunded', refund_operation_id=%s, document_number=%s, document_date=%s,
             actor_id=%s, request_id=%s
         WHERE company_id=%s AND source_kind=%s AND return_id=%s AND status='awaiting_cash'
         RETURNING *""",
-                (result['operationId'], number, day, actor['id'], key, company, source_kind, row['id']))
+                (result.get('operationId'), number, day, actor['id'], key, company, source_kind, row['id']))
     saved = cur.fetchone()
     if not saved:
         raise HTTPException(409, 'Возврат денег уже подтверждён')
-    return dict(id=row['id'], kind='refund', status='refunded', amount=str(row['amount']),
-                operationId=result['operationId'], projectPaymentId=result.get('projectPaymentId'),
-                nonCash=False, stockUnchanged=True)
+    payload = dict(id=row['id'], kind='refund', status='refunded', amount=str(row['amount']),
+                   nonCash=False, stockUnchanged=True)
+    if result.get('operationId'):
+        payload['operationId'] = result['operationId']
+    if result.get('projectPaymentId'):
+        payload['projectPaymentId'] = result['projectPaymentId']
+    return payload
+
+
+def _require_main_refund_ready(cur, deps, user, company, row):
+    authorize = deps.get('main_finance_write')
+    if not callable(authorize):
+        raise HTTPException(503, 'Сервис расчётов основного склада не подготовлен')
+    authorize(cur, user['id'], company)
+    cur.execute("""SELECT i.id, i.warehouse_invoice_id, i.supplier_id, i.amount, i.paid_amount, i.status,
+                          COALESCE(i.project_name,'') AS project_name, COALESCE(i.work_package,'') AS work_package,
+                          w.id AS receipt_id, w.supplier_invoice_id, COALESCE(w.project,'') AS project,
+                          w.location, w.warehouse_target
+        FROM supplier_invoices i
+        JOIN warehouse_invoices w ON w.id=i.warehouse_invoice_id AND w.company_id=i.company_id
+            AND w.supplier_invoice_id=i.id AND w.supplier_id=i.supplier_id
+        WHERE i.id=%s AND i.company_id=%s
+          AND COALESCE(i.project_name,'')='' AND i.offer_id IS NULL AND i.request_id IS NULL
+          AND w.warehouse_target='main' AND w.location='Основной склад'
+        FOR UPDATE OF i,w""",
+                (row['supplier_invoice_id'], company))
+    source = cur.fetchone()
+    if not source or source['receipt_id'] != row['warehouse_invoice_id']:
+        raise HTTPException(409, 'Возврат денег основного склада требует однозначной связи счёта и накладной')
+    return source
+
+
+def _refund_main_invoice(cur, deps, user, company, row, body):
+    # Main receipts keep a reciprocal invoice outside the invoice-only payment
+    # journal, the same boundary already used by main-warehouse credits.
+    source = _require_main_refund_ready(cur, deps, user, company, row)
+    actor = deps['main_finance_write'](cur, user['id'], company)
+    amount = Decimal(str(body['amount']))
+    balance = _invoice_balance(cur, company, source['id'])
+    if amount > balance['overpaid'] or amount > balance['paid']:
+        raise HTTPException(400, 'Сумма выходит за пределы долга документа')
+    paid = balance['paid'] - amount
+    cur.execute("""INSERT INTO project_payments
+        (company_id,project_name,work_package,amount,note,date,added_by)
+        VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                (company, source['location'] or 'Основной склад', source['work_package'], -amount,
+                 body['reason'], body['paidAt'], actor['name']))
+    payment_id = cur.fetchone()['id']
+    status = 'Оплачен' if paid >= balance['effective'] else 'Частично оплачен' if paid > 0 else 'Утверждён'
+    if source.get('status') and not payment_status_eligible('invoice', source):
+        status = source['status']
+    cur.execute("""UPDATE supplier_invoices SET paid_amount=%s,status=%s,paid_by=%s,paid_at=%s
+                   WHERE id=%s AND company_id=%s""",
+                (paid, status, actor['name'], body['paidAt'], source['id'], company))
+    warehouse_status = 'Оплачена' if paid == balance['amount'] else 'Частично оплачена' if paid > 0 else 'К оплате'
+    cur.execute("""UPDATE warehouse_invoices SET paid_amount=%s,accounting_status=%s,paid_by=%s,paid_at=%s
+                   WHERE id=%s AND company_id=%s""",
+                (paid, warehouse_status, actor['name'], body['paidAt'], source['receipt_id'], company))
+    return dict(projectPaymentId=payment_id, kind='refund', amount=format(amount, '.2f'))
 
 
 def _choose_replace(cur, company, actor, row, key, number, day, source_kind):

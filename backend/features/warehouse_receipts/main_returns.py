@@ -113,6 +113,9 @@ def _state(cur, row, writing):
            or t['supplier_id'] != row['supplier_id'] for t in history):
         conflict('Источник предыдущего возврата изменился')
     returned = sum((t['quantity'] for t in history),Decimal(0))
+    from ..supplier_payments.goods_return_settlement import replaced_quantity
+    returned -= replaced_quantity(cur, row['company_id'], 'main', receipt=row['id'],
+                                  line_index=row['invoice_line_index'])
     stock, available = stock_balance(cur, row, returned, writing)
     return history, returned, stock, available
 
