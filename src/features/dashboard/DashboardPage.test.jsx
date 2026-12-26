@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import DashboardPage from './DashboardPage';
+import {CompanyTimeZone} from '../../utils/moscowTime';
 import { projectPaymentSignedAmountValue } from '../../utils/projectPaymentUtils';
 import { selectableActiveProjectsForUser } from '../../utils/accessUtils';
 
@@ -108,11 +109,22 @@ test.each([
 });
 
 
-test('dashboard does not confuse missing progress with low progress', () => {
-  const {rerender} = render(<DashboardPage ui={{C:{},isMobile:true}} data={{initialDataLoaded:true,user:{role:'директор'},projects:[{id:1,name:'Не рассчитан',status:'В работе',estimateSummary:{source:'unlinked',percent:null}}]}} actions={{}}/>);
-  expect(screen.queryByText(/AI: низкий темп/)).toBeNull();
-  rerender(<DashboardPage ui={{C:{},isMobile:true}} data={{initialDataLoaded:true,user:{role:'директор'},projects:[{id:1,name:'Рассчитан',status:'В работе',estimateSummary:{source:'confirmed',percent:0}}]}} actions={{}}/>);
-  expect(screen.getByText(/AI: низкий темп/)).toBeInTheDocument();
+test.each([
+  [null, undefined, '—'],
+  [0, '2027-01-02', '02.01.2027'],
+  [50, '2027-01-02T20:00:00Z', '03.01.2027 01:00'],
+  [95, '2027-12-10', '10.12.2027'],
+])('director shows measured progress %s and local deadline without inferring pace', (percent,deadline,formatted) => {
+  const project = {id:1,name:'Корпус',status:'В работе',deadline,
+    estimateSummary:{source:percent === null ? 'unlinked' : 'confirmed',percent}};
+  render(<CompanyTimeZone.Provider value="Asia/Yekaterinburg">
+    <DashboardPage ui={{C:{},isMobile:true}} data={{initialDataLoaded:true,user:{role:'директор'},projects:[project]}} actions={{}}/>
+  </CompanyTimeZone.Provider>);
+  expect(screen.getByText('Срок · '+formatted)).toBeVisible();
+  expect(screen.queryByText(/AI:|низкий темп|темп в норме|близко к сдаче/)).toBeNull();
+  const bar = screen.queryByLabelText('Готовность объекта Корпус');
+  if (percent === null) expect(bar).toBeNull();
+  else expect(bar).toHaveAttribute('value',String(percent));
 });
 
 test('opening one of two identically named sites selects its ID after navigation clears the old card', () => {

@@ -1,6 +1,7 @@
 import React from 'react';
 import {ArrowDownRight, ArrowUpRight, ArrowRight, ChevronRight, Coins} from 'lucide-react';
 import {formatRub} from '../../utils/formatMoney';
+import {moscowTime, useCompanyZone} from '../../utils/moscowTime';
 import './directorDay.css';
 
 const balanceRows = [
@@ -44,6 +45,7 @@ function Balance({summary, onDetails}) {
 }
 
 export function DayProject({project, reading, budget, spent, profit, onOpen}) {
+  const zone = useCompanyZone();
   const {percent, label} = reading;
   return (
     <div className="day-project">
@@ -56,8 +58,7 @@ export function DayProject({project, reading, budget, spent, profit, onOpen}) {
         <ChevronRight size={17} aria-hidden="true"/>
       </button>
       <div className="day-caption">
-        {percent !== null && <span>{percent < 40 ? "AI: низкий темп" : percent > 80 ? "AI: близко к сдаче" : "AI: темп в норме"}</span>}
-        <span>{label}</span><span>Срок · {project.deadline || '—'}</span>
+        <span>{label}</span><span>Срок · {moscowTime(project.deadline, false, zone)}</span>
       </div>
       <details>
         <summary>Экономика объекта</summary>
