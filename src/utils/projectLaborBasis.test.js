@@ -1,7 +1,7 @@
 import {createProjectDashboardRuntime} from '../features/dashboard/projectDashboardRuntime';
 import {projectExpenseCategories, projectBudgetSpentSummary, portfolioTotals} from './projectEconomyUtils';
 
-const project = {id:8, companyId:7, name:'Цех', signedActSummary:{total:120000}};
+const project = {id:8, companyId:7, name:'Цех', estimateSummary:{source:'confirmed',done:120000}, signedActSummary:{total:50000}};
 const owner = {projectId:8, companyId:7};
 const item = {...owner, id:11, doneQuantity:2, priceBrigade:25000, priceSmeta:90000, estimateItemKey:'1:2:3'};
 const work = {...owner, id:23, status:'Подтверждено', executionTotal:30000, customerTotal:120000};
