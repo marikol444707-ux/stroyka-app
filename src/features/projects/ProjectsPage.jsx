@@ -148,6 +148,39 @@ export default function ProjectsPage({ ctx }) {
   const estimatesOf = p => visibleEstimatesForCurrentUser(estimatesList)
     .filter(e=>estimateScope.belongsTo(e,p));
 
+  const pendingSummary = React.useRef(null);
+  const company = ctx.companyContext;
+  React.useEffect(() => () => pendingSummary.current?.abort(), [
+    user?.id, summaryRole, company?.mode, company?.selectedCompanyId, company?.selectedCompany?.companyId,
+    company?.selectedCompany?.active, company?.selectedCompany?.companyActive, company?.loading, company?.error,
+  ]);
+
+  const preloadSummary = async (project, key) => {
+    if (!user || company?.mode !== 'company' || !canReadProjectFinance(project, company)
+        || projectAiSummaries?.[key] || !project.name) return;
+    const controller = new AbortController();
+    pendingSummary.current = controller;
+    const { signal } = controller;
+    const options = {
+      signal, credentials: 'include', cache: 'no-store',
+      headers: { 'X-Company-Id': String(company.selectedCompanyId), 'X-Company-Mode': 'company' },
+    };
+    try {
+      const feature = await fetch(API + '/company/ai-feature', options);
+      if (!feature.ok || (await feature.json())?.enabled !== true || signal.aborted) return;
+      const response = await fetch(API + '/project-ai-summary/' + encodeURIComponent(project.name), options);
+      if (!response.ok) return;
+      const data = await response.json();
+      if (data?.exists && !signal.aborted) {
+        setProjectAiSummaries(prev => prev[key] ? prev : { ...prev, [key]: data });
+      }
+    } catch {
+      // A failed optional read must not block the project card.
+    } finally {
+      if (pendingSummary.current === controller) pendingSummary.current = null;
+    }
+  };
+
   const archiveProject = async (project) => {
     try {
       const checkResponse = await fetch(API + '/projects/' + project.id + '/closure-check');
@@ -243,7 +276,13 @@ export default function ProjectsPage({ ctx }) {
                   canSeeFinance={isFinanceUser}
                   canManage={isLeadershipUser && !projectIsClosed(p)}
                   canArchive={canArchiveProjects && !projectIsClosed(p)}
-                  onToggle={async()=>{if(isOpen){setExpandedProject(null);}else{setExpandedProject(p.id);setActiveProjectTab(summaryRole==='прораб'?'Расчёт с бригадой':'Общее');if(user&&['директор','зам_директора','бухгалтер'].includes(summaryRole)&&!projectAiSummaries[summaryKey]){try{const r=await fetch(API+'/project-ai-summary/'+encodeURIComponent(p.name));const d=await r.json();if(d&&d.exists)setProjectAiSummaries(prev=>prev[summaryKey] ? prev : {...prev,[summaryKey]:d});}catch(e){}}}}}
+                  onToggle={() => {
+                    pendingSummary.current?.abort();
+                    setExpandedProject(isOpen ? null : p.id);
+                    if (isOpen) return;
+                    setActiveProjectTab(summaryRole === 'прораб' ? 'Расчёт с бригадой' : 'Общее');
+                    preloadSummary(p, summaryKey);
+                  }}
                   onEdit={()=>editProject(p)}
                   onArchive={()=>archiveProject(p)}
                 />
