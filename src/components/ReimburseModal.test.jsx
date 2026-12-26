@@ -110,9 +110,9 @@ describe('ReimburseModal reimbursement and receipt regressions', () => {
       C={{}} staff={[]} roleLabels={{}} expenseCategories={[]}
       ownExpenses={[{
         id: 9, status: 'Ожидает', employeeId: 23, employeeName: 'Мастер',
-        description: 'Доставка', amount: 2000, projectId: 41, projectName: 'Объект',
+        description: 'Доставка', amount: 2000, companyId: 7, projectId: 41, projectName: 'Объект',
       }]}
-      manualExpenses={[{id: 15, projectId: 41, project: 'Объект', amount: 2000, note: 'Доставка лесов', source: 'manual'}]}
+      manualExpenses={[{id: 15, companyId: 7, projectId: 41, project: 'Объект', amount: 2000, note: 'Доставка лесов', source: 'manual'}]}
       warehouseInvoices={[{id: 8, projectId: 41, project: 'Объект', totalWithVat: 2000, status: 'Аннулирована', number: 'СТОРНО'}]}
       fileSrc={value => value} setShowPhotoModal={jest.fn()}
       API="/api" loadAll={loadAll}
