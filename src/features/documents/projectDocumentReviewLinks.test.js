@@ -1,4 +1,4 @@
-import { projectDocumentReviewLinks } from './projectDocumentReviewLinks';
+import { projectDocumentReviewLinks, projectDocumentReworkLinks } from './projectDocumentReviewLinks';
 import { createNotificationActions } from '../notifications/notificationActions';
 import { markNotificationsRead, notificationPageForType } from '../../utils/notificationUtils';
 
@@ -57,4 +57,63 @@ test('notification and dashboard reference the same revision, with receipts only
   expect(next).toHaveLength(1);
   expect(next[0].read).toBe(false);
   expect(next[0].documentId).toBe(doc.id);
+});
+
+const foreman={id:8,role:'прораб',companyId:12,assignedProjects:['Объект']};
+const foremanContext={...context,selectedCompany:{companyId:12,role:'прораб'}};
+const returned={...doc,reviewStatus:'Возвращён',reviewAssigneeId:8,createdByUserId:7,
+  reviewReason:'Уточнить объём',reviewDueAt:'2026-12-30'};
+const rework=(rows=[returned],ctx=foremanContext,actor=foreman)=>
+  projectDocumentReworkLinks(rows,projects,actor,ctx);
+
+test('my rework is the same authorized document, assigned by ID; creator is only a legacy fallback',()=>{
+  const rows=rework([returned,returned,
+    {...returned,id:12,reviewAssigneeId:7,createdByUserId:8},
+    {...returned,id:13,reviewAssigneeId:null,createdByUserId:8},
+    {...returned,id:14,reviewAssigneeId:'bad',createdByUserId:8},
+    {...returned,id:15,reviewAssigneeId:null,createdByUserId:null},
+    {...returned,id:16,reviewAssigneeId:null,createdByUserId:7},
+    {...returned,id:17,companyId:13},{...returned,id:18,projectId:5},
+    {...returned,id:19,projectId:4},{...returned,id:20,projectId:null},
+    {...returned,id:21,signStatus:'Аннулирован'},
+    {...returned,id:22,archivedAt:'2026-12-24'}, {...returned,id:23,reviewStatus:'Согласован'}]);
+  expect(rows.map(row=>row.documentId)).toEqual([11,13]);
+  expect(rows[0]).toMatchObject({type:'documentRework',recordType:'document',documentId:11,
+    projectId:2,companyId:12,version:3,recipientUserId:8,reason:'Уточнить объём',dueAt:'2026-12-30'});
+  expect(rows[0].text).toContain('Уточнить объём');
+  expect(rows[0].text).toContain('2026-12-30');
+  expect(notificationPageForType(rows[0].type)).toBe('projects');
+  expect(projectDocumentReviewLinks([returned],projects,user,context)).toEqual([]);
+  expect(projectDocumentReworkLinks([returned],projects,user,context)).toEqual([]);
+});
+
+test('return list disappears when project assignment, company context or relevant role no longer matches',()=>{
+  expect(rework([returned],foremanContext,{...foreman,assignedProjects:['Другой объект']})).toEqual([]);
+  for (const ctx of [
+    {...foremanContext,loading:true},{...foremanContext,error:'unavailable'},
+    {...foremanContext,mode:'all_companies'},
+    {...foremanContext,selectedCompany:null},
+    {...foremanContext,selectedCompany:{...foremanContext.selectedCompany,active:false}},
+    {...foremanContext,selectedCompany:{...foremanContext.selectedCompany,readOnly:true}},
+    {...foremanContext,selectedCompany:{...foremanContext.selectedCompany,role:'директор'}},
+  ]) expect(rework([returned],ctx)).toEqual([]);
+  expect(rework([returned],foremanContext,{...foreman,supportDataSession:true})).toEqual([]);
+  for (const role of ['заказчик','поставщик','стройконтроль','бухгалтер','мастер','platform_support']) {
+    expect(rework([returned],{...foremanContext,selectedCompany:{companyId:12,role}},{...foreman,role})).toEqual([]);
+  }
+});
+
+test('foreman receives just the addressed return in existing feed and receipts do not duplicate records',()=>{
+  const alerts=rework();
+  const feed=(rows,stored=[])=>createNotificationActions({user:foreman,reviewAlerts:rows}).myNotifications(stored);
+  const other={...alerts[0],id:'another',recipientUserId:9};
+  const unaddressed={...alerts[0],id:'unaddressed',recipientUserId:undefined};
+  expect(feed([...alerts,...alerts,other,unaddressed])).toEqual(alerts);
+  const receipts=markNotificationsRead([],alerts);
+  expect(receipts).toEqual([{id:alerts[0].id,eventRead:true,read:true}]);
+  expect(feed(rework(),receipts)[0].read).toBe(true);
+  for (const reviewStatus of ['Черновик','На согласовании','Согласован']) {
+    expect(feed(rework([{...returned,reviewStatus}]),receipts)).toEqual([]);
+  }
+  expect(feed(rework([{...returned,contentVersion:3}]),receipts)[0].read).toBe(false);
 });
