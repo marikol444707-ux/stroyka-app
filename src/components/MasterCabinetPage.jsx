@@ -17,6 +17,7 @@ import WorkSubmissionRecovery from '../features/work-material-accounting/WorkSub
 import { WORK_SUBMIT_NOTICE } from '../features/work-journal/workJournalActions';
 import { workOrderLabel } from '../features/work-journal/workOrderLabel';
 import WorkAcceptancePanel from '../features/work-acceptance/WorkAcceptancePanel';
+import { AccountAccessButton } from '../features/account/AccountProfileModal';
 import WorkMaterialAccountingPanel from '../features/work-material-accounting/WorkMaterialAccountingPanel';
 import ContractSettlementPanel from '../features/work-material-accounting/ContractSettlementPanel';
 import React from 'react';
@@ -1277,6 +1278,9 @@ export default function MasterCabinetPage(props) {
                     e.currentTarget.closest('details').open=false;
                     setActivePage(id);
                   }}>{label}</button>)}
+                <div style={{marginBottom:4}}>
+                  <AccountAccessButton API={API} user={user} onDeleted={handleLogout} C={C} btnG={{...btnG,width:'100%'}} />
+                </div>
         <button type="button" onClick={() => handleLogout()} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', minWidth: 0, minHeight: '44px', border: 'none', background: 'transparent', font: 'inherit' }}>
           <LogOut size={22} color={C.textMuted} />
           <span style={{ fontSize: '10px', color: C.textMuted, marginTop: '2px', whiteSpace: 'nowrap' }}>Выйти</span>

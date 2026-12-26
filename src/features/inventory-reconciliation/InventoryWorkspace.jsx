@@ -5,6 +5,7 @@ import ToolCustodyPanel from '../tool-custody/ToolCustodyPanel';
 import { actions, buildInventoryReport, conditions, emptyAdjustmentNotice, rowAdjustment } from './inventoryPrint';
 import '../work-material-accounting/ledger.css';
 import './inventory.css';
+import { formatRuDate } from '../../utils/ruDate';
 
 export const inventoryReconciliationEnabled = () => process.env.REACT_APP_INVENTORY_RECONCILIATION_ENABLED === '1';
 
@@ -62,7 +63,7 @@ function InventoryDetail({ inventoryId, onClose, ...props }) {
     {error && <p role="alert" className="ledger-error">{error} <button disabled={busy} onClick={() => reload().then(() => setError('')).catch(e => setError(e.message))}>Обновить ведомость</button></p>}
     {!data && !error && <p role="status">Загрузка ведомости…</p>}
     {data && <>
-      <p><b>{data.inventory.project}</b> · {data.inventory.date} · {data.inventory.status}</p>
+      <p><b>{data.inventory.project}</b> · {formatRuDate(data.inventory.date)} · {data.inventory.status}</p>
       <p>Ответственный: {data.inventory.createdBy || data.inventory.created_by || '—'}</p>
       {data.inventory.notes && <p>{data.inventory.notes}</p>}
       <p className="inventory-stage">{stageHint(data.inventory, data.canCount)}</p>
@@ -140,7 +141,7 @@ function Workspace(props) {
       <label>Примечание<textarea maxLength={4000} value={notes} onChange={e => setNotes(e.target.value)} /></label>
       <button className="primary" disabled={!project} onClick={async () => { if (await submit('/inventory/reconciliation', { projectId: project === 'main' ? null : Number(project), notes })) { setCreating(false); setNotes(''); } }}>Начать пересчёт</button>
     </fieldset>}
-    {data?.items.map(inv => <article key={inv.id} className="inventory-list-row"><div><b>{inv.project}</b><p>№{inv.id} · {inv.date} · {inv.status}{inv.legacy ? ' · прежняя ведомость' : ''}{inv.createdBy ? ` · Ответственный: ${inv.createdBy}` : ''}</p></div><button onClick={() => setSelected(inv.id)}>Открыть</button></article>)}
+    {data?.items.map(inv => <article key={inv.id} className="inventory-list-row"><div><b>{inv.project}</b><p>№{inv.id} · {formatRuDate(inv.date)} · {inv.status}{inv.legacy ? ' · прежняя ведомость' : ''}{inv.createdBy ? ` · Ответственный: ${inv.createdBy}` : ''}</p></div><button onClick={() => setSelected(inv.id)}>Открыть</button></article>)}
     {data && !data.items.length && <p>Ведомостей пока нет. Новая сверка сохранит снимок учёта для пересчёта.</p>}
     {data?.truncated && <p>Показаны последние 500 ведомостей.</p>}
   </>;

@@ -51,7 +51,9 @@ export default function DashboardProductionSummaryPanel({
           <p style={{margin:0,color:'#94a3b8',fontSize:'11px'}}>{'Отчёт за день: '+reportWorks.length+' работ · '+reportProjects+' объектов'}</p>
         </div>
         {user&&['директор','зам_директора'].includes(user.role)&&(<div onClick={e=>e.stopPropagation()} style={{display:'flex',gap:'6px',alignItems:'center',flexWrap:'wrap',justifyContent:'flex-end'}}>
-          <input type='date' value={dailyReportDate || ''} onChange={e=>changeDailyReportDate(e.target.value)} style={{height:'34px',padding:'6px 8px',borderRadius:'8px',border:'1px solid rgba(148,163,184,.32)',background:'rgba(15,23,42,.72)',color:'#f8fafc',fontSize:'12px',boxSizing:'border-box'}}/>
+          <label style={{display:'flex',flexDirection:'column',gap:'2px',color:'#94a3b8',fontSize:'11px'}}>Дата · дд.мм.гггг
+            <input type='date' lang="ru" title="Дата · дд.мм.гггг" aria-label="Дата отчёта · дд.мм.гггг" value={dailyReportDate || ''} onChange={e=>changeDailyReportDate(e.target.value)} style={{height:'34px',padding:'6px 8px',borderRadius:'8px',border:'1px solid rgba(148,163,184,.32)',background:'rgba(15,23,42,.72)',color:'#f8fafc',fontSize:'12px',boxSizing:'border-box'}}/>
+          </label>
           <button onClick={e=>{e.stopPropagation();previewDocument(buildDailyReport(reportDate),'Ежедневный отчет — '+new Date(reportDate+'T00:00:00').toLocaleDateString('ru-RU'));}} style={{height:'34px',padding:'7px 10px',borderRadius:'8px',border:'1px solid rgba(34,197,94,.34)',background:'rgba(34,197,94,.14)',color:'#86efac',fontWeight:'700',fontSize:'12px',cursor:'pointer',display:'inline-flex',alignItems:'center',gap:'5px'}}><FileText size={13}/>Ежедневный отчёт</button>
         </div>)}
       </div>

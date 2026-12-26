@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import ClientContractsReadOnlyPanel from './ClientContractsReadOnlyPanel';
 import SubscriptionDocuments from './SubscriptionDocuments';
+import { AccountAccessButton } from '../account/AccountProfileModal';
 
 function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout}) {
   const [dashboard, setDashboard] = useState(null);
@@ -133,6 +134,7 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
             <button onClick={loadDashboard} disabled={loading} style={{...btnG,display:'inline-flex',alignItems:'center',gap:'6px'}}>
               <RefreshCw size={16} /> Обновить
             </button>
+            <AccountAccessButton API={API} user={user} onDeleted={handleLogout} C={C} btnG={btnG} />
             <button onClick={handleLogout} style={btnG}>Выйти</button>
           </div>
         </header>

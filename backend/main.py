@@ -1911,6 +1911,19 @@ register_auth_session_module(app, {
     "enrich_worker_project_links": enrich_worker_project_links,
 })
 
+try:
+    from backend.features.account_deletion.routes import register_account_deletion_module
+except ModuleNotFoundError:
+    from features.account_deletion.routes import register_account_deletion_module
+
+register_account_deletion_module(app, {
+    "get_current_user": get_current_user,
+    "get_db": get_db,
+    "log_audit": lambda **kwargs: log_audit(**kwargs),
+    "verify_password": verify_password,
+    "clear_session_cookie": _clear_auth_session_cookie,
+})
+
 def _password_reset_dedupe_key(user_id) -> str:
     return f"PASSWORD_RESET:{user_id}"
 

@@ -165,7 +165,7 @@ export default function ProjectWorkJournalPanel({
 
       {unexpectedWorks.length > 0 && (
         <div style={{marginBottom: '12px', padding: '10px 12px', backgroundColor: '#fef3c7', border: '1.5px solid #fbbf24', borderRadius: '10px', fontSize: '13px', color: '#78350f'}}>
-          🆕 <b>Работы вне сметы:</b> {unexpectedWorks.length} позиц. на <b>{formatRub(unexpectedTotal)}</b> (оформлены доп.соглашениями) — подсвечены жёлтым в списке ниже
+          🆕 <b>Работы вне сметы:</b> {unexpectedWorks.length} позиц. на <b style={{whiteSpace:'nowrap'}}>{formatRub(unexpectedTotal).replace(/ ₽$/, '\u00A0₽')}</b> (оформлены доп.соглашениями) — подсвечены жёлтым в списке ниже
         </div>
       )}
 
@@ -251,8 +251,8 @@ export default function ProjectWorkJournalPanel({
 
                     <div style={{display: 'flex', alignItems: 'center', gap: '6px'}}>
                       <div style={{textAlign: 'right'}}>
-                        <b style={{display: 'block', color: C.success, fontSize: '12px'}}>{formatRub(executionTotal)}</b>
-                        {showCustomerTotal && <span style={{display: 'block', color: C.textMuted, fontSize: '10px'}}>заказч. {formatRub(customerTotal)}</span>}
+                        <b style={{display: 'block', color: C.success, fontSize: '12px', whiteSpace: 'nowrap'}}>{formatRub(executionTotal).replace(/ ₽$/, '\u00A0₽')}</b>
+                        {showCustomerTotal && <span style={{display: 'block', color: C.textMuted, fontSize: '10px', whiteSpace: 'nowrap'}}>заказч. {formatRub(customerTotal).replace(/ ₽$/, '\u00A0₽')}</span>}
                       </div>
                       {canConfirm && !usesWorkAcceptance(item) && item.status === 'На проверке' && (
                         <>

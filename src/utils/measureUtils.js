@@ -91,8 +91,8 @@ export const denormalizeMeasure = (qty, unit, storedQty) => {
 export const fmtMeasure = (qty, unit) => {
   const n = normalizeMeasure(qty, unit);
   const q = n.qty;
-  const qStr = Math.abs(q - Math.round(q)) < 0.001
+  const qStr = Math.abs(q - Math.round(q)) < 0.0000001
     ? String(Math.round(q))
-    : q.toLocaleString('ru-RU', { maximumFractionDigits: 3 });
+    : q.toLocaleString('ru-RU', { maximumFractionDigits: 4 });
   return qStr + ' ' + (n.unit || '');
 };

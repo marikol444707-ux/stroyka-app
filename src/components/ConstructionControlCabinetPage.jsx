@@ -173,6 +173,8 @@ export default function ConstructionControlCabinetPage({
       activeId={section}
       onSelect={setSection}
       onLogout={handleLogout}
+      user={user}
+      API={API}
     >
       {pending>0 && <button style={btnO} onClick={()=>setSection('remarks')}>🔔 На проверке · {pending}</button>}
       {objects.length > 1 && (

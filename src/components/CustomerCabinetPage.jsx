@@ -19,6 +19,8 @@ import PreviewModal from './PreviewModal';
 import ImagePreviewModal from './ImagePreviewModal';
 import { Search, Eye, Check, X, Plus } from 'lucide-react';
 import { formatQuantity, formatRub } from '../utils/formatMoney';
+import { AccountAccessButton } from '../features/account/AccountProfileModal';
+import { API } from '../api';
 import { customerBudgetAmount, roundedContractTotal } from '../features/customer-cabinet/contractTotal';
 
 const CUSTOMER_WORK_LINKS = [
@@ -124,9 +126,12 @@ export default function CustomerCabinetPage(props) {
               <p style={{ color: C.textSec, margin: 0, fontSize: '13px' }}>{user.name}</p>
             </div>
           </div>
-          <button type="button" onClick={() => handleLogout()} style={{ ...btnG, fontSize: '12px' }}>
-            Выйти
-          </button>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <AccountAccessButton API={API} user={user} onDeleted={handleLogout} C={C} btnG={btnG} />
+            <button type="button" onClick={() => handleLogout()} style={{ ...btnG, fontSize: '12px' }}>
+              Выйти
+            </button>
+          </div>
         </div>
         <nav id="customer-menu" tabIndex={-1} aria-label="Меню" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,132px),1fr))', gap: '8px', marginBottom: '16px' }}>
           {CUSTOMER_WORK_LINKS.map(([label, id]) => (

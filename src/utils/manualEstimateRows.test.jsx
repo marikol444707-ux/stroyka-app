@@ -42,3 +42,9 @@ test('decimal input accepts a comma and rejects pasted negatives',()=>{
  fireEvent.change(field,{target:{value:'-1'}});
  expect(update.mock.calls).toEqual([['2.5']]);
 });
+
+test('estimate quantity hides binary float tails in Russian format',()=>{
+ const {EstimateNumber}=require('../components/EstimateSectionsEditor');
+ render(<EstimateNumber value={358.40000000000003} formatDisplay onChange={jest.fn()} onBlur={jest.fn()}/>);
+ expect(screen.getByRole('textbox')).toHaveValue('358,4');
+});
