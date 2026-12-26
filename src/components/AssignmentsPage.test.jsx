@@ -303,7 +303,7 @@ test('reopening the same report notification uses the same card and retains the 
 
 test('acceptance closes the original report and it remains available in the same register',async()=>{
   const actor={id:8,name:'Автор',role:'директор',companyId:2};
-  const report={id:31,authorId:9,text:'Итоговый объём',authorName:'Мастер',status:'На проверке'};
+  const report={id:31,authorId:9,text:'Итоговый объём',authorName:'Мастер',status:'Отчет отправлен'};
   const task={id:21,companyId:2,title:'Принять объём',status:'На проверке',ownerScope:'company',
     assignedTo:'Мастер',assignedRole:'мастер',createdById:8,latestReport:report,reports:[report]};
   const closeAiTask=jest.fn().mockResolvedValue({id:21});
@@ -312,11 +312,58 @@ test('acceptance closes the original report and it remains available in the same
   expect(screen.getByRole('button',{name:/На согласование/})).toHaveAttribute('aria-pressed','true');
   fireEvent.click(screen.getByRole('button',{name:'Принять отчёт и закрыть'}));
   await waitFor(()=>expect(closeAiTask).toHaveBeenCalledWith(21,{reportId:31,status:'Закрыто',text:''}));
-  const acceptedReport={...report,status:'Закрыто'};
-  rerender(<AssignmentsPage {...props} aiTasks={[{...task,status:'Закрыто',latestReport:acceptedReport,reports:[acceptedReport]}]}/>);
+  // The existing server closes the task without rewriting the report record.
+  rerender(<AssignmentsPage {...props} aiTasks={[{...task,status:'Закрыто',closedBy:'Автор',latestReport:report,reports:[report]}]}/>);
   expect(screen.queryByRole('heading',{name:task.title})).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:/1 Все$/}));
   expect(screen.getAllByRole('heading',{name:task.title})).toHaveLength(1);
   expect(screen.getByText('Итоговый объём')).toBeInTheDocument();
   expect(screen.queryByRole('button',{name:'Принять отчёт и закрыть'})).not.toBeInTheDocument();
+});
+
+test('closing comment remains separate from submitted versions and return reasons, including archive', async () => {
+  const actor={id:8,name:'Автор',role:'директор',companyId:2};
+  const first={id:30,authorId:9,authorName:'Мастер',text:'Первый объём',status:'Отчет отправлен',
+    createdAt:'2026-12-24T08:00:00Z'};
+  const returned={id:31,authorId:8,authorName:'Автор',text:'Уточнить размер',status:'На доработке',
+    createdAt:'2026-12-24T09:00:00Z'};
+  const report={id:32,authorId:9,authorName:'Мастер',text:'Уточнённый объём',status:'Отчет отправлен',
+    createdAt:'2026-12-25T21:30:00Z'};
+  const task={id:21,companyId:2,title:'Сверка размеров',status:'На проверке',ownerScope:'company',
+    assignedTo:'Мастер',assignedRole:'мастер',createdById:8,latestReport:report,reports:[report,returned,first]};
+  const closeAiTask=jest.fn().mockResolvedValue({id:21});
+  const props={C:{},user:actor,selectedCompanyId:2,closeAiTask};
+  const {rerender}=render(<AssignmentsPage {...props} aiTasks={[task]}/>);
+  fireEvent.change(screen.getByPlaceholderText('Для возврата укажите, что доработать'),{target:{value:'Проверено по ведомости'}});
+  fireEvent.click(screen.getByRole('button',{name:'Принять отчёт и закрыть'}));
+  await waitFor(()=>expect(closeAiTask).toHaveBeenCalledWith(21,{reportId:32,status:'Закрыто',text:'Проверено по ведомости'}));
+  // Mirrors _report_dict / close_task: an additional closure record and unchanged submitted report.
+  const decision={id:33,authorId:8,authorName:'Автор',text:'Проверено по ведомости',status:'Закрытие',
+    createdAt:'2026-12-26T07:00:00Z'};
+  const closed={...task,status:'Закрыто',closedBy:'Автор',closedAt:'2026-12-26T07:00:00Z',
+    latestReport:decision,reports:[decision,report,returned,first],reportsCount:4};
+  rerender(<AssignmentsPage {...props} aiTasks={[closed]}/>);
+  fireEvent.click(screen.getByRole('button',{name:/1 Все$/}));
+  const assertHistory=()=>{
+    const history=screen.getByText('История отчетов (3)').closest('details');
+    expect(history).toHaveAttribute('open');
+    expect(screen.getByText(/Комментарий при закрытии: Автор · № 33/)).toBeVisible();
+    expect(screen.getByText('Проверено по ведомости')).toBeVisible();
+    expect(within(history).getByText(/Отчет: Мастер · № 32 · 2026-12-26/)).toBeVisible();
+    expect(within(history).getByText('Уточнённый объём')).toBeVisible();
+    expect(within(history).getByText(/Причина возврата: Автор · № 31/)).toBeVisible();
+    expect(within(history).getByText('Уточнить размер')).toBeVisible();
+    expect(within(history).getByText('Первый объём')).toBeVisible();
+    expect(screen.getAllByText('Уточнённый объём')).toHaveLength(1);
+    expect(screen.queryByRole('button',{name:'Принять отчёт и закрыть'})).not.toBeInTheDocument();
+  };
+  assertHistory();
+  fireEvent.click(screen.getByRole('button',{name:'Открыть'}));
+  expect(screen.getByText('Закрыл')).toBeVisible();
+  expect(screen.getByText('2026-12-26')).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'В архив'}));
+  await waitFor(()=>expect(closeAiTask).toHaveBeenCalledWith(21,{archive:true}));
+  rerender(<AssignmentsPage {...props} aiTasks={[{...closed,archivedAt:'2026-12-26T08:00:00Z'}]}/>);
+  fireEvent.click(screen.getByRole('button',{name:/1 Архив/}));
+  assertHistory();
 });
