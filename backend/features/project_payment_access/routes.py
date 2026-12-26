@@ -37,6 +37,23 @@ except ModuleNotFoundError:
     from features.supplier_payments.access import build_payment_access
 
 
+def _payment_basis(row, finance_companies):
+    """Only expose an unambiguous reference in its original financial scope."""
+    company = row.get("company_id")
+    if not company or company != row.get("stored_company_id") or company not in finance_companies:
+        return {}
+    if row.get("operation_id") is not None:
+        kind, key = row.get("ledger_doc_kind"), row.get("ledger_doc_id")
+        if (row.get("operation_kind") != "payment" or kind not in ("invoice", "warehouse")
+                or row.get("brigade_basis_id") is not None):
+            return {}
+    else:
+        kind, key = "brigade_contract", row.get("brigade_basis_id")
+    if type(key) is not int or key <= 0:
+        return {}
+    return {"paymentBasis": {"kind": kind, "id": key}}
+
+
 def register_project_payments_module(app, deps):
     get_db = deps["get_db"]
     get_current_user = deps["get_current_user"]
@@ -133,8 +150,10 @@ def register_project_payments_module(app, deps):
                 ledger_identity += "kap.payment_id,"
             resolved_company = resolved_payment_company_sql("pp")
             ledger_columns = ("ledger.id AS operation_id,ledger.kind AS operation_kind,"
+                              "ledger.document_kind AS ledger_doc_kind,ledger.document_id AS ledger_doc_id,"
                               "ledger.reverses_id,ledger.payer_company_id") if ledger_exists else (
                               "NULL::bigint AS operation_id,NULL::text AS operation_kind,"
+                              "NULL::text AS ledger_doc_kind,NULL::bigint AS ledger_doc_id,"
                               "NULL::bigint AS reverses_id,NULL::integer AS payer_company_id")
             if schema.get("own_expense_link") and schema.get("expense_link"):
                 reimbursement_columns = "pp.own_expense_id,pp.expense_id"
@@ -143,7 +162,7 @@ def register_project_payments_module(app, deps):
                 reimbursement_columns = "NULL::integer AS own_expense_id,NULL::integer AS expense_id"
             cur.execute(f"""SELECT id,company_id,project_name,amount,note,date,added_by,
                                    operation_id,operation_kind,reverses_id,payer_company_id,tool_project_id,
-                                   verified_owner,tool_event_id,
+                                   verified_owner,tool_event_id,stored_company_id,ledger_doc_kind,ledger_doc_id,brigade_basis_id,
                                    COALESCE(work_package,'') AS work_package,
                                    own_expense_id,expense_id,npd_receipt,ks_id,ks_project_id,ks_cancelled_id
                             FROM (
@@ -153,6 +172,12 @@ def register_project_payments_module(app, deps):
                                     pp.amount, COALESCE(pp.note,''), pp.date, COALESCE(pp.added_by,'')
                                 )
                                     pp.id,{resolved_company} AS company_id,pp.project_name,pp.amount,pp.note,pp.date,
+                                    pp.company_id AS stored_company_id,
+                                    CASE WHEN bp.id IS NOT NULL AND NOT EXISTS (
+                                        SELECT 1 FROM brigade_payments other_bp
+                                        WHERE other_bp.project_payment_id=pp.id AND other_bp.company_id=pp.company_id
+                                          AND other_bp.id<>bp.id
+                                    ) THEN bp.contract_id END AS brigade_basis_id,
                                     pp.added_by,pp.work_package,{ledger_columns},{tool_project} AS tool_project_id,
                                     (pp.company_id IS NOT NULL AND pp.company_scope_verified) AS verified_owner,
                                     {tool_event} AS tool_event_id,
@@ -231,7 +256,9 @@ def register_project_payments_module(app, deps):
             reversals.update(act_receipt_reversals(visible))
             originals = {rev: original for original, rev in reversals.items()}
             credits=advances.visible_entries(cur,visible) if ks_ready and advances.installed(cur) else {}
+            finance_companies = {actor.get("companyId") for actor in actors if actor.get("role") in finance_roles}
             return [{
+                **_payment_basis(row, finance_companies),
                 **({"reversedBrigadePaymentId": brigade_originals[row["id"]]}
                    if row.get("id") in brigade_originals else {}),
                 **({"customerReceiptReversalId":reversals[row["id"]]} if row.get("id") in reversals else {}),

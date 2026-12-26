@@ -104,6 +104,28 @@ def build(cursor, visibility=("pp.company_id=%s", [3]), resolve_actor=None, role
 
 
 class ProjectPaymentRoutesTest(unittest.TestCase):
+    def test_payment_basis_stays_in_the_original_finance_scope(self):
+        base = dict(id=11, company_id=3, stored_company_id=3, project_name='Цех', amount=100,
+                    payer_company_id=3, operation_kind='payment', operation_id=15,
+                    ledger_doc_kind='invoice', ledger_doc_id=21)
+        rows = [base, dict(base, id=12, stored_company_id=5),
+                dict(base, id=13, operation_id=None, brigade_basis_id=8),
+                dict(base, id=14, operation_kind='refund'), dict(base, id=15, brigade_basis_id=8)]
+        for role in ('директор', 'прораб'):
+            cursor = FakeCursor(rows=rows, ledger_exists=True)
+            with patch('backend.features.project_payment_access.routes.build_payment_access',
+                       return_value=lambda *args: None):
+                app, _, visibility = build(cursor, role=role)
+            with patch('backend.features.project_payment_access.routes.project_payment_visibility_filter', visibility):
+                result = app.routes[('GET', '/project-payments')](
+                    project_name='', x_company_id='3', x_company_mode='company', current_user={'id':7})
+            expected = [{'kind':'invoice','id':21}, None, {'kind':'brigade_contract','id':8}, None, None]
+            self.assertEqual([row.get('paymentBasis') for row in result],
+                             expected if role == 'директор' else [None] * len(rows))
+            sql = cursor.calls[-1][0]
+            self.assertIn('ledger.document_id AS ledger_doc_id', sql)
+            self.assertIn('THEN bp.contract_id END AS brigade_basis_id', sql)
+
     def test_internal_payment_view_keeps_finance_memberships_when_ledger_is_enabled(self):
         finance = {"companyId": 3, "role": "директор"}
         customer = {"companyId": 4, "role": "заказчик", "assignedProjects": ["Объект"]}
