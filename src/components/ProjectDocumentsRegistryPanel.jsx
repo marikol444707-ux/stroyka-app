@@ -65,12 +65,58 @@ function Ks3Review({doc, documents, confirmSigned, btnO, C, fileSrc}) {
   );
 }
 
+const reviewHistoryRoles = ['директор','зам_директора','главный_инженер','прораб','сметчик'];
+const historyDecision = {submit:'Направлено на согласование',return:'Возвращено на доработку',
+  approve:'Согласовано',archive:'В архиве',restore:'Восстановлено'};
+
+function DocumentReviewHistory({doc, user, C, btnG}) {
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState({loading:false, error:false, data:null});
+  useEffect(() => {
+    if (!open) return undefined;
+    let cancelled = false;
+    setState({loading:true,error:false,data:null});
+    fetch(API + '/project-documents/' + doc.id + '/review-history', {cache:'no-store'})
+      .then(async response => {
+        if (!response.ok) throw new Error('history');
+        const data = await response.json();
+        if (Number(data.companyId)!==Number(doc.companyId ?? doc.company_id)
+          || Number(data.projectId)!==Number(doc.projectId ?? doc.project_id)
+          || Number(data.documentId)!==Number(doc.id) || !Array.isArray(data.events)) throw new Error('history');
+        if (!cancelled) setState({loading:false,error:false,data});
+      }).catch(() => {if (!cancelled) setState({loading:false,error:true,data:null});});
+    return () => {cancelled=true;};
+  }, [open,doc.id,doc.companyId,doc.company_id,doc.projectId,doc.project_id]);
+  const person = id => id ? Number(id)===Number(user.id) ? 'Вы' : 'Сотрудник № ' + id : '—';
+  return <div style={{flexBasis:'100%',minWidth:0}}>
+    <button type="button" style={{...btnG,minHeight:44}} aria-expanded={open}
+      onClick={()=>{setState({loading:true,error:false,data:null});setOpen(value=>!value);}}>
+      {open?'Скрыть историю':'История согласования'}
+    </button>
+    {open&&<div aria-label="История согласования" role="region" style={{marginTop:8,overflowWrap:'anywhere',fontSize:12,color:C.text}}>
+      {state.loading&&<p role="status">Загрузка истории…</p>}
+      {state.error&&<p role="alert">Не удалось загрузить историю. Закройте и откройте её снова.</p>}
+      {state.data&&!state.data.available&&<p>История пока недоступна.</p>}
+      {state.data?.available&&state.data.events.length===0&&<p>Сохранённых решений пока нет.</p>}
+      {state.data?.available&&state.data.events.length>0&&<ol style={{margin:0,paddingLeft:22}}>
+        {state.data.events.map(event=><li key={event.id} style={{padding:'8px 0',borderBottom:'1px solid '+C.border}}>
+          <strong>{historyDecision[event.decision] || 'Решение'} · ред. {event.contentVersion}</strong>
+          <div>{person(event.actorId)}{event.actorRole?' · '+event.actorRole:''}{event.createdAt?' · '+event.createdAt.replace('T',' '):''}</div>
+          {event.reason&&<div>Причина: {event.reason}</div>}
+          {event.assigneeId&&<div>Ответственный: {person(event.assigneeId)}</div>}
+          {event.dueAt&&<div>Срок: {event.dueAt}</div>}
+        </li>)}
+      </ol>}
+    </div>}
+  </div>;
+}
+
 export default function ProjectDocumentsRegistryPanel({
   projectId,
   projectName,
   projectCustomerName = '',
   projectDocuments = [],
-  companyId, relatedDocuments = [], workJournal: _pagedJournal = [],
+  companyId, companyContext, relatedDocuments = [], workJournal: _pagedJournal = [],
   newProjectDoc,
   setNewProjectDoc,
   showDocForm,
@@ -112,6 +158,12 @@ export default function ProjectDocumentsRegistryPanel({
   }, [focus, archiveView, projectDocuments]);
   const readOnly = user?.role === 'стройконтроль';
   const canApprove = canReviewProjectDocuments(user?.role);
+  const member = companyContext?.selectedCompany;
+  const canReadReviewHistory = reviewHistoryRoles.includes(user?.role) && !user?.supportDataSession
+    && companyContext?.mode === 'company' && !companyContext.loading && !companyContext.error
+    && Number(companyContext.selectedCompanyId) === Number(companyId)
+    && Number(member?.companyId) === Number(companyId) && member.role === user.role
+    && member.active !== false && member.companyActive !== false;
   const showAmounts = !['прораб', 'технадзор', 'стройконтроль'].includes(user?.role);
   const belongs = doc => {
     const owner=doc.companyId ?? doc.company_id;
@@ -580,6 +632,12 @@ export default function ProjectDocumentsRegistryPanel({
                   {isCustomerKsAct(doc)&&doc.partySnapshot?.bothSignaturesVerified&&
                     <span style={{fontSize:'12px'}}>Обе подписи проверил директор · {doc.partySnapshot.frozenBy?.name}</span>}
                   {!readOnly&&!archiveView&&!doc.partySnapshot&&doc.signStatus!=='Подписан'&&<button aria-label="Удалить запись" title="Удалить запись" onClick={() => deleteDocument(doc.id)} style={{...btnR, padding: '4px 8px'}}><Trash2 size={11}/></button>}
+                  {canReadReviewHistory&&Number(user?.id)>0&&Number(companyId)>0&&Number(projectId)>0
+                    &&Number(doc.id)>0&&Number(doc.companyId??doc.company_id)===Number(companyId)
+                    &&Number(doc.projectId??doc.project_id)===Number(projectId)&&
+                    <DocumentReviewHistory key={[user.id,user.role,companyId,projectId,doc.id,doc.contentVersion,doc.reviewStatus,doc.archivedAt,doc.reviewReason,doc.reviewDueAt].join(':')}
+                      doc={doc} user={user} C={C} btnG={btnG}/>}
+
                 </div>
               );
             })}
