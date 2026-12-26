@@ -35,6 +35,9 @@ it('shows both addresses despite a single projected deliveryId and counts the or
   expect(rows[1]).toHaveTextContent('Участок 22 · Корпус Б');
   expect(rows[1]).toHaveTextContent('Отгружено 40 м · Принято 15 м · Осталось принять 25 м');
   expect(rows[1]).toHaveTextContent('Недостача · Требует сверки');
+  expect(screen.queryByText(/Осталось по заказу/)).toBeNull();
+  expect(screen.getByText(/Итог по заказу требует сверки/)).toBeVisible();
+  rerender(<SupplyPage {...props} supplyDeliveries={[first,{...second,claimResolved:true}]}/>);
   expect(screen.getByText(/Заказано 100 м · Принято 75 м · Осталось по заказу 25 м/)).toBeVisible();
   expect(screen.getByText('Завод · № Т-1')).toBeVisible();
   rerender(<SupplyPage {...props} supplyDeliveries={[first,delivery(22,'Корпус Б',40,40)]}/>);
@@ -113,4 +116,12 @@ it('does not multiply receipts on a duplicated delivery or invent a balance from
   rerender(<SupplyPage {...props} supplyDeliveries={[]}/>);
   expect(screen.getByText('Нет доступных поставок по этому заказу.')).toBeVisible();
   expect(screen.queryByText(/Осталось по заказу/)).toBeNull();
+});
+
+it.each([{unit:'шт'}, {workPackage:'Иной раздел'}])('keeps shipment facts without an unreliable order balance for %o', extra => {
+  render(<SupplyPage {...props} supplyDeliveries={[delivery(21,'Корпус А',100,100,extra)]}/>);
+  open();
+  expect(screen.getByRole('listitem')).toHaveTextContent('Принято 100');
+  expect(screen.queryByText(/Осталось по заказу/)).toBeNull();
+  expect(screen.getByText(/Итог по заказу требует сверки/)).toBeVisible();
 });

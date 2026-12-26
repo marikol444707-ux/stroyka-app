@@ -72,12 +72,12 @@ export default function InvoiceDeliveryProgress({ C, invoice, invoices, companyI
       </summary>
       {Number(offer?.deliveryDays)>0 && <div>Срок по КП · {offer.deliveryDays} дн.</div>}
       {byOffer && <div>Показаны отгрузки по КП. Прямая привязка к счёту есть не у всех поставок.</div>}
-      {order?.lines.map((line, index) => (
+      {order && !order.review && order.lines.map((line, index) => (
         <div key={index}>
           <b>{line.materialName}</b> · Заказано {qty(line.ordered, line.unit)} · Принято {qty(line.received, line.unit)} · Осталось по заказу {qty(line.toReceive, line.unit)}
         </div>
       ))}
-      {order?.review && <div style={{color:C.warning}}>Итог по заказу требует сверки.</div>}
+      {order?.review && <div style={{color:C.warning}}>Итог по заказу требует сверки. Общий остаток не показан.</div>}
       {uncertain && <div style={{color:C.warning}}>Связь поставок со счётом или количество требуют сверки. Общий остаток не показан.</div>}
       {!candidates.length && <div>Нет доступных поставок по этому заказу.</div>}
       {rows.length > 0 && <ul style={{listStyle:'none', margin:0, padding:0}}>
