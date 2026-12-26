@@ -28,7 +28,7 @@ test('expense totals use the object id and ignore another company with the same 
   expect(categories.accountable).toBe(20);
 });
 
-test('customer closing follows signed acts even when approved journal rows total 668', () => {
+test('performer acts and raw journal rows do not establish customer revenue', () => {
   const project = { id: 128, companyId: 2, name: 'Общее', signedActSummary:{count:2,total:400.63} };
   const estimate = {
     id: 9,
@@ -50,7 +50,7 @@ test('customer closing follows signed acts even when approved journal rows total
       { projectId: 128, companyId: 2, status: 'Отклонено', estimateItemKey: '9:0:0', quantity: 100, customerTotal: 2441933 },
     ],
   });
-  expect(economy.customerClosed).toBe(400.63);
+  expect(economy.customerClosed).toBeNull();
   expect(economy.customerPlan).toBe(2581705);
 });
 

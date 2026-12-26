@@ -5,27 +5,27 @@ import AccountingSummaryPanel from '../components/AccountingSummaryPanel';
 import AccountingDocumentsPanel from '../components/AccountingDocumentsPanel';
 
 const project={companyId:2,id:51,name:'Тестовая секция',budget:0,
-  estimateSummary:{budget:2581705.23,plan:2581705.23,percent:1,done:25000},
+  estimateSummary:{source:'confirmed',budget:2581705.23,plan:2581705.23,percent:1,done:25000},
   signedActSummary:{count:2,total:400.63}};
 const expenses=()=>({works:250,materials:6.68});
 const pending={companyId:2,projectId:51,date:'2026-12-12',total:51170.72,status:'На проверке'};
 const payments=[{companyId:2,projectId:51,amount:89000}];
 
-test('profit on the project and both accounting pages is signed minus confirmed, cash is separate',()=>{
-  expect(portfolioTotals([project],[],expenses)).toMatchObject({budget:2581705.23,expenses:256.68,profit:143.95});
+test('confirmed work less expenses is separate from signed performer acts and cash',()=>{
+  expect(portfolioTotals([project],[],expenses)).toMatchObject({budget:2581705.23,expenses:256.68,profit:24743.32});
   const economy=buildProjectEconomy({project,projectPlanDone:()=>project.estimateSummary,
     projectBudgetSpent:()=>({...expenses(),total:256.68}),workJournal:[pending]});
-  expect(economy).toMatchObject({customerClosed:400.63,marginClosed:143.95,customerPlan:2581705.23});
+  expect(economy).toMatchObject({customerClosed:25000,marginClosed:24743.32,customerPlan:2581705.23});
   const props={projects:[project],C:{},card:{},projectPayments:payments,projectPaymentInAmount:p=>p.amount,
     expByCategory:expenses,isLeadership:true,invoices:[]};
   const view=render(<AccountingSummaryPanel {...props}/>);
-  expect(screen.getByText('Чистая прибыль').parentElement.querySelector('b')).toHaveTextContent('143,95 ₽');
+  expect(screen.getByText('Чистая прибыль').parentElement.querySelector('b')).toHaveTextContent('24 743,32 ₽');
   expect(screen.getByText('Поступило от заказчиков').parentElement.querySelector('b')).toHaveTextContent('89 000,00 ₽');
   view.unmount();
   render(<AccountingDocumentsPanel {...props} btnO={{}} btnG={{}} btnB={{}} accountingDocProject={project.name}
     projectPlanDone={()=>project.estimateSummary} badge={()=>null}
     materialControlSummaryForProject={()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[]})}/>);
-  expect(screen.getByText('Прибыль').parentElement.querySelector('b')).toHaveTextContent('143,95 ₽');
+  expect(screen.getByText('Прибыль').parentElement.querySelector('b')).toHaveTextContent('24 743,32 ₽');
 });
 
 test('the director report excludes pending work and keeps the API budget',()=>{
@@ -43,9 +43,9 @@ test('draft entries and contracts cannot produce costs',()=>{
   expect(Object.values(cat).reduce((s,n)=>s+n,0)).toEqual(0);
 });
 
-test('missing settlement is not reported as zero',()=>{
+test('missing performer settlement is not zero and does not change confirmed revenue',()=>{
   expect(portfolioTotals([{...project,signedActSummary:null}],[],expenses))
-    .toMatchObject({closed:null,profit:null});
+    .toMatchObject({closed:null,profit:24743.32});
   expect(portfolioTotals([{...project,signedActSummary:{count:0,total:0}}],[],expenses))
-    .toMatchObject({closed:0,profit:-256.68});
+    .toMatchObject({closed:0,profit:24743.32});
 });

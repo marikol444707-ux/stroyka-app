@@ -166,7 +166,7 @@ export default function AccountingSummaryPanel({
     ] : []),
     { label: 'Выдано через подотчёт', value: formatRub(totalAccountable), color: C.warning },
     ...(isLeadership || showCompanyResult ? [{ label: isLeadership && !canSeeProfit ? 'Доступные расходы' : 'Всего расходов', value: formatRub(totalExpenses), color: C.danger }] : []),
-    ...((isLeadership && canSeeProfit) || (showCompanyResult && canSeeProfit) ? [{ label: 'Чистая прибыль', value: netProfit===null ? 'Нужна сверка актов' : formatRub(netProfit), color: netProfit >= 0 ? C.success : C.danger }] : []),
+    ...((isLeadership && canSeeProfit) || (showCompanyResult && canSeeProfit) ? [{ label: 'Чистая прибыль', value: netProfit===null ? 'Нужна сверка выполнения' : formatRub(netProfit), color: netProfit >= 0 ? C.success : C.danger }] : []),
     ...(canSeeProfit ? [{ label: 'Зарплата-сделка (начислено)', value: formatRub(totalPiecework), color: C.textSec }] : []),
   ];
 

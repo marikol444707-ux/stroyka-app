@@ -6,7 +6,7 @@ import { Eye, FileText } from 'lucide-react';
 import { estimateHasLoadedSections, estimateKind, estimatePackage } from '../utils/estimateUtils';
 import { sameStoredProjectOwner, uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
 import { contractsForProject } from '../features/projects/projectContractScope';
-import { expenseBasis, financeRowMatchesProject, portfolioTotals } from '../utils/projectEconomyUtils';
+import { expenseBasis, financeRowMatchesProject, portfolioTotals, projectProfit } from '../utils/projectEconomyUtils';
 import { isDirectObjectExpense, projectPaymentCostBesideDirectExpenses } from '../utils/projectPaymentUtils';
 import { accountableOutflow, formatRub } from '../utils/formatMoney';
 import { actLabel, isDailyReport } from '../utils/actSettlement';
@@ -152,7 +152,7 @@ export default function AccountingDocumentsPanel({
       .filter(onThisObject)
       .reduce((sum, payment) => sum + projectPaymentCostBesideDirectExpenses(payment, directRows), 0);
     const factCost = expByCategory ? totals.expenses : accExp + paymentJournalOut + directExp;
-    const margin = expByCategory ? totals.profit : planDone.done - factCost;
+    const margin = expByCategory ? totals.profit : projectProfit(selectedProject, factCost);
     const materialControl = materialControlSummaryForProject(selectedProject);
     // A summary-only estimate is not evidence of a zero plan or an overrun.
     const activePlans = (estimatesList || []).filter(e => sameStoredProjectOwner(selectedProject, e)
@@ -238,10 +238,10 @@ export default function AccountingDocumentsPanel({
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Бюджет (договор)</p><b style={{ color: C.text, fontSize: '14px' }}>{formatRub(budget)}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Выполнено по смете</p><b style={{ color: C.accent, fontSize: '14px' }}>{formatRub(planDone.done)}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Факт расходов</p><b style={{ color: C.warning, fontSize: '14px' }}>{formatRub(factCost)}</b></div>
-            {canSeeProfit && <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>{expByCategory ? 'Прибыль' : 'Маржа'}</p><b style={{ color: margin >= 0 ? C.success : C.danger, fontSize: '14px' }}>{margin===null ? 'Нужна сверка актов' : formatRub(margin)}</b></div>}
+            {canSeeProfit && <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>{expByCategory ? 'Прибыль' : 'Маржа'}</p><b style={{ color: margin === null ? C.warning : margin >= 0 ? C.success : C.danger, fontSize: '14px' }}>{margin===null ? 'Нужна сверка выполнения' : formatRub(margin)}</b></div>}
           </div>
           <p style={{ color: C.textMuted, fontSize: '10px', margin: '8px 0 0', lineHeight: 1.4 }}>
-            {expByCategory ? <>{expenseBasis}. {canSeeProfit && 'Прибыль — подтверждённое выполнение по смете за вычетом затрат, включая начисления мастерам. Если сметы нет, берём подписанные акты. Поступления отдельно.'}</> : <>Факт = платежный журнал ({formatRub(paymentJournalOut)}) + прямые расходы ({formatRub(directExp)}) + подотчётные ({formatRub(accExp)}). Расшифровка: возмещения ({formatRub(ownExp)}), поставщики ({formatRub(supExp)}), бригады ({formatRub(brigExp)}).</>}
+            {expByCategory ? <>{expenseBasis}. {canSeeProfit && 'Прибыль — подтверждённое выполнение по смете за вычетом затрат, включая начисления мастерам. Без подтверждённой суммы нужна сверка. Поступления отдельно.'}</> : <>Факт = платежный журнал ({formatRub(paymentJournalOut)}) + прямые расходы ({formatRub(directExp)}) + подотчётные ({formatRub(accExp)}). Расшифровка: возмещения ({formatRub(ownExp)}), поставщики ({formatRub(supExp)}), бригады ({formatRub(brigExp)}).</>}
           </p>
         </div>
 

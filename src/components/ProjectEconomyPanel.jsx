@@ -1,7 +1,7 @@
 import React from 'react';
 import { formatRub } from '../utils/formatMoney';
 
-const fmtMoney = (value) => value===null ? 'Нужна сверка актов' : formatRub(Number(value || 0));
+const fmtMoney = (value) => value===null ? 'Нужна сверка выполнения' : formatRub(Number(value || 0));
 const fmtPct = (value) => {
   if (value===null) return '—';
   if (!Number.isFinite(value)) return '0%';
@@ -23,7 +23,7 @@ export default function ProjectEconomyPanel({
 }) {
   if (!economy) return null;
 
-  const marginColor = economy.marginClosed >= 0 ? C.success : C.danger;
+  const marginColor = economy.marginClosed === null ? C.warning : economy.marginClosed >= 0 ? C.success : C.danger;
   const forecastColor = economy.marginForecast >= 0 ? C.success : C.warning;
   const progressColor = economy.customerPlan > 0 && economy.customerClosed > economy.customerPlan ? C.warning : C.success;
   const costTotal = economy.executionConfirmed + economy.legacyWorkCost + economy.materialCost + economy.otherCost;
@@ -31,7 +31,7 @@ export default function ProjectEconomyPanel({
   const buildManagementReport = () => {
     const rows = [
       ['Смета заказчика', fmtMoney(economy.customerPlan), economy.activeEstimates + ' активных смет'],
-      ['Закрыто заказчику', fmtMoney(economy.customerClosed), fmtPct(economy.customerProgress) + ' от сметы'],
+      ['Выполнено по смете заказчика', fmtMoney(economy.customerClosed), fmtPct(economy.customerProgress) + ' от сметы'],
       ['К оплате исполнителям', fmtMoney(economy.executionConfirmed), economy.confirmedWorks + ' подтверждено, ' + fmtMoney(economy.executionPending) + ' на проверке'],
       ['Материалы по смете', fmtMoney(economy.materialPlan), economy.materialRows + ' позиций потребности'],
       ['Фактические затраты', fmtMoney(costTotal), 'исполнители + материалы + прочие'],
@@ -71,7 +71,7 @@ export default function ProjectEconomyPanel({
         <div>
           <b style={{display: 'block', color: C.text, fontSize: '15px'}}>💼 Экономика объекта</b>
           <p style={{margin: '4px 0 0', color: C.textSec, fontSize: '12px', lineHeight: 1.4}}>
-            Закрытие считается по подписанным актам. Стоимость работ для исполнителей берётся из подтверждённых записей ЖПР.
+            Для расчёта маржи нужно подтверждённое выполнение по смете заказчика. Стоимость работ для исполнителей берётся из подтверждённых записей ЖПР.
           </p>
         </div>
         <div style={{alignItems:'center',display: 'flex', gap: '8px', flexWrap: 'wrap'}}>
@@ -83,7 +83,7 @@ export default function ProjectEconomyPanel({
 
       <div style={{display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4,minmax(0,1fr))', gap: '10px', marginBottom: '10px'}}>
         {metricCard('Смета заказчика', fmtMoney(economy.customerPlan), C.success, economy.activeEstimates + ' активных смет')}
-        {metricCard('Закрыто заказчику', fmtMoney(economy.customerClosed), progressColor, fmtPct(economy.customerProgress) + ' от сметы')}
+        {metricCard('Выполнено по смете заказчика', fmtMoney(economy.customerClosed), progressColor, fmtPct(economy.customerProgress) + ' от сметы')}
         {metricCard('К оплате исполнителям', fmtMoney(economy.executionConfirmed), C.warning, economy.confirmedWorks + ' подтверждено, ' + fmtMoney(economy.executionPending) + ' на проверке')}
         {metricCard('Материалы по смете', fmtMoney(economy.materialPlan), C.info, economy.materialRows + ' позиций потребности')}
       </div>
