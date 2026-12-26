@@ -1,11 +1,13 @@
 import {
   buildEstimateDiff,
   buildEstimateMaterialSummary,
+  estimateImportedPlanMeasure,
   inferEstimateUnit,
   isEstimateMaterialItem,
   isEstimateWorkItem,
   normalizeEstimateWorkingItem,
   normalizeImportedEstimateItem,
+  normalizeImportedMeasure,
   estimateItemTotal,
   estimateItemInternalTotal,
   estimateItemInternalUnitPrice,
@@ -232,4 +234,84 @@ test('a negative group index is a cost component, never a stock deduction', () =
   expect(item.itemType).toBe('overhead');
   expect(item.importKind).toBe('summary_index');
   expect(estimateItemTotal(item)).toBe(-0.19);
+});
+
+describe('imported estimate measure normalization', () => {
+  const eomCable = {
+    isImported: true,
+    type: 'work',
+    name: 'Прокладка кабеля',
+    sourceCode: '02-01-06',
+    unit: 'м',
+    rawUnit: '100 м',
+    rawQuantity: 155.5,
+    quantity: 15550,
+    unitFactor: 100,
+    lineTotal: 1000,
+    totalWork: 1000,
+  };
+
+  test('does not divide a parser quantity again when rawQuantity is already above the 100 m factor', () => {
+    const normalized = normalizeImportedEstimateItem(eomCable);
+    expect(normalized.quantity).toBe(15550);
+    expect(normalized.unit).toBe('м');
+    expect(normalized.rawQuantity).toBe(155.5);
+    expect(normalized.unitFactor).toBe(100);
+    expect(normalizeImportedMeasure(eomCable, '100 м')).toEqual({qty: 15550, unit: 'м', factor: 100});
+    expect(estimateImportedPlanMeasure(eomCable)).toEqual({qty: 15550, unit: 'м', factor: 100});
+    expect(normalizeImportedEstimateItem(normalized).quantity).toBe(15550);
+  });
+
+  test('does not divide a parser quantity again when rawQuantity is already above the 10 m2 factor', () => {
+    const row = {
+      isImported: true,
+      type: 'work',
+      name: 'Покрытие пола',
+      unit: 'м2',
+      rawUnit: '10 м2 покрытия',
+      rawQuantity: 12.5,
+      quantity: 125,
+      unitFactor: 10,
+      lineTotal: 1000,
+      totalWork: 1000,
+    };
+    const normalized = normalizeImportedEstimateItem(row);
+    expect(normalized.quantity).toBe(125);
+    expect(normalized.unit).toBe('м2');
+    expect(estimateImportedPlanMeasure(row).qty).toBe(125);
+  });
+
+  test('still expands an unscaled GESN quantity and keeps a twice-multiplied old import recoverable', () => {
+    expect(normalizeImportedEstimateItem({
+      isImported: true, type: 'work', name: 'Облицовка', unit: '100 м2',
+      rawUnit: '100 м2', rawQuantity: 0.23, quantity: 0.23, unitFactor: 100,
+      lineTotal: 1000, totalWork: 1000,
+    }).quantity).toBe(23);
+
+    expect(normalizeImportedEstimateItem({
+      isImported: true, type: 'material', name: 'Кабель', unit: 'м',
+      rawUnit: '100 м', rawQuantity: 1.555, quantity: 15550, unitFactor: 100,
+      lineTotal: 1000, totalMaterial: 1000,
+    }).quantity).toBeCloseTo(155.5);
+
+    expect(normalizeImportedEstimateItem({
+      isImported: true, type: 'work', name: 'Прокладка кабеля', unit: 'м',
+      rawUnit: '100 м', rawQuantity: 155.5, quantity: 1555000, unitFactor: 100,
+      lineTotal: 1000, totalWork: 1000,
+    }).quantity).toBe(15550);
+  });
+
+  test('keeps descriptive imported units readable and preserves кВт spelling', () => {
+    expect(normalizeImportedEstimateItem({
+      isImported: true, type: 'work', name: 'Заполнение проемов', unit: '1 м2 проема',
+      rawUnit: '1 м2 проема', rawQuantity: 3, quantity: 3, unitFactor: 1,
+      lineTotal: 1000, totalWork: 1000,
+    }).unit).toBe('1 м2 проема');
+
+    expect(normalizeImportedEstimateItem({
+      isImported: true, type: 'equipment', name: 'Щит управления', unit: 'кВт',
+      rawUnit: 'кВт', rawQuantity: 5, quantity: 5, unitFactor: 1,
+      lineTotal: 1000, totalMaterial: 1000,
+    }).unit).toBe('кВт');
+  });
 });
