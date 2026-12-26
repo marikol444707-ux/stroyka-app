@@ -2,7 +2,7 @@ import {customerProgress} from '../features/customer-cabinet/progress';
 import {displayedProjectBudget} from './projectBudgetDisplay';
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 import { roundKopecks } from './projectEstimateItemsUtils';
-import { projectPaymentSettlesDirectExpense } from './projectPaymentUtils';
+import { isDirectObjectExpense, projectPaymentSettlesDirectExpense } from './projectPaymentUtils';
 
 const positiveId = value => {
   const id = Number(value);
@@ -290,6 +290,42 @@ export function portfolioTotals(projects, estimates, categories) {
   const performed=projects.map(performedAmount);
   const earned=performed.includes(null) ? null : roundKopecks(performed.reduce((s,n)=>s+n,0));
   return {budget,expenses,closed,profit:profitAfterExpenses(earned,expenses)};
+}
+
+// The project totals already include posted expenses attached by id or by
+// legacy project name. Only explicitly unassigned costs belong on top.
+export function companyExpenseSummary(projects, manualExpenses, ownExpenses, selectedCompanyId) {
+  const company = positiveId(selectedCompanyId);
+  const owner = row => positiveId(row.companyId ?? row.company_id);
+  const receiptKey = (row, id) => owner(row) && positiveId(id) ? owner(row) + ':' + positiveId(id) : null;
+  const reimbursed = new Set();
+  for (const receipt of ownExpenses || []) {
+    if (receipt.status !== 'Возмещено' || receipt.linkedExpenseId || receipt.linkedWarehouseInvoiceId
+        || receipt.projectId || String(receipt.projectName || '').trim()) continue;
+    const key = receiptKey(receipt, receipt.id);
+    if (key) reimbursed.add(key);
+  }
+
+  let direct = 0;
+  let overhead = 0;
+  const counted = new Set();
+  for (const row of manualExpenses || []) {
+    if (!postedCost(row) || (company && owner(row) !== company)) continue;
+    const amount = Number(row.amount);
+    if (!Number.isFinite(amount)) continue;
+    if (positiveId(row.projectId ?? row.project_id) || String(row.projectName || row.project_name || row.project || '').trim()) {
+      if (isDirectObjectExpense(row) && projects.some(project => financeRowMatchesProject(row, project))) direct += amount;
+      continue;
+    }
+    // A staff receipt is mirrored in expenses before approval. It is not a
+    // second company cost when it already has a separate original document.
+    if (!isDirectObjectExpense(row) && !reimbursed.delete(receiptKey(row, row.ownExpenseId ?? row.own_expense_id))) continue;
+    const key = receiptKey(row, row.id);
+    if (key && counted.has(key)) continue;
+    if (key) counted.add(key);
+    overhead += amount;
+  }
+  return { direct: roundKopecks(direct), overhead: roundKopecks(overhead) };
 }
 
 export function confirmedProgress(project, estimates, journal) {
