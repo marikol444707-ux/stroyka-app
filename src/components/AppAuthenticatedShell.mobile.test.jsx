@@ -1,11 +1,25 @@
 import { buildAppMenuItems } from './AppMenuItems';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import path from 'path';
 import AppAuthenticatedShell from './AppAuthenticatedShell';
 
 // Exercise the real shell and tab bar, isolating the business screens/modals.
-jest.mock('../features/dashboard/DashboardPage', () => () => <div data-testid="dashboard-content">Длинная страница</div>);
+jest.mock('../features/dashboard/DashboardPage', () => {
+  const {useDirectorSummary} = require('../features/dashboard/useDirectorSummary');
+  const Panel = require('../features/dashboard/DirectorSummaryPanel').default;
+  function DirectorFixture({data, directorArchivePreference, actions}) {
+    const summary = useDirectorSummary({API:'/api', enabled:true, companyContext:data.companyContext,
+      archivePreference:directorArchivePreference});
+    return <Panel summaryState={summary.state} recordsState={summary.recordsState}
+      includeArchived={summary.includeArchived} onChangeArchive={summary.setIncludeArchived}
+      onOpenMetric={summary.openMetric} onCloseMetric={summary.closeMetric}
+      onOpenRecord={actions.navigateToRecord}/>;
+  }
+  return props => props.data?.user
+    ? <DirectorFixture {...props}/>
+    : <div data-testid="dashboard-content">Длинная страница</div>;
+});
 jest.mock('../features/estimates/EstimatesPage', () => () => null);
 jest.mock('../features/projects/ProjectsPage', () => () => null);
 jest.mock('../features/work-assignment', () => () => null);
@@ -129,4 +143,64 @@ test.each([false,true])('Control reuses existing screens and follows selected co
   expect(screen.queryByRole('navigation',{name:'Разделы «Контроль»'})).not.toBeInTheDocument();
   expect(screen.getByRole('heading',{name:'Бухгалтерия'})).toBeInTheDocument();
   expect(screen.getByTestId('accounting-page')).toBeInTheDocument();
+});
+
+
+test('director archive filter survives document navigation and stays scoped to account and company', async () => {
+  const oldFetch = global.fetch;
+  const navigateToRecord = jest.fn();
+  global.fetch = jest.fn(async (url, options) => {
+    const companyId = Number(options?.headers?.['X-Company-Id']);
+    const includeArchived = url.endsWith('true');
+    const amount = includeArchived ? '300.03' : '150.00';
+    return {ok:true,json:async()=>url.includes('/records?') ?
+      {companyId,includeArchived,metric:'payables',records:[{id:11,type:'invoice',title:'Тестовый счёт',amount}],
+        recordSum:amount,matched:true,unit:'RUB'} :
+      {companyId,includeArchived,available:true,metrics:[{key:'payables',label:'Кредиторка',amount,group:'obligations',unit:'RUB'}]}};
+  });
+  const view = (activePage, companyId=2, userId=7, role='директор') => {
+    const user={id:userId,role};
+    const companyContext={mode:'company',selectedCompanyId:companyId, selectedCompany:{companyId,role}};
+    return <AppAuthenticatedShell activePage={activePage}
+      headerProps={{activePage}} sidebarProps={{}}
+      dashboardProps={{data:{user,companyContext},actions:{navigateToRecord}}}
+      appBackofficePagesProps={{activePage}}/>;
+  };
+  try {
+    const {rerender,unmount}=render(view('dashboard'));
+    const archive=()=>screen.getByLabelText('Объекты в финансовой сводке');
+    expect(archive()).toHaveValue('all');
+    await screen.findByRole('button',{name:/Кредиторка.*300,03/});
+    fireEvent.change(archive(),{target:{value:'active'}});
+    fireEvent.click(await screen.findByRole('button',{name:/Кредиторка.*150,00/}));
+    fireEvent.click(await screen.findByRole('button',{name:/Тестовый счёт/}));
+    expect(navigateToRecord).toHaveBeenCalledWith(expect.objectContaining({id:11}));
+    rerender(view('accounting'));
+    expect(screen.queryByLabelText('Объекты в финансовой сводке')).toBeNull();
+    rerender(view('dashboard'));
+    expect(archive()).toHaveValue('active');
+    await screen.findByRole('button',{name:/Кредиторка.*150,00/});
+    expect(global.fetch).toHaveBeenLastCalledWith('/api/director-summary?includeArchived=false',expect.anything());
+    expect(screen.queryByText('Тестовый счёт')).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:/Кредиторка.*150,00/}));
+    await screen.findByRole('button',{name:/Тестовый счёт/});
+    expect(global.fetch).toHaveBeenLastCalledWith('/api/director-summary/records?metric=payables&includeArchived=false',expect.anything());
+
+    rerender(view('dashboard',3));
+    expect(archive()).toHaveValue('all');
+    await screen.findByRole('button',{name:/Кредиторка.*300,03/});
+    rerender(view('dashboard',2,8));
+    expect(archive()).toHaveValue('all');
+    await waitFor(()=>expect(global.fetch).toHaveBeenLastCalledWith('/api/director-summary?includeArchived=true',expect.objectContaining({headers:{'X-Company-Id':'2','X-Company-Mode':'company'}})));
+    rerender(view('dashboard',2,7));
+    expect(archive()).toHaveValue('active');
+    await screen.findByRole('button',{name:/Кредиторка.*150,00/});
+    rerender(view('dashboard',2,7,'бухгалтер'));
+    expect(archive()).toHaveValue('all');
+    await screen.findByRole('button',{name:/Кредиторка.*300,03/});
+    unmount();
+    render(view('dashboard'));
+    expect(archive()).toHaveValue('all');
+    await screen.findByRole('button',{name:/Кредиторка.*300,03/});
+  } finally { global.fetch = oldFetch; }
 });

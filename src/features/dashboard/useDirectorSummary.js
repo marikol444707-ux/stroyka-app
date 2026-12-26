@@ -30,19 +30,22 @@ export function useDirectorSummary({
   enabled = false,
   companyContext = {},
   fallbackCompanyId = null,
+  archivePreference,
 } = {}) {
   const [state, setState] = useState(EMPTY);
   const [recordsState, setRecordsState] = useState(EMPTY_RECORDS);
   // A company total includes historical obligations by default. Active-only
   // is an explicit, reversible filter, never a silent exclusion from the total.
-  const [includeArchived, setIncludeArchived] = useState(true);
+  const [localArchive, setLocalArchive] = useState(true);
+  const includeArchived = archivePreference?.includeArchived ?? localArchive;
+  const setIncludeArchived = archivePreference?.setIncludeArchived ?? setLocalArchive;
   const contextLoading = Boolean(companyContext?.loading);
   const mode = companyContext?.mode || 'company';
   const companyId = companyIdOf(companyContext, fallbackCompanyId);
   const scopeStatus = !enabled ? 'idle' : contextLoading ? 'loading'
     : mode !== 'company' || !Number.isInteger(companyId) || companyId <= 0 ? 'select-company' : 'loading';
   const canRequest = enabled && !contextLoading && mode === 'company' && Number.isInteger(companyId) && companyId > 0;
-  const scopeKey = JSON.stringify([API, enabled, contextLoading, mode, companyId, includeArchived]);
+  const scopeKey = JSON.stringify([API, enabled, contextLoading, mode, companyId, includeArchived, archivePreference?.scope]);
   const archiveQuery = 'includeArchived=' + (includeArchived ? 'true' : 'false');
   const recordsRequest = React.useRef({id: 0, controller: null});
   const cancelRecords = useCallback(() => {
