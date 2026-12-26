@@ -290,8 +290,44 @@ describe('FIN-01 · personal receipt and warehouse intake', () => {
 
   it('keeps a stored link visible even when the invoice is off the loaded page', () => {
     render(view([],{...receipt,linkedWarehouseInvoiceId:8}));
-    expect(screen.getByText(/Уже учтено · Приход №8/)).toBeInTheDocument();
+    expect(screen.getByText(/Приход №8 · Уже учтено/)).toBeInTheDocument();
     expect(screen.queryByRole('combobox')).toBeNull();
+    expect(approve()).toBeEnabled();
+  });
+
+  it('can replace an annulled stored receipt without offering a second cost', async () => {
+    render(view([{...invoice,status:'Аннулирована'},{...invoice,id:10}],{...receipt,linkedWarehouseInvoiceId:8}));
+    expect(screen.getByText(/Приход №8 · Документ недействителен/)).toBeInTheDocument();
+    expect(screen.queryByRole('option',{name:/отдельный расход/})).toBeNull();
+    expect(approve()).toBeDisabled();
+    select('invoice:10');
+    fireEvent.click(approve());
+    await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({status:'Возмещено',linkedWarehouseInvoiceId:10});
+  });
+
+  it('keeps an existing valid link by default when a replacement is available', async () => {
+    render(view([invoice,{...invoice,id:10}],{...receipt,linkedWarehouseInvoiceId:8}));
+    expect(screen.getByLabelText('Связь для траты 9')).toHaveDisplayValue('Сохранить текущую связь');
+    fireEvent.click(approve());
+    await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({status:'Возмещено'});
+  });
+
+  it('blocks an invalid stored link with no replacement and keeps rejection available', () => {
+    render(view([{...invoice,status:'Отклонена'}],{...receipt,linkedWarehouseInvoiceId:8}));
+    expect(screen.getByText(/Нет подходящей замены/)).toBeInTheDocument();
+    expect(approve()).toBeDisabled();
+    expect(screen.getByRole('button',{name:'Отклонить'})).toBeEnabled();
+  });
+
+  it('allows restoring the saved link if the replacement disappeared', () => {
+    const expense = {...receipt,linkedWarehouseInvoiceId:8};
+    const page = render(view([invoice,{...invoice,id:10}],expense));
+    select('invoice:10');
+    page.rerender(view([invoice],expense));
+    expect(approve()).toBeDisabled();
+    select('');
     expect(approve()).toBeEnabled();
   });
 });

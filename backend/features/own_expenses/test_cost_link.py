@@ -73,10 +73,10 @@ class LinkedReimbursementRouteTests(unittest.TestCase):
         }
         project = {"id": 41, "name": "Цех"}
         invoice = {"id": 8, "project_id": 41, "total_with_vat": 3000, "status": "Принята"}
-        for linked in (True, False):
-            with self.subTest(linked=linked):
+        for linked, previous in ((True, None), (True, 7), (False, None)):
+            with self.subTest(linked=linked, previous=previous):
                 data = {"status": "Возмещено"}
-                results = [[receipt]]
+                results = [[{**receipt, "linked_warehouse_invoice_id": previous}]]
                 if linked:
                     data["linkedWarehouseInvoiceId"] = 8
                     results.extend([[{"ready": True}], [invoice], [], [], []])
