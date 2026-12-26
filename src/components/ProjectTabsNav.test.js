@@ -7,7 +7,7 @@ const planningTabs = mapEnabled ? ['Карта руководителя'] : ['Г
 const internalPlanning = mapEnabled ? ['График', 'Этапы'] : [];
 const commonTabs = [
   'Общее', 'Запуск объекта', ...planningTabs, 'ИИ-контроль', 'Проект / Обмеры',
-  'Помещения', 'Материалы', 'Главный', 'Производство работ', 'АОСР', 'Входной контроль',
+  'Помещения', 'Материалы', 'Производство работ', 'АОСР', 'Входной контроль',
   'Кабельная продукция', 'Журнал ТБ', 'Предписания', 'Чат', '📁 Реестр', '✉️ Переписка',
   'Акты технадзора', 'Замечания ГСН', 'Гарантия', 'Смета', 'Изменения к смете',
   'Сверки смет', 'Чек-листы',
@@ -22,7 +22,7 @@ test.each([
   ['сметчик', ['Расчёт с бригадой', 'Сверка ЖПР', ...financeTabs, ...statements], false],
   ['главный_инженер', ['Сверка ЖПР', 'Паспорт', 'Погода'], true],
   ['прораб', ['Расчёт с бригадой', 'Сверка ЖПР', 'Погода'], true],
-])('retains exactly the original visible and internal tabs for %s', (role, extras, siteRole) => {
+])('retains existing operational tabs without the duplicate journal hub for %s', (role, extras, siteRole) => {
   const groups = projectTabGroupsForRole(role);
   expect(groups.map(group => group.label)).toEqual([
     'Обзор', 'Работы', 'Материалы', 'Документы', ...(siteRole ? [] : ['Деньги']),
@@ -43,7 +43,7 @@ test('groups the existing project operations by work area', () => {
   ]);
   expect(groups.find(group => group.id === 'work').tabs).toEqual(expect.arrayContaining([
     'Смета', 'Проект / Обмеры', 'Помещения', 'Расчёт с бригадой', 'Изменения к смете',
-    'Чек-листы', 'Производство работ', 'Главный',
+    'Чек-листы', 'Производство работ',
   ]));
   expect(groups.find(group => group.id === 'materials').tabs).toEqual([
     'Материалы', 'Входной контроль', 'Кабельная продукция',
@@ -135,4 +135,19 @@ test('feature flag off keeps the original schedule and stages visible instead of
     if (flag === undefined) delete process.env.REACT_APP_FEATURE_DIRECTOR_MAP;
     else process.env.REACT_APP_FEATURE_DIRECTOR_MAP = flag;
   }
+});
+
+test.each(['директор', 'прораб', 'главный_инженер'])('legacy journal entry resolves to the first work tab for %s', role => {
+  const select = jest.fn();
+  const changeGroup = jest.fn();
+  const { rerender } = render(<ProjectTabsNav C={{}} role={role} activeProjectTab="Общее"
+    setActiveProjectTab={select} setActiveTabGroup={changeGroup}/>);
+  fireEvent.click(screen.getByRole('button', {name:'Работы'}));
+  expect(select).toHaveBeenLastCalledWith('Производство работ');
+  rerender(<ProjectTabsNav C={{}} role={role} activeProjectTab="Главный"
+    setActiveProjectTab={select} setActiveTabGroup={changeGroup}/>);
+  expect(screen.getByRole('button', {name:'Работы', pressed:true})).toBeInTheDocument();
+  expect(screen.getByRole('button', {name:'Производство работ', pressed:true})).toBeInTheDocument();
+  expect(screen.queryByRole('button', {name:'Главный'})).not.toBeInTheDocument();
+  expect(select).toHaveBeenCalledTimes(1);
 });
