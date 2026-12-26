@@ -15,10 +15,10 @@ function open() {
 }
 
 test('Saby tab belongs only to accountant and director',()=>{
-  const {rerender}=render(<AccountingTabsNav role="зам_директора"/>);
+  const {rerender}=render(<AccountingTabsNav accountingTab="incoming" role="зам_директора"/>);
   expect(screen.queryByText('СБИС')).toBeNull();
   for (const role of ['директор','бухгалтер']) {
-    rerender(<AccountingTabsNav role={role}/>);
+    rerender(<AccountingTabsNav accountingTab="incoming" role={role}/>);
     expect(screen.getByText('СБИС')).toBeEnabled();
   }
 });

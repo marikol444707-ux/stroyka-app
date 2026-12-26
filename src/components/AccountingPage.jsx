@@ -139,6 +139,7 @@ export default function AccountingPage(props) {
   const companyId = Number(companyContext.selectedCompanyId);
   const desk = {API, companyId, role:accountingRole, projects, refreshData};
   const scope = [companyId,accountingRole,user?.id].join('/');
+  const auditAllowed = isLeadership && ['директор', 'зам_директора'].includes(accountingRole);
   const payrollAllowed = accountingRole !== 'зам_директора';
   return (
     <div>
@@ -146,7 +147,7 @@ export default function AccountingPage(props) {
         accountingTab={accountingTab}
         setAccountingTab={setAccountingTab}
         setShowForm={setShowForm}
-        isLeadership={isLeadership}
+        isLeadership={auditAllowed}
         loadAuditLog={loadAuditLog}
         btnO={btnO}
         btnG={btnG}
@@ -158,9 +159,24 @@ export default function AccountingPage(props) {
             accountingTab === 'saby' ? <SabyExchange key={scope} {...desk}/> : <OneCExchange key={scope} {...desk}/>
       )}
 
-      {accountingTab === 'summary' && (
-        <>
+      {accountingTab === 'reconciliation' && (
+        <section style={{ ...card, padding: 16, marginBottom: 16 }}>
+          <b>Сверка связей</b>
+          <p>Сравните платёж с основанием и проверьте, к какому счёту привязана накладная.</p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {[['payments', 'Проверить платёж'], ['supplierDocs', 'Сверить документы поставщика'],
+              ['incoming', 'Открыть входящие']].map(([tab, label]) => (
+              <button key={tab} type="button" style={{ ...btnG, minHeight: 44, whiteSpace: 'normal' }}
+                onClick={() => { setShowForm(false); setAccountingTab(tab); }}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {['summary', 'reconciliation'].includes(accountingTab) && (
           <AccountingExceptionChecksPanel
+            key={scope}
             API={API}
             C={C}
             card={card}
@@ -173,6 +189,8 @@ export default function AccountingPage(props) {
             supplierInvoices={supplierInvoices}
             user={user}
           />
+      )}
+      {accountingTab === 'summary' && (
           <AccountingSummaryPanel canSeeProfit={['директор','бухгалтер','сметчик'].includes(companyContext?.selectedCompany?.role || user?.role)} showCompanyResult={['директор','бухгалтер'].includes(companyContext?.selectedCompany?.role || user?.role)} selectedCompanyId={companyContext.selectedCompanyId} expenseReports={expenseReports}
             staff={staff} interimActs={interimActs} expByCategory={props.expByCategory} estimatesList={estimatesList}
             C={C}
@@ -191,7 +209,6 @@ export default function AccountingPage(props) {
             warehouseInvoiceEstimateControl={warehouseInvoiceEstimateControl}
             setAccountingTab={setAccountingTab}
           />
-        </>
       )}
 
       {accountingTab === 'incoming' && (
@@ -495,7 +512,7 @@ export default function AccountingPage(props) {
         />
       )}
 
-      {accountingTab === 'audit' && (
+      {auditAllowed && accountingTab === 'audit' && (
         <AccountingAuditPanel
           C={C}
           card={card}

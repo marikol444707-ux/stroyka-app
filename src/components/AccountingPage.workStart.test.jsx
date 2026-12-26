@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import AccountingPage from './AccountingPage';
 
 jest.mock('./AccountingIncomingDocumentsPanel', () => () => <div data-testid="incoming-register"/>);
@@ -28,14 +28,37 @@ test.each([
   expect(screen.getByTestId(accountingTab+'-register')).toBeInTheDocument();
   expect(screen.getAllByTestId(/-register$/)).toHaveLength(1);
   expect(screen.getByRole('button',{name:label})).toHaveStyle({color:'green'});
-  // Existing secondary tabs remain available.
-  expect(screen.getByRole('button',{name:/Договоры/})).toBeInTheDocument();
-  expect(screen.getByRole('button',{name:/Акты/})).toBeInTheDocument();
-  expect(screen.getByRole('button',{name:/Обмен с 1С/})).toBeInTheDocument();
-  expect(screen.getByRole('button',{name:'СБИС'})).toBeInTheDocument();
+  const section = {
+    incoming:'Документы', supplierDocs:'Документы', payments:'Деньги', cash:'Деньги',
+    performerClosing:'Расчёты с людьми', salary:'Расчёты с людьми', expenses:'Расчёты с людьми', summary:'Сводка',
+  }[accountingTab];
+  expect(screen.getByRole('button',{name:section})).toHaveAttribute('aria-pressed','true');
+  if (section === 'Документы') {
+    for (const name of ['Договоры', 'Акты', 'СБИС']) expect(screen.getByRole('button',{name})).toBeEnabled();
+  }
+  if (section === 'Деньги') expect(screen.getByRole('button',{name:'Обмен с 1С'})).toBeEnabled();
   if (accountingTab==='cash') expect(screen.getByTestId('cash-register')).toHaveTextContent('4:бухгалтер');
   if (accountingTab==='supplierDocs') expect(screen.getByTestId('supplier-contracts')).toBeInTheDocument();
   if (accountingTab==='summary') expect(screen.getByTestId('reconciliation-checks')).toBeInTheDocument();
   expect(props.setAccountingTab).not.toHaveBeenCalled();
   expect(props.setShowForm).not.toHaveBeenCalled();
+});
+
+test('company accountant can open reconciliation registers but cannot inherit director audit', () => {
+  const props = {
+    user:{id:7,role:'директор'}, isLeadership:true, C:{},
+    companyContext:{mode:'company',selectedCompanyId:4,selectedCompany:{companyId:4,role:'бухгалтер'}},
+    setAccountingTab:jest.fn(), setShowForm:jest.fn(), loadAuditLog:jest.fn(), auditLog:[],
+  };
+  const {rerender} = render(<AccountingPage {...props} accountingTab="audit"/>);
+  expect(screen.queryByText(/Журнал действий/)).toBeNull();
+  rerender(<AccountingPage {...props} accountingTab="reconciliation"/>);
+  expect(screen.queryByText('Аудит')).toBeNull();
+  expect(screen.getByTestId('reconciliation-checks')).toBeInTheDocument();
+  expect(screen.queryByTestId('summary-register')).toBeNull();
+  for (const [name,tab] of [['Проверить платёж','payments'],['Сверить документы поставщика','supplierDocs'],['Открыть входящие','incoming']]) {
+    fireEvent.click(screen.getByRole('button',{name}));
+    expect(props.setAccountingTab).toHaveBeenLastCalledWith(tab);
+  }
+  expect(props.loadAuditLog).not.toHaveBeenCalled();
 });
