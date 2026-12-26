@@ -14,7 +14,7 @@ test('journal links use exact company and project IDs, not names, and exclude ca
   const rows = [owned, { ...owned, id: 2, companyId: 3, projectName: project.name },
     { ...owned, id: 3, projectId: 12, projectName: project.name }, { ...owned, id: 4, status: 'Аннулирована' }];
   expect(journalLink({ materialInspections: rows, cableJournal: rows })).toMatchObject({
-    count: 2, hint: 'АОСР 0, входной 1, кабель 1', status: 'ожидают проверки/монтажа: 2',
+    tab: 'Производство работ', count: 2, hint: 'АОСР 0, входной 1, кабель 1', status: 'ожидают проверки/монтажа: 2',
   });
 });
 
