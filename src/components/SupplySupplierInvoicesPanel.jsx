@@ -1,4 +1,5 @@
 import { readRubleInput } from '../utils/paymentMoney';
+import DirectDeliveryPlan from '../features/supply/DirectDeliveryPlan';
 import SubmitButton from './common/SubmitButton';
 import { checkedWrite } from '../utils/checkedWrite';
 import { askText } from '../utils/actionDialogs';
@@ -65,6 +66,7 @@ function SupplySupplierInvoicesPanel({
   setNewSupplierInvoice,
   listSearch,
   setListSearch,
+  deliveryPlanning,
   expandedProject,
   setExpandedProject,
   canPay,
@@ -281,6 +283,9 @@ function SupplySupplierInvoicesPanel({
                           <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{(invoice.invoiceDate||'')+(invoice.projectName?' · 🏗 '+invoice.projectName:'')+(invoice.description?' · '+invoice.description:'')}</p>
                           {(invoice.offerId||invoice.offer_id)&&<p style={{color:C.accent,margin:'2px 0',fontSize:'11px'}}>📨 Создан по выигранному КП #{invoice.offerId||invoice.offer_id}{invoice.materialName?' · '+invoice.materialName:''}{invoice.paymentTerms?' · условия: '+invoice.paymentTerms:''}</p>}
                           {requisitesLabel&&<p style={{color:invoice.paymentRequisites?C.success:C.warning,margin:'2px 0',fontSize:'11px'}}>🏦 {requisitesLabel}</p>}
+                          {deliveryPlanning && <DirectDeliveryPlan {...deliveryPlanning} invoice={invoice}
+                            invoices={supplierInvoices} companyContext={companyContext} projects={projects}
+                            user={user} C={C} inp={inp} btnG={btnG} />}
                           {invoice.workPackage&&<p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>📁 Раздел сметы: {invoice.workPackage}</p>}
                           <div style={{display:'flex',gap:'10px',marginTop:'4px',flexWrap:'wrap'}}>
                             <span style={{fontSize:'12px',color:C.text}}>{'Сумма: '+formatRub(total)}</span>

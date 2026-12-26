@@ -278,6 +278,7 @@ export default function SupplyPage({
           expandedProject={expandedProject}
           setExpandedProject={setExpandedProject}
           canPay={isFinanceUser}
+          deliveryPlanning={{requests:supplyRequests, offers:supplierOffers, deliveries:supplyDeliveries, showPreview}}
           matchSearch={matchSearch}
           loadAll={loadAll}
           toNum={toNum}
