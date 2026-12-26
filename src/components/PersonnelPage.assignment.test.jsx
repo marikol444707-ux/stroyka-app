@@ -113,3 +113,38 @@ test('selected projects can be extended while editing the existing record',()=>{
   fireEvent.click(screen.getByRole('checkbox',{name:'Юг'}));
   expect(setNewStaff).toHaveBeenCalledWith(expect.objectContaining({id:7,assignedProjects:['Север','Юг']}));
 });
+
+const emptyProfile = {
+  contracts: [], acts: [], pdConsents: [], tbJournal: [], customDocuments: [], workJournal: [],
+};
+
+test.each([true,false])('employee data and assignments have independent sections, mobile=%s', isMobile=>{
+  const {summary,setNewStaff}=openCard({employmentType:'Трудовой договор',inn:'000000000000'}, {
+    isMobile, staffProfile:emptyProfile, staffProfileLoading:false,
+  });
+  const sections=screen.getByLabelText('Карточка сотрудника');
+  const data=within(sections).getByRole('button',{name:'Данные'});
+  const assignments=within(sections).getByRole('button',{name:'Назначения'});
+  expect(assignments).toHaveAttribute('aria-pressed','true');
+  expect(summary).toBeInTheDocument();
+  expect(within(sections).queryByText('Трудовой договор')).toBeNull();
+  fireEvent.click(data);
+  expect(data).toHaveAttribute('aria-pressed','true');
+  expect(within(sections).getByText('Трудовой договор')).toBeInTheDocument();
+  expect(within(sections).getByText('000000000000')).toBeInTheDocument();
+  expect(within(sections).queryByLabelText('Компания и назначения сотрудника')).toBeNull();
+  expect(screen.getByLabelText('Изменить сотрудника Тестовый сотрудник')).toBeInTheDocument();
+  expect(isMobile ? screen.getByText('Договоры',{exact:true}) : screen.getByText(/Договоры \(0\)/)).toBeInTheDocument();
+  expect(setNewStaff).not.toHaveBeenCalled();
+  fireEvent.click(assignments);
+  expect(within(sections).getByText('Север · Юг')).toBeInTheDocument();
+  expect(within(sections).queryByText('000000000000')).toBeNull();
+  expect(screen.queryByText('Другая компания')).toBeNull();
+});
+
+test('data unavailable does not present missing profile as confirmed empty',()=>{
+  openCard({}, {staffProfileLoading:false, staffProfile:null});
+  fireEvent.click(screen.getByRole('button',{name:'Данные'}));
+  expect(screen.getByText('Не удалось загрузить данные')).toBeInTheDocument();
+  expect(screen.queryByText('Тип занятости')).toBeNull();
+});

@@ -3,7 +3,8 @@ import { confirmAction } from '../utils/actionDialogs';
 import SubmitButton from './common/SubmitButton';
 import {signedPiecework} from '../utils/signedPiecework';
 import React from 'react';
-import StaffAssignmentSummary, { staffAssignment } from '../features/personnel/StaffAssignmentSummary';
+import { staffAssignment } from '../features/personnel/StaffAssignmentSummary';
+import StaffProfileSections from '../features/personnel/StaffProfileSections';
 import StaffLifecycleDialog from '../features/personnel/StaffLifecycleDialog';
 import { loadStaffLifecycle, staffIsFired } from '../features/personnel/staffLifecycle';
 import { Check, CheckCircle, ChevronDown, ChevronUp, Edit2, Eye, FileText, Plus, Search, Trash2, X } from 'lucide-react';
@@ -365,6 +366,20 @@ export default function PersonnelPage({
   const staffProfileDocsGrid = {display:'grid',gridTemplateColumns:isMobile?'1fr':'1fr 1fr',gap:'14px'};
   const staffDocumentFormGrid = {display:'grid',gridTemplateColumns:isMobile?'1fr':'1fr 1fr',gap:'6px',marginBottom:'6px'};
   const staffDocumentFileGrid = {display:'grid',gridTemplateColumns:isMobile?'1fr':'1fr 1fr 1fr',gap:'6px',marginBottom:'6px'};
+  const renderStaffSections = s => (
+    <StaffProfileSections
+      key={JSON.stringify([companyContext?.mode, companyContext?.selectedCompanyId, s.companyId, s.id])}
+      row={s} companyContext={companyContext} C={C}
+      data={staffProfileLoading ? <p>Загрузка данных…</p> : !staffProfile ? <p>Не удалось загрузить данные</p> : (
+        <div style={staffProfileGrid}>
+          <div style={{padding:'10px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>Тип занятости</p><b style={{fontSize:'12px',color:C.text}}>{s.employmentType||'не указан'}</b></div>
+          {!isMobile && <div style={{padding:'10px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>Паспорт</p><b style={{fontSize:'12px',color:C.text}}>{(revealedStaff[s.id]?.passportSeries ?? s.passportSeries)||(revealedStaff[s.id]?.passportNumber ?? s.passportNumber)?((revealedStaff[s.id]?.passportSeries ?? s.passportSeries)+' '+(revealedStaff[s.id]?.passportNumber ?? s.passportNumber)):'не заполнен'}</b> {(s.passportSeries || s.passportNumber) && <button type="button" onClick={() => showSecrets((reason) => revealStaffCard(API, s.id, {reason})).then((full) => { if (full) setRevealedStaff((prev) => ({...prev, [s.id]: full})); })} style={{...btnB, padding:'2px 8px', fontSize:'11px', marginLeft:'6px'}}>Показать</button>}</div>}
+          <div style={{padding:'10px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>ИНН</p><b style={{fontSize:'12px',color:C.text}}>{s.inn||'не заполнен'}</b></div>
+          {!isMobile && <div style={{padding:'10px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>Банк</p><b style={{fontSize:'12px',color:C.text}}>{s.bankName||'не указан'}</b></div>}
+        </div>
+      )}
+    />
+  );
   const searchedStaff = staff
     .filter(s => !s.companyId || companyContext?.mode !== 'company' || !companyContext.selectedCompanyId
       || Number(s.companyId) === Number(companyContext.selectedCompanyId))
@@ -850,13 +865,11 @@ export default function PersonnelPage({
                                 <div style={{paddingTop:'2px',color:C.textSec,flexShrink:0}}>{isExp?<ChevronUp size={16}/>:<ChevronDown size={16}/>}</div>
                               </div>
                               {isExp&&(
-                                <div style={{padding:'0 14px 12px 60px'}}>
-                                  <StaffAssignmentSummary row={s} companyContext={companyContext} C={C}/>
+                                <div style={{padding:'0 14px 12px'}}>
+                                  {renderStaffSections(s)}
                                   {staffProfileLoading?<p style={{color:C.textMuted,fontSize:'11px',margin:'0 0 10px'}}>Загрузка профиля...</p>:staffProfile?(
                                     <div style={{display:'grid',gap:'8px',marginBottom:'10px'}}>
                                       <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
-                                        <div style={{padding:'8px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>Тип</p><b style={{fontSize:'11px',color:C.text}}>{s.employmentType||'не указан'}</b></div>
-                                        <div style={{padding:'8px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>ИНН</p><b style={{fontSize:'11px',color:C.text}}>{s.inn||'не заполнен'}</b></div>
                                         <div style={{padding:'8px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>Договоры</p><b style={{fontSize:'11px',color:C.text}}>{staffProfile.contracts.length}</b></div>
                                         <div style={{padding:'8px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>Акты</p><b style={{fontSize:'11px',color:C.text}}>{staffProfile.acts.length}</b></div>
                                       </div>
@@ -967,16 +980,9 @@ export default function PersonnelPage({
                         {isExp&&(
                           <tr>
                             <td colSpan='8' style={{padding:'14px 18px',backgroundColor:C.bg,borderBottom:'1.5px solid '+C.border}}>
-                              <StaffAssignmentSummary row={s} companyContext={companyContext} C={C}/>
+                              {renderStaffSections(s)}
                               {staffProfileLoading?<p style={{color:C.textMuted,fontSize:'12px'}}>⏳ Загрузка профиля...</p>:staffProfile?(
                                 <div>
-                                  <div style={staffProfileGrid}>
-                                    <div style={{padding:'10px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>Тип занятости</p><b style={{fontSize:'12px',color:C.text}}>{s.employmentType||'не указан'}</b></div>
-                                    <div style={{padding:'10px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>Паспорт</p><b style={{fontSize:'12px',color:C.text}}>{(revealedStaff[s.id]?.passportSeries ?? s.passportSeries)||(revealedStaff[s.id]?.passportNumber ?? s.passportNumber)?((revealedStaff[s.id]?.passportSeries ?? s.passportSeries)+' '+(revealedStaff[s.id]?.passportNumber ?? s.passportNumber)):'не заполнен'}</b> {(s.passportSeries || s.passportNumber) && <button type="button" onClick={() => showSecrets((reason) => revealStaffCard(API, s.id, {reason})).then((full) => { if (full) setRevealedStaff((prev) => ({...prev, [s.id]: full})); })} style={{...btnB, padding:'2px 8px', fontSize:'11px', marginLeft:'6px'}}>Показать</button>}</div>
-                                    <div style={{padding:'10px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>ИНН</p><b style={{fontSize:'12px',color:C.text}}>{s.inn||'не заполнен'}</b></div>
-                                    <div style={{padding:'10px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>Банк</p><b style={{fontSize:'12px',color:C.text}}>{s.bankName||'не указан'}</b></div>
-                                  </div>
-
                               <div style={staffProfileDocsGrid}>
                                 <div style={{...card,padding:'12px'}}>
                                   <b style={{fontSize:'12px',color:C.text,display:'block',marginBottom:'8px'}}>📄 Договоры ({staffProfile.contracts.length})</b>
