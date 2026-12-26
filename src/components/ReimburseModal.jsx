@@ -44,10 +44,15 @@ export default function ReimburseModal({
     return Boolean(expenseName) && expenseName === rowName;
   };
   const sameAmount = (left, right) => Math.round(Number(left || 0) * 100) === Math.round(Number(right || 0) * 100);
-  const expenseCandidates = (expense) => (manualExpenses || []).filter(row => (
-    !row.ownExpenseId && row.source !== 'own_expense' && sameProject(row, expense) && sameAmount(row.amount, expense.amount)
-  ));
   const cancelled = row => ['Аннулирована', 'Отклонено', 'Отклонена'].includes(String(row.status || '').trim());
+  const validId = id => Number.isSafeInteger(id) && id > 0;
+  // A project name or an equal amount alone cannot identify a direct expense.
+  const expenseCandidates = expense => (manualExpenses || []).filter(row => (
+    validId(row.id) && !cancelled(row) && !row.ownExpenseId && !row.own_expense_id && row.source !== 'own_expense'
+    && validId(expense.companyId) && (row.companyId ?? row.company_id) === expense.companyId
+    && validId(expense.projectId) && (row.projectId ?? row.project_id) === expense.projectId
+    && Number(expense.amount) > 0 && sameAmount(row.amount, expense.amount)
+  ));
   const invoiceCandidates = (expense) => (warehouseInvoices || []).filter(row => (
     !cancelled(row)
     && sameProject(row, expense) && sameAmount(row.totalWithVat ?? row.total_with_vat, expense.amount)
@@ -182,8 +187,9 @@ export default function ReimburseModal({
                   const stale = choice && choice !== 'separate' &&
                     !expenses.some(row => 'expense:' + row.id === choice) &&
                     !invoices.some(row => 'invoice:' + row.id === choice);
-                  const mustChoose = stale || (!choice && (annulled || (!saved && invoices.length > 0)));
-                  const selected = stale ? 'stale' : choice || (saved || invoices.length ? '' : 'separate');
+                  const mustChoose = stale || (!choice && (annulled || (!saved && hasOptions)));
+                  const selected = stale ? 'stale' : choice || '';
+                  const original = expenses.find(row => 'expense:' + row.id === selected);
                   return (
                   <div key={e.id} style={{padding:'8px 10px',backgroundColor:C.bgWhite,borderRadius:'6px',marginBottom:'4px',display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'8px',flexWrap:'wrap'}}>
                     <div style={{flex:'1 1 180px',minWidth:0,overflowWrap:'anywhere'}}>
@@ -209,12 +215,12 @@ export default function ReimburseModal({
                                 {annulled ? 'Выберите замену' : 'Сохранить текущую связь'}
                               </option>
                             ) : <>
-                              {mustChoose && !stale && <option value="" disabled>Сверьте чек с приходом</option>}
+                              {mustChoose && !stale && <option value="" disabled>Сверьте чек с документом</option>}
                               <option value="separate">Не связывать — это отдельный расход</option>
                             </>}
                             {expenses.map(row => (
                               <option key={'expense-'+row.id} value={'expense:'+row.id}>
-                                Расход №{row.id} · {row.note || row.category || 'без описания'}
+                                Расход №{row.id} · {row.date && row.date + ' · '}{row.note || row.category || 'без описания'}
                               </option>
                             ))}
                             {invoices.map(row => (
@@ -225,6 +231,14 @@ export default function ReimburseModal({
                           </select>
                         </label>
                       )}
+                      {original && <div style={{fontSize:12,marginTop:6,color:C.text}}>
+                        Оригинал расхода №{original.id} · {original.date || 'Дата не указана'} · {formatRub(original.amount)}
+                        <div>{original.note || original.category || 'Без описания'}</div>
+                        {String(original.photoUrl || '').split(',').map(url => url.trim()).filter(Boolean).map((url, i) => (
+                          <ExpenseReceiptPhoto key={i} url={url} fileSrc={fileSrc} onOpen={setShowPhotoModal}
+                            style={{width:48,height:48,objectFit:'cover',borderRadius:4,cursor:'pointer',marginRight:4}}/>
+                        ))}
+                      </div>}
                     </div>
                     <div style={{textAlign:'right',display:'flex',flexWrap:'wrap',gap:'8px',alignItems:'center'}}>
                       <b style={{color:C.warning,fontSize:'13px'}}>{formatRub(Number(e.amount||0))}</b>
