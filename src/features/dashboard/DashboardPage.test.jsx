@@ -7,6 +7,7 @@ import { selectableActiveProjectsForUser } from '../../utils/accessUtils';
 const mockTopBar = jest.fn(() => <div data-testid="dashboard-top-bar" />);
 const mockStatsGrid = jest.fn(() => null);
 const mockSupplyPanel = jest.fn(() => null);
+const mockUseDirectorSummary = jest.fn();
 jest.mock('../../components/DashboardStatsGrid', () => props => mockStatsGrid(props));
 jest.mock('../../app/lazyComponents', () => ({
   DashboardActivityPanel: () => null,
@@ -20,13 +21,18 @@ jest.mock('./useLatestDirectorDailyBrief', () => ({
   useLatestDirectorDailyBrief: () => ({}),
 }));
 jest.mock('./useDirectorSummary', () => ({
-  useDirectorSummary: () => ({
+  useDirectorSummary: (...args) => mockUseDirectorSummary(...args),
+}));
+
+beforeEach(() => {
+  mockUseDirectorSummary.mockReset();
+  mockUseDirectorSummary.mockReturnValue({
     state: {status: 'idle', data: null, error: ''},
     recordsState: {metric: '', status: 'idle', data: null, error: ''},
     openMetric: () => {},
     closeMetric: () => {},
-  }),
-}));
+  });
+});
 
 test.each(['Аванс', 'Оплата счёта', 'Оплата бригаде'])('dashboard nets ledger reversal regardless of reason %s', note => {
   mockStatsGrid.mockClear();
@@ -599,4 +605,29 @@ test('employee main screen shows the returned record reason and due date and lin
   expect(screen.queryByRole('region',{name:'Мои доработки документов'})).toBeNull();
   rerender(view([doc],false));
   expect(screen.queryByRole('region',{name:'Мои доработки документов'})).toBeNull();
+});
+
+test.each(['директор','зам_директора','бухгалтер'])('ready company summary mounts the existing project widget exactly once for %s',role=>{
+  mockUseDirectorSummary.mockReturnValue({
+    state:{status:'ready',data:{companyId:12,metrics:[
+      {key:'moneyTotal',group:'balances',label:'Общий остаток',amount:'123.00',count:2,unit:'RUB'},
+    ]}},
+    recordsState:{metric:'',status:'idle'},openMetric:jest.fn(),closeMetric:jest.fn(),
+  });
+  mockStatsGrid.mockClear();
+  mockStatsGrid.mockImplementationOnce(()=><div data-testid="existing-project-summary"/>);
+  render(<DashboardPage ui={{C:{}}} data={{initialDataLoaded:true,
+    user:{role,companyId:12},companyContext:{mode:'company',selectedCompanyId:12,selectedCompany:{companyId:12,role}},
+    projects:[{id:5,name:'Учебный объект',status:'В работе'}]}}/>);
+  const summary=screen.getByRole('region',{name:'Сводка директора'});
+  const projectWidget=screen.getByTestId('existing-project-summary');
+  expect(mockStatsGrid).toHaveBeenCalledTimes(1);
+  expect(mockStatsGrid.mock.calls[0][0].dashboardProjects).toHaveLength(1);
+  if(role==='бухгалтер'){
+    expect(summary).not.toContainElement(projectWidget);
+    expect(within(summary).getByRole('heading',{name:'Остатки'})).toBeVisible();
+  } else {
+    expect(within(summary).getByRole('region',{name:'Объекты'})).toContainElement(projectWidget);
+    expect(within(summary).getByRole('heading',{name:'Деньги'})).toBeVisible();
+  }
 });

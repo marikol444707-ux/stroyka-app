@@ -1,5 +1,5 @@
 import React from 'react';
-import {fireEvent, render, screen} from '@testing-library/react';
+import {fireEvent, render, screen, within} from '@testing-library/react';
 import DirectorSummaryPanel from './DirectorSummaryPanel';
 
 const summary = {
@@ -58,4 +58,54 @@ test('director summary shows empty, company and error states', () => {
     />
   );
   expect(screen.getByText(/первичных записей нет/)).toBeInTheDocument();
+});
+
+test('director sees six sections without deriving new totals or losing primary-record links', () => {
+  const entries = [
+    ['cash','Касса','60.00','balances'],
+    ['bank','Банковские счета','90.00','balances'],
+    ['moneyTotal','Общий остаток','150.00','balances'],
+    ['internalTransfers','Внутренние переводы','0.00','balances'],
+    ['receivables','Дебиторка','120.00','obligations'],
+    ['payables','Кредиторка','150.00','obligations'],
+    ['overdueInvoices','Просроченные счета','30.00','obligations'],
+    ['overdueActs','Просроченные акты','20.00','obligations'],
+    ['overduePayouts','Просроченные выплаты','10.00','obligations'],
+    ['budgetDeviation','Отклонение бюджета','-890.00','deviations'],
+    ['estimateDeviation','Отклонение сметы','50.00','deviations'],
+    ['deadlineOverdue','Просроченные сроки','2','deviations','count'],
+    ['overspend','Перерасход','30.00','deviations'],
+  ].map(([key,label,amount,group,unit='RUB']) => ({key,label,amount,group,unit,count:1}));
+  const state = {status:'ready',data:{...summary.data,metrics:entries,generatedOn:'2026-12-26',includeArchived:false}};
+  const onOpenMetric = jest.fn();
+  render(<DirectorSummaryPanel isMobile projectStats={<button>Активные объекты: 2</button>}
+    summaryState={state} onOpenMetric={onOpenMetric}/>);
+  const panel=screen.getByRole('region',{name:'Сводка директора'});
+  expect(within(panel).getAllByRole('heading',{level:3}).map(node=>node.textContent))
+    .toEqual(['Деньги','Нам должны','Мы должны','Объекты','Результат','Внимание']);
+  expect(within(panel).getByText(/Данные на 2026-12-26 · Архивные объекты: исключены/)).toBeVisible();
+  const money=within(panel).getByRole('region',{name:'Деньги'});
+  expect(within(money).getAllByRole('button')[0]).toHaveTextContent('Общий остаток');
+  expect(within(money).getByRole('button',{name:/Общий остаток/})).toHaveTextContent('150,00 ₽');
+  expect(within(panel).getByRole('region',{name:'Объекты'})).toHaveTextContent('Активные объекты: 2');
+  expect(within(panel).getByRole('region',{name:'Нам должны'})).toHaveTextContent('Дебиторка');
+  expect(within(panel).getByRole('region',{name:'Мы должны'})).toHaveTextContent('Кредиторка');
+  expect(within(panel).getByRole('region',{name:'Результат'})).toHaveTextContent('не прибыль');
+  expect(within(panel).getByRole('region',{name:'Внимание'})).toHaveTextContent('Просроченные сроки');
+  for(const metric of entries){
+    const button=within(panel).getByRole('button',{name:new RegExp('^'+metric.label+' ')});
+    fireEvent.click(button);
+    expect(onOpenMetric).toHaveBeenLastCalledWith(metric.key);
+  }
+  expect(onOpenMetric).toHaveBeenCalledTimes(entries.length);
+});
+
+test('unavailable metrics remain unknown, and every six-section heading stays visible',()=>{
+  render(<DirectorSummaryPanel projectStats={<span>Существующая сводка объектов</span>} summaryState={{
+    status:'ready',data:{...summary.data,metrics:[{key:'moneyTotal',label:'Общий остаток',amount:null,unit:'RUB'}]},
+  }}/>);
+  expect(screen.getByRole('button',{name:/Общий остаток/})).toHaveTextContent('—');
+  expect(screen.getByRole('region',{name:'Нам должны'})).toHaveTextContent('Нет данных');
+  expect(screen.getByRole('region',{name:'Мы должны'})).toHaveTextContent('Нет данных');
+  expect(screen.getByRole('region',{name:'Результат'})).toHaveTextContent('Нет данных');
 });

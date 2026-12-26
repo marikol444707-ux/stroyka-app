@@ -466,6 +466,16 @@ export default function DashboardPage({
     {label:'Склад и снабжение',sub:'остатки, заявки, счета',icon:<Package size={18}/>,color:'#c4b5fd',bg:'rgba(139,92,246,.12)',border:'rgba(139,92,246,.28)',metric:directorSkillSupplyIssues+' задач',onClick:()=>previewDocument(buildSupplyControlReport(),'Контроль снабжения и склада')},
   ] : [];
 
+  // Move the already-calculated object widget into the unified summary only
+  // when the director's canonical financial data is available. Never repeat it.
+  const unifiedDirectorSummary = ['директор','зам_директора'].includes(subscriptionRole)
+    && directorSummary.state.status === 'ready';
+  const projectStats = <DashboardStatsGrid isMobile={isMobile} showMoney={showMoney}
+    dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg}
+    progressLabel={progressLabel} totalDone={totalDone}
+    totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses}
+    setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>;
+
   return (
     <div style={{minHeight:'100%',padding:isMobile?'0 16px 16px':'28px',background:'radial-gradient(circle at 15% 0%,rgba(249,115,22,.15),transparent 32%),linear-gradient(135deg,#0b1120 0%,#111827 100%)',color:'#f8fafc'}}>
       <DashboardTopBar {...topBarProps}/>
@@ -539,8 +549,8 @@ export default function DashboardPage({
           )}
         </nav>
       )}
-      <DashboardStatsGrid isMobile={isMobile} showMoney={showMoney} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} progressLabel={progressLabel} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
-      {canSeeFinanceSummary && <DirectorSummaryPanel isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')}/>}
+      {!unifiedDirectorSummary && projectStats}
+      {canSeeFinanceSummary && <DirectorSummaryPanel isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')} projectStats={unifiedDirectorSummary ? projectStats : null}/>}
       {!companyContext?.loading && <DirectorSectionLinks isMobile={isMobile} role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>}
       {canOpenSiteSupply && (
         <nav aria-label="Снабжение по объектам" style={{display:'flex',flexWrap:'wrap',gap:8,margin:'0 0 16px'}}>

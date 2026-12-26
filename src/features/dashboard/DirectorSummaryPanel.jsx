@@ -7,9 +7,20 @@ const GROUP_LABELS = {
   deviations: 'Отклонения',
 };
 
+// Present the canonical metrics in six management sections; do not sum
+// overlapping money/overdue/deviation indicators into another total.
+const DIRECTOR_GROUPS = [
+  {id: 'money', label: 'Деньги', keys: ['moneyTotal', 'cash', 'bank', 'internalTransfers']},
+  {id: 'receivables', label: 'Нам должны', keys: ['receivables']},
+  {id: 'payables', label: 'Мы должны', keys: ['payables']},
+  {id: 'projects', label: 'Объекты', keys: []},
+  {id: 'result', label: 'Результат', keys: ['budgetDeviation', 'estimateDeviation']},
+  {id: 'attention', label: 'Внимание', keys: ['overdueInvoices', 'overdueActs', 'overduePayouts', 'deadlineOverdue', 'overspend']},
+];
+
 const formatMetric = (metric) => {
-  if (!metric) return '—';
-  if (metric.unit === 'count') return String(metric.amount ?? '0');
+  if (!metric || metric.amount == null || metric.amount === '') return '—';
+  if (metric.unit === 'count') return String(metric.amount);
   return formatRub(metric.amount);
 };
 
@@ -20,6 +31,7 @@ export default function DirectorSummaryPanel({
   onCloseMetric,
   onOpenRecord,
   onOpenHistory,
+  projectStats = null,
   isMobile = false,
 }) {
   const status = summaryState.status || 'idle';
@@ -30,7 +42,19 @@ export default function DirectorSummaryPanel({
   const openRecord = typeof onOpenRecord === 'function' ? onOpenRecord : () => {};
   const openHistory = typeof onOpenHistory === 'function' ? onOpenHistory : () => {};
   const metrics = Array.isArray(summaryState.data?.metrics) ? summaryState.data.metrics : [];
-  const groups = ['balances', 'obligations', 'deviations'];
+  const directorView = Boolean(projectStats);
+  const groups = directorView ? DIRECTOR_GROUPS.map(group => ({
+    ...group,
+    items: group.keys.map(key => metrics.find(metric => metric.key === key)).filter(Boolean),
+  })) : ['balances', 'obligations', 'deviations'].map(id => ({
+    id, label: GROUP_LABELS[id], items: metrics.filter(metric => metric.group === id),
+  })).filter(group => group.items.length);
+  const knownKeys = new Set(DIRECTOR_GROUPS.flatMap(group => group.keys));
+  // Future canonical metrics remain available rather than silently disappearing.
+  if (directorView) groups.find(group => group.id === 'attention').items.push(
+    ...metrics.filter(metric => !knownKeys.has(metric.key)),
+  );
+
 
   return (
     <section
@@ -49,6 +73,12 @@ export default function DirectorSummaryPanel({
           <p style={{margin: '4px 0 0', color: '#94a3b8', fontSize: '12px'}}>
             Остатки, обязательства и отклонения раскрываются до первичных записей
           </p>
+          {summaryState.data?.generatedOn && (
+            <p style={{...muted, marginTop: '6px'}}>Данные на {summaryState.data.generatedOn}
+              {typeof summaryState.data.includeArchived === 'boolean' &&
+                ' · Архивные объекты: ' + (summaryState.data.includeArchived ? 'включены' : 'исключены')}
+            </p>
+          )}
         </div>
         {summaryState.data?.historyCount > 0 && (
           <button type="button" onClick={openHistory} style={ghostButton}>
@@ -62,40 +92,60 @@ export default function DirectorSummaryPanel({
       {status === 'error' && <p role="alert" style={alert}>{summaryState.error || 'Не удалось загрузить сводку.'}</p>}
       {status === 'ready' && metrics.length === 0 && <p role="status" style={muted}>По выбранной компании пока нет показателей.</p>}
 
-      {status === 'ready' && groups.map((group) => {
-        const items = metrics.filter((item) => item.group === group);
-        if (!items.length) return null;
-        return (
-          <div key={group} style={{marginBottom: '14px'}}>
-            <h3 style={{margin: '0 0 8px', color: '#cbd5e1', fontSize: '13px'}}>{GROUP_LABELS[group]}</h3>
-            <div style={{display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : 'repeat(auto-fit,minmax(160px,1fr))', gap: '8px'}}>
-              {items.map((metric) => (
-                <button
-                  type="button"
-                  key={metric.key}
-                  onClick={() => openMetric(metric.key)}
-                  aria-pressed={recordsState.metric === metric.key}
-                  style={{
-                    textAlign: 'left',
-                    padding: '12px',
-                    borderRadius: '14px',
-                    border: recordsState.metric === metric.key ? '1px solid rgba(249,115,22,.55)' : '1px solid rgba(148,163,184,.18)',
-                    background: 'rgba(30,41,59,.62)',
-                    color: '#f8fafc',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <span style={{display: 'block', color: '#94a3b8', fontSize: '11px'}}>{metric.label}</span>
-                  <b style={{display: 'block', marginTop: '4px', fontSize: '16px'}}>{formatMetric(metric)}</b>
-                  <span style={{display: 'block', marginTop: '4px', color: '#94a3b8', fontSize: '11px'}}>
-                    {metric.count || 0} запис.
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        );
-      })}
+      {status === 'ready' && (
+        <div style={directorView ? {
+          display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : 'repeat(auto-fit,minmax(min(100%,300px),1fr))',
+          gap: '10px', alignItems: 'start',
+        } : undefined}>
+          {groups.map(group => (
+            <section key={group.id} aria-label={group.label} style={{
+              minWidth: 0, marginBottom: directorView ? 0 : '14px',
+              ...(directorView ? { padding: '10px', borderRadius: '14px', border: '1px solid rgba(148,163,184,.18)' } : {}),
+            }}>
+              <h3 style={{margin: '0 0 8px', color: '#cbd5e1', fontSize: directorView ? '15px' : '13px'}}>{group.label}</h3>
+              {directorView && group.id === 'projects' ? projectStats : (
+                <>
+                  {directorView && group.id === 'result' && <p style={{...muted, marginBottom: '8px'}}>Отклонения плана и факта, не прибыль</p>}
+                  {!group.items.length && <p style={muted}>Нет данных</p>}
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : 'repeat(auto-fit,minmax(min(100%,140px),1fr))',
+                    gap: '8px',
+                  }}>
+                    {group.items.map(metric => (
+                      <button
+                        type="button"
+                        key={metric.key}
+                        onClick={() => openMetric(metric.key)}
+                        aria-pressed={recordsState.metric === metric.key}
+                        style={{
+                          textAlign: 'left',
+                          padding: '12px',
+                          minWidth: 0,
+                          minHeight: 44,
+                          overflowWrap: 'anywhere',
+                          ...(directorView && metric.key === 'moneyTotal' ? {gridColumn: '1 / -1'} : {}),
+                          borderRadius: '14px',
+                          border: recordsState.metric === metric.key ? '1px solid rgba(249,115,22,.55)' : '1px solid rgba(148,163,184,.18)',
+                          background: 'rgba(30,41,59,.62)',
+                          color: '#f8fafc',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <span style={{display: 'block', color: '#94a3b8', fontSize: '11px'}}>{metric.label}</span>
+                        <b style={{display: 'block', marginTop: '4px', fontSize: '16px'}}>{formatMetric(metric)}</b>
+                        {metric.count != null && <span style={{display: 'block', marginTop: '4px', color: '#94a3b8', fontSize: '11px'}}>
+                          {metric.count} запис.
+                        </span>}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </section>
+          ))}
+        </div>
+      )}
 
       {recordsState.metric && (
         <div style={{marginTop: '8px', padding: '12px', borderRadius: '14px', background: 'rgba(15,23,42,.72)', border: '1px solid rgba(148,163,184,.18)'}}>
