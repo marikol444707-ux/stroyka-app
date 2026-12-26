@@ -550,7 +550,7 @@ export default function DashboardPage({
         </nav>
       )}
       {!unifiedDirectorSummary && projectStats}
-      {canSeeFinanceSummary && <DirectorSummaryPanel isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')} projectStats={unifiedDirectorSummary ? projectStats : null}/>}
+      {canSeeFinanceSummary && <DirectorSummaryPanel isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')} projectStats={unifiedDirectorSummary ? projectStats : null} includeArchived={directorSummary.includeArchived} onChangeArchive={directorSummary.setIncludeArchived}/>}
       {!companyContext?.loading && <DirectorSectionLinks isMobile={isMobile} role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>}
       {canOpenSiteSupply && (
         <nav aria-label="Снабжение по объектам" style={{display:'flex',flexWrap:'wrap',gap:8,margin:'0 0 16px'}}>

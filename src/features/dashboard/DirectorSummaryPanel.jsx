@@ -32,6 +32,8 @@ export default function DirectorSummaryPanel({
   onOpenRecord,
   onOpenHistory,
   projectStats = null,
+  includeArchived,
+  onChangeArchive,
   isMobile = false,
 }) {
   const status = summaryState.status || 'idle';
@@ -87,6 +89,19 @@ export default function DirectorSummaryPanel({
         )}
       </div>
 
+      {typeof includeArchived === 'boolean' && typeof onChangeArchive === 'function' && status !== 'select-company' && (
+        <div style={{display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', marginBottom: '12px'}}>
+          <label htmlFor="director-summary-archive" style={{color: '#cbd5e1', fontSize: '13px'}}>Объекты в финансовой сводке</label>
+          <select id="director-summary-archive" value={includeArchived ? 'all' : 'active'}
+            onChange={event => onChangeArchive(event.target.value === 'all')}
+            style={{...ghostButton, minHeight: 44, maxWidth: '100%', minWidth: 0}}>
+            <option value="all">Все объекты, включая архив</option>
+            <option value="active">Без архивных объектов</option>
+          </select>
+          <p style={{...muted, flex: '1 1 100%'}}>Остатки кассы и банковских счетов — по всей компании.</p>
+        </div>
+      )}
+
       {status === 'loading' && <p role="status" style={muted}>Загружаю остатки, обязательства и отклонения...</p>}
       {status === 'select-company' && <p role="status" style={muted}>Выберите одну компанию, чтобы увидеть её сводку.</p>}
       {status === 'error' && <p role="alert" style={alert}>{summaryState.error || 'Не удалось загрузить сводку.'}</p>}
@@ -103,7 +118,12 @@ export default function DirectorSummaryPanel({
               ...(directorView ? { padding: '10px', borderRadius: '14px', border: '1px solid rgba(148,163,184,.18)' } : {}),
             }}>
               <h3 style={{margin: '0 0 8px', color: '#cbd5e1', fontSize: directorView ? '15px' : '13px'}}>{group.label}</h3>
-              {directorView && group.id === 'projects' ? projectStats : (
+              {directorView && group.id === 'projects' ? (
+                <>
+                  <p style={{...muted, marginBottom: '8px'}}>Оперативная сводка: только активные объекты</p>
+                  {projectStats}
+                </>
+              ) : (
                 <>
                   {directorView && group.id === 'result' && <p style={{...muted, marginBottom: '8px'}}>Отклонения плана и факта, не прибыль</p>}
                   {!group.items.length && <p style={muted}>Нет данных</p>}

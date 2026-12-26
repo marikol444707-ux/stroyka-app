@@ -631,3 +631,16 @@ test.each(['директор','зам_директора','бухгалтер'])
     expect(within(summary).getByRole('heading',{name:'Деньги'})).toBeVisible();
   }
 });
+
+test('director dashboard wires the existing archive filter to the summary hook',()=>{
+  const setIncludeArchived=jest.fn();
+  mockUseDirectorSummary.mockReturnValue({
+    state:{status:'ready',data:{companyId:12,includeArchived:true,metrics:[]}},
+    recordsState:{metric:'',status:'idle'},includeArchived:true,setIncludeArchived,
+  });
+  render(<DashboardPage ui={{C:{}}} data={{initialDataLoaded:true,user:{role:'директор',companyId:12}}}/>);
+  const selector=screen.getByLabelText('Объекты в финансовой сводке');
+  expect(selector).toHaveValue('all');
+  fireEvent.change(selector,{target:{value:'active'}});
+  expect(setIncludeArchived).toHaveBeenCalledWith(false);
+});
