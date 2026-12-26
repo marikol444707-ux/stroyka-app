@@ -155,9 +155,11 @@ test.each(['rejected', 'offline'])('only retries unconfirmed assignments after a
   fireEvent.click(screen.getByText('Создать 2'));
   expect(screen.getByLabelText('Объект поручения')).toBeDisabled();
   expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:/Все на проверке/})).toHaveAttribute('aria-pressed','true');
   expect(screen.getByPlaceholderText('Что нужно сделать')).toHaveValue('Сдать акт');
   fireEvent.click(screen.getByText('Создать'));
   await waitFor(() => expect(screen.queryByText('Новое поручение')).toBeNull());
+  expect(screen.getByRole('button',{name:/Открытые/})).toHaveAttribute('aria-pressed','true');
   expect(createAiTask.mock.calls.map(([row]) => row.title)).toEqual(['Снять размеры', 'Сдать акт', 'Сдать акт']);
 });
 

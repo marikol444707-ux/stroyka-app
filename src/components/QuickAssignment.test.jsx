@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { buildAppShellProps } from '../features/app-shell/buildAppShellProps';
 import { getQuickActionsForUser } from '../features/quick-actions/quickActionRegistry';
 import { AssignmentLink } from '../features/notifications/AssignmentLink';
@@ -17,7 +17,7 @@ const projects = [{id: 1, name: 'Первый'}, {id: 2, name: 'Второй'}];
 const createAiTask = jest.fn();
 
 function Shell({role = 'директор', page = 'projects', expandedProject = 2, company = 7,
-  mode = 'company', canAccess = () => true, initialLink = null, sites = projects}) {
+  mode = 'company', canAccess = () => true, initialLink = null, sites = projects, aiTasks = [], users = []}) {
   const link = React.useState(initialLink);
   const [activePage, navigateTo] = React.useState(page);
   const [showQuickActions, setShowQuickActions] = React.useState(page !== 'assignments');
@@ -26,7 +26,7 @@ function Shell({role = 'директор', page = 'projects', expandedProject = 
     companyContext: {mode, selectedCompanyId: company},
     shellOverlayState: {showQuickActions, setShowQuickActions},
     coreRuntime: {navigateTo, canAccess, createAiTask},
-    appMainState: {projects: sites, expandedProject},
+    appMainState: {projects: sites, expandedProject, users, aiTasks},
     ui: {C: {border: '#ccc'}},
   });
   return <AssignmentLink.Provider value={link}>
@@ -95,4 +95,25 @@ test.each([{userId: 8, companyId: 7}, {userId: 4, companyId: 8}])(
 test('отдельное меню MAX сохраняет переходы в разделы', () => {
   const labels = getQuickActionsForUser('директор', {surface: 'max'}).map(item => item.label);
   expect(labels).toEqual(expect.arrayContaining(['Проекты', 'Склад', 'Чат', 'Поручения']));
+});
+
+test('быстрое создание показывает поручение в открытых даже после поиска во входящих', async () => {
+  const users = [{id: 11, name: 'Мастер А', role: 'мастер'}];
+  const task = {id: 31, companyId: 7, projectName: 'Второй', title: 'Проверить узел',
+    assignedTo: 'Мастер А', assignedRole: 'мастер', status: 'Новое'};
+  createAiTask.mockResolvedValueOnce(task);
+  const view = render(<Shell users={users}/>);
+  begin();
+  expect(screen.getByRole('button',{name:/На согласование/})).toHaveAttribute('aria-pressed','true');
+  fireEvent.change(screen.getByPlaceholderText('Поиск по поручениям'),{target:{value:'Старый запрос'}});
+  fireEvent.change(screen.getByPlaceholderText('Что нужно сделать'),{target:{value:task.title}});
+  fireEvent.change(screen.getByLabelText('Исполнитель'),{target:{value:task.assignedTo}});
+  fireEvent.change(screen.getByLabelText('Срок поручения'),{target:{value:'2026-12-31'}});
+  fireEvent.click(screen.getByText('Создать'));
+  await waitFor(() => expect(screen.queryByText('Новое поручение')).toBeNull());
+  expect(createAiTask).toHaveBeenCalledTimes(1);
+  view.rerender(<Shell users={users} aiTasks={[task]}/>);
+  expect(screen.getByRole('button',{name:/Открытые/})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByPlaceholderText('Поиск по поручениям')).toHaveValue('');
+  expect(screen.getByText(task.title)).toBeInTheDocument();
 });
