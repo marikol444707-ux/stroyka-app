@@ -575,3 +575,28 @@ test('documents waiting for a decision link to the exact existing project regist
   rerender(view([doc],companyContext,false));
   expect(screen.queryByRole('region',{name:'Документы на согласование'})).toBeNull();
 });
+
+test('employee main screen shows the returned record reason and due date and links without creating another task',()=>{
+  const user={id:8,companyId:12,role:'прораб'};
+  const companyContext={mode:'company',selectedCompanyId:12,selectedCompany:{companyId:12,role:'прораб'}};
+  const projects=[{id:2,companyId:12,name:'Объект'}];
+  const doc={id:11,companyId:12,projectId:2,docType:'Акт',number:'А-1',side:'customer',
+    contentVersion:2,reviewStatus:'Возвращён',reviewAssigneeId:8,createdByUserId:7,
+    reviewReason:'Уточнить объём',reviewDueAt:'2026-12-30'};
+  const navigateTo=jest.fn();
+  const view=(documents,allowed=true)=><DashboardPage ui={{C:{},isMobile:true}}
+    data={{user,companyContext,projects,projectDocuments:documents,initialDataLoaded:true}}
+    actions={{canAccess:page=>page==='projects'&&allowed,navigateTo}}/>;
+  const {rerender}=render(view([doc,{...doc,id:12,reviewAssigneeId:9,createdByUserId:8}]));
+  const panel=screen.getByRole('region',{name:'Мои доработки документов'});
+  expect(within(panel).getByText('Мои доработки документов · 1')).toBeInTheDocument();
+  expect(within(panel).getByText('Причина: Уточнить объём')).toBeInTheDocument();
+  expect(within(panel).getByText('Срок: 2026-12-30')).toBeInTheDocument();
+  fireEvent.click(within(panel).getByRole('button',{name:/Акт · № А-1/}));
+  expect(navigateTo).toHaveBeenCalledWith('projects',expect.objectContaining({
+    recordType:'document',documentId:11,projectId:2,companyId:12,recipientUserId:8}));
+  rerender(view([{...doc,reviewStatus:'На согласовании'}]));
+  expect(screen.queryByRole('region',{name:'Мои доработки документов'})).toBeNull();
+  rerender(view([doc],false));
+  expect(screen.queryByRole('region',{name:'Мои доработки документов'})).toBeNull();
+});
