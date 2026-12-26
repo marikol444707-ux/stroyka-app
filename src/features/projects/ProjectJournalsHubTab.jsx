@@ -1,7 +1,6 @@
 import { weatherRowsForProject } from '../weather/projectWeather';
 import { selectRegulatoryRecords } from '../../utils/regulatoryRecordScope';
 import React from 'react';
-import { journalRowMatchesProject } from '../work-journal/journalProjectMatch';
 
 export default function ProjectJournalsHubTab({
   C,
@@ -9,16 +8,15 @@ export default function ProjectJournalsHubTab({
   hiddenActs,
   prescriptionsList,
   project,
-  projects,
   projectJournalDiagnostics,
   setActiveProjectTab,
   tbJournal,
   weatherLog,
-  workJournal,
 }) {
-  const diagnostics = projectJournalDiagnostics(project);
-  const cards = [
-    { tab: 'Производство работ', icon: '📖', label: 'Производство работ', hint: 'Записи для КС-6а', count: workJournal.filter(row => journalRowMatchesProject(row, project, projects)).length },
+  const [expanded, setExpanded] = React.useState(false);
+  // Keep material diagnostics off the journal's normal render path until requested.
+  const diagnostics = expanded ? projectJournalDiagnostics(project) : null;
+  const cards = diagnostics ? [
     { tab: 'АОСР', icon: '🔒', label: 'АОСР', hint: 'Печатные формы из сметы и журнала работ', count: hiddenActs.filter(act => act.projectName === project.name).length },
     {
       tab: 'Входной контроль',
@@ -65,28 +63,28 @@ export default function ProjectJournalsHubTab({
     { tab: 'Журнал ТБ', icon: '🛡️', label: 'Техника безопасности', hint: 'Инструктажи сотрудников · ГОСТ 12.0.004-2015', count: selectRegulatoryRecords(tbJournal, project).length },
     { tab: 'Погода', icon: '🌤', label: 'Погода', hint: 'Метеоусловия по дням', count: weatherRowsForProject(weatherLog,project).length },
     { tab: 'Предписания', icon: '⚠️', label: 'Предписания', hint: 'От технадзора и стройконтроля', count: (prescriptionsList || []).filter(item => Number(item.projectId) === Number(project.id) || String(item.projectName || '').trim() === String(project.name || '').trim()).length },
-    { tab: 'Чат', icon: '💬', label: 'Чат проекта', hint: 'Переписка по объекту', count: 0 },
-  ];
+    { tab: 'Чат', icon: '💬', label: 'Чат проекта', hint: 'Переписка по объекту', count: null },
+  ] : [];
 
   return (
-    <div>
-      <div style={{ marginBottom: '15px' }}>
-        <b style={{ color: C.text, fontSize: '15px', fontWeight: '700' }}>📚 Журналы объекта</b>
-        <p style={{ color: C.textMuted, fontSize: '12px', margin: '4px 0 0' }}>Клик по карточке откроет соответствующий журнал.</p>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: '12px' }}>
+    <details style={{marginBottom:'12px'}} onToggle={event => setExpanded(event.currentTarget.open)}>
+      <summary style={{color:C.text, fontSize:'13px', fontWeight:700, padding:'12px 0', cursor:'pointer'}}>
+        Связанные журналы
+      </summary>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(220px,100%),1fr))', gap: '8px' }}>
         {cards.map(item => (
           <div
             key={item.tab}
-            onClick={() => setActiveProjectTab(item.tab)}
-            style={{ ...card, padding: '16px', cursor: 'pointer', border: '1.5px solid ' + (item.warningCount ? C.warningBorder : C.border), backgroundColor: item.warningCount ? C.warningLight : card.backgroundColor }}
+            style={{ ...card, padding: '10px', minWidth: 0, border: '1.5px solid ' + (item.warningCount ? C.warningBorder : C.border), backgroundColor: item.warningCount ? C.warningLight : card.backgroundColor }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
-              <span style={{ fontSize: '24px' }}>{item.icon}</span>
+            <button type="button" onClick={() => setActiveProjectTab(item.tab)}
+              style={{display:'flex', alignItems:'center', gap:'8px', minHeight:44, width:'100%', textAlign:'left',
+                background:'transparent', border:0, padding:0, cursor:'pointer', color:C.text}}>
+              <span aria-hidden="true" style={{ fontSize: '20px' }}>{item.icon}</span>
               <b style={{ color: C.text, fontSize: '13px' }}>{item.label}</b>
-            </div>
+            </button>
             <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 6px' }}>{item.hint}</p>
-            {item.issue ? <p role="status">{item.issue}</p> : <b style={{ color: item.warningCount ? C.warning : C.accent, fontSize: '13px' }}>{item.count + ' ' + (item.count === 1 ? 'запись' : item.count >= 2 && item.count <= 4 ? 'записи' : 'записей')}</b>}
+            {item.issue ? <p role="status">{item.issue}</p> : item.count != null && <b style={{ color: item.warningCount ? C.warning : C.accent, fontSize: '13px' }}>{item.count + ' ' + (item.count === 1 ? 'запись' : item.count >= 2 && item.count <= 4 ? 'записи' : 'записей')}</b>}
             {!item.issue && item.details && (
               <div className="grid-3-mobile-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: '6px', marginTop: '10px' }}>
                 {item.details.map(detail => (
@@ -101,6 +99,6 @@ export default function ProjectJournalsHubTab({
           </div>
         ))}
       </div>
-    </div>
+    </details>
   );
 }
