@@ -33,6 +33,9 @@ export default function ReimburseModal({
   if (!showReimburseModal) return null;
 
   const sameProject = (row, expense) => {
+    const company = Number(expense.companyId ?? expense.company_id);
+    const rowCompany = Number(row.companyId ?? row.company_id);
+    if (company > 0 && rowCompany > 0 && company !== rowCompany) return false;
     const expenseProject = Number(expense.projectId);
     const rowProject = Number(row.projectId ?? row.project_id);
     if (expenseProject > 0 && rowProject > 0) return expenseProject === rowProject;
@@ -44,11 +47,18 @@ export default function ReimburseModal({
   const expenseCandidates = (expense) => (manualExpenses || []).filter(row => (
     !row.ownExpenseId && row.source !== 'own_expense' && sameProject(row, expense) && sameAmount(row.amount, expense.amount)
   ));
+  const cancelled = row => ['Аннулирована', 'Отклонено', 'Отклонена'].includes(String(row.status || '').trim());
   const invoiceCandidates = (expense) => (warehouseInvoices || []).filter(row => (
-    !['Аннулирована', 'Отклонено', 'Отклонена'].includes(String(row.status || '').trim())
+    !cancelled(row)
     && sameProject(row, expense) && sameAmount(row.totalWithVat ?? row.total_with_vat, expense.amount)
   ));
 
+  const linkKey = e => JSON.stringify([e.companyId, e.id, e.projectId, e.amount, e.linkedExpenseId, e.linkedWarehouseInvoiceId]);
+  const storedLink = e => {
+    if (e.linkedWarehouseInvoiceId) return 'Приход №' + e.linkedWarehouseInvoiceId;
+    if (e.linkedExpenseId) return 'Расход №' + e.linkedExpenseId;
+    return '';
+  };
   const pending = (ownExpenses||[]).filter(e=>e.status==='Ожидает');
   const byEmp = new Map();
   pending.forEach(e=>{
@@ -91,7 +101,7 @@ export default function ReimburseModal({
     setError('');
     let confirmed = false;
     try {
-      const selected = links[expense.id] || '';
+      const selected = links[linkKey(expense)] || '';
       const payload = {status, rejectionReason};
       if (status === 'Возмещено' && selected.startsWith('expense:')) payload.linkedExpenseId = Number(selected.slice(8));
       if (status === 'Возмещено' && selected.startsWith('invoice:')) payload.linkedWarehouseInvoiceId = Number(selected.slice(8));
@@ -160,25 +170,54 @@ export default function ReimburseModal({
                   </div>
                   <b style={{color:isLead?C.accent:C.warning,fontSize:'14px'}}>{formatRub(g.total)}</b>
                 </div>
-                {g.items.map(e=>(
+                {g.items.map(e => {
+                  const key = linkKey(e);
+                  const expenses = expenseCandidates(e).filter(row => Number(row.id) !== Number(e.linkedExpenseId));
+                  const invoices = invoiceCandidates(e).filter(row => Number(row.id) !== Number(e.linkedWarehouseInvoiceId));
+                  const annulled = e.linkedWarehouseInvoiceId && (warehouseInvoices || []).some(row =>
+                    Number(row.id) === Number(e.linkedWarehouseInvoiceId) && cancelled(row));
+                  const saved = storedLink(e);
+                  const choice = links[key] || '';
+                  const hasOptions = expenses.length > 0 || invoices.length > 0;
+                  const stale = choice && choice !== 'separate' &&
+                    !expenses.some(row => 'expense:' + row.id === choice) &&
+                    !invoices.some(row => 'invoice:' + row.id === choice);
+                  const mustChoose = stale || (!choice && (annulled || (!saved && invoices.length > 0)));
+                  const selected = stale ? 'stale' : choice || (saved || invoices.length ? '' : 'separate');
+                  return (
                   <div key={e.id} style={{padding:'8px 10px',backgroundColor:C.bgWhite,borderRadius:'6px',marginBottom:'4px',display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'8px',flexWrap:'wrap'}}>
                     <div style={{flex:'1 1 180px',minWidth:0,overflowWrap:'anywhere'}}>
                       <p style={{color:C.text,margin:0,fontSize:'12px',fontWeight:'600'}}>{e.description}</p>
                       <p style={{color:C.textMuted,margin:'2px 0 0',fontSize:'11px'}}>{(e.projectName?'🏗 '+e.projectName+' · ':'')+(e.date||'')+(e.category?' · '+(expenseCategories.find(c=>c.id===e.category)?.label||e.category):'')}</p>
                       {(()=>{const urls=(e.photoUrl||'').split(',').filter(Boolean);if(urls.length===0) return null;return (<div style={{display:'flex',gap:'3px',marginTop:'4px',flexWrap:'wrap'}}>{urls.map((u,i)=>(<ExpenseReceiptPhoto key={i} url={u.trim()} fileSrc={fileSrc} onOpen={setShowPhotoModal} style={{width:'40px',height:'40px',borderRadius:'4px',objectFit:'cover',cursor:'pointer',border:'1px solid '+C.border}}/>))}</div>);})()}
-                      {(expenseCandidates(e).length > 0 || invoiceCandidates(e).length > 0) && (
+                      {saved && <p style={{marginTop:6,fontSize:12}}>
+                        {saved}{annulled ? ' · Документ недействителен' : ' · Уже учтено'}
+                      </p>}
+                      {annulled && !hasOptions && <p role="status">Нет подходящей замены. Проверьте документы и обновите список.</p>}
+                      {(hasOptions || stale) && (
                         <label style={{display:'block',marginTop:6,fontSize:11,color:C.textSec}}>
-                          Связать с уже учтённой покупкой
-                          <select aria-label={'Связь для траты '+e.id} disabled={locked} value={links[e.id] || ''}
-                            onChange={event => setLinks(prev => ({...prev, [e.id]: event.target.value}))}
+                          {saved ? 'Заменить основание' : mustChoose ? 'Выберите основание или отдельный расход' : 'Связать с уже учтённой покупкой'}
+                          <select aria-label={'Связь для траты '+e.id} disabled={locked} value={selected}
+                            onChange={event => {
+                              const value = event.target.value;
+                              setLinks(prev => ({...prev, [key]: value}));
+                            }}
                             style={{display:'block',width:'100%',marginTop:4}}>
-                            <option value=''>Не связывать — это отдельный расход</option>
-                            {expenseCandidates(e).map(row => (
+                            {stale && <option value="stale" disabled>Выберите заново</option>}
+                            {saved ? (
+                              <option value="" disabled={Boolean(annulled)}>
+                                {annulled ? 'Выберите замену' : 'Сохранить текущую связь'}
+                              </option>
+                            ) : <>
+                              {mustChoose && !stale && <option value="" disabled>Сверьте чек с приходом</option>}
+                              <option value="separate">Не связывать — это отдельный расход</option>
+                            </>}
+                            {expenses.map(row => (
                               <option key={'expense-'+row.id} value={'expense:'+row.id}>
                                 Расход №{row.id} · {row.note || row.category || 'без описания'}
                               </option>
                             ))}
-                            {invoiceCandidates(e).map(row => (
+                            {invoices.map(row => (
                               <option key={'invoice-'+row.id} value={'invoice:'+row.id}>
                                 Приход №{row.id} · {row.number || row.supplierName || 'накладная'}
                               </option>
@@ -189,11 +228,12 @@ export default function ReimburseModal({
                     </div>
                     <div style={{textAlign:'right',display:'flex',flexWrap:'wrap',gap:'8px',alignItems:'center'}}>
                       <b style={{color:C.warning,fontSize:'13px'}}>{formatRub(Number(e.amount||0))}</b>
-                      <button disabled={locked} onClick={()=>approveExpense(e)} style={{...btnO,padding:'3px 10px',fontSize:'11px'}}>Возместить</button>
+                      <button disabled={locked || mustChoose} onClick={()=>approveExpense(e)} style={{...btnO,padding:'3px 10px',fontSize:'11px'}}>Возместить</button>
                       <button disabled={locked} onClick={()=>rejectExpense(e)} style={{...btnR,padding:'3px 10px',fontSize:'11px'}}>Отклонить</button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             );
           })}

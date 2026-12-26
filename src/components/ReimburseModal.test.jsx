@@ -249,3 +249,85 @@ test('the workflow keeps only one reimbursement window across ledger updates and
   rerender(view(false, items));
   expect(screen.queryByText(heading)).toBeNull();
 });
+
+describe('FIN-01 · personal receipt and warehouse intake', () => {
+  const originalFetch = global.fetch;
+  const receipt = {id:9,companyId:7,projectId:41,projectName:'Цех',status:'Ожидает',amount:3000};
+  const invoice = {id:8,companyId:7,projectId:41,totalWithVat:3000};
+  const view = (invoices, expense=receipt) => <ReimburseModal showReimburseModal C={{}} roleLabels={{}}
+    expenseCategories={[]} ownExpenses={[expense]} warehouseInvoices={invoices} API="" loadAll={jest.fn()}/>;
+  const approve = () => screen.getByRole('button',{name:'Возместить'});
+  const select = value => fireEvent.change(screen.getByLabelText('Связь для траты 9'),{target:{value}});
+  beforeEach(() => {
+    jest.spyOn(window,'confirm').mockReturnValue(true);
+    global.fetch = jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true})});
+  });
+  afterEach(() => { global.fetch = originalFetch; jest.restoreAllMocks(); });
+
+  it.each([['invoice:8',{linkedWarehouseInvoiceId:8}],['separate',{}]])(
+    'requires an explicit decision before reimbursement (%s)', async (value, fields) => {
+      render(view([invoice,{...invoice,id:12,companyId:9},{...invoice,id:13,projectId:42},
+        {...invoice,id:14,totalWithVat:3000.01},{...invoice,id:15,status:'Аннулирована'}]));
+      expect(screen.getAllByRole('option',{name:/Приход/})).toHaveLength(1);
+      expect(approve()).toBeDisabled();
+      fireEvent.click(approve());
+      expect(global.fetch).not.toHaveBeenCalled();
+      select(value);
+      fireEvent.click(approve());
+      await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({status:'Возмещено', ...fields});
+    });
+
+  it('does not send an invisible selection after the intake disappears', () => {
+    const page = render(view([invoice]));
+    select('invoice:8');
+    page.rerender(view([]));
+    expect(approve()).toBeDisabled();
+    expect(screen.getByText('Выберите заново')).toBeInTheDocument();
+    select('separate');
+    expect(approve()).toBeEnabled();
+  });
+
+  it('keeps a stored link visible even when the invoice is off the loaded page', () => {
+    render(view([],{...receipt,linkedWarehouseInvoiceId:8}));
+    expect(screen.getByText(/Приход №8 · Уже учтено/)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(approve()).toBeEnabled();
+  });
+
+  it('can replace an annulled stored receipt without offering a second cost', async () => {
+    render(view([{...invoice,status:'Аннулирована'},{...invoice,id:10}],{...receipt,linkedWarehouseInvoiceId:8}));
+    expect(screen.getByText(/Приход №8 · Документ недействителен/)).toBeInTheDocument();
+    expect(screen.queryByRole('option',{name:/отдельный расход/})).toBeNull();
+    expect(approve()).toBeDisabled();
+    select('invoice:10');
+    fireEvent.click(approve());
+    await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({status:'Возмещено',linkedWarehouseInvoiceId:10});
+  });
+
+  it('keeps an existing valid link by default when a replacement is available', async () => {
+    render(view([invoice,{...invoice,id:10}],{...receipt,linkedWarehouseInvoiceId:8}));
+    expect(screen.getByLabelText('Связь для траты 9')).toHaveDisplayValue('Сохранить текущую связь');
+    fireEvent.click(approve());
+    await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({status:'Возмещено'});
+  });
+
+  it('blocks an invalid stored link with no replacement and keeps rejection available', () => {
+    render(view([{...invoice,status:'Отклонена'}],{...receipt,linkedWarehouseInvoiceId:8}));
+    expect(screen.getByText(/Нет подходящей замены/)).toBeInTheDocument();
+    expect(approve()).toBeDisabled();
+    expect(screen.getByRole('button',{name:'Отклонить'})).toBeEnabled();
+  });
+
+  it('allows restoring the saved link if the replacement disappeared', () => {
+    const expense = {...receipt,linkedWarehouseInvoiceId:8};
+    const page = render(view([invoice,{...invoice,id:10}],expense));
+    select('invoice:10');
+    page.rerender(view([invoice],expense));
+    expect(approve()).toBeDisabled();
+    select('');
+    expect(approve()).toBeEnabled();
+  });
+});
