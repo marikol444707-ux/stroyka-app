@@ -5,6 +5,8 @@ const DIRECTOR_MAP_ENABLED = process.env.REACT_APP_FEATURE_DIRECTOR_MAP !== 'fal
 const OBJECT_PLANNING_TABS = DIRECTOR_MAP_ENABLED ? ['Карта руководителя'] : ['График','Этапы'];
 const OBJECT_INTERNAL_TABS = DIRECTOR_MAP_ENABLED ? ['График','Этапы'] : [];
 
+export const resolveProjectTab = tab => tab === 'Главный' ? 'Производство работ' : tab;
+
 const groupContainsTab = (group, tab) => [
   ...(group.tabs || []),
   ...(group.hiddenTabs || []),
@@ -20,11 +22,11 @@ const projectTabGroupsForRole = (role) => {
         ...(foreman ? [] : ['Паспорт']), 'Чат'],
       hiddenTabs: OBJECT_INTERNAL_TABS },
     { id: 'work', icon: '🔨', label: 'Работы',
-      tabs: ['Смета', 'Проект / Обмеры', 'Помещения',
+      tabs: ['Производство работ', 'Смета', 'Проект / Обмеры', 'Помещения',
         ...(chiefEngineer || role === 'зам_директора' ? [] : ['Расчёт с бригадой']),
         'Изменения к смете', 'Сверки смет',
         ...(canSeeJournalReconcileRole(role) ? ['Сверка ЖПР'] : []),
-        'Чек-листы', 'Производство работ', 'Главный', ...(siteRole ? ['Погода'] : [])],
+        'Чек-листы', ...(siteRole ? ['Погода'] : [])],
       hiddenTabs: siteRole ? [] : ['Погода'] },
     { id: 'materials', icon: '📦', label: 'Материалы',
       tabs: ['Материалы', 'Входной контроль', 'Кабельная продукция'] },
@@ -46,11 +48,12 @@ function ProjectTabsNav({
   setActiveTabGroup,
 }) {
   const tabGroups = projectTabGroupsForRole(role);
+  const currentTab = resolveProjectTab(activeProjectTab);
   // The actual tab is the source of truth, including legacy deep links.
-  const activeGroup = tabGroups.find(group=>groupContainsTab(group, activeProjectTab));
-  const visibleTabs = activeGroup && (activeGroup.tabs.includes(activeProjectTab)
+  const activeGroup = tabGroups.find(group=>groupContainsTab(group, currentTab));
+  const visibleTabs = activeGroup && (activeGroup.tabs.includes(currentTab)
     ? activeGroup.tabs
-    : [...activeGroup.tabs, activeProjectTab]);
+    : [...activeGroup.tabs, currentTab]);
 
   const selectedTab = React.useRef(null);
   React.useLayoutEffect(() => {
@@ -70,7 +73,7 @@ function ProjectTabsNav({
     const observer = new ResizeObserver(reveal);
     observer.observe(row);
     return () => observer.disconnect();
-  }, [activeProjectTab, activeGroup?.id]);
+  }, [currentTab, activeGroup?.id]);
 
   return (
     <div className="project-nav">
@@ -88,7 +91,7 @@ function ProjectTabsNav({
       {activeGroup&&(
         <div key={activeGroup.id} className="project-nav-tabs" role="group" aria-label={'Вкладки: '+activeGroup.label} style={{display:'flex',gap:'4px',overflowX:'auto',minHeight:'34px',alignItems:'center',paddingBottom:'2px'}}>
           {visibleTabs.map(tab=>(
-            <button type="button" ref={activeProjectTab===tab ? selectedTab : null} aria-pressed={activeProjectTab===tab} key={tab} onClick={()=>setActiveProjectTab(tab)} style={{padding:'6px 12px',minHeight:44,backgroundColor:activeProjectTab===tab?C.accent:C.bgWhite,cursor:'pointer',fontSize:'12px',fontWeight:activeProjectTab===tab?'700':'400',color:activeProjectTab===tab?'white':C.textSec,borderRadius:'20px',border:'1.5px solid '+(activeProjectTab===tab?C.accent:C.border),flexShrink:0,whiteSpace:'nowrap'}}>
+            <button type="button" ref={currentTab===tab ? selectedTab : null} aria-pressed={currentTab===tab} key={tab} onClick={()=>setActiveProjectTab(tab)} style={{padding:'6px 12px',minHeight:44,backgroundColor:currentTab===tab?C.accent:C.bgWhite,cursor:'pointer',fontSize:'12px',fontWeight:currentTab===tab?'700':'400',color:currentTab===tab?'white':C.textSec,borderRadius:'20px',border:'1.5px solid '+(currentTab===tab?C.accent:C.border),flexShrink:0,whiteSpace:'nowrap'}}>
               {tab==='Финансы'?'Сводка':tab}
             </button>
           ))}
