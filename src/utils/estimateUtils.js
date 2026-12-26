@@ -243,6 +243,32 @@ export const estimateUnitScaleInfo = (unit) => {
   const factor = parseInt(m[1], 10);
   return factor >= 10 ? {factor, unit: m[2].trim()} : {factor: 1, unit: raw};
 };
+const importedQuantitiesClose = (left, right) => {
+  const a = Number(left);
+  const b = Number(right);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+  return Math.abs(a - b) <= Math.max(1e-6, Math.max(Math.abs(a), Math.abs(b)) * 1e-6);
+};
+const IMPORTED_SIMPLE_UNITS = new Set(['м', 'м2', 'м3', 'кг', 'т', 'л', 'шт', 'компл', 'мешок', 'маш-ч', 'чел-ч']);
+const collapseImportedUnitSpaces = (unit) => String(unit || '')
+  .replace(/\u00a0/g, ' ')
+  .replace(/[²]/g, '2')
+  .replace(/[³]/g, '3')
+  .replace(/\s+/g, ' ')
+  .trim();
+export const normalizeImportedDisplayUnit = (unit) => {
+  const readable = collapseImportedUnitSpaces(unit);
+  if (!readable) return '';
+  if (readable.toLowerCase() === 'квт') return 'кВт';
+  const canonical = _normalizeUnit(readable);
+  const canonicalKey = String(canonical || '').toLowerCase();
+  if (!IMPORTED_SIMPLE_UNITS.has(canonicalKey)) return readable;
+  const lower = readable.toLowerCase();
+  if (/^1\s*(?:т|тонн(?:а|ы|у)?)\b/.test(lower)) return 'т';
+  if (estimateUnitScaleInfo(readable).factor > 1) return canonicalKey;
+  if (/^1\s+(?:м2|м3|маш-ч|чел-ч|компл|мешок|шт|кг|т|л|м)\s+[а-яёa-z]/i.test(lower)) return readable;
+  return canonicalKey;
+};
 export const normalizeImportedMeasure = (item={}, unitForMeasure='') => {
   const current = normalizeMeasure(item.quantity, unitForMeasure);
   const unitInfo = estimateUnitScaleInfo(unitForMeasure || item.unit || '');
@@ -258,13 +284,36 @@ export const normalizeImportedMeasure = (item={}, unitForMeasure='') => {
   else if (rawUnitInfo.factor > 1 && (!unit || String(unit).trim() === String(item.rawUnit || '').trim())) unit = rawUnitInfo.unit;
 
   if (factor > 1) {
-    const sourceQty = rawQty !== null ? rawQty : toNum(item.quantity);
-    const alreadyNormalized = Math.abs(sourceQty) >= factor;
-    const expected = alreadyNormalized ? sourceQty : sourceQty * factor;
-    const inflated = Math.abs(currentQty) > Math.max(1000, Math.abs(expected) * 10);
-    const missing = !Number.isFinite(currentQty) || currentQty === 0;
+    const storedQty = toNum(item.quantity);
+    const scaledFromRaw = rawQty !== null ? rawQty * factor : null;
     const scaledUnitStillVisible = unitInfo.factor > 1 || rawUnitInfo.factor > 1;
-    if (missing || inflated || scaledUnitStillVisible) qty = expected;
+    const missing = !Number.isFinite(currentQty) || currentQty === 0;
+    // /parse-smeta already stores quantity = rawQuantity * unitFactor.
+    // rawQuantity >= factor is normal (155.5 of "100 м") and must not be treated
+    // as an already working volume that should be divided back.
+    if (scaledFromRaw !== null && importedQuantitiesClose(storedQty, scaledFromRaw)) {
+      qty = storedQty;
+    } else if (scaledFromRaw !== null && importedQuantitiesClose(currentQty, scaledFromRaw) && !importedQuantitiesClose(storedQty, rawQty)) {
+      qty = currentQty;
+    } else {
+      let expected;
+      if (rawQty !== null) {
+        const storedLooksLikeRaw = importedQuantitiesClose(storedQty, rawQty) || importedQuantitiesClose(currentQty, rawQty);
+        if (storedLooksLikeRaw && scaledUnitStillVisible && Math.abs(rawQty) < factor) {
+          expected = scaledFromRaw;
+        } else if (storedLooksLikeRaw) {
+          expected = storedQty;
+        } else {
+          expected = scaledFromRaw;
+        }
+      } else {
+        const alreadyNormalized = Math.abs(storedQty) >= factor;
+        expected = alreadyNormalized ? storedQty : storedQty * factor;
+      }
+      const inflated = Math.abs(currentQty) > Math.max(1000, Math.abs(expected) * 10)
+        || Math.abs(storedQty) > Math.max(1000, Math.abs(expected) * 10);
+      if (missing || inflated || scaledUnitStillVisible) qty = expected;
+    }
   }
 
   return {qty, unit, factor};
@@ -281,7 +330,7 @@ export const normalizeImportedEstimateItem = (item={}, sectionName='') => {
   const importedUnit = authoritativeImportedUnit(base);
   const unitForMeasure = importedUnit || inferEstimateUnit({...base,itemType}, sectionName);
   const normalizedMeasure = normalizeImportedMeasure(base, unitForMeasure);
-  const normalizedUnit = _normalizeUnit(normalizedMeasure.unit || unitForMeasure || '');
+  const normalizedUnit = normalizeImportedDisplayUnit(normalizedMeasure.unit || unitForMeasure || '');
   const normalizedDoneMeasure = (base.doneQuantity !== undefined && base.doneQuantity !== null && base.doneQuantity !== '')
     ? normalizeMeasure(base.doneQuantity, unitForMeasure)
     : null;
