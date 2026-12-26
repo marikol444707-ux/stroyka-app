@@ -30,6 +30,7 @@ function Shell({role = 'директор', page = 'projects', expandedProject = 
     ui: {C: {border: '#ccc'}},
   });
   return <AssignmentLink.Provider value={link}>
+    {activePage === 'assignments' && <button onClick={() => setShowQuickActions(true)}>Быстрые действия</button>}
     {showQuickActions && <AppWorkflowModals {...props.appWorkflowModalsProps}/>}
     <AppSecondaryPages {...props.appSecondaryPagesProps}/>
   </AssignmentLink.Provider>;
@@ -116,4 +117,33 @@ test('быстрое создание показывает поручение в
   expect(screen.getByRole('button',{name:/Открытые/})).toHaveAttribute('aria-pressed','true');
   expect(screen.getByPlaceholderText('Поиск по поручениям')).toHaveValue('');
   expect(screen.getByText(task.title)).toBeInTheDocument();
+});
+
+test('быстрое создание из уже открытого реестра требует явного выбора объекта', () => {
+  render(<Shell page="assignments"/>);
+  fireEvent.click(screen.getByRole('button', {name: 'Быстрые действия'}));
+  begin();
+  expect(project()).toHaveValue('');
+  expect(screen.getByRole('button', {name: 'Создать', exact: true})).toBeDisabled();
+  fireEvent.change(project(), {target: {value: 'Второй'}});
+  expect(project()).toHaveValue('Второй');
+});
+
+test('не переносит заполненный черновик на другой объект при быстром создании', () => {
+  render(<Shell page="assignments"/>);
+  fireEvent.click(screen.getByRole('button', {name: 'Поручение'}));
+  fireEvent.change(screen.getByPlaceholderText('Что нужно сделать'), {target: {value: 'Уже введённое поручение'}});
+  expect(project()).toHaveValue('Первый');
+  fireEvent.click(screen.getByRole('button', {name: 'Быстрые действия'}));
+  begin();
+  expect(screen.getByPlaceholderText('Что нужно сделать')).toHaveValue('Уже введённое поручение');
+  expect(project()).toHaveValue('Первый');
+  expect(screen.getByRole('alert')).toHaveTextContent('Сначала завершите текущий черновик');
+});
+
+test('быстрое создание из открытого реестра выбирает единственный объект', () => {
+  render(<Shell page="assignments" sites={[projects[1]]}/>);
+  fireEvent.click(screen.getByRole('button', {name: 'Быстрые действия'}));
+  begin();
+  expect(project()).toHaveValue('Второй');
 });
