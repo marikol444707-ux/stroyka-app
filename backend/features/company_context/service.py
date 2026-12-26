@@ -161,6 +161,11 @@ def effective_company_user(user: dict, context: dict) -> dict:
         or actor.get("platform_account_id")
     )
     assigned_projects = _json_list((context or {}).get("assignedProjects"))
+    assigned_project_tokens = _json_list(
+        (context or {}).get("assignedProjectTokens")
+        or (context or {}).get("assigned_project_tokens")
+        or assigned_projects
+    )
     assigned_packages = _json_list((context or {}).get("assignedPackages"))
     legacy_project_name = str(actor.get("projectName") or actor.get("project_name") or "").strip()
     default_legacy_project = (
@@ -192,6 +197,8 @@ def effective_company_user(user: dict, context: dict) -> dict:
         "project_name": default_legacy_project,
         "assignedProjects": assigned_projects,
         "assigned_projects": assigned_projects,
+        "assignedProjectTokens": assigned_project_tokens,
+        "assigned_project_tokens": assigned_project_tokens,
         "assignedPackages": assigned_packages,
         "assigned_packages": assigned_packages,
     })
@@ -252,6 +259,11 @@ def _company_context_row(
         "companyActive": item.get("company_active") is not False,
         "isDefault": bool(item.get("is_default")),
         "assignedProjects": _json_list(item.get("assigned_projects")),
+        "assignedProjectTokens": _json_list(
+            item.get("assigned_project_tokens")
+            if item.get("assigned_project_tokens") is not None
+            else item.get("assigned_projects")
+        ),
         "assignedPackages": _json_list(item.get("assigned_packages")),
         "accountLevel": role in client_account_roles,
         "readOnly": bool(read_only),
@@ -333,6 +345,7 @@ def user_company_memberships(
             except ImportError:
                 from backend.features.project_access.service import resolve_assigned_project_names
             row = dict(row)
+            row["assigned_project_tokens"] = row.get("assigned_projects")
             row["assigned_projects"] = resolve_assigned_project_names(
                 cur, row.get("company_id"), row.get("assigned_projects"),
             )
@@ -359,6 +372,13 @@ def user_company_memberships(
         "membership_id": None,
         "role": user.get("role") or "",
         "assigned_projects": user.get("assignedProjects") or user.get("assigned_projects") or [],
+        "assigned_project_tokens": (
+            user.get("assignedProjectTokens")
+            or user.get("assigned_project_tokens")
+            or user.get("assignedProjects")
+            or user.get("assigned_projects")
+            or []
+        ),
         "assigned_packages": user.get("assignedPackages") or user.get("assigned_packages") or [],
         "active": True,
         "is_default": True,

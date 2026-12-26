@@ -225,7 +225,7 @@ class EstimateChangeReadRouteTests(unittest.TestCase):
         self.assertEqual(by_id[11]["total"], 500.0)
         self.assertEqual(by_id[12]["price"], 0)
         self.assertEqual(by_id[12]["total"], 0)
-        self.assertEqual(cursor.calls[0][1], (4, 8, ["Лицей"], ["Лицей"], ["Основная"]))
+        self.assertEqual(cursor.calls[0][1], (4, 8, ["Лицей"], ["Основная"]))
 
     def test_row_without_effective_company_actor_is_not_returned(self):
         cursor = FakeCursor(rows=[self._row(99, 77)])

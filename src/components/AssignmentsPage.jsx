@@ -513,11 +513,15 @@ export default function AssignmentsPage({
     }
     if (target.intent === 'scope') {
       const scope = assignmentScopeFromLink(target, user, selectedCompanyId, selectedCompanyMode);
-      if (scope) setFilters({scope, project: '', status: '', role: '', search: ''});
+      if (scope) {
+        scopePicked.current = true;
+        setFilters({scope, project: '', status: '', role: '', search: ''});
+      }
       return;
     }
     if (target.userId && target.userId !== user?.id) return;
     if (target.companyId && Number(target.companyId) !== Number(user?.companyId)) return;
+    scopePicked.current = true;
     setFilters({scope: 'all', project: '', status: '', role: '', search: '', link: target});
   }, [link, setLink, focus, setFocus, user, selectedCompanyId, selectedCompanyMode, quickCreate, creating, draft]);
 

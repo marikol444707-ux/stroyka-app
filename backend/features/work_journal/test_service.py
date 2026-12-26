@@ -158,7 +158,7 @@ class WorkJournalCreateScopeTests(unittest.TestCase):
         )
         self.assertIn("p.name = ANY(%s)", sql)
         self.assertIn("wj.status='Подтверждено'", sql)
-        self.assertEqual(params, [4, 4, ["Лицей"], ["Лицей"]])
+        self.assertEqual(params, [4, 4, ["Лицей"]])
 
     def test_journal_submission_and_replay_hide_customer_prices_in_both_schemas(self):
         row = dict(id=19, customer_price_per_unit=150, customer_total=300, customerPricePerUnit=150,

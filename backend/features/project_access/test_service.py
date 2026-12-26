@@ -8,6 +8,8 @@ from backend.features.project_access.service import (
     require_project_parent_access,
     require_project_row_company,
     require_project_write_actor,
+    apply_resolved_assigned_projects,
+    assigned_project_row_filter,
     resolve_assigned_project_names,
     resolve_project_parent,
 )
@@ -46,8 +48,8 @@ class ProjectAccessTests(unittest.TestCase):
 
         self.assertIn("p.company_id=%s", sql)
         self.assertIn("p.name = ANY(%s)", sql)
-        self.assertIn("p.id::text = ANY(%s)", sql)
-        self.assertEqual(params, [1, 2, ["Объект Б"], ["Объект Б"]])
+        self.assertNotIn("p.id = ANY(%s)", sql)
+        self.assertEqual(params, [1, 2, ["Объект Б"]])
         self.assertEqual(sql.count("%s"), len(params))
 
     def test_list_scope_fails_closed_without_valid_membership(self):
@@ -222,6 +224,63 @@ class ProjectAccessTests(unittest.TestCase):
             ["Кисловодск — Лицей"],
         )
         self.assertEqual(cursor.calls[0][1][0], 2)
+
+    def test_numeric_assignment_keeps_the_exact_project_when_names_match(self):
+        cursor = FakeCursor(many=[
+            {"id": 5, "name": "Лицей"},
+            {"id": 6, "name": "Лицей"},
+        ])
+        actor = apply_resolved_assigned_projects(cursor, {
+            "companyId": 2,
+            "role": "снабженец",
+            "assignedProjects": [5],
+        })
+        self.assertEqual(actor["assignedProjectTokens"], ["5"])
+        self.assertEqual(actor["assignedProjects"], ["Лицей"])
+
+        sql, params = project_visibility_filter([actor], FULL_VIEW_ROLES)
+        self.assertIn("p.id = ANY(%s)", sql)
+        self.assertNotIn("p.name = ANY(%s)", sql)
+        self.assertEqual(params, [2, [5]])
+
+        projects = [
+            {"id": 5, "company_id": 2, "name": "Лицей"},
+            {"id": 6, "company_id": 2, "name": "Лицей"},
+        ]
+        visible = [row["id"] for row in projects if row["id"] in params[1]]
+        self.assertEqual(visible, [5])
+
+        allowed = require_project_parent_access(
+            FakeCursor(many=[{"id": 5}, {"id": 6}]),
+            actor,
+            {"id": 5, "companyId": 2, "name": "Лицей"},
+            FULL_VIEW_ROLES,
+        )
+        self.assertEqual(allowed["id"], 5)
+        with self.assertRaises(HTTPException) as error:
+            require_project_parent_access(
+                FakeCursor(many=[{"id": 5}, {"id": 6}]),
+                actor,
+                {"id": 6, "companyId": 2, "name": "Лицей"},
+                FULL_VIEW_ROLES,
+            )
+        self.assertEqual(error.exception.status_code, 403)
+
+        row_sql, row_params = assigned_project_row_filter(actor)
+        self.assertIn("project_id = ANY(%s)", row_sql)
+        self.assertIn("project_id IS NULL AND project = ANY(%s)", row_sql)
+        self.assertEqual(row_params, [[5], ["Лицей"]])
+        rows = [
+            {"id": 1, "project_id": 5, "project": "Лицей"},
+            {"id": 2, "project_id": 6, "project": "Лицей"},
+            {"id": 3, "project_id": None, "project": "Лицей"},
+        ]
+        visible_rows = [
+            row["id"] for row in rows
+            if row["project_id"] in row_params[0]
+            or (row["project_id"] is None and row["project"] in row_params[1])
+        ]
+        self.assertEqual(visible_rows, [1, 3])
 
     def test_parent_access_accepts_numeric_assignment(self):
         project = {"id": 17, "companyId": 4, "name": "Лицей"}

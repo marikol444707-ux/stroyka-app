@@ -34,6 +34,35 @@ test('director opens the open register when nothing is waiting for approval', ()
   expect(screen.getByText('Открытая задача')).toBeInTheDocument();
 });
 
+test('dashboard shortcut keeps the linked register filter', () => {
+  const actor = {id: 8, name: 'Автор', role: 'директор', companyId: 2};
+  const tasks = [
+    {id: 3, companyId: 2, title: 'Открытая задача', status: 'Новое', assignedRole: 'прораб', assignedTo: 'Пётр'},
+    {id: 4, companyId: 2, title: 'Моя задача директора', status: 'Новое', assignedRole: 'директор', assignedTo: 'Автор'},
+  ];
+  function ShortcutWorkflow({scope}) {
+    const link = React.useState({intent: 'scope', scope, userId: 8, companyId: 2});
+    return <AssignmentLink.Provider value={link}>
+      <AssignmentsPage C={{}} user={actor} selectedCompanyId={2} selectedCompanyMode="company"
+        aiTasks={tasks} projects={[]} users={[]}/>
+    </AssignmentLink.Provider>;
+  }
+  const mine = render(<ShortcutWorkflow scope="mine"/>);
+  expect(screen.getByRole('button', {name: /Мои задачи/})).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('Моя задача директора')).toBeInTheDocument();
+  expect(screen.queryByText('Открытая задача')).toBeNull();
+  mine.unmount();
+  const all = render(<ShortcutWorkflow scope="all"/>);
+  expect(screen.getByRole('button', {name: /Все$/})).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('Открытая задача')).toBeInTheDocument();
+  expect(screen.getByText('Моя задача директора')).toBeInTheDocument();
+  all.unmount();
+  render(<ShortcutWorkflow scope="overdue"/>);
+  expect(screen.getByRole('button', {name: /Просрочены/})).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByText('Открытая задача')).toBeNull();
+  expect(screen.queryByText('Моя задача директора')).toBeNull();
+});
+
 test('keeps brigade work assignment out of the general поручения page', () => {
   render(
     <AssignmentsPage

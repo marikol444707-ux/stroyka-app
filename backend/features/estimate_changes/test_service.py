@@ -60,7 +60,7 @@ class EstimateChangeVisibilityFilterTests(unittest.TestCase):
 
         self.assertIn("p.name = ANY(%s)", sql)
         self.assertIn("COALESCE(NULLIF(uw.section_name,''),'Основная') = ANY(%s)", sql)
-        self.assertEqual(params, [4, ["Лицей"], ["Лицей"], ["Отделка"]])
+        self.assertEqual(params, [4, ["Лицей"], ["Отделка"]])
 
     def test_foreman_keeps_existing_unrestricted_package_access(self):
         sql, params = build_filter([{
@@ -72,7 +72,7 @@ class EstimateChangeVisibilityFilterTests(unittest.TestCase):
 
         self.assertNotEqual(sql, "FALSE")
         self.assertNotIn("section_name", sql)
-        self.assertEqual(params, [4, ["Лицей"], ["Лицей"]])
+        self.assertEqual(params, [4, ["Лицей"]])
 
     def test_customer_only_sees_existing_customer_statuses(self):
         sql, params = build_filter([{
@@ -82,7 +82,7 @@ class EstimateChangeVisibilityFilterTests(unittest.TestCase):
         }])
 
         self.assertIn("uw.status = ANY(%s)", sql)
-        self.assertEqual(params, [8, ["Школа"], ["Школа"], list(CUSTOMER_STATUSES)])
+        self.assertEqual(params, [8, ["Школа"], list(CUSTOMER_STATUSES)])
 
     def test_non_document_role_fails_closed(self):
         sql, params = build_filter([{
@@ -105,7 +105,7 @@ class EstimateChangeVisibilityFilterTests(unittest.TestCase):
         ])
 
         self.assertIn(" OR ", sql)
-        self.assertEqual(params, [4, 8, ["Школа"], ["Школа"], ["Электрика"]])
+        self.assertEqual(params, [4, 8, ["Школа"], ["Электрика"]])
 
     def test_rejects_untrusted_sql_alias(self):
         with self.assertRaises(ValueError):
