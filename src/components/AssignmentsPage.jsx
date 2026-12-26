@@ -667,6 +667,7 @@ export default function AssignmentsPage({
         setDraft(prev => ({ ...prev, rows: prev.rows.filter(item => item.id !== row.id) }));
       }
       setDraft({ projectName, rows: [createDraftRow()] });
+      setFilters({ scope: 'open', project: '', status: '', role: '', search: '' });
       setShowCreate(false);
     } catch {
       setCreateError('Не удалось подтвердить создание. Перед повтором проверьте список поручений.');
