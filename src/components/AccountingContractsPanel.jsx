@@ -1,11 +1,39 @@
 import SubmitButton from './common/SubmitButton';
 import { confirmAction } from '../utils/actionDialogs';
-import { actRetention, actToolDeduction, isConfirmedDebtAct, isDraftAct, isReviewedAct } from '../utils/actSettlement';
+import { actRetention, actToolDeduction, isSettlementAct, isConfirmedDebtAct, isDraftAct, isReviewedAct } from '../utils/actSettlement';
 import { performerDebtRemainder } from '../utils/performerDebt';
 import {brigadeBalance, balanceMoney} from './brigadeBalance';
 import React, { useState } from 'react';
 import { Check, Eye, Plus, Search, Trash2, X } from 'lucide-react';
 import { profileForDocument, profileNeedsReveal } from '../utils/personalDataAccess';
+
+const validId = id => Number.isSafeInteger(id) && id > 0;
+const actKey = act => act.companyId + ':' + act.id;
+
+function contractActs(contract, acts, duplicateIds) {
+  const rows = [];
+  let review = false;
+  for (const act of acts) {
+    if (!isSettlementAct(act)) continue;
+    if (validId(act.companyId) && validId(contract.companyId) && act.companyId !== contract.companyId) continue;
+    if (validId(act.contractId)) {
+      if (act.contractId !== contract.id) continue;
+    } else {
+      // Without a contract link a matching performer only suggests review.
+      if (validId(contract.masterId) && act.masterId === contract.masterId && act.project === contract.project) review = true;
+      continue;
+    }
+    if (!validId(act.companyId) || act.companyId !== contract.companyId ||
+        !validId(act.masterId) || act.masterId !== contract.masterId ||
+        !validId(act.id) || duplicateIds.has(actKey(act)) ||
+        (contract.project && act.project !== contract.project)) {
+      review = true;
+      continue;
+    }
+    rows.push(act);
+  }
+  return { rows, review };
+}
 
 export default function AccountingContractsPanel({
   API,
@@ -92,6 +120,14 @@ export default function AccountingContractsPanel({
   const documents = Array.isArray(projectDocuments) ? projectDocuments : [];
   const brigadePayments = Array.isArray(allBrigadePayments) ? allBrigadePayments : [];
   const acts = Array.isArray(interimActs) ? interimActs : [];
+  const seenActs = new Set();
+  const duplicateActs = new Set();
+  for (const act of acts) {
+    if (!act) continue;
+    const key = actKey(act);
+    if (seenActs.has(key)) duplicateActs.add(key);
+    seenActs.add(key);
+  }
   const consents = Array.isArray(pdConsents) ? pdConsents : [];
   const brigadeItems = Array.isArray(allBrigadeItems) ? allBrigadeItems : [];
   const projectRows = Array.isArray(projects) ? projects.filter(Boolean) : [];
@@ -223,13 +259,7 @@ export default function AccountingContractsPanel({
       return { accrued, paid, retention, payable, owe, missingDocs };
     }
 
-    const sameCompany = act => !row.companyId || !act.companyId || Number(act.companyId) === Number(row.companyId);
-    const rowActs = acts.filter(act => {
-      if (!sameCompany(act)) return false;
-      if (Number(act.contractId || 0) === Number(row.id) && Number(row.id) > 0) return true;
-      return Number(act.masterId || 0) === Number(row.masterId || 0) && Number(row.masterId) > 0
-        && (!row.project || act.project === row.project);
-    });
+    const { rows: rowActs, review } = contractActs(row, acts, duplicateActs);
     const confirmedActs = rowActs.filter(isConfirmedDebtAct);
     const planActs = rowActs.filter(act => isDraftAct(act) || isReviewedAct(act));
     const accrued = confirmedActs.reduce((sum, act) => sum + Number(act.totalAmount || 0), 0);
@@ -242,7 +272,7 @@ export default function AccountingContractsPanel({
     const missingDocs = [];
     if (confirmedActs.some(act => Number(act.totalAmount || 0) > 0 && !act.scanUrl)) missingDocs.push('скан подписанного акта');
     if (paid > 0 && type.includes('самозан') && !hasClosingDoc(row, performer, 'self-employed-receipt')) missingDocs.push('чек НПД');
-    return { accrued, paid, retention, payable, owe, missingDocs, actsCount: confirmedActs.length, planAmount };
+    return { accrued, paid, retention, payable, owe, missingDocs, review, actsCount: confirmedActs.length, planAmount };
   };
 
   const isEmptySignedDuplicate = row => row._kind === 'brigade' && row.status === 'Подписан'
@@ -272,8 +302,8 @@ export default function AccountingContractsPanel({
     visibleRows.forEach(row => {
       const performer = resolvePerformer(row);
       const finance = rowFinance(row, performer);
-      const performerId = Number(row.masterId || row.contractorId || performer.id || performer.staffId || 0);
-      const key = performerId > 0 ? ('id:' + performerId) : (row._rowKey || ('row:' + (row.id || '')));
+      const performerId = Number(row.masterId || row.contractorId || 0);
+      const key = (row.companyId || 'unknown') + ':' + (validId(performerId) ? 'id:' + performerId : row._rowKey);
       if (!groups[key]) {
         groups[key] = {
           key,
@@ -283,6 +313,7 @@ export default function AccountingContractsPanel({
           projects: new Set(),
           types: new Set(),
           known: true,
+          review: false,
           total: 0,
           paid: 0,
           retention: 0,
@@ -296,6 +327,7 @@ export default function AccountingContractsPanel({
       if (row.project || row.projectName) groups[key].projects.add(row.project || row.projectName);
       if (row.contractType || row.contractorType) groups[key].types.add(row.contractType || row.contractorType);
       groups[key].known = groups[key].known && finance.known !== false;
+      if (finance.review) groups[key].review = true;
       groups[key].total += finance.accrued;
       groups[key].paid += finance.paid;
       groups[key].retention += finance.retention;
@@ -427,13 +459,14 @@ export default function AccountingContractsPanel({
                 {group.performer.inn && <p style={{ color: C.textMuted, margin: 0, fontSize: '11px' }}>ИНН: {group.performer.inn}{group.performer.bankName ? ' · ' + group.performer.bankName : ''}</p>}
               </div>
               <div style={{ textAlign: 'right' }}>
+                {group.review && <p style={{color:C.warning}}>Требуется сверка актов. Учтены только однозначные связи с договором.</p>}
                 {!group.known && <p>Расчёт по актам недоступен</p>}
                 {group.known && group.total > 0 && <b style={{ color: C.success, fontSize: '14px' }}>{balanceMoney(group.total) + ' начислено'}</b>}
                 {group.known && group.owe > 0 && <p style={{ color: C.danger, margin: '3px 0 0', fontSize: '11px', fontWeight: '700' }}>к выплате: {balanceMoney(group.owe)}</p>}
                 {group.warnings.size > 0 && <p style={{ color: C.warning, margin: '3px 0 0', fontSize: '11px', fontWeight: '700' }}>⚠️ реквизиты не полные</p>}
                 {group.missingDocs.size > 0 && <p style={{ color: C.warning, margin: '3px 0 0', fontSize: '11px', fontWeight: '700' }}>⚠️ закрывающие не полные</p>}
                 {hasEmptyDuplicate && <p style={{ color: C.warning, margin: '3px 0 0', fontSize: '11px', fontWeight: '700' }}>Есть пустой дубль договора</p>}
-                {!hasEmptyDuplicate && !group.warnings.size && !group.missingDocs.size && <p style={{ color: C.success, margin: '3px 0 0', fontSize: '11px', fontWeight: '700' }}>документы в порядке</p>}
+                {!group.review && !hasEmptyDuplicate && !group.warnings.size && !group.missingDocs.size && <p style={{ color: C.success, margin: '3px 0 0', fontSize: '11px', fontWeight: '700' }}>документы в порядке</p>}
               </div>
             </div>
 
