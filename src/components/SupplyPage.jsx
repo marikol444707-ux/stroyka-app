@@ -271,6 +271,9 @@ export default function SupplyPage({
           suppliers={suppliers}
           projects={projects}
           supplierInvoices={supplierInvoices}
+          supplyDeliveries={canViewDeliveries ? supplyDeliveries : undefined}
+          supplyRequests={supplyRequests}
+          supplierOffers={supplierOffers}
           newSupplierInvoice={newSupplierInvoice}
           setNewSupplierInvoice={setNewSupplierInvoice}
           listSearch={listSearch}

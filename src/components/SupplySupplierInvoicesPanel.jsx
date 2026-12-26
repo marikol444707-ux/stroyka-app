@@ -4,6 +4,7 @@ import { checkedWrite } from '../utils/checkedWrite';
 import { askText } from '../utils/actionDialogs';
 import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
+import InvoiceDeliveryProgress from '../features/supply/InvoiceDeliveryProgress';
 import SupplierPaymentButton from '../features/supplier-payments/SupplierPaymentButton';
 import { Check, ChevronDown, ChevronUp, FileCheck2, Plus, Search, Trash2 } from 'lucide-react';
 import { API } from '../api';
@@ -61,6 +62,9 @@ function SupplySupplierInvoicesPanel({
   suppliers,
   projects,
   supplierInvoices,
+  supplyDeliveries,
+  supplyRequests,
+  supplierOffers,
   newSupplierInvoice,
   setNewSupplierInvoice,
   listSearch,
@@ -300,6 +304,9 @@ function SupplySupplierInvoicesPanel({
                           {canPay&&<button  title="Удалить счёт" aria-label="Удалить счёт" onClick={()=>deleteInvoice(invoice)} style={{...btnR,padding:'4px 8px'}}><Trash2 size={11}/></button>}
                         </div>
                       </div>
+                      <InvoiceDeliveryProgress C={C} invoice={invoice} invoices={supplierInvoices}
+                        companyId={companyContext?.selectedCompanyId} requests={supplyRequests}
+                        offers={supplierOffers} deliveries={supplyDeliveries} />
                     </div>
                   );
                 })}
