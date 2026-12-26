@@ -394,6 +394,9 @@ def register_smeta_parser_module(app, deps):
                 single_unit = re.match(r"^1\s*(шт\.?|м2|м3|м|кг|т|л)$", text.lower())
                 if single_unit:
                     return _normalize_lsr_unit_text(single_unit.group(1))
+                # "1 т конструкций" is a tonne measure with a note, not a piece.
+                if re.match(r"^1\s*(?:т\.?|тонн(?:а|ы|у)?)\s+\S", text.lower().replace("\xa0", " ")):
+                    return "т"
                 if not re.match(r"^\d", compact):
                     if compact in ("мест", "место", "места"):
                         return "мест"
@@ -444,11 +447,13 @@ def register_smeta_parser_module(app, deps):
                                             quantity_base_idx=None, quantity_coeff_idx=None, quantity_final_idx=None):
                 found_unit = None
                 found_idx = None
+                source_unit = None
                 quantity_base = None
                 quantity_coeff = None
                 quantity_final = None
                 if preferred_unit_idx is not None and len(row) > preferred_unit_idx and _looks_lsr_unit(row[preferred_unit_idx]):
-                    found_unit = _normalize_lsr_unit_text(row[preferred_unit_idx])
+                    source_unit = str(row[preferred_unit_idx]).strip().replace("\xa0", " ")
+                    found_unit = _normalize_lsr_unit_text(source_unit)
                     found_idx = preferred_unit_idx
                 elif preferred_unit_idx is None:
                     # Если колонка единицы не определена, ищем только в начале строки ЛСР.
@@ -456,10 +461,12 @@ def register_smeta_parser_module(app, deps):
                     # их нельзя принимать за единицу самой работы.
                     for idx, value in enumerate(row[:10]):
                         if _looks_lsr_unit(value):
-                            found_unit = _normalize_lsr_unit_text(value)
+                            source_unit = str(value).strip().replace("\xa0", " ")
+                            found_unit = _normalize_lsr_unit_text(source_unit)
                             found_idx = idx
                             break
                 unit = found_unit or fallback_unit
+                raw_unit_text = source_unit or (str(fallback_unit).strip() if fallback_unit else unit)
                 qty = fallback_qty
 
                 def _num_at(idx):
@@ -489,7 +496,7 @@ def register_smeta_parser_module(app, deps):
                     elif nums:
                         qty = nums[0]
                 normalized_qty, normalized_unit, factor = _normalize_lsr_measure(qty, unit)
-                return normalized_unit, normalized_qty, unit, qty, factor, found_idx, quantity_base, quantity_coeff, quantity_final
+                return normalized_unit, normalized_qty, raw_unit_text, qty, factor, found_idx, quantity_base, quantity_coeff, quantity_final
 
             def _pick_lsr_sum(row, preferred_indexes=(), unit_idx=None):
                 max_line_total = 1000000000000
