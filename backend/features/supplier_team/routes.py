@@ -11,7 +11,9 @@ def register_supplier_team_module(app,deps):
 
     @app.get('/supplier-team')
     def context(user:dict=Depends(auth)):
-        require_enabled()
+        from .policy import enabled, customer_assignments_enabled
+        if not enabled() or not customer_assignments_enabled():
+            return []
         with transaction(get_db) as cur:
             ids=access_ids(cur,user);leaders=set(leader_ids(cur,user))
             cur.execute('SELECT id,name FROM suppliers WHERE id=ANY(%s::int[]) ORDER BY id',(ids,))
@@ -19,7 +21,9 @@ def register_supplier_team_module(app,deps):
 
     @app.get('/supplier-team/customers')
     def assigned_customers(user:dict=Depends(auth)):
-        require_enabled()
+        from .policy import enabled, customer_assignments_enabled
+        if not enabled() or not customer_assignments_enabled():
+            return []
         with transaction(get_db) as cur:
             cur.execute('''SELECT DISTINCT c.id,c.name FROM supplier_customer_assignments a
                 JOIN supplier_team_members m ON m.id=a.member_id AND m.supplier_id=a.supplier_id

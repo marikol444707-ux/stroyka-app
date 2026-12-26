@@ -279,15 +279,24 @@ export function useAuthenticatedAppBootstrapEffect({
   useEffect(() => {
     if (!user) return undefined;
     const companyId = storageScope?.companyId;
-    const waitsForCompany = ['мастер', 'субподрядчик', 'бригадир'].includes(user.role);
-    if (waitsForCompany && !companyId) return undefined;
-
-    mobileLoadedScopesRef.current.clear();
-    mobileApiRequestsRef.current.clear();
     if (usesStandaloneCabinet(user)) {
+      mobileLoadedScopesRef.current.clear();
+      mobileApiRequestsRef.current.clear();
       setInitialDataLoaded?.(true);
       return undefined;
     }
+    const companyMode = storageScope?.companyMode || storageScope?.mode || '';
+    const contextLoading = storageScope?.loading === true;
+    const contextReady = storageScope?.contextReady === true;
+    const waitsForCompany = user.role !== 'поставщик';
+    // Wait only while company context is unresolved. all_companies has no
+    // selectedCompanyId, and a finished empty/error context must still boot.
+    if (waitsForCompany && (contextLoading || (!companyId && companyMode !== 'all_companies' && !contextReady))) {
+      return undefined;
+    }
+
+    mobileLoadedScopesRef.current.clear();
+    mobileApiRequestsRef.current.clear();
     let active = true;
     const initialLoader = typeof loadMobileInitial === 'function' ? loadMobileInitial : refreshData;
     const loadFallbackTimer = typeof setInitialDataLoaded === 'function'
@@ -351,5 +360,5 @@ export function useAuthenticatedAppBootstrapEffect({
       clearInterval(pingInterval);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, storageScope?.companyId]);
+  }, [user, storageScope?.companyId, storageScope?.companyMode, storageScope?.loading, storageScope?.contextReady]);
 }

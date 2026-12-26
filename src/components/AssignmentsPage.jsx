@@ -467,8 +467,9 @@ export default function AssignmentsPage({
   const inboxCompanyId = Number(selectedCompanyId || user?.companyId || user?.company_id);
   const inboxAvailable = selectedCompanyMode !== 'all_companies' && Boolean(user?.id)
     && Number.isSafeInteger(inboxCompanyId) && inboxCompanyId > 0;
+  const scopePicked = React.useRef(false);
   const [filters, setFilters] = React.useState({
-    scope: leadership ? (inboxAvailable ? 'incoming' : 'review') : 'mine', project: '', status: '', role: '', search: '',
+    scope: leadership ? (inboxAvailable ? 'open' : 'review') : 'mine', project: '', status: '', role: '', search: '',
   });
   const canCreate = canCreateAssignment(user);
   const [showCreate, setShowCreate] = React.useState(false);
@@ -512,11 +513,15 @@ export default function AssignmentsPage({
     }
     if (target.intent === 'scope') {
       const scope = assignmentScopeFromLink(target, user, selectedCompanyId, selectedCompanyMode);
-      if (scope) setFilters({scope, project: '', status: '', role: '', search: ''});
+      if (scope) {
+        scopePicked.current = true;
+        setFilters({scope, project: '', status: '', role: '', search: ''});
+      }
       return;
     }
     if (target.userId && target.userId !== user?.id) return;
     if (target.companyId && Number(target.companyId) !== Number(user?.companyId)) return;
+    scopePicked.current = true;
     setFilters({scope: 'all', project: '', status: '', role: '', search: '', link: target});
   }, [link, setLink, focus, setFocus, user, selectedCompanyId, selectedCompanyMode, quickCreate, creating, draft]);
 
@@ -559,6 +564,11 @@ export default function AssignmentsPage({
     () => assignmentStats(assignmentTasks, user, selectedCompanyRole, undefined, inboxCompanyId),
     [assignmentTasks, selectedCompanyRole, user, inboxCompanyId],
   );
+  React.useEffect(() => {
+    if (!leadership || scopePicked.current) return;
+    const nextScope = !inboxAvailable ? 'review' : (stats.incoming > 0 ? 'incoming' : 'open');
+    setFilters(prev => (prev.scope === nextScope ? prev : { ...prev, scope: nextScope }));
+  }, [leadership, inboxAvailable, stats.incoming]);
 
   const filteredTasks = React.useMemo(() => {
     const term = lower(filters.search);
@@ -699,9 +709,12 @@ export default function AssignmentsPage({
     <button
       type="button"
       aria-pressed={active}
-      onClick={() => setFilters(prev => id === 'incoming'
-        ? {scope:id, project:'', status:'', role:'', search:''}
-        : {...prev, scope:id})}
+      onClick={() => {
+        scopePicked.current = true;
+        setFilters(prev => id === 'incoming'
+          ? {scope:id, project:'', status:'', role:'', search:''}
+          : {...prev, scope:id});
+      }}
       style={{
         border: '1.5px solid ' + (active ? (C.accentBorder || C.accent) : C.border),
         backgroundColor: active ? C.accentLight : C.bgWhite,

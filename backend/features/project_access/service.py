@@ -34,6 +34,111 @@ def _assigned_projects(actor):
     return sorted(set(values))
 
 
+def _assignment_tokens(values):
+    tokens = []
+    seen = set()
+    for item in values or []:
+        token = str(item or "").strip()
+        if token and token not in seen:
+            seen.add(token)
+            tokens.append(token)
+    return tokens
+
+
+def split_assigned_project_tokens(values):
+    """Keep numeric membership tokens as project ids and the rest as legacy names."""
+    ids = []
+    names = []
+    seen_ids = set()
+    seen_names = set()
+    source = values if isinstance(values, list) else _values(values)
+    for token in _assignment_tokens(source):
+        project_id = _positive_int(token)
+        if project_id and str(project_id) == token:
+            if project_id not in seen_ids:
+                seen_ids.add(project_id)
+                ids.append(project_id)
+        elif token not in seen_names:
+            seen_names.add(token)
+            names.append(token)
+    return ids, names
+
+
+def assigned_project_tokens(actor):
+    """Return the original assignment tokens, before any name rewrite."""
+    raw = None
+    if isinstance(actor, dict):
+        if "assignedProjectTokens" in actor:
+            raw = actor.get("assignedProjectTokens")
+        elif "assigned_project_tokens" in actor:
+            raw = actor.get("assigned_project_tokens")
+    if raw is None:
+        return _assigned_projects(actor)
+    tokens = _assignment_tokens(raw if isinstance(raw, list) else _values(raw))
+    legacy_project = str((actor or {}).get("projectName") or (actor or {}).get("project_name") or "").strip()
+    if legacy_project and legacy_project not in tokens:
+        tokens.append(legacy_project)
+    return tokens
+
+
+def resolve_assigned_project_names(cur, company_id, assigned):
+    """Map mixed project-id and project-name assignments onto company project names."""
+    tokens = _assignment_tokens(_values(assigned) if not isinstance(assigned, list) else assigned)
+    company = _positive_int(company_id)
+    if not tokens or not company:
+        return tokens
+    ids = [value for value in (_positive_int(token) for token in tokens) if value and str(value) in tokens]
+    cur.execute(
+        """SELECT id, name FROM projects
+            WHERE company_id=%s AND (id = ANY(%s) OR BTRIM(name) = ANY(%s))
+            ORDER BY id""",
+        (company, ids or [0], tokens),
+    )
+    by_id = {}
+    by_name = {}
+    for row in cur.fetchall() or []:
+        project_id = _positive_int(_row_value(row, "id", 0))
+        name = str(_row_value(row, "name", 1) or "").strip()
+        if project_id and name:
+            by_id[project_id] = name
+            by_name.setdefault(name, project_id)
+    resolved = []
+    seen = set()
+    for token in tokens:
+        project_id = _positive_int(token)
+        name = by_id.get(project_id) if project_id and str(project_id) == token else None
+        if not name and token in by_name:
+            name = token
+        if name and name not in seen:
+            seen.add(name)
+            resolved.append(name)
+        elif token not in seen and not name:
+            # Keep unresolved tokens so later filters stay fail-closed.
+            seen.add(token)
+            resolved.append(token)
+    return resolved
+
+
+def apply_resolved_assigned_projects(cur, actor):
+    """Rewrite assignedProjects on an actor or membership row to company project names."""
+    if not isinstance(actor, dict):
+        return actor
+    company_id = _company_id(actor) or _positive_int(actor.get("company_id"))
+    assigned = actor.get("assignedProjects", actor.get("assigned_projects", []))
+    tokens = assigned_project_tokens(actor) if (
+        "assignedProjectTokens" in actor or "assigned_project_tokens" in actor
+    ) else _assignment_tokens(assigned if isinstance(assigned, list) else _values(assigned))
+    legacy_project = str(actor.get("projectName") or actor.get("project_name") or "").strip()
+    if legacy_project and legacy_project not in tokens:
+        tokens.append(legacy_project)
+    actor["assignedProjectTokens"] = list(tokens)
+    actor["assigned_project_tokens"] = list(tokens)
+    names = resolve_assigned_project_names(cur, company_id, tokens)
+    actor["assignedProjects"] = names
+    actor["assigned_projects"] = names
+    return actor
+
+
 def project_visibility_filter(company_actors, full_view_roles, column_prefix="p"):
     """Build a fail-closed project list filter for one or many company memberships."""
     prefix = str(column_prefix or "p").strip()
@@ -50,11 +155,17 @@ def project_visibility_filter(company_actors, full_view_roles, column_prefix="p"
         actor_clauses = [f"{prefix}.company_id=%s"]
         actor_params = [company_id]
         if role not in full_roles:
-            projects = _assigned_projects(actor)
-            if not projects:
+            ids, names = split_assigned_project_tokens(assigned_project_tokens(actor))
+            if not ids and not names:
                 continue
-            actor_clauses.append(f"{prefix}.name = ANY(%s)")
-            actor_params.append(projects)
+            match_clauses = []
+            if names:
+                match_clauses.append(f"{prefix}.name = ANY(%s)")
+                actor_params.append(names)
+            if ids:
+                match_clauses.append(f"{prefix}.id = ANY(%s)")
+                actor_params.append(ids)
+            actor_clauses.append("(" + " OR ".join(match_clauses) + ")")
         clauses.append("(" + " AND ".join(actor_clauses) + ")")
         params.extend(actor_params)
     if not clauses:
@@ -166,7 +277,8 @@ def require_project_parent_access(cur, actor, project, full_view_roles):
     full_roles = {str(role or "").strip() for role in full_view_roles or [] if str(role or "").strip()}
     if str((actor or {}).get("role") or "").strip() in full_roles:
         return project
-    if project_name not in _assigned_projects(actor):
+    ids, names = split_assigned_project_tokens(assigned_project_tokens(actor))
+    if project_id not in ids and project_name not in names:
         raise HTTPException(status_code=403, detail="Нет доступа к объекту")
 
     cur.execute(
@@ -180,7 +292,7 @@ def require_project_parent_access(cur, actor, project, full_view_roles):
     project_ids = [value for value in project_ids if value]
     if project_id not in project_ids:
         raise HTTPException(status_code=409, detail="Объект изменился во время проверки доступа")
-    if len(project_ids) <= 1:
+    if project_id in ids or len(project_ids) <= 1:
         return project
     raise HTTPException(
         status_code=409,
@@ -205,6 +317,31 @@ def require_child_project_identity(child, parent, *, child_label="Докумен
 ASSIGNED_OBJECT_ROLES = ("снабженец", "кладовщик")
 
 
+def assigned_project_row_filter(actor, id_column="project_id", name_column="project"):
+    """Match child rows by stored project_id, and by name only when project_id is missing."""
+    for column in (id_column, name_column):
+        text = str(column or "").strip()
+        if not text or not text.replace("_", "").replace(".", "").isalnum():
+            raise ValueError("Invalid project column")
+    ids, names = split_assigned_project_tokens(assigned_project_tokens(actor))
+    resolved_names = _assigned_projects(actor)
+    fallback_names = sorted(set(names) | (set(resolved_names) if ids else set()))
+    clauses = []
+    params = []
+    if ids:
+        clauses.append(f"{id_column} = ANY(%s)")
+        params.append(ids)
+    if names and not ids:
+        clauses.append(f"{name_column} = ANY(%s)")
+        params.append(names)
+    elif fallback_names:
+        clauses.append(f"({id_column} IS NULL AND {name_column} = ANY(%s))")
+        params.append(fallback_names)
+    if not clauses:
+        return "FALSE", []
+    return "(" + " OR ".join(clauses) + ")", params
+
+
 def assigned_object_reader(current_user, company_context):
     """Prefer the selected-company membership for roles limited to assigned objects."""
     user = dict(current_user or {})
@@ -219,10 +356,59 @@ def assigned_object_reader(current_user, company_context):
     return user
 
 
-def require_assigned_supply_object(user, project_name, names_of):
+def assigned_supply_request_filter(cur, actor, name_column="project"):
+    """Prefer project_id on supply rows; fall back to the project name on older schemas."""
+    if supply_requests_have_project_id(cur):
+        return assigned_project_row_filter(actor, name_column=name_column)
+    names = _assigned_projects(actor)
+    if not names:
+        return "FALSE", []
+    text = str(name_column or "").strip()
+    if not text or not text.replace("_", "").replace(".", "").isalnum():
+        raise ValueError("Invalid project column")
+    return f"{text} = ANY(%s)", [names]
+
+
+def supply_requests_have_project_id(cur):
+    """Older supply schemas may still identify a request only by project name."""
+    cur.execute(
+        """SELECT 1 FROM information_schema.columns
+            WHERE table_schema = ANY(current_schemas(false))
+              AND table_name='supply_requests' AND column_name='project_id'""",
+        (),
+    )
+    return bool(cur.fetchone())
+
+
+def supply_request_project_id(cur, request_id):
+    """Read a stored request project id when the column exists; older schemas stay name-only."""
+    request_id = _positive_int(request_id)
+    if not request_id:
+        return None
+    cur.execute(
+        """SELECT 1 FROM information_schema.columns
+            WHERE table_schema = ANY(current_schemas(false))
+              AND table_name='supply_requests' AND column_name='project_id'"""
+    )
+    if not cur.fetchone():
+        return None
+    cur.execute("SELECT project_id FROM supply_requests WHERE id=%s", (request_id,))
+    row = cur.fetchone()
+    if not row:
+        return None
+    return _positive_int(row.get("project_id") if isinstance(row, dict) else row[0])
+
+
+def require_assigned_supply_object(user, project_name, names_of, project_id=None):
     """Supply and warehouse reach only objects named on the selected membership."""
     if str((user or {}).get("role") or "") not in ASSIGNED_OBJECT_ROLES:
         return
+    ids, names = split_assigned_project_tokens(assigned_project_tokens(user))
+    stored_id = _positive_int(project_id)
+    if stored_id and stored_id in ids:
+        return
+    if stored_id and ids and stored_id not in ids and str(project_name or "").strip() not in names:
+        raise HTTPException(status_code=403, detail="Нет доступа к объекту")
     project = str(project_name or "").strip()
     allowed = {str(name).strip() for name in (names_of(user) or []) if str(name or "").strip()}
     if not project or project not in allowed:
