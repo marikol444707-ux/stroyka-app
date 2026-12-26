@@ -1,3 +1,4 @@
+import {useState} from 'react';
 import {render,screen,fireEvent,waitFor} from '@testing-library/react';
 import Nav from './AccountingTabsNav';
 import Calculation from './ProjectBrigadeCalculationTab';
@@ -6,10 +7,17 @@ import {SUPPLIER_CATEGORIES} from '../constants/catalogs';
 import {buildProjectEconomy,projectExpenseCategories,projectBudgetSpentSummary,portfolioTotals} from '../utils/projectEconomyUtils';
 
 test.each(['директор','бухгалтер','зам_директора'])('payroll access for %s', role=>{
-  render(<Nav role={role}/>);
+  function Navigation() {
+    const [tab,setTab] = useState('summary');
+    return <Nav role={role} accountingTab={tab} setAccountingTab={setTab} setShowForm={jest.fn()}/>;
+  }
+  render(<Navigation/>);
+  fireEvent.click(screen.getByRole('button',{name:'Расчёты с людьми'}));
+  expect(screen.getByRole('button',{name:'Авансовые отчёты'})).toBeEnabled();
   expect(Boolean(screen.queryByText(/Зарплата/))).toBe(role!=='зам_директора');
   expect(Boolean(screen.queryByText(/Закрытие/))).toBe(role!=='зам_директора');
-  expect(screen.getByText(/Платежи/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Деньги'}));
+  expect(screen.getByRole('button',{name:'Платежи',pressed:true})).toBeEnabled();
 });
 test('estimator sees brigade calculation and settlement',()=>{
   render(<Calculation user={{role:'сметчик'}} project={{id:2,companyId:3,name:'Каркас'}} brigadeContracts={[
