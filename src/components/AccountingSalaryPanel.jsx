@@ -12,6 +12,48 @@ import { formatRub } from '../utils/formatMoney';
 import { confirmedHoursForStaff } from '../utils/payrollUtils';
 import { daysInMonthFor } from '../utils/appRuntimeUtils';
 import { uniqueAccrualTotal } from '../utils/performerDebt';
+import { staffIsFired } from '../features/personnel/staffLifecycle';
+
+const formerStaff = row => staffIsFired(row) || row.status === 'Архив';
+
+function FormerStaffPayments({company, month, staff, payments, matchSearch, search, C, card}) {
+  // The salary-payment registry is scoped on the server. Require the corresponding
+  // staff record in the currently selected company, never match by display name.
+  if (!(Number.isSafeInteger(company) && company > 0)) return null;
+  const people = new Map((staff || [])
+    .filter(row => Number(row.companyId) === company && formerStaff(row)
+      && Number.isSafeInteger(Number(row.id)) && Number(row.id) > 0)
+    .map(row => [Number(row.id), row]));
+  const seen = new Set();
+  const rows = (payments || []).flatMap(payment => {
+    const person = people.get(Number(payment.staffId));
+    const id = Number(payment.id);
+    if (!person || payment.month !== month
+        || (payment.companyId != null && Number(payment.companyId) !== company)
+        || !Number.isSafeInteger(id) || id <= 0 || seen.has(id)
+        || typeof payment.amount !== 'number' || !Number.isFinite(payment.amount) || payment.amount < 0
+        || !matchSearch(search, person.name, person.role, payment.staffName)) return [];
+    seen.add(id);
+    return [{payment, person, id}];
+  });
+  if (!rows.length) return null;
+  return <section aria-label="Записанные выплаты бывшим сотрудникам"
+    style={{...card, padding:14, marginBottom:14}}>
+    <h3 style={{fontSize:14, margin:'0 0 6px'}}>Записанные выплаты бывшим сотрудникам · {month}</h3>
+    <p style={{color:C.textSec, fontSize:12, margin:'0 0 10px'}}>
+      История за выбранный расчётный месяц. Эти суммы не начисляются повторно.
+    </p>
+    {rows.map(({payment,person,id}) => <div key={id}
+      style={{display:'flex',flexWrap:'wrap',justifyContent:'space-between',gap:8,
+        padding:'8px 0',borderBottom:'1px solid '+C.border,overflowWrap:'anywhere'}}>
+      <div style={{minWidth:0}}>
+        <b>{payment.staffName || person.name}</b>
+        <div style={{fontSize:12,color:C.textSec}}>Выплата №{id} · {payment.paidDate || 'Дата не указана'}</div>
+      </div>
+      <b style={{color:C.success}}>{formatRub(payment.amount)}</b>
+    </div>)}
+  </section>;
+}
 
 function SalaryField({value,revision,onSave,label,style,onDirty}) {
   const [draft,setDraft]=useState(null);
@@ -174,7 +216,7 @@ export default function AccountingSalaryPanel({
 
   const allStaff = (staff || [])
     .filter(staffRow => !company || staffRow.companyId==null || Number(staffRow.companyId)===company)
-    .filter(staffRow => staffRow.status !== 'Уволен' && staffRow.status !== 'Архив')
+    .filter(staffRow => !formerStaff(staffRow))
     .filter(staffRow => matchSearch(listSearch, staffRow.name, staffRow.role));
 
   const staffRows = allStaff.filter(row=>!contractorRole(row) &&
@@ -327,6 +369,8 @@ export default function AccountingSalaryPanel({
       </p>}
       {renderTable(staffRows, '👔 Штатные (оклад/ТД)')}
       {renderTable(sdelRows, '👷 Сдельщики/субподряд')}
+      <FormerStaffPayments company={company} month={monthStr} staff={staff} payments={salaryPayments}
+        matchSearch={matchSearch} search={listSearch} C={C} card={card}/>
       <div style={{ ...card, padding: '14px', marginTop: '14px', backgroundColor: C.bg }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '6px' }}>
           <b style={{ color: C.text, fontSize: '13px' }}>💼 Прочие затраты по фонду оплаты</b>
