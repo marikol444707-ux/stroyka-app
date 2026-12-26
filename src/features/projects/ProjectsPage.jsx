@@ -18,6 +18,7 @@ import ProjectChecklistsTab from './ProjectChecklistsTab';
 import ProjectChatTab from './ProjectChatTab';
 import ProjectEstimateChangesTab from './ProjectEstimateChangesTab';
 import ProjectFinanceTab from './ProjectFinanceTab';
+import { resolveProjectTab } from '../../components/ProjectTabsNav';
 import ProjectJournalsHubTab from './ProjectJournalsHubTab';
 import ProjectInspectionOrdersTab from './ProjectInspectionOrdersTab';
 import ProjectMaterialsTab from './ProjectMaterialsTab';
@@ -45,7 +46,7 @@ export default function ProjectsPage({ ctx }) {
     ProjectPrescriptionsPanel, ProjectSafetyJournalPanel, ProjectScheduleSummaryPanel, ProjectTabsNav, ProjectWorkJournalPanel,
     STAGE_STATUSES, Search, TB_INSTRUCTIONS, TB_TYPES_GOST, Trash2, UNITS,
     X, _normalizeUnit, acceptMaterialAliasTask, accountablePayments,
-    activeProjectTab, activeTabGroup, aiFindingsForProject, aiSeverityMeta, aiTasksForProject,
+    activeProjectTab: requestedProjectTab, activeTabGroup, aiFindingsForProject, aiSeverityMeta, aiTasksForProject,
     badge, brigadeCoef, brigadeContractItems, brigadeContracts, brigadePayments, btnB, btnG, btnGr,
     btnO, btnR, buildCableJournalContent, buildHiddenActContent, buildJPRContent, buildMaterialInspectionContent,
     buildPassportContent, buildTBContent, cableJournal, cableTypeOf,
@@ -85,6 +86,7 @@ export default function ProjectsPage({ ctx }) {
     weatherLog, workJournal, workJournalPage,
   } = ctx;
 
+  const activeProjectTab = resolveProjectTab(requestedProjectTab);
   const journalIssue = (project, kinds) => qualityJournalLoadIssue(ctx.qualityJournalLoadState, project, ctx.companyContext, user, kinds);
   const journalLoadNotice = issue => <div role="alert" style={{ ...card, padding: '16px' }}>
     <p>{issue}</p><p>Печать и диагностика журналов недоступны до полной загрузки.</p>
@@ -482,6 +484,17 @@ export default function ProjectsPage({ ctx }) {
                         projects={projects}
                         workJournal={workJournal}
                         interimActs={ctx.interimActs}
+                        relatedJournals={<ProjectJournalsHubTab
+                          C={C}
+                          card={card}
+                          hiddenActs={hiddenActs}
+                          prescriptionsList={prescriptionsList}
+                          project={p}
+                          projectJournalDiagnostics={projectJournalDiagnostics}
+                          setActiveProjectTab={setActiveProjectTab}
+                          tbJournal={tbJournal}
+                          weatherLog={weatherLog}
+                        />}
                         workJournalPage={workJournalPage}
                         loadWorkJournalPage={loadWorkJournalPage}
                         weatherLog={weatherLog}
@@ -751,21 +764,6 @@ export default function ProjectsPage({ ctx }) {
                         btnR={btnR}
                       />
                     )}
-                  {activeProjectTab==='Главный'&&(
-                    <ProjectJournalsHubTab
-                      C={C}
-                      card={card}
-                      hiddenActs={hiddenActs}
-                      prescriptionsList={prescriptionsList}
-                      project={p}
-                      projects={projects}
-                      projectJournalDiagnostics={projectJournalDiagnostics}
-                      setActiveProjectTab={setActiveProjectTab}
-                      tbJournal={tbJournal}
-                      weatherLog={weatherLog}
-                      workJournal={workJournal}
-                    />
-                  )}
                   {activeProjectTab==='Погода'&&(
                     <ProjectWeatherTab
                       C={C}

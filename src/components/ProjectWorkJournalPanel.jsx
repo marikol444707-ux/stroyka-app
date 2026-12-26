@@ -69,6 +69,7 @@ export default function ProjectWorkJournalPanel({
   workJournal = [],
   interimActs = [],
   workJournalPage = {},
+  relatedJournals,
   loadWorkJournalPage,
   weatherLog = [],
   listSearch,
@@ -105,6 +106,8 @@ export default function ProjectWorkJournalPanel({
   const workCustomerTotal = (work) => Number(work?.customerTotal ?? work?.customer_total ?? work?.total ?? 0);
   const journalClaims = journalActClaims(interimActs);
   const projectWorks = workJournal.filter(item => journalRowMatchesProject(item, project, projects));
+  // The existing journal cache can be paginated. Do not present a cache count as a server total.
+  const pendingWorks = projectWorks.filter(work => !work.status || work.status === 'На проверке' || work.status === 'Автоматически из сметы').length;
   const unexpectedWorks = projectWorks.filter(item => item.unexpectedWorkId);
   const unexpectedTotal = unexpectedWorks.reduce((sum, item) => sum + workExecutionTotal(item), 0);
   const searchValue = String(listSearch || '').trim();
@@ -153,6 +156,12 @@ export default function ProjectWorkJournalPanel({
           </button>}
         </div>
       </div>
+
+      <div style={{color:C.textSec, fontSize:'13px', marginBottom:'10px'}}>
+        <b style={{color:pendingWorks ? C.warning : C.text}}>На проверке: {pendingWorks}</b>
+        {' · в загруженных записях (' + projectWorks.length + ')'}
+      </div>
+      {relatedJournals}
 
       {unexpectedWorks.length > 0 && (
         <div style={{marginBottom: '12px', padding: '10px 12px', backgroundColor: '#fef3c7', border: '1.5px solid #fbbf24', borderRadius: '10px', fontSize: '13px', color: '#78350f'}}>

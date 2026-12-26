@@ -154,7 +154,7 @@ export const buildProjectObjectLinks = ({
     },
     {
       key: 'journals',
-      tab: 'Главный',
+      tab: 'Производство работ',
       icon: '📚',
       label: 'Журналы',
       count: journalIssue ? '—' : hiddenCount + inspections.length + cables.length,
