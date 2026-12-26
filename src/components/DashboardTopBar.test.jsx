@@ -49,3 +49,15 @@ test('mobile shortcuts have names and dispatch to the correct panel', () => {
   getByRole('button',{name:'Быстрые действия'}).click();
   expect(props.setShowQuickActions).toHaveBeenCalledWith(true);
 });
+
+test('director day keeps quick actions and theme toggle on phones', () => {
+  const setDarkMode = jest.fn();
+  const setShowQuickActions = jest.fn();
+  const {getByRole} = render(<DashboardTopBar {...props} emerald isMobile
+    setDarkMode={setDarkMode} setShowQuickActions={setShowQuickActions}/>);
+  expect(getByRole('heading', {name:'Ваш рабочий день'})).toBeVisible();
+  getByRole('button', {name:'Светлая тема'}).click();
+  expect(setDarkMode.mock.calls[0][0](true)).toBe(false);
+  getByRole('button', {name:'Быстрые действия'}).click();
+  expect(setShowQuickActions).toHaveBeenCalledWith(true);
+});
