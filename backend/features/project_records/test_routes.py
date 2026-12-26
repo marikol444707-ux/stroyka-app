@@ -1,10 +1,12 @@
 import unittest
 from contextlib import contextmanager
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
 
 from fastapi import HTTPException
 
 from backend.features.project_records.routes import register_project_records_module
+from backend.features.project_records.owned_routes import register_owned_record_routes
 
 
 class FakeApp:
@@ -139,6 +141,67 @@ class ProjectDocumentsRouteTests(unittest.TestCase):
         self.assertIn("p.name=%s", sql)
         self.assertEqual((7, "Одинаковое имя"), params[:2])
 
+
+class ReviewHistoryTests(unittest.TestCase):
+    def setup_history(self, owner=(4, 17), table=True, actor_role='прораб', mode='company'):
+        class Cursor(FakeCursor):
+            def fetchone(self):
+                if 'FROM project_documents r' in self.calls[-1][0]:
+                    return owner
+                return ('project_document_reviews' if table else None,)
+
+            def fetchall(self):
+                return [(2, 3, 7, 'директор', 'return', 'Уточнить объём', 8,
+                         date(2026,12,30), datetime(2026,12,26,5,0,tzinfo=timezone.utc)),
+                        (1, 2, 8, 'прораб', 'submit', '', None, None,
+                         datetime(2026,12,25,5,0,tzinfo=timezone.utc))]
+
+        cur = Cursor()
+        app = FakeApp()
+
+        class Scope:
+            @contextmanager
+            def transaction(self, user, request, roles, **kwargs):
+                assert not kwargs.get('write')
+                yield cur, [user] if user['role'] in roles else []
+
+            def visible(self, actors, roles):
+                return 'p.company_id=%s AND p.id=%s', [actors[0]['companyId'], 17]
+
+        roles = ('директор', 'прораб', 'главный_инженер', 'сметчик', 'бухгалтер', 'заказчик', 'технадзор')
+        register_owned_record_routes(app, {'read_roles': roles, 'write_roles': roles,
+            'worker_execution_roles': (), 'get_current_user': lambda: {}, 'record_scope': Scope()})
+        handler = app.routes[('GET', '/project-documents/{id}/review-history')]
+        user = {'id':8,'role':actor_role,'companyId':4}
+        request = SimpleNamespace(headers={'x-company-mode':mode})
+        return lambda: handler(11, _current_user=user, request=request), cur
+
+    def test_history_reads_recorded_decisions_and_exact_document_owner(self):
+        run, cur = self.setup_history()
+        result = run()
+        self.assertEqual((result['companyId'], result['projectId'], result['documentId']), (4,17,11))
+        self.assertTrue(result['available'])
+        self.assertEqual([row['decision'] for row in result['events']], ['return','submit'])
+        self.assertEqual(result['events'][0]['dueAt'], '2026-12-30')
+        self.assertEqual(result['events'][0]['assigneeId'], 8)
+        self.assertEqual(result['events'][0]['createdAt'], '2026-12-26T05:00:00+00:00')
+        self.assertEqual(cur.calls[0][1], (11, 4, 17))
+        self.assertEqual(cur.calls[-1][1], (4,17,11))
+        self.assertTrue(all(sql.startswith('SELECT') for sql, _ in cur.calls))
+
+    def test_history_absent_table_is_not_false_empty_history(self):
+        run, cur = self.setup_history(table=False)
+        self.assertEqual(run(), {'available':False,'companyId':4,'projectId':17,'documentId':11,'events':[]})
+        self.assertEqual(len(cur.calls), 2)
+
+    def test_unavailable_document_or_role_does_not_read_history(self):
+        for options, calls in [({'owner':None}, 1), ({'actor_role':'заказчик'},0),
+                              ({'actor_role':'бухгалтер'},0), ({'mode':'all_companies'},0)]:
+            run, cur = self.setup_history(**options)
+            with self.assertRaises(HTTPException) as error:
+                run()
+            self.assertEqual(error.exception.status_code, 404)
+            self.assertEqual(len(cur.calls), calls)
 
 if __name__ == "__main__":
     unittest.main()
