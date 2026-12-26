@@ -18,7 +18,7 @@ export default function DashboardAssignmentsPanel({ tasks, user, companyContext,
       const owner = task?.companyId ?? task?.company_id;
       return owner == null || Number(owner) === companyId;
     });
-  const stats = countsAvailable ? assignmentStats(rows, user, role) : null;
+  const stats = countsAvailable ? assignmentStats(rows, user, role, undefined, companyId) : null;
 
   const open = scope => {
     if (!canAccess('assignments')) return;
@@ -36,6 +36,7 @@ export default function DashboardAssignmentsPanel({ tasks, user, companyContext,
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%, 150px),1fr))',gap:8}}>
         {scoped && <>
           <button type="button" style={style} onClick={()=>open('mine')}>Мои дела{stats && <strong>{stats.mine}</strong>}</button>
+          <button type="button" style={style} onClick={()=>open('incoming')}>На согласование{stats && <strong>{stats.incoming}</strong>}</button>
           <button type="button" style={style} onClick={()=>open('overdue')}>Просрочены{stats && <strong>{stats.overdue}</strong>}</button>
         </>}
         <button type="button" style={style} onClick={()=>open('all')}>{scoped ? 'Все поручения' : 'Реестр поручений'}</button>
