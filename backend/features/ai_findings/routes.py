@@ -102,7 +102,7 @@ def register_ai_findings_module(app, deps):
         if str(actor.get("role") or "").strip() in full_view_roles:
             return project
         assigned = _assigned_projects(actor)
-        if project["name"].strip() not in assigned:
+        if project["name"].strip() not in assigned and str(project["id"]) not in assigned:
             raise HTTPException(status_code=403, detail="Нет доступа к объекту")
         cur.execute(
             "SELECT id FROM projects WHERE company_id=%s AND BTRIM(name)=BTRIM(%s) ORDER BY id",
@@ -118,18 +118,32 @@ def register_ai_findings_module(app, deps):
         assigned = sorted(_assigned_projects(actor))
         if not assigned:
             return []
+        id_tokens = [int(value) for value in assigned if str(value).isdigit() and int(value) > 0]
         cur.execute(
-            "SELECT id,company_id,name FROM projects WHERE company_id=%s AND BTRIM(name)=ANY(%s) ORDER BY id",
-            (actor["companyId"], assigned),
+            """SELECT id,company_id,name FROM projects
+               WHERE company_id=%s AND (BTRIM(name)=ANY(%s) OR id=ANY(%s))
+               ORDER BY id""",
+            (actor["companyId"], assigned, id_tokens or [0]),
         )
         rows = cur.fetchall() or []
         by_name = {}
+        by_id = {}
         for row in rows:
             name = str((row.get("name") if isinstance(row, dict) else row[2]) or "").strip()
-            by_name.setdefault(name, []).append(_positive_int(row.get("id") if isinstance(row, dict) else row[0]))
-        if any(len(ids) != 1 for ids in by_name.values()) or any(name not in by_name for name in assigned):
-            raise HTTPException(status_code=409, detail="Назначение по названию объекта неоднозначно")
-        return [by_name[name][0] for name in assigned]
+            project_id = _positive_int(row.get("id") if isinstance(row, dict) else row[0])
+            by_name.setdefault(name, []).append(project_id)
+            if project_id:
+                by_id[project_id] = name
+        resolved = []
+        for token in assigned:
+            if str(token).isdigit() and int(token) in by_id:
+                resolved.append(int(token))
+                continue
+            ids = by_name.get(token) or []
+            if len(ids) != 1:
+                raise HTTPException(status_code=409, detail="Назначение по названию объекта неоднозначно")
+            resolved.append(ids[0])
+        return resolved
 
     @app.get("/ai-findings")
     def list_ai_findings(

@@ -26,6 +26,14 @@ test('executor sees my tasks and a manager sees review and overdue filters', () 
   expect(screen.getByText('Чужой отчёт')).toBeInTheDocument();
 });
 
+test('director opens the open register when nothing is waiting for approval', () => {
+  render(<AssignmentsPage C={{}} user={{id: 8, name: 'Автор', role: 'директор', companyId: 2}}
+    selectedCompanyId={2} projects={[]} users={[]}
+    aiTasks={[{id: 3, companyId: 2, title: 'Открытая задача', status: 'Новое', assignedRole: 'прораб', assignedTo: 'Пётр'}]}/>);
+  expect(screen.getByRole('button', {name: /Открытые/})).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('Открытая задача')).toBeInTheDocument();
+});
+
 test('keeps brigade work assignment out of the general поручения page', () => {
   render(
     <AssignmentsPage

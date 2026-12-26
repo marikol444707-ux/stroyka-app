@@ -120,6 +120,24 @@ export const assignedProjectsForUser = (user) => {
   return single ? [single] : [];
 };
 
+export const projectMatchesAssignment = (project, assigned) => {
+  const values = (assigned || []).map(value => String(value ?? '').trim()).filter(Boolean);
+  if (!values.length) return false;
+  return values.includes(String(project?.name || '').trim())
+    || values.includes(String(project?.id ?? project?.projectId ?? '').trim());
+};
+
+export const QUALITY_JOURNAL_READ_ROLES = [
+  'директор', 'зам_директора', 'бухгалтер', 'прораб', 'главный_инженер', 'сметчик',
+  'мастер', 'субподрядчик', 'бригадир', 'кладовщик', 'снабженец', 'технадзор', 'заказчик', 'стройконтроль',
+];
+
+export const canReadQualityJournals = (role) => QUALITY_JOURNAL_READ_ROLES.includes(role || '');
+
+export const canReadMaterials = (role) => ![
+  'поставщик', 'менеджер_crm', 'заказчик', 'технадзор',
+].includes(role || '');
+
 export const assignedPackagesForUser = (user) => {
   if (!user) return [];
   const assigned = user.assignedPackages || user.assigned_packages;
@@ -135,7 +153,7 @@ export const visibleProjectsForUser = (list, user) => {
   }
   if (['прораб', 'технадзор', 'стройконтроль'].includes(user.role)) {
     const mine = assignedProjectsForUser(user);
-    if (mine.length > 0) return rows.filter(project => mine.includes(project.name));
+    if (mine.length > 0) return rows.filter(project => projectMatchesAssignment(project, mine));
     if (['технадзор', 'стройконтроль'].includes(user.role)) return [];
   }
   return rows;
@@ -150,7 +168,9 @@ export const visibleEstimatesForUser = (list, user) => {
   const packageNames = assignedPackagesForUser(user);
   const restrictPackages = ['мастер', 'субподрядчик', 'бригадир'].includes(user.role);
   return rows.filter(estimate => {
-    const projectOk = projectNames.length === 0 || projectNames.includes(estimate.projectName || estimate.project_name || estimate.project || '');
+    const projectOk = projectNames.length === 0
+      || projectNames.includes(estimate.projectName || estimate.project_name || estimate.project || '')
+      || projectNames.map(String).includes(String(estimate.projectId ?? estimate.project_id ?? ''));
     const packageOk = !restrictPackages || packageNames.length === 0 || packageNames.includes(estimatePackage(estimate));
     return projectOk && packageOk;
   });

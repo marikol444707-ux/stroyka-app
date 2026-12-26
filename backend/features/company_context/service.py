@@ -319,14 +319,25 @@ def user_company_memberships(
     rows = [_cursor_row_mapping(cur, row) for row in cur.fetchall()]
     if rows:
         # Never revive legacy access when all explicit memberships are invalid.
-        return [
-            _company_context_row(row, client_account_roles=client_account_roles)
-            for row in rows
-            if same_account(row)
-            and str(row.get('role') or '').strip()
-            and str(row.get('role') or '') == str(row.get('role') or '').strip()
-            and (include_inactive or (row.get("active") is not False and row.get("company_active") is not False))
-        ]
+        resolved = []
+        for row in rows:
+            if not (
+                same_account(row)
+                and str(row.get('role') or '').strip()
+                and str(row.get('role') or '') == str(row.get('role') or '').strip()
+                and (include_inactive or (row.get("active") is not False and row.get("company_active") is not False))
+            ):
+                continue
+            try:
+                from ..project_access.service import resolve_assigned_project_names
+            except ImportError:
+                from backend.features.project_access.service import resolve_assigned_project_names
+            row = dict(row)
+            row["assigned_projects"] = resolve_assigned_project_names(
+                cur, row.get("company_id"), row.get("assigned_projects"),
+            )
+            resolved.append(_company_context_row(row, client_account_roles=client_account_roles))
+        return resolved
     legacy_company_id = _as_int(user.get("companyId") or user.get("company_id"))
     if not legacy_company_id or user.get("role") in platform_staff_roles:
         return []

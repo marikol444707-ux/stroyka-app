@@ -279,15 +279,17 @@ export function useAuthenticatedAppBootstrapEffect({
   useEffect(() => {
     if (!user) return undefined;
     const companyId = storageScope?.companyId;
-    const waitsForCompany = ['мастер', 'субподрядчик', 'бригадир'].includes(user.role);
+    if (usesStandaloneCabinet(user)) {
+      mobileLoadedScopesRef.current.clear();
+      mobileApiRequestsRef.current.clear();
+      setInitialDataLoaded?.(true);
+      return undefined;
+    }
+    const waitsForCompany = user.role !== 'поставщик';
     if (waitsForCompany && !companyId) return undefined;
 
     mobileLoadedScopesRef.current.clear();
     mobileApiRequestsRef.current.clear();
-    if (usesStandaloneCabinet(user)) {
-      setInitialDataLoaded?.(true);
-      return undefined;
-    }
     let active = true;
     const initialLoader = typeof loadMobileInitial === 'function' ? loadMobileInitial : refreshData;
     const loadFallbackTimer = typeof setInitialDataLoaded === 'function'

@@ -6,6 +6,15 @@ const originalFetch=global.fetch;
 beforeEach(()=>{requestPushPermission.mockResolvedValue(false);});
 afterEach(()=>{global.fetch=originalFetch;jest.useRealTimers();});
 function props(role){return {API:'/api',user:{id:7,name:'Тест',role},mobileLoadedScopesRef:{current:new Set()},mobileApiRequestsRef:{current:new Map()},loadMobileInitial:jest.fn(async()=>{}),setInitialDataLoaded:jest.fn(),setActivePage:jest.fn(),setCompanyName:jest.fn(),setPushEnabled:jest.fn()};}
+it('company roles wait for the selected company before the first cabinet load', async () => {
+  const input = props('снабженец');
+  input.storageScope = {companyId: null};
+  const {rerender} = renderHook(next => useAuthenticatedAppBootstrapEffect(next), {initialProps: input});
+  expect(input.loadMobileInitial).not.toHaveBeenCalled();
+  rerender({...input, storageScope: {companyId: 5}});
+  await act(async () => {});
+  expect(input.loadMobileInitial).toHaveBeenCalledTimes(1);
+});
 it('a brigadier waits for the company before the first cabinet load', async () => {
   const input = props('бригадир');
   input.storageScope = {companyId: null};
@@ -24,7 +33,7 @@ it('supplier never sends company-workforce presence on entry or on the timer',as
 });
 it('employee presence keeps polling and stops when unmounted',async()=>{
  jest.useFakeTimers();global.fetch=jest.fn(async()=>({ok:true}));
- const input=props('директор');const {unmount}=renderHook(()=>useAuthenticatedAppBootstrapEffect(input));
+ const input=props('директор');input.storageScope={companyId:2};const {unmount}=renderHook(()=>useAuthenticatedAppBootstrapEffect(input));
  await act(async()=>{jest.advanceTimersByTime(31000);});
  expect(global.fetch).toHaveBeenCalledTimes(2);unmount();
  await act(async()=>{jest.advanceTimersByTime(31000);});expect(global.fetch).toHaveBeenCalledTimes(2);
@@ -47,7 +56,7 @@ it('late prior bootstrap callbacks cannot change the new actor state',async()=>{
  let pushReply;let loaderFailure;
  requestPushPermission.mockImplementation(()=>new Promise(resolve=>{pushReply=resolve;}));
  global.fetch=jest.fn(async()=>({ok:true}));
- const input=props('директор');input.loadMobileInitial.mockImplementation(()=>new Promise((_resolve,reject)=>{loaderFailure=reject;}));
+ const input=props('директор');input.storageScope={companyId:2};input.loadMobileInitial.mockImplementation(()=>new Promise((_resolve,reject)=>{loaderFailure=reject;}));
  const support={...props('platform_support'),setPushEnabled:input.setPushEnabled,setInitialDataLoaded:input.setInitialDataLoaded};
  process.env.REACT_APP_PARTICIPANT_SUPPORT_ACCESS_ENABLED='1';
  const {rerender}=renderHook(props=>useAuthenticatedAppBootstrapEffect(props),{initialProps:input});

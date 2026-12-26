@@ -8,6 +8,7 @@ from backend.features.project_access.service import (
     require_project_parent_access,
     require_project_row_company,
     require_project_write_actor,
+    resolve_assigned_project_names,
     resolve_project_parent,
 )
 
@@ -45,7 +46,8 @@ class ProjectAccessTests(unittest.TestCase):
 
         self.assertIn("p.company_id=%s", sql)
         self.assertIn("p.name = ANY(%s)", sql)
-        self.assertEqual(params, [1, 2, ["Объект Б"]])
+        self.assertIn("p.id::text = ANY(%s)", sql)
+        self.assertEqual(params, [1, 2, ["Объект Б"], ["Объект Б"]])
         self.assertEqual(sql.count("%s"), len(params))
 
     def test_list_scope_fails_closed_without_valid_membership(self):
@@ -212,6 +214,24 @@ class ProjectAccessTests(unittest.TestCase):
                 FULL_VIEW_ROLES,
             )
         self.assertEqual(error.exception.status_code, 409)
+
+    def test_assigned_project_ids_resolve_to_company_names(self):
+        cursor = FakeCursor(many=[{"id": 5, "name": "Кисловодск — Лицей"}])
+        self.assertEqual(
+            resolve_assigned_project_names(cursor, 2, [5, "5"]),
+            ["Кисловодск — Лицей"],
+        )
+        self.assertEqual(cursor.calls[0][1][0], 2)
+
+    def test_parent_access_accepts_numeric_assignment(self):
+        project = {"id": 17, "companyId": 4, "name": "Лицей"}
+        allowed = require_project_parent_access(
+            FakeCursor(many=[{"id": 17}]),
+            {"companyId": 4, "role": "снабженец", "assignedProjects": ["17"]},
+            project,
+            FULL_VIEW_ROLES,
+        )
+        self.assertEqual(allowed, project)
 
 
 if __name__ == "__main__":
