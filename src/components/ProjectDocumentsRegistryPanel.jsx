@@ -7,6 +7,7 @@ import { Check, Eye, Plus, Trash2, Upload, X } from 'lucide-react';
 import { API } from '../api';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { createProjectDocumentForm } from '../features/documents/projectDocumentInitialForms';
+import { canReviewProjectDocuments } from '../features/documents/projectDocumentReviewLinks';
 import { AssignmentLink } from '../features/notifications/AssignmentLink';
 import { RecordFocus } from '../features/navigation/RecordFocus';
 import { openOrCreateSourceAssignment, sourceAssignmentPayload } from '../features/assignments/openSourceAssignment';
@@ -110,7 +111,7 @@ export default function ProjectDocumentsRegistryPanel({
     return undefined;
   }, [focus, archiveView, projectDocuments]);
   const readOnly = user?.role === 'стройконтроль';
-  const canApprove = ['директор', 'зам_директора'].includes(user?.role);
+  const canApprove = canReviewProjectDocuments(user?.role);
   const showAmounts = !['прораб', 'технадзор', 'стройконтроль'].includes(user?.role);
   const belongs = doc => {
     const owner=doc.companyId ?? doc.company_id;
@@ -557,9 +558,9 @@ export default function ProjectDocumentsRegistryPanel({
                     <SubmitButton type="button" onClick={()=>postLifecycle(doc,'/submit',{contentVersion:doc.contentVersion||1})} style={{...btnG,padding:'4px 8px',fontSize:'11px'}}>На согласование</SubmitButton>}
                   {canApprove&&!archiveView&&doc.reviewStatus==='На согласовании'&&<>
                     <SubmitButton type="button" onClick={()=>postLifecycle(doc,'/review',{decision:'approve',contentVersion:doc.contentVersion||1})} style={{...btnO,padding:'4px 8px',fontSize:'11px'}}>Согласовать</SubmitButton>
-                    <button type="button" style={{...btnG,padding:'4px 8px',fontSize:'11px'}} onClick={()=>setReturnDraft({id:doc.id,reason:'',dueAt:''})}>Вернуть</button>
+                    <button type="button" style={{...btnG,padding:'4px 8px',fontSize:'11px'}} onClick={()=>setReturnDraft({id:doc.id,contentVersion:doc.contentVersion||1,reason:'',dueAt:''})}>Вернуть</button>
                   </>}
-                  {returnDraft?.id===doc.id&&<div style={{flexBasis:'100%',display:'flex',gap:8,flexWrap:'wrap'}}>
+                  {canApprove&&!archiveView&&doc.reviewStatus==='На согласовании'&&returnDraft?.id===doc.id&&returnDraft.contentVersion===(doc.contentVersion||1)&&<div style={{flexBasis:'100%',display:'flex',gap:8,flexWrap:'wrap'}}>
                     <input aria-label="Причина возврата" placeholder="Причина возврата" value={returnDraft.reason} onChange={e=>setReturnDraft({...returnDraft,reason:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <input aria-label="Срок доработки" type="date" value={returnDraft.dueAt} onChange={e=>setReturnDraft({...returnDraft,dueAt:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <SubmitButton type="button" onClick={async()=>{if(await postLifecycle(doc,'/review',{decision:'return',reason:returnDraft.reason,dueAt:returnDraft.dueAt,...(doc.createdByUserId?{assigneeId:doc.createdByUserId}:{}),contentVersion:doc.contentVersion||1})) setReturnDraft(null);}} style={{...btnO,padding:'4px 8px',fontSize:'11px'}}>Отправить возврат</SubmitButton>

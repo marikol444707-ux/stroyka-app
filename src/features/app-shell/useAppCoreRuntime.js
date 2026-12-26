@@ -1,5 +1,6 @@
 import {useCompanyRecords} from './useCompanyRecords';
 import { hiddenActNotifications } from '../notifications/hiddenActNotifications';
+import { projectDocumentReviewLinks } from '../documents/projectDocumentReviewLinks';
 import { useLeadAlerts } from '../notifications/useLeadAlerts';
 import { useMaxAlerts } from '../notifications/useMaxAlerts';
 import { supplyTaskNotifications } from '../notifications/supplyTaskNotifications';
@@ -200,6 +201,7 @@ export function useAppCoreRuntime({
 
   const auditRequestRef = useRef(0);
   const reviewAlerts = hiddenActNotifications(appMainState.hiddenActs, projects, currentUser, companyContext);
+  const documentReviewAlerts = projectDocumentReviewLinks(appMainState.projectDocuments, projects, currentUser, companyContext);
   const maxAlerts = useMaxAlerts(API, currentUser, companyContext);
   const newLeads = useLeadAlerts(API, currentUser, companyContext, appMainState.showNotifications);
   const { loadAuditLog, openSystemStatus } = createSystemActions({
@@ -225,7 +227,7 @@ export function useAppCoreRuntime({
     activePage,
     hiddenWorkPhotoNotifications,
     pendingMasterReportNotifications,
-    reviewAlerts,
+    reviewAlerts: [...reviewAlerts, ...documentReviewAlerts],
     tasks: appMainState.aiTasks,
     interimActs: appMainState.interimActs,
     leads: activePage === 'crm' ? appMainState.leads : newLeads,
@@ -666,6 +668,7 @@ export function useAppCoreRuntime({
         if (projectId) setExpandedProject(projectId);
         appMainState.setActiveProjectTab('📁 Реестр');
         appMainState.setActiveTabGroup('docs');
+        appMainState.setListSearch('');
         if (typeof setRecordFocus === 'function') {
           setRecordFocus({recordType: 'document', id: notification.documentId || notification.id,
             version: notification.version || '', projectId, companyId});

@@ -7,6 +7,7 @@ import DashboardStatsGrid from '../../components/DashboardStatsGrid';
 import DashboardRisksPanel from '../../components/DashboardRisksPanel';
 import { projectTabGroupsForRole } from '../../components/ProjectTabsNav';
 import DashboardAssignmentsPanel from './DashboardAssignmentsPanel';
+import DashboardDocumentReviewPanel from './DashboardDocumentReviewPanel';
 import {
   DashboardActivityPanel,
   DashboardDirectorAiPanel,
@@ -102,6 +103,7 @@ export default function DashboardPage({
   notifications,
   ownExpenses,
   projectPayments,
+  projectDocuments,
   projects,
     supplierInvoices,
     supplierOffers,
@@ -474,6 +476,8 @@ export default function DashboardPage({
       />
       <DashboardAssignmentsPanel tasks={aiTasks} user={user} companyContext={companyContext}
         role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>
+      <DashboardDocumentReviewPanel documents={projectDocuments} projects={dashboardProjects} user={user}
+        companyContext={companyContext} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>
       {canOpenEstimateRegister && (
         <nav aria-label="Рабочие разделы сметчика" style={{display:'flex',gap:8,margin:'0 0 16px'}}>
           <button type="button" style={workShortcutStyle} onClick={openEstimateRegister}>Сметы</button>

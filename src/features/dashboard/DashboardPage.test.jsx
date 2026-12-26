@@ -546,3 +546,32 @@ test('accountant links require independent page access and a resolved company; d
   expect(actions.setSupplyTab).not.toHaveBeenCalled();
   expect(actions.setSelectedCompanyId).not.toHaveBeenCalled();
 });
+
+test('documents waiting for a decision link to the exact existing project registry record',()=>{
+  const user={id:7,companyId:12,role:'директор'};
+  const companyContext={mode:'company',selectedCompanyId:12,selectedCompany:{companyId:12,role:'директор'}};
+  const projects=[{id:2,companyId:12,name:'Объект'},{id:3,companyId:12,name:'Объект'}];
+  const doc={id:11,companyId:12,projectId:2,docType:'Акт',number:'А-1',side:'customer',
+    contentVersion:2,reviewStatus:'На согласовании'};
+  const next={...doc,id:12,projectId:3,number:'А-2'};
+  const navigateTo=jest.fn();
+  const view=(documents, ctx=companyContext, allowed=true)=><DashboardPage ui={{C:{},isMobile:true}}
+    data={{user,companyContext:ctx,projects,projectDocuments:documents,initialDataLoaded:true}}
+    actions={{canAccess:page=>page==='projects'&&allowed,navigateTo}}/>;
+  const {rerender}=render(view([doc,next]));
+  const panel=screen.getByRole('region',{name:'Документы на согласование'});
+  expect(within(panel).getByText('Документы на согласование · 2')).toBeInTheDocument();
+  const button=within(panel).getByRole('button',{name:/Акт · № А-2/});
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(navigateTo.mock.calls).toHaveLength(2);
+  expect(navigateTo.mock.calls[0]).toEqual(['projects',expect.objectContaining({
+    recordType:'document',documentId:12,projectId:3,companyId:12,recipientUserId:7})]);
+  expect(navigateTo.mock.calls[1]).toEqual(navigateTo.mock.calls[0]);
+  rerender(view([{...doc,reviewStatus:'Согласован'},{...next,reviewStatus:'Возвращён'}]));
+  expect(screen.queryByRole('region',{name:'Документы на согласование'})).toBeNull();
+  rerender(view([doc],{...companyContext,mode:'all_companies'}));
+  expect(screen.queryByRole('region',{name:'Документы на согласование'})).toBeNull();
+  rerender(view([doc],companyContext,false));
+  expect(screen.queryByRole('region',{name:'Документы на согласование'})).toBeNull();
+});
