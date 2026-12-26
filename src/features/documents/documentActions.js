@@ -3,6 +3,7 @@ import { buildPerformerContractHtml } from '../../utils/contractTemplates';
 import { buildInvoicePrintPayload } from '../../utils/accountingInvoices';
 import { qualityJournalLoadIssue, resolveQualityJournalProject } from '../../utils/qualityJournalScope';
 import { createAppPrintBuilders, createPrintDocContext } from '../../utils/appPrintBuilders';
+import { displayedProjectBudget } from '../../utils/projectBudgetDisplay';
 import {
   buildBrigadeActDocContent,
   buildCableJournalDocContent,
@@ -40,6 +41,7 @@ export const createDocumentActions = ({
   companyRequisites,
   contractRequisitesWarning,
   estimateWorkNormRequirementRows,
+  estimatesList,
   expByCategory,
   generateQR,
   getRoomNetWall,
@@ -216,7 +218,11 @@ export const createDocumentActions = ({
     companyName,
   });
 
-  const buildPassportContent = (project) => buildPassportDocContent(project, {
+  // The project card and accounting registry use the same budget display rule.
+  const buildPassportContent = (project) => buildPassportDocContent({
+    ...project,
+    budget: displayedProjectBudget(project, estimatesList),
+  }, {
     companyRequisites,
     companyName,
     rooms,

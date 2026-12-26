@@ -109,6 +109,10 @@ export default function ProjectOverviewTab({
 
   return (
     <div>
+      <div style={{display:'flex', flexWrap:'wrap', gap:8, marginBottom:12}}>
+        <button type="button" onClick={() => showPreview(buildPassportContent(p), 'Паспорт объекта — ' + p.name)}
+          style={{...btnB, minHeight:44}}><FileText size={14} />Паспорт</button>
+      </div>
       <ProjectTeamPanel
         C={C}
         card={card}
@@ -258,7 +262,6 @@ export default function ProjectOverviewTab({
       </div>
 
       <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
-        <button onClick={() => showPreview(buildPassportContent(p), 'Паспорт объекта — ' + p.name)} style={btnB}><FileText size={14} />Паспорт</button>
         {['директор','бухгалтер','сметчик'].includes(summaryRole) && <>
         <button onClick={() => showStatement('КС-2',p)} style={btnG}><FileText size={14} />КС-2</button>
         <button onClick={() => showStatement('КС-3',p)} style={btnG}><FileText size={14} />КС-3</button>

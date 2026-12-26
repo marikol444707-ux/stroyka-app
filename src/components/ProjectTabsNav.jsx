@@ -5,7 +5,11 @@ const DIRECTOR_MAP_ENABLED = process.env.REACT_APP_FEATURE_DIRECTOR_MAP !== 'fal
 const OBJECT_PLANNING_TABS = DIRECTOR_MAP_ENABLED ? ['Карта руководителя'] : ['График','Этапы'];
 const OBJECT_INTERNAL_TABS = DIRECTOR_MAP_ENABLED ? ['График','Этапы'] : [];
 
-export const resolveProjectTab = tab => tab === 'Главный' ? 'Производство работ' : tab;
+export const resolveProjectTab = tab => {
+  if (tab === 'Главный') return 'Производство работ';
+  if (tab === 'Паспорт') return 'Общее';
+  return tab;
+};
 
 const groupContainsTab = (group, tab) => [
   ...(group.tabs || []),
@@ -18,8 +22,7 @@ const projectTabGroupsForRole = (role) => {
   const siteRole = foreman || chiefEngineer;
   const groups = [
     { id: 'object', icon: '🏗️', label: 'Обзор',
-      tabs: ['Общее', 'Запуск объекта', ...OBJECT_PLANNING_TABS, 'ИИ-контроль',
-        ...(foreman ? [] : ['Паспорт']), 'Чат'],
+      tabs: ['Общее', 'Запуск объекта', ...OBJECT_PLANNING_TABS, 'ИИ-контроль', 'Чат'],
       hiddenTabs: OBJECT_INTERNAL_TABS },
     { id: 'work', icon: '🔨', label: 'Работы',
       tabs: ['Производство работ', 'Смета', 'Проект / Обмеры', 'Помещения',

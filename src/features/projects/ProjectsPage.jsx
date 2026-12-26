@@ -49,7 +49,7 @@ export default function ProjectsPage({ ctx }) {
     activeProjectTab: requestedProjectTab, activeTabGroup, aiFindingsForProject, aiSeverityMeta, aiTasksForProject,
     badge, brigadeCoef, brigadeContractItems, brigadeContracts, brigadePayments, btnB, btnG, btnGr,
     btnO, btnR, buildCableJournalContent, buildHiddenActContent, buildJPRContent, buildMaterialInspectionContent,
-    buildPassportContent, buildTBContent, cableJournal, cableTypeOf,
+    buildTBContent, cableJournal, cableTypeOf,
     card, checklistItems, checklists, companyName, companyRequisites,
     deleteBrigadePayment, deleteStage, doPrint,
     directorMapActionTarget, directorMapContractForProject, editProject, editingItem,
@@ -857,19 +857,6 @@ export default function ProjectsPage({ ctx }) {
                       openLabel="КС-3"
                       onOpen={()=>showStatement('КС-3',p)}
                       title="Справка о стоимости выполненных работ (КС-3)"
-                    />
-                  )}
-                  {activeProjectTab==='Паспорт'&&(
-                    <ProjectPrintDocumentCard
-                      C={C}
-                      Eye={Eye}
-                      btnO={btnO}
-                      card={card}
-                      description="Сводная карточка объекта с основными характеристиками и реквизитами."
-                      icon="📘"
-                      openLabel="Паспорт"
-                      onOpen={()=>showPreview(buildPassportContent(p),'Паспорт — '+p.name)}
-                      title="Паспорт объекта"
                     />
                   )}
                   {activeProjectTab==='Акты технадзора'&&(
