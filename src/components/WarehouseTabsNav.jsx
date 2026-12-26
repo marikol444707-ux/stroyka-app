@@ -1,11 +1,15 @@
 import React from 'react';
+import { ArrowRightLeft, PackageCheck, Search } from 'lucide-react';
 
-const WAREHOUSE_TABS = [
+const ACTIONS = [
+  ['main', 'Проверить наличие', 'Основной склад', Search],
+  ['invoices', 'Принять', 'Накладные', PackageCheck],
+  ['move', 'Передать', 'Перемещение', ArrowRightLeft],
+];
+
+const SECTIONS = [
   ['control', 'Контроль'],
   ['objects', 'Объекты'],
-  ['main', 'Основной склад'],
-  ['move', 'Перемещение'],
-  ['invoices', 'Накладные'],
   ['history', 'История'],
   ['tools', 'Инструменты'],
   ['inventory', 'Инвентаризация'],
@@ -19,23 +23,43 @@ export default function WarehouseTabsNav({showDirectory, warehouseTab, setWareho
       (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
       || (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''))
     );
-  const compactTabs = isMobile || touchCompact;
+  const compact = isMobile || touchCompact;
+  const select = tab => {
+    setWarehouseTab(tab);
+    setShowForm(false);
+  };
+  const buttonStyle = tab => ({
+    ...(warehouseTab === tab ? btnO : btnG),
+    justifyContent:'center', minHeight:44, minWidth:0, whiteSpace:'normal',
+    lineHeight:1.25, padding:'8px', fontSize:13, overflowWrap:'anywhere',
+  });
+
   return (
-    <div style={{
-      display:compactTabs?'grid':'flex',
-      gridTemplateColumns:compactTabs?'repeat(2,minmax(0,1fr))':undefined,
-      gap:compactTabs?'8px':'8px',
-      margin:'0 auto 20px',
-      flexWrap:'wrap',
-      width:'100%',
-      maxWidth:compactTabs?'min(720px,100%)':'100%',
-      justifyContent:compactTabs?'center':'flex-start',
-    }}>
-      {WAREHOUSE_TABS.filter(([tab]) => tab !== 'warehouses' || showDirectory).map(([tab, label]) => (
-        <button key={tab} onClick={() => {setWarehouseTab(tab);setShowForm(false);}} style={{...(warehouseTab===tab?btnO:btnG),fontSize:compactTabs?'11px':'12px',padding:compactTabs?'9px 6px':'7px 14px',justifyContent:'center',width:compactTabs?'100%':undefined,minWidth:0,whiteSpace:'normal',lineHeight:1.2}}>
-          {label}
-        </button>
-      ))}
-    </div>
+    <nav aria-label="Склад" style={{margin:'0 auto 20px', width:'100%', maxWidth:compact ? 720 : '100%'}}>
+      <div role="group" aria-label="Основные действия склада" style={{
+        display:'grid', gap:8, marginBottom:10,
+        gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 160px), 1fr))',
+      }}>
+        {ACTIONS.map(([tab, action, section, Icon]) => (
+          <button key={tab} type="button" aria-pressed={warehouseTab === tab} onClick={() => select(tab)}
+            style={{...buttonStyle(tab), display:'flex', alignItems:'center', gap:8}}>
+            <Icon size={18} aria-hidden="true" style={{flexShrink:0}}/>
+            <span style={{textAlign:'left'}}>
+              <strong style={{display:'block', fontSize:14}}>{action}</strong>
+              <span style={{display:'block', fontSize:12, fontWeight:400}}>{section}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      <div role="group" aria-label="Другие разделы склада" style={{
+        display:compact ? 'grid' : 'flex', gridTemplateColumns:'repeat(2, minmax(0, 1fr))',
+        flexWrap:'wrap', gap:8,
+      }}>
+        {SECTIONS.filter(([tab]) => tab !== 'warehouses' || showDirectory).map(([tab, label]) => (
+          <button key={tab} type="button" aria-pressed={warehouseTab === tab} onClick={() => select(tab)}
+            style={buttonStyle(tab)}>{label}</button>
+        ))}
+      </div>
+    </nav>
   );
 }
