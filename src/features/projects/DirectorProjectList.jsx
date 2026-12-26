@@ -67,7 +67,7 @@ export function ProjectListTools({filters, setFilters, count, total, statuses, a
         </select>
         {active && <button type="button" onClick={()=>setFilters(empty)}><X size={16}/>Сбросить</button>}
       </div>
-      <p role="status">{count ? 'Показано ' + count + ' из ' + total : active
+      <p aria-live="polite" aria-atomic="true">{count ? 'Показано ' + count + ' из ' + total : active
         ? 'Ничего не найдено. Измените запрос или сбросьте фильтры.'
         : archive ? 'Архив пуст' : 'Нет активных объектов'}</p>
     </header>

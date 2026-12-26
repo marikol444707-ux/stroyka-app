@@ -33,6 +33,7 @@ const search = value => fireEvent.change(screen.getByRole('searchbox'),{target:{
 test('search works within permitted projects, handles ё, combines with status and resets',()=>{
   render(page());
   expect(screen.getByText('Показано 3 из 3')).toBeVisible();
+  expect(screen.getByText('Показано 3 из 3')).toHaveAttribute('aria-live','polite');
   expect(screen.queryByText('Скрытый')).toBeNull();
   expect(screen.queryByText('Заморожен')).toBeNull();
   for (const term of ['СЕВЕР',' дубовая  ','ООО   елка']) {
