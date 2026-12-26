@@ -65,6 +65,7 @@ export default function DashboardPage({
   actions = {},
   data = {},
   ui = {},
+  directorArchivePreference,
 } = {}) {
   const {
   API,
@@ -248,6 +249,7 @@ export default function DashboardPage({
   const canSeeFinanceSummary = ['директор', 'зам_директора', 'бухгалтер'].includes(subscriptionRole);
   const directorSummary = useDirectorSummary({
     API,
+    archivePreference: directorArchivePreference,
     enabled: Boolean(initialDataLoaded && canSeeFinanceSummary),
     companyContext,
     fallbackCompanyId: user?.companyId || user?.company_id,

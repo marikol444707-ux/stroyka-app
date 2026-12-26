@@ -644,3 +644,15 @@ test('director dashboard wires the existing archive filter to the summary hook',
   fireEvent.change(selector,{target:{value:'active'}});
   expect(setIncludeArchived).toHaveBeenCalledWith(false);
 });
+
+test('dashboard forwards the authenticated shell archive preference to the summary hook', () => {
+  const directorArchivePreference = {scope:'[7,12,"директор"]', includeArchived:false, setIncludeArchived:jest.fn()};
+  mockUseDirectorSummary.mockReturnValue({
+    state:{status:'ready',data:{companyId:12,includeArchived:false,metrics:[]}},
+    recordsState:{metric:'',status:'idle'},includeArchived:false,setIncludeArchived:directorArchivePreference.setIncludeArchived,
+  });
+  render(<DashboardPage ui={{C:{}}} data={{initialDataLoaded:true,user:{id:7,role:'директор',companyId:12}}}
+    directorArchivePreference={directorArchivePreference}/>);
+  expect(mockUseDirectorSummary).toHaveBeenLastCalledWith(expect.objectContaining({archivePreference:directorArchivePreference}));
+  expect(screen.getByLabelText('Объекты в финансовой сводке')).toHaveValue('active');
+});

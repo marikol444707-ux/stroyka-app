@@ -120,6 +120,28 @@ export default function AppAuthenticatedShell({
   workAssignmentProps,
 }) {
   const theme = C || DEFAULT_C;
+  // DashboardPage unmounts when opening primary records. Keep only the filter
+  // preference in the authenticated shell, scoped to the user and company.
+  const [archiveFilters, setArchiveFilters] = React.useState({});
+  const directorContext = dashboardProps?.data?.companyContext;
+  const directorUser = dashboardProps?.data?.user;
+  const directorCompanyId = Number(directorContext?.selectedCompanyId);
+  const directorUserId = Number(directorUser?.id);
+  const directorRole = directorContext?.selectedCompany?.role || directorUser?.role;
+  const archiveScope = directorContext?.mode === 'company' && !directorContext?.loading
+    && !directorContext?.error && Number.isSafeInteger(directorUserId) && directorUserId > 0
+    && Number.isSafeInteger(directorCompanyId) && directorCompanyId > 0
+    && ['директор', 'зам_директора', 'бухгалтер'].includes(directorRole)
+    ? JSON.stringify([directorUserId, directorCompanyId, directorRole]) : null;
+  const directorArchivePreference = archiveScope ? {
+    scope: archiveScope,
+    includeArchived: archiveFilters[archiveScope] ?? true,
+    setIncludeArchived: value => {
+      if (typeof value === 'boolean') {
+        setArchiveFilters(current => ({...current, [archiveScope]: value}));
+      }
+    },
+  } : undefined;
   const safePreviewProps = previewProps || {};
   const shellRef = React.useRef(null);
   React.useLayoutEffect(() => {
@@ -175,7 +197,7 @@ export default function AppAuthenticatedShell({
             <WorkspaceNav activePage={activePage}
               tabs={controlMenuTabs(headerProps?.menuItems, controlNavigationRole(headerProps?.user, headerProps?.companyContext))}
               label="Разделы «Контроль»" navigateTo={headerProps?.navigateTo} theme={theme}/>
-            {activePage === 'dashboard' && <DashboardPage {...(dashboardProps || {})} />}
+            {activePage === 'dashboard' && <DashboardPage {...(dashboardProps || {})} directorArchivePreference={directorArchivePreference} />}
             {activePage === 'projects' && canOpenProjects && <ProjectsPage ctx={projectsPageContext} />}
             {activePage === 'site' && <SiteWorkspace role={headerProps?.user?.role} projectSiteProps={projectSiteProps} />}
             <AppDirectoryPages {...(appDirectoryPagesProps || {})} />
