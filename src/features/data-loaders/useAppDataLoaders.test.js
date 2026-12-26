@@ -472,15 +472,15 @@ test('own-expense refresh updates only its list and invalidates dependent screen
   expect(loadedScopes.has('mobile:supply')).toBe(true);
 });
 
-function renderOwnExpenseLoader(setOwnExpenses, mobileLoadedScopesRef = {current: new Set()}) {
+function renderOwnExpenseLoader(setOwnExpenses, mobileLoadedScopesRef = {current: new Set()}, {role = 'директор', mode = 'company', setStaff = setter()} = {}) {
   const context = new Proxy({
     companyContext: company(2), activePage: 'myexpenses', API: '/api', initialDataLoaded: false, canAccessRole: () => false,
     materialNormSearch: '', mobileApiRequestsRef: {current: new Map()}, mobileLoadedScopesRef,
-    mobileScopeForPage: page => 'mobile:' + page, roleFlagsForUser: () => ({role: 'директор', isFinanceRole: true}),
-    ROLES: {}, setOwnExpenses, user: {id: 1, role: 'директор'},
+    mobileScopeForPage: page => 'mobile:' + page, roleFlagsForUser: () => ({role, isFinanceRole: ['директор','зам_директора','бухгалтер'].includes(role)}),
+    ROLES: {}, setOwnExpenses, setStaff, user: {id: 1, role},
   }, {get: (target, key) => key in target ? target[key] : String(key).startsWith('set') ? setter() : undefined});
   return renderHook(({id}) => {
-    context.companyContext = company(id);
+    context.companyContext = {...company(id), mode, selectedCompany: {companyId: id, role}};
     return useAppDataLoaders(context);
   }, {initialProps: {id: 2}});
 }
@@ -1006,7 +1006,7 @@ test.each([
 });
 
 function renderReviewLoader(role = 'бухгалтер') {
-  const effects = {setOwnExpenses: setter(), setManualExpenses: setter(), setProjectPayments: setter()};
+  const effects = {setOwnExpenses: setter(), setManualExpenses: setter(), setProjectPayments: setter(), setStaff: setter()};
   const common = {
     ...effects, setAccountablePayments: setter(), activePage: 'accounting', API: '/api', initialDataLoaded: false,
     canAccessRole: () => false, mobileApiRequestsRef: {current: new Map()},
@@ -1021,6 +1021,7 @@ function renderReviewLoader(role = 'бухгалтер') {
 
 const paidRow = {id: 9, companyId: 2, amount: 900.25, status: 'Возмещено'};
 const currentLedger = {
+  '/api/staff': [],
   '/api/own-expenses': [paidRow, {id: 7, companyId: 2, amount: 700.25, status: 'Отклонено'}],
   '/api/expenses': [{id: 2, companyId: 2, ownExpenseId: 9, amount: 900.25}],
   '/api/project-payments': [{id: 1, companyId: 2, ownExpenseId: 9, amount: -900.25}],
@@ -1097,4 +1098,120 @@ test('a project page waiting for unrelated data cannot overwrite the post-decisi
   expect(setOwnExpenses).toHaveBeenLastCalledWith(currentLedger['/api/own-expenses']);
   expect(setManualExpenses).toHaveBeenLastCalledWith(currentLedger['/api/expenses']);
   expect(setProjectPayments).toHaveBeenLastCalledWith(currentLedger['/api/project-payments']);
+});
+
+const newlyLinkedStaff = [{id: 17, userId: 1, companyId: 2}];
+const newlySavedReceipt = [{id: 42, employeeId: 17, companyId: 2}];
+
+test.each(['директор','зам_директора','бухгалтер'])('personal expense refresh reads the staff link for %s', async role => {
+  const setStaff = setter(), setOwnExpenses = setter();
+  let linked = false;
+  global.fetch = jest.fn(async url => ({ok: true, json: async () =>
+    linked ? url.endsWith('/staff') ? newlyLinkedStaff : url.endsWith('/own-expenses') ? newlySavedReceipt : [] : []}));
+  const {result} = renderOwnExpenseLoader(setOwnExpenses, undefined, {role, setStaff});
+  await act(async () => { await result.current.refreshData('myexpenses'); });
+  expect(setStaff).toHaveBeenLastCalledWith([]);
+  linked = true;
+  await act(async () => { await result.current.refreshData('myexpenses', {afterWrite: true}); });
+  expect(setStaff).toHaveBeenLastCalledWith(newlyLinkedStaff);
+  expect(setOwnExpenses).toHaveBeenLastCalledWith(newlySavedReceipt);
+  setStaff.mockClear();
+  await act(async () => { await result.current.refreshData('myexpenses'); });
+  expect(setStaff).toHaveBeenLastCalledWith(newlyLinkedStaff);
+});
+
+test.each([['прораб','company'], ['директор','all_companies']])('personal expense refresh does not load staff for %s in %s mode', async (role, mode) => {
+  const setStaff = setter();
+  global.fetch = jest.fn(async () => ({ok: true, json: async () => []}));
+  const {result} = renderOwnExpenseLoader(setter(), undefined, {role, mode, setStaff});
+  await act(async () => {
+    await result.current.refreshData('myexpenses');
+    await result.current.refreshData('myexpenses', {afterWrite: true});
+  });
+  expect(global.fetch.mock.calls.map(([url]) => url)).not.toContain('/api/staff');
+  expect(setStaff).not.toHaveBeenCalled();
+});
+
+test('after linking and saving, a pending pre-save staff read cannot be reused', async () => {
+  const setStaff = setter(), list = jest.fn();
+  let finish;
+  list.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValue({ok: true, json: async () => newlyLinkedStaff});
+  global.fetch = jest.fn(url => url.endsWith('/staff') ? list() : Promise.resolve({ok: true, json: async () => []}));
+  const {result} = renderOwnExpenseLoader(setter(), undefined, {setStaff});
+  await act(async () => {
+    const before = result.current.refreshData('myexpenses');
+    const after = result.current.refreshData('myexpenses', {afterWrite: true});
+    expect(finish).toEqual(expect.any(Function));
+    finish({ok: true, json: async () => []});
+    await Promise.all([before, after]);
+  });
+  expect(list).toHaveBeenCalledTimes(2);
+  expect(setStaff).toHaveBeenLastCalledWith(newlyLinkedStaff);
+});
+
+test('a late personal staff refresh is discarded if the company changes', async () => {
+  const setStaff = setter(), setOwnExpenses = setter();
+  let finish;
+  global.fetch = jest.fn(url => url.endsWith('/staff') ? new Promise(resolve => {finish = resolve;})
+    : Promise.resolve({ok: true, json: async () => newlySavedReceipt}));
+  const {result, rerender} = renderOwnExpenseLoader(setOwnExpenses, undefined, {setStaff});
+  const after = result.current.refreshData('myexpenses', {afterWrite: true});
+  expect(finish).toEqual(expect.any(Function));
+  rerender({id: 3});
+  await act(async () => {
+    finish({ok: true, json: async () => newlyLinkedStaff});
+    await after;
+  });
+  expect(setStaff).not.toHaveBeenCalled();
+  expect(setOwnExpenses).not.toHaveBeenCalledWith(newlySavedReceipt);
+});
+
+test('a failed staff refresh after save preserves the old snapshot and allows retry', async () => {
+  const setStaff = setter(), setOwnExpenses = setter(), loadedScopes = new Set();
+  let fail = true;
+  global.fetch = jest.fn(async url => fail && url.endsWith('/staff') ? {ok: false, status: 503}
+    : {ok: true, json: async () => url.endsWith('/staff') ? newlyLinkedStaff : newlySavedReceipt});
+  const {result} = renderOwnExpenseLoader(setOwnExpenses, {current: loadedScopes}, {setStaff});
+  await expect(result.current.refreshData('myexpenses', {afterWrite: true})).rejects.toThrow();
+  expect(setStaff).not.toHaveBeenCalled();
+  expect(setOwnExpenses).not.toHaveBeenCalled();
+  expect(loadedScopes.has('mobile:myexpenses')).toBe(false);
+  fail = false;
+  await act(async () => { await result.current.refreshData('myexpenses'); });
+  expect(setStaff).toHaveBeenLastCalledWith(newlyLinkedStaff);
+  expect(setOwnExpenses).toHaveBeenLastCalledWith(newlySavedReceipt);
+});
+
+test('a personnel page waiting for other data cannot overwrite the fresh staff link', async () => {
+  const setStaff = setter();
+  let finish, linked = false;
+  global.fetch = jest.fn(url => url.endsWith('/users') ? new Promise(resolve => { finish = resolve; })
+    : Promise.resolve({ok: true, json: async () => linked && url.endsWith('/staff') ? newlyLinkedStaff : []}));
+  const {result} = renderOwnExpenseLoader(setter(), undefined, {setStaff});
+  await act(async () => {
+    const before = result.current.refreshData('personnel');
+    // The staff GET has completed but the page still waits for the users list.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    linked = true;
+    await result.current.refreshData('myexpenses', {afterWrite: true});
+    expect(setStaff).toHaveBeenLastCalledWith(newlyLinkedStaff);
+    finish({ok: true, json: async () => []});
+    await before;
+  });
+  expect(setStaff).toHaveBeenLastCalledWith(newlyLinkedStaff);
+});
+
+test('an ordinary failed staff refresh never clears the last known staff link', async () => {
+  const setStaff = setter(), loadedScopes = new Set();
+  let fail = false;
+  global.fetch = jest.fn(async url => fail && url.endsWith('/staff') ? {ok: false, status: 503}
+    : {ok: true, json: async () => url.endsWith('/staff') ? newlyLinkedStaff : []});
+  const {result} = renderOwnExpenseLoader(setter(), {current: loadedScopes}, {setStaff});
+  await act(async () => { await result.current.refreshData('myexpenses'); });
+  expect(setStaff).toHaveBeenLastCalledWith(newlyLinkedStaff);
+  fail = true;
+  await act(async () => { await result.current.refreshData('myexpenses'); });
+  expect(setStaff).toHaveBeenCalledTimes(1);
+  expect(loadedScopes.has('mobile:myexpenses')).toBe(false);
 });

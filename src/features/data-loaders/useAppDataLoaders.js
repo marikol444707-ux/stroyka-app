@@ -85,6 +85,13 @@ export const useAppDataLoaders = (ctx) => {
     const revision = expenseRevision.current;
     return () => revision === expenseRevision.current && journalScope === currentJournalScope.current;
   };
+  // A receipt may have just linked the actor to a staff card. Older page
+  // reads (even ones awaiting unrelated data) must not replace that card.
+  const staffRevision = useRef(0);
+  const staffSnapshot = () => {
+    const revision = staffRevision.current;
+    return () => revision === staffRevision.current && journalScope === currentJournalScope.current;
+  };
   const setJournalRows = (kind, rows) => (kind === 'inspections' ? setMaterialInspections : setCableJournal)?.(rows);
   const setJournalState = (kind, value) => setQualityJournalLoadState?.(previous => ({ ...previous, [kind]: value }));
   const loadQualityJournal = async (kind, enabled = true, preserveRows = false) => {
@@ -300,6 +307,9 @@ export const useAppDataLoaders = (ctx) => {
       apply(Array.isArray(rows) ? rows : []);
     }));
   };
+  const canRefreshPersonalStaff = (role) => companyContext.mode === 'company'
+    && canLoadPeopleDataForRole(role)
+    && isFinanceUser({role: companyContext.selectedCompany?.role || role});
   const ownExpensesRequest = (role, enabled = true, fallback = []) => {
     const membershipRole = companyContext?.selectedCompany?.role;
     const actorRole = membershipRole || role || user?.role || '';
@@ -445,6 +455,7 @@ export const useAppDataLoaders = (ctx) => {
     try {
       await loadMobileScopeOnce('mobile:init', async () => {
         const expensesCurrent = expenseSnapshot();
+        const staffCurrent = staffSnapshot();
         const {role,isLeadershipRole,isFinanceRole,isSupplyRole,canViewSupply,isInternalRole,canSeeProjectDocs} = roleFlags();
         const supplyReader = isSupplyRole || canViewSupply;
         const isWorkerRole = ['мастер','субподрядчик','бригадир'].includes(role);
@@ -501,7 +512,7 @@ export const useAppDataLoaders = (ctx) => {
         setWarehouseMain(Array.isArray(wm)?wm:[]);
         setWorkJournal(safeWorkJournal);
         resetWorkJournalPage(safeWorkJournal);
-        setStaff(Array.isArray(s)?s:[]);
+        if (staffCurrent()) setStaff(Array.isArray(s)?s:[]);
         setPiecework(Array.isArray(pw)?pw:[]);
         setContracts(Array.isArray(ct)?ct:[]);
         setInterimActs(Array.isArray(ia)?ia:[]);
@@ -526,6 +537,7 @@ export const useAppDataLoaders = (ctx) => {
   const loadMobilePageData = async (page = activePage) => {
     if (!user) return;
     const expensesCurrent = expenseSnapshot();
+    const staffCurrent = staffSnapshot();
     const {role,isLeadershipRole,isFinanceRole,isWarehouseRole,isSupplyRole,canViewSupply,canSeeSupplierInvoices,isInternalRole,canSeeProjectDocs} = roleFlags();
     const supplyReader = isSupplyRole || canViewSupply;
     const isWorkerRole = ['мастер','субподрядчик','бригадир'].includes(role);
@@ -704,7 +716,7 @@ export const useAppDataLoaders = (ctx) => {
         setProjectDocuments(Array.isArray(pdocs)?pdocs:[]); setProjectLetters(Array.isArray(plet)?plet:[]);
       }
       setProjectMeasurements(Array.isArray(pmeas)?pmeas:[]); setMeasurementRoomDrafts(Array.isArray(mdrafts)?mdrafts:[]);
-      setStaff(Array.isArray(s)?s:[]);
+      if (staffCurrent()) setStaff(Array.isArray(s)?s:[]);
       setUsers(Array.isArray(u)?u:[]);
       setContracts(Array.isArray(ct)?ct:[]);
       setInterimActs(Array.isArray(ia)?ia:[]);
@@ -821,7 +833,8 @@ export const useAppDataLoaders = (ctx) => {
         (isLeadershipRole || isFinanceRole || isWorkerRole) ? getApi('/pd-consents') : Promise.resolve([]),
         isLeadershipRole ? getApi('/invite-codes') : Promise.resolve([]),
       ]);
-      setStaff(Array.isArray(s)?s:[]); setPiecework(Array.isArray(pw)?pw:[]);
+      if (staffCurrent()) setStaff(Array.isArray(s)?s:[]);
+      setPiecework(Array.isArray(pw)?pw:[]);
       setUsers(Array.isArray(u)?u:[]); setMasterProfiles(Array.isArray(mp)?mp:[]);
       if (Array.isArray(ts)) setTimesheet(timesheetMapFromRows(ts));
       setPdConsents(Array.isArray(pdc)?pdc:[]);
@@ -856,7 +869,8 @@ export const useAppDataLoaders = (ctx) => {
       setExpenseReports(Array.isArray(expR)?expR:[]); setSupplierInvoices(Array.isArray(supI)?supI:[]);
       setInvoices(Array.isArray(winv)?winv:[]); setSuppliers(Array.isArray(sup)?sup:[]);
       setCompanyDocuments(Array.isArray(cd)?cd:[]); setSalaryPayments(Array.isArray(sp)?sp:[]);
-      setStaff(Array.isArray(s)?s:[]); setPiecework(Array.isArray(pw)?pw:[]); setUsers(Array.isArray(u)?u:[]);
+      if (staffCurrent()) setStaff(Array.isArray(s)?s:[]);
+      setPiecework(Array.isArray(pw)?pw:[]); setUsers(Array.isArray(u)?u:[]);
       setBrigadeContracts(Array.isArray(bc)?bc:[]);
       if (Array.isArray(ts)) setTimesheet(timesheetMapFromRows(ts));
     });
@@ -876,12 +890,20 @@ export const useAppDataLoaders = (ctx) => {
       if (loadWorkMaterials) { setMaterials(Array.isArray(m)?m:[]); resetMaterialsPage(m); }
     });
     if (page === 'myexpenses') return loadMobileScopeOnce('mobile:myexpenses', async () => {
-      const [oe, accountable] = await Promise.all([
+      const loadStaffLink = canRefreshPersonalStaff(role);
+      if (loadStaffLink) staffRevision.current += 1;
+      const personalStaffCurrent = staffSnapshot();
+      const [oe, accountable, staffRows] = await Promise.all([
         ownExpensesRequest(role),
         isFinanceRole ? getApi('/accountable-payments') : getApi('/accountable-payments/mine', []),
+        loadStaffLink ? getApi('/staff', null) : null,
       ]);
       if (expensesCurrent()) setOwnExpenses(Array.isArray(oe)?oe:[]);
-      setAccountablePayments(Array.isArray(accountable) ? accountable : []);
+      if (journalScope === currentJournalScope.current) setAccountablePayments(Array.isArray(accountable) ? accountable : []);
+      if (loadStaffLink && personalStaffCurrent()) {
+        if (Array.isArray(staffRows)) setStaff(staffRows);
+        else mobileLoadedScopesRef.current.delete('mobile:myexpenses');
+      }
     });
     if (page === 'clients') return loadMobileScopeOnce('mobile:clients', async () => {
       const c = (isLeadershipRole || role === 'менеджер_crm') ? await getApi('/clients') : [];
@@ -942,6 +964,7 @@ export const useAppDataLoaders = (ctx) => {
   const refreshData = async (page = activePage, {afterWrite=false}={}) => {
     const decision = page === 'reimbursements';
     const expenseWrite = decision || (page === 'myexpenses' && afterWrite);
+    const refreshStaffLink = page === 'myexpenses' && afterWrite && user && canRefreshPersonalStaff(roleFlags().role);
     const refreshKey = `${journalScope}:${mobileScopeForPage(page) || page}`;
     // A rejection deletes the associated cost. A reimbursement also writes a
     // payment. Never join reads that started before the decision committed.
@@ -951,7 +974,7 @@ export const useAppDataLoaders = (ctx) => {
       if (journalScope !== currentJournalScope.current) return;
     }
     if (expenseWrite || (page === 'project-list' && afterWrite)) {
-      const paths = expenseWrite ? ['/own-expenses', '/expenses', '/project-payments'] : ['/projects'];
+      const paths = expenseWrite ? ['/own-expenses', '/expenses', '/project-payments', ...(refreshStaffLink ? ['/staff'] : [])] : ['/projects'];
       const pendingReads = [refreshRequests.current.get(refreshKey),
         ...paths.map(path => mobileApiRequestsRef.current.get(path))].filter(Boolean);
       if (pendingReads.length) await Promise.allSettled(pendingReads);
@@ -981,15 +1004,19 @@ export const useAppDataLoaders = (ctx) => {
         const finance = isFinanceRole && isFinanceUser(companyContext.selectedCompany || user);
         expenseRevision.current += 1;
         const expensesCurrent = expenseSnapshot();
-        const [own, costs, payments] = await Promise.all([
+        if (refreshStaffLink) staffRevision.current += 1;
+        const staffCurrent = staffSnapshot();
+        const [own, costs, payments, staffRows] = await Promise.all([
           ownExpensesRequest(role, true, null),
           finance ? getApi('/expenses', null) : [],
           finance ? getApi('/project-payments', null) : [],
+          refreshStaffLink ? getApi('/staff', null) : [],
         ]);
         if (!expensesCurrent()) return;
-        if (![own, costs, payments].every(Array.isArray)) {
-          throw new Error('Не удалось обновить список трат и расходы объекта');
+        if (![own, costs, payments, staffRows].every(Array.isArray)) {
+          throw new Error('Не удалось обновить список трат, расходы объекта или карточку сотрудника');
         }
+        if (refreshStaffLink && staffCurrent()) setStaff(staffRows);
         setOwnExpenses(own);
         if (finance) setManualExpenses(costs);
         if (finance) setProjectPayments(payments);
