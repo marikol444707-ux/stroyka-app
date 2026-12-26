@@ -471,3 +471,75 @@ jest.mock('../utils/actionDialogs', () => ({
   confirmAction: (...args) => globalThis.confirm(...args),
   askText: (...args) => globalThis.prompt(...args),
 }));
+
+test('return keeps the existing document and the originating employee, reason, due date and content version',async()=>{
+  const originalFetch=global.fetch;
+  global.fetch=jest.fn(async (_url,options)=>({ok:true,json:async()=>options?.method==='POST'?{id:21}:[]}));
+  try {
+    const doc={id:21,companyId:12,projectId:17,side:'customer',docType:'Письмо',number:'П-1',
+      reviewStatus:'На согласовании',contentVersion:3,createdByUserId:9,signStatus:'Не подписан'};
+    const props=buildProps({companyId:12,showDocForm:false,user:{id:7,role:'директор'},projectDocuments:[doc]});
+    const focus={recordType:'document',id:21,projectId:17,companyId:12};
+    const view=(rows, user=props.user)=><RecordFocus.Provider value={[focus,jest.fn()]}>
+      <ProjectDocumentsRegistryPanel {...props} projectDocuments={rows} user={user}/>
+    </RecordFocus.Provider>;
+    const {container,getByRole,getByLabelText,getByText,queryByLabelText,queryByRole,rerender}=render(view([doc]));
+    expect(document.activeElement).toBe(container.querySelector('#project-document-21'));
+    fireEvent.click(getByRole('button',{name:'Вернуть'}));
+    fireEvent.change(getByLabelText('Причина возврата'),{target:{value:'Уточнить объём'}});
+    fireEvent.change(getByLabelText('Срок доработки'),{target:{value:'2026-12-30'}});
+    await act(async()=>fireEvent.click(getByRole('button',{name:'Отправить возврат'})));
+    await waitFor(()=>expect(props.loadAll).toHaveBeenCalledTimes(1));
+    const writes=global.fetch.mock.calls.filter(([,options])=>options?.method==='POST');
+    expect(writes).toHaveLength(1);
+    expect(writes[0][0]).toMatch(/project-documents\/21\/review$/);
+    expect(JSON.parse(writes[0][1].body)).toEqual({
+      decision:'return',reason:'Уточнить объём',dueAt:'2026-12-30',assigneeId:9,contentVersion:3});
+    rerender(view([{...doc,reviewStatus:'Возвращён',reviewReason:'Уточнить объём',reviewDueAt:'2026-12-30'}],{id:9,role:'прораб'}));
+    expect(container.querySelectorAll('#project-document-21')).toHaveLength(1);
+    expect(getByText(/Возврат: Уточнить объём · срок 2026-12-30/)).toBeInTheDocument();
+    expect(getByRole('button',{name:'На согласование'})).toBeInTheDocument();
+    expect(queryByRole('button',{name:'Согласовать'})).toBeNull();
+    expect(queryByLabelText('Причина возврата')).toBeNull();
+  } finally {
+    global.fetch=originalFetch;
+  }
+});
+
+test('an already open return form does not remain actionable after a different revision or decision',()=>{
+  const doc={id:22,companyId:12,projectId:17,side:'customer',docType:'Письмо',
+    reviewStatus:'На согласовании',contentVersion:3,signStatus:'Не подписан'};
+  const props=buildProps({companyId:12,showDocForm:false,user:{id:7,role:'директор'},projectDocuments:[doc]});
+  const {getByRole,getByLabelText,queryByLabelText,queryByRole,rerender}=render(<ProjectDocumentsRegistryPanel {...props}/>);
+  fireEvent.click(getByRole('button',{name:'Вернуть'}));
+  fireEvent.change(getByLabelText('Причина возврата'),{target:{value:'Комментарий к ред. 3'}});
+  rerender(<ProjectDocumentsRegistryPanel {...props} projectDocuments={[{...doc,contentVersion:4}]}/>);
+  expect(queryByLabelText('Причина возврата')).toBeNull();
+  fireEvent.click(getByRole('button',{name:'Вернуть'}));
+  expect(getByLabelText('Причина возврата')).toHaveValue('');
+  rerender(<ProjectDocumentsRegistryPanel {...props} projectDocuments={[{...doc,contentVersion:4,reviewStatus:'Согласован'}]}/>);
+  expect(queryByRole('button',{name:'Отправить возврат'})).toBeNull();
+});
+
+test('approval sends the current revision and keeps the original record in the active registry',async()=>{
+  const originalFetch=global.fetch;
+  global.fetch=jest.fn(async (_url,options)=>({ok:true,json:async()=>options?.method==='POST'?{id:23}:[]}));
+  try {
+    const doc={id:23,companyId:12,projectId:17,side:'customer',docType:'Письмо',number:'П-2',
+      reviewStatus:'На согласовании',contentVersion:4,createdByUserId:9,signStatus:'Не подписан'};
+    const props=buildProps({companyId:12,showDocForm:false,user:{id:7,role:'зам_директора'},projectDocuments:[doc]});
+    const {getByRole,queryByRole,getByText,container,rerender}=render(<ProjectDocumentsRegistryPanel {...props}/>);
+    await act(async()=>fireEvent.click(getByRole('button',{name:'Согласовать'})));
+    await waitFor(()=>expect(props.loadAll).toHaveBeenCalledTimes(1));
+    const writes=global.fetch.mock.calls.filter(([,options])=>options?.method==='POST');
+    expect(writes).toHaveLength(1);
+    expect(writes[0][0]).toMatch(/project-documents\/23\/review$/);
+    expect(JSON.parse(writes[0][1].body)).toEqual({decision:'approve',contentVersion:4});
+    rerender(<ProjectDocumentsRegistryPanel {...props} projectDocuments={[{...doc,reviewStatus:'Согласован'}]}/>);
+    expect(container.querySelectorAll('#project-document-23')).toHaveLength(1);
+    expect(getByText('Согласован')).toBeInTheDocument();
+    expect(queryByRole('button',{name:'Согласовать'})).toBeNull();
+  } finally {
+    global.fetch=originalFetch;
+  }
+});
