@@ -8,9 +8,14 @@ export const toNum = (v) => {
 
 export const unglueEstimateUnit = (unit) => {
   const compact = String(unit || '').toLowerCase().replace(/[²]/g, '2').replace(/[³]/g, '3').replace(/\s+/g, '').replace(/\./g, '');
+  if (['1тгруза', '1тгрузов', '1тоннагруза', '1тоннагрузов'].includes(compact)) return 'т';
+  const spaced = String(unit || '').toLowerCase().replace(/\u00a0/g, ' ').replace(/[.\s]+/g, ' ').trim();
+  if (/^1\s*т\s+[а-яё]/.test(spaced) || /^1\s*тонн(?:а|ы|у)?\s+[а-яё]/.test(spaced)) return 'т';
+  if (/^1(?:т(?:конструкц|оборудован|арматур|металл|груз|стал|издел|материал|бетон|раствор|щебн|песк|грунт|мусор|отход|сыпуч|трубопровод)|тонн(?:а|ы|у)?[а-яё]{3,})/.test(compact)) return 'т';
+  if (/^(?:10|100|1000|10000)(?:м2|м3|маш-ч|чел-ч|шт|кг|т|л|м)[а-яё]/.test(compact)) return '';
   if (/^1[а-яё]{2,}$/.test(compact)) return 'шт';
   if (compact.length < 8) return '';
-  const prefixes = [['100м2', 'м2'], ['100м3', 'м3'], ['м2', 'м2'], ['м3', 'м3'], ['шт', 'шт'], ['кг', 'кг'], ['м', 'м'], ['т', 'т'], ['л', 'л']];
+  const prefixes = [['м2', 'м2'], ['м3', 'м3'], ['шт', 'шт'], ['кг', 'кг'], ['м', 'м'], ['т', 'т'], ['л', 'л']];
   for (const [prefix, normalized] of prefixes) {
     const rest = compact.slice(prefix.length);
     if (compact.startsWith(prefix) && /[а-яёa-z]/i.test(rest)) return normalized;
@@ -21,7 +26,9 @@ export const unglueEstimateUnit = (unit) => {
 export const normalizeUnit = (u) => {
   const unglued = unglueEstimateUnit(u);
   if (unglued) return unglued;
-  const raw = (u || '').toLowerCase().trim().replace(/[²]/g, '2').replace(/[³]/g, '3');
+  const raw = (u || '').toLowerCase().trim().replace(/\u00a0/g, ' ').replace(/[²]/g, '2').replace(/[³]/g, '3');
+  const single = raw.match(/^1\s*(шт\.?|м2|м3|кг|т|л|м)$/);
+  if (single) return single[1].replace(/\.$/, '') === 'шт' ? 'шт' : single[1].replace(/\.$/, '');
   const x = raw.replace(/^\d{2,}\s*/, '').replace(/\s+/g, '');
   if (x.startsWith('м2') || x.startsWith('квм')) return 'м2';
   if (x.startsWith('м3') || x.startsWith('кубм')) return 'м3';

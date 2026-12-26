@@ -167,6 +167,53 @@ class SmetaParserRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second["quantity"], 368.64)
         self.assertEqual((tonnes["unit"], tonnes["quantity"]), ("т", 1.0484584))
 
+    def test_lsr_keeps_measure_notes_multipliers_and_tonnes(self):
+        workbook = openpyxl.Workbook()
+        sheet = workbook.active
+        sheet["A1"] = "ЛОКАЛЬНЫЙ СМЕТНЫЙ РАСЧЕТ (СМЕТА)"
+        sheet.append(["№ п/п", "Обоснование", "Наименование работ и затрат", None, None, None,
+                      None, "Единица измерения", "на единицу измерения", "коэффициенты",
+                      "всего с учетом коэффициентов", "на единицу измерения", "индекс",
+                      "в текущем уровне цен", "коэффициенты", "всего в текущем уровне цен"])
+        rows = [
+            ("Штукатурка стен", "100 м2", 59.35, "м2", 5935.0, 100),
+            ("Штукатурка по камню", "100 м2 оштукатуриваемой поверхности", 40.544, "м2", 4054.4, 100),
+            ("Устройство стяжки", "100 м2 стяжки", 12.3, "м2", 1230.0, 100),
+            ("Устройство покрытия", "100 м2 покрытия", 8.5, "м2", 850.0, 100),
+            ("Окраска стен", "100 м2 окрашиваемой поверхности", 7.25, "м2", 725.0, 100),
+            ("Облицовка стен", "100 м2 поверхности облицовки", 6.1, "м2", 610.0, 100),
+            ("Изоляция воздуховодов", "100 м2 поверхности воздуховодов", 3.4, "м2", 340.0, 100),
+            ("Разработка грунта", "100 м3 грунта", 1.25, "м3", 125.0, 100),
+            ("Покрытие пола", "10 м2 покрытия", 4.5, "м2", 45.0, 10),
+            ("Окраска фасада", "1000 м2 покрытия", 0.8, "м2", 800.0, 1000),
+            ("Изоляция больших плоскостей", "10000 м2 покрытия", 0.12, "м2", 1200.0, 10000),
+            ("Прокладка трубопровода", "100 м трубопровода", 2.2, "м", 220.0, 100),
+            ("Монтаж изделий", "1000 шт изделий", 0.36864, "шт", 368.64, 1000),
+            ("Подача смеси", "100 кг смеси", 1.5, "кг", 150.0, 100),
+            ("Кладка стен", "10 м3 кладки", 2.4, "м3", 24.0, 10),
+            ("Монтаж конструкций", "1 т конструкций", 0.535, "т", 0.535, 1),
+            ("Монтаж оборудования", "1 т оборудования", 1.2, "т", 1.2, 1),
+            ("Установка арматуры", "1 т арматуры", 0.84, "т", 0.84, 1),
+            ("Монтаж металла", "1 т металла", 2.05, "т", 2.05, 1),
+        ]
+        for number, (name, unit, qty, _base, _scaled, _factor) in enumerate(rows, 1):
+            sheet.append([number, "ГЭСН15-04", name, None, None, None, None, unit, qty, 1, qty])
+            sheet.append([None, None, "Всего по позиции"] + [None] * 12 + [1000])
+        buf = BytesIO()
+        workbook.save(buf)
+        result = self.app.routes[("POST", "/parse-smeta")](
+            file=FakeUpload("kislovodsk-lsr.xlsx", buf.getvalue()), _current_user={})
+        self.assertNotIn("error", result)
+        self.assertEqual(len(result["items"]), len(rows))
+        for item, (name, raw_unit, raw_qty, unit, quantity, factor) in zip(result["items"], rows):
+            with self.subTest(name=name, raw_unit=raw_unit):
+                self.assertEqual(item["name"], name)
+                self.assertEqual(item["rawUnit"], raw_unit)
+                self.assertEqual(item["rawQuantity"], raw_qty)
+                self.assertEqual(item["unit"], unit)
+                self.assertEqual(item["quantity"], quantity)
+                self.assertEqual(item["unitFactor"], factor)
+
     def test_small_discrepancy_never_creates_a_balancing_item(self):
         for total in (300.08, 297):
             with self.subTest(total=total):

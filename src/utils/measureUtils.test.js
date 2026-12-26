@@ -21,6 +21,10 @@ describe('measureUtils', () => {
 
   test('normalizeUnit collapses common estimate units', () => {
     expect(normalizeUnit('100 м2')).toBe('м2');
+    expect(normalizeUnit('1 м2')).toBe('м2');
+    expect(normalizeUnit('1м2')).toBe('м2');
+    expect(normalizeUnit('1 т')).toBe('т');
+    expect(normalizeUnit('1т')).toBe('т');
     expect(normalizeUnit('м²')).toBe('м2');
     expect(normalizeUnit('кв.м')).toBe('м2');
     expect(normalizeUnit('1000 шт')).toBe('шт');
@@ -33,8 +37,34 @@ describe('measureUtils', () => {
     expect(unglueEstimateUnit('мтрубопроводасфасоннымичастями')).toBe('м');
     expect(unglueEstimateUnit('1задвижка')).toBe('шт');
     expect(unglueEstimateUnit('1кран')).toBe('шт');
+    expect(unglueEstimateUnit('1труба')).toBe('шт');
+    expect(unglueEstimateUnit('1 точка')).toBe('шт');
+    expect(unglueEstimateUnit('1 теплообменник')).toBe('шт');
+    expect(unglueEstimateUnit('1 термостат')).toBe('шт');
+    expect(unglueEstimateUnit('1 табличка')).toBe('шт');
     expect(normalizeUnit('м2')).toBe('м2');
     expect(normalizeUnit('мешок')).toBe('мешок');
+  });
+
+  test('keeps GESN multipliers and tonne notes instead of collapsing them', () => {
+    expect(unglueEstimateUnit('100 м2')).toBe('');
+    expect(unglueEstimateUnit('100 м2 оштукатуриваемой поверхности')).toBe('');
+    expect(unglueEstimateUnit('100 м2 стяжки')).toBe('');
+    expect(unglueEstimateUnit('100 м3 грунта')).toBe('');
+    expect(unglueEstimateUnit('10 м2 покрытия')).toBe('');
+    expect(unglueEstimateUnit('1000 м2 покрытия')).toBe('');
+    expect(unglueEstimateUnit('1 т конструкций')).toBe('т');
+    expect(unglueEstimateUnit('1 т оборудования')).toBe('т');
+    expect(unglueEstimateUnit('1тконструкций')).toBe('т');
+    expect(unglueEstimateUnit('1тоборудования')).toBe('т');
+    expect(normalizeUnit('100 м2 оштукатуриваемой поверхности')).toBe('м2');
+    expect(normalizeUnit('1 т конструкций')).toBe('т');
+    expect(normalizeMeasure('40,544', '100 м2 оштукатуриваемой поверхности')).toEqual({
+      qty: expect.closeTo(4054.4), unit: 'м2 оштукатуриваемой поверхности', factor: 100,
+    });
+    expect(normalizeMeasure('0,535', '1 т конструкций')).toEqual({
+      qty: 0.535, unit: '1 т конструкций', factor: 1,
+    });
   });
 
   test('normalizeMeasure expands prefixed estimate quantities', () => {

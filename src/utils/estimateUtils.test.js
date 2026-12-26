@@ -5,6 +5,7 @@ import {
   isEstimateMaterialItem,
   isEstimateWorkItem,
   normalizeEstimateWorkingItem,
+  normalizeImportedEstimateItem,
   estimateItemTotal,
   estimateItemInternalTotal,
   estimateItemInternalUnitPrice,
@@ -133,6 +134,21 @@ describe('estimate material summary', () => {
     expect(estimate.sections[0].items[0].quantity).toBe(10);
     expect(summary.totalSourceRows).toBe(3);
   });
+});
+
+test('imported single-unit measures keep canonical units when raw text starts with 1', () => {
+  expect(normalizeImportedEstimateItem({
+    isImported: true, type: 'work', name: 'Облицовка', unit: 'м2', rawUnit: '1 м2',
+    quantity: 12.5, rawQuantity: 12.5, unitFactor: 1, lineTotal: 1000, totalWork: 1000,
+  }).unit).toBe('м2');
+  expect(normalizeImportedEstimateItem({
+    isImported: true, type: 'work', name: 'Монтаж', unit: 'т', rawUnit: '1 т',
+    quantity: 0.8, rawQuantity: 0.8, unitFactor: 1, lineTotal: 1000, totalWork: 1000,
+  }).unit).toBe('т');
+  expect(normalizeImportedEstimateItem({
+    isImported: true, type: 'work', name: 'Монтаж конструкций', unit: 'т', rawUnit: '1 т конструкций',
+    quantity: 0.535, rawQuantity: 0.535, unitFactor: 1, lineTotal: 1000, totalWork: 1000,
+  }).unit).toBe('т');
 });
 
 test('a new plaster line uses square meters, and a chosen bag unit is kept', () => {
