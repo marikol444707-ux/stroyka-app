@@ -41,3 +41,20 @@ test('rejected receipt is labelled as not accepted instead of available material
   expect(screen.getByText(/Не принято на склад: Брак/)).toBeInTheDocument();
   expect(screen.getByText('Без отдельного долга')).toBeInTheDocument();
 });
+
+test('FIN-05 keeps the receipt value in the detail and excludes it from the settlement total', () => {
+  render(<AccountingIncomingDocumentsPanel C={{}} card={{}} btnO={{}} btnG={{}} btnB={{}}
+    btnR={{}} btnGr={{}} inp={{}} warehouseInvoiceEstimateControl={() => []}
+    invoices={[{id:91,companyId:2,settlementInvoiceId:4,supplierId:3,project:'Объект',totalWithVat:100000,items:[]}]} />);
+  expect(screen.getByText('Стоимость поступления').parentElement).toHaveTextContent('100 000,00 ₽');
+  expect(screen.getByRole('button',{name:/Поступления по счетам/})).toHaveTextContent('Без отдельного долга');
+  expect(screen.getByRole('button',{name:/Все документы/})).toHaveTextContent('0,00 ₽');
+});
+
+test('FIN-05 incoming register flags a missing settlement link too', () => {
+  render(<AccountingIncomingDocumentsPanel C={{}} card={{}} btnO={{}} btnG={{}} btnB={{}}
+    btnR={{}} btnGr={{}} inp={{}} warehouseInvoiceEstimateControl={() => []}
+    invoices={[{id:92,companyId:2,accountingStatus:'Расчёты по счёту',supplierId:3,project:'Объект',totalWithVat:100000,items:[]}]} />);
+  expect(screen.getByRole('button',{name:/Поступления по счетам/})).toHaveTextContent('Проверьте связь со счётом');
+  expect(screen.getByRole('button',{name:/Все документы/})).toHaveTextContent('100 000,00 ₽');
+});

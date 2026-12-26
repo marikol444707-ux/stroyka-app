@@ -92,6 +92,18 @@ export const accountingStatusGroupLabels = {
   'Расчёты по счёту': 'Поступления по счетам',
 };
 
+// A linked receipt documents the goods. Only the settlement invoice carries the debt.
+export function accountingQueueAmount(row) {
+  if (row.invoice.settlementInvoiceId) return 0;
+  return row.status === 'Оплачена' ? row.paidAmount : row.debt || row.amount;
+}
+
+export function accountingQueueHint(status, rows) {
+  if (status !== 'Расчёты по счёту') return null;
+  return rows.some(row => row.status === status && !row.invoice.settlementInvoiceId)
+    ? 'Проверьте связь со счётом' : 'Без отдельного долга';
+}
+
 export const invoicePhotos = (invoice = {}) => {
   const fromArray = Array.isArray(invoice.photos) ? invoice.photos : [];
   const fromPhotoUrls = Array.isArray(invoice.photoUrls) ? invoice.photoUrls : [];

@@ -9,6 +9,8 @@ import { API } from '../api';
 import {
   ACCOUNTING_INVOICE_STATUSES,
   accountingStatusGroupLabels,
+  accountingQueueAmount,
+  accountingQueueHint,
   buildAccountingInvoiceRows,
 } from '../utils/accountingInvoices';
 import { formatRub } from '../utils/formatMoney';
@@ -122,7 +124,7 @@ export default function AccountingIncomingDocumentsPanel({
     rows.forEach(row => {
       if (!base[row.status]) base[row.status] = { count: 0, amount: 0 };
       base[row.status].count += 1;
-      base[row.status].amount += row.invoice.settlementInvoiceId ? 0 : row.status === 'Оплачена' ? row.paidAmount : row.debt || row.amount;
+      base[row.status].amount += accountingQueueAmount(row);
     });
     return base;
   }, [rows]);
@@ -738,14 +740,14 @@ export default function AccountingIncomingDocumentsPanel({
         {[...ACCOUNTING_INVOICE_STATUSES, 'Все'].map(status => {
           const isAll = status === 'Все';
           const stat = isAll
-            ? { count: rows.length, amount: rows.reduce((sum, row) => sum + (row.invoice.settlementInvoiceId ? 0 : row.status === 'Оплачена' ? row.paidAmount : row.debt || row.amount), 0) }
+            ? { count: rows.length, amount: rows.reduce((sum, row) => sum + accountingQueueAmount(row), 0) }
             : counts[status] || { count: 0, amount: 0 };
           const tone = isAll ? { color: C.text, bg: C.bg, border: C.border } : statusTone(status, C);
           return (
             <button key={status} onClick={() => setActiveStatus(status)} style={{ textAlign: 'left', cursor: 'pointer', padding: '12px', borderRadius: '8px', border: '1.5px solid ' + (activeStatus === status ? tone.color : tone.border), backgroundColor: tone.bg, color: tone.color }}>
               <p style={{ margin: '0 0 5px', fontSize: '11px', fontWeight: 800 }}>{isAll ? 'Все документы' : accountingStatusGroupLabels[status]}</p>
               <b style={{ fontSize: '16px' }}>{stat.count}</b>
-              <span style={{ display: 'block', marginTop: '3px', fontSize: '11px', color: tone.color }}>{status === 'Расчёты по счёту' ? 'Без отдельного долга' : money(stat.amount)}</span>
+              <span style={{ display: 'block', marginTop: '3px', fontSize: '11px', color: tone.color }}>{accountingQueueHint(status, rows) || money(stat.amount)}</span>
             </button>
           );
         })}

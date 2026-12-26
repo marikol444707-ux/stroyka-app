@@ -5,6 +5,8 @@ import { isBrigadeReversal, isSupplierLedgerPayment, projectPaymentObjectCost, p
 import {
   ACCOUNTING_INVOICE_STATUSES,
   accountingStatusGroupLabels,
+  accountingQueueAmount,
+  accountingQueueHint,
   buildAccountingInvoiceRows,
 } from '../utils/accountingInvoices';
 import { accountableOutflow, formatRub } from '../utils/formatMoney';
@@ -85,8 +87,9 @@ export default function AccountingSummaryPanel({
   const invoiceQueueCards = ACCOUNTING_INVOICE_STATUSES
     .map(status => {
       const rows = accountingInvoiceRows.filter(row => row.status === status);
-      const amount = rows.reduce((sum, row) => sum + (row.status === 'Оплачена' ? row.paidAmount : row.debt || row.amount), 0);
-      return { status, count: rows.length, amount };
+      const hint = accountingQueueHint(status, rows);
+      const amount = rows.reduce((sum, row) => sum + accountingQueueAmount(row), 0);
+      return { status, count: rows.length, amount, hint };
     })
     .filter(item => item.count > 0 || ['Нет фото', 'На проверке', 'К оплате'].includes(item.status));
   if (primaryDocumentGap) invoiceQueueCards.unshift(primaryDocumentGap);
@@ -133,7 +136,7 @@ export default function AccountingSummaryPanel({
             >
               <p style={{ color, fontSize: '11px', margin: '0 0 5px', fontWeight: 800 }}>{item.label || accountingStatusGroupLabels[item.status]}</p>
               <b style={{ color, fontSize: '18px' }}>{item.count}</b>
-              <span style={{ display: 'block', color, fontSize: '11px', marginTop: '3px' }}>{formatRub(item.amount)}</span>
+              <span style={{ display: 'block', color, fontSize: '11px', marginTop: '3px' }}>{item.hint || formatRub(item.amount)}</span>
             </button>
           );
         })}

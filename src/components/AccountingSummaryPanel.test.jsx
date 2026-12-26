@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import AccountingSummaryPanel from './AccountingSummaryPanel';
 import { projectPaymentIncomingAmount } from '../utils/projectPaymentUtils';
 
@@ -87,4 +87,32 @@ test('reversing one of two equal brigade payments reduces expense without custom
   expect(value('Поступило от заказчиков')).toHaveTextContent(/^0,00 ₽$/);
   expect(value('Оплачено бригадам')).toHaveTextContent(/^50,25 ₽$/);
   expect(value('Платежи по журналу')).toHaveTextContent(/^50,25 ₽$/);
+});
+
+test.each([
+  [100000],
+  [60000, 40000],
+])('FIN-05 counts linked receipts without charging their value again (%i)', (...amounts) => {
+  const setAccountingTab = jest.fn();
+  const invoices = amounts.map((totalWithVat, index) => ({
+    id: index + 1, companyId: 2, settlementInvoiceId: 4, supplierId: 3, totalWithVat,
+  }));
+  render(<AccountingSummaryPanel C={{}} card={{}} projects={[]} selectedCompanyId={2}
+    invoices={[...invoices, { ...invoices[0], id: 10, status: 'Аннулирована' },
+      { id: 11, companyId: 2, supplierId: 3, totalWithVat: 100000, paidAmount: 70000 }]}
+    projectPaymentInAmount={projectPaymentIncomingAmount} setAccountingTab={setAccountingTab} />);
+  const linked = screen.getByRole('button', { name: /Поступления по счетам/ });
+  expect(linked.querySelector('b').textContent).toBe(String(amounts.length));
+  expect(linked).toHaveTextContent('Без отдельного долга');
+  expect(linked).not.toHaveTextContent('₽');
+  expect(screen.getByRole('button', { name: /Частично оплачены/ })).toHaveTextContent('30 000,00 ₽');
+  fireEvent.click(linked);
+  expect(setAccountingTab).toHaveBeenCalledWith('incoming');
+});
+
+test('FIN-05 a stored status alone does not prove a settlement link', () => {
+  render(<AccountingSummaryPanel C={{}} card={{}} projects={[]}
+    invoices={[{ id: 1, supplierId: 3, totalWithVat: 100000, accountingStatus: 'Расчёты по счёту' }]} />);
+  expect(screen.getByRole('button', { name: /Поступления по счетам/ })).toHaveTextContent('Проверьте связь со счётом');
+  expect(screen.queryByText('Без отдельного долга')).toBeNull();
 });
