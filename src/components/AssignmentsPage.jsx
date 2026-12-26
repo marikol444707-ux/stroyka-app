@@ -475,27 +475,6 @@ export default function AssignmentsPage({
   const [link, setLink] = React.useContext(AssignmentLink);
   const quickCreate = link?.intent === 'create' && canCreate && link.userId && link.userId === user?.id
     && link.companyId && Number(link.companyId) === Number(selectedCompanyId || user?.companyId);
-  const focusState = React.useContext(RecordFocus);
-  const focus = Array.isArray(focusState) ? focusState[0] : null;
-  const setFocus = Array.isArray(focusState) ? focusState[1] : null;
-  React.useLayoutEffect(() => {
-    const target = link || (focus?.recordType === 'assignment' ? {id: focus.id, companyId: focus.companyId, userId: user?.id} : null);
-    if (!target) return;
-    if (link && typeof setLink === 'function') setLink(null);
-    if (focus?.recordType === 'assignment' && typeof setFocus === 'function') setFocus(null);
-    if (target.intent === 'create') {
-      if (quickCreate) setShowCreate(true);
-      return;
-    }
-    if (target.intent === 'scope') {
-      const scope = assignmentScopeFromLink(target, user, selectedCompanyId, selectedCompanyMode);
-      if (scope) setFilters({scope, project: '', status: '', role: '', search: ''});
-      return;
-    }
-    if (target.userId && target.userId !== user?.id) return;
-    if (target.companyId && Number(target.companyId) !== Number(user?.companyId)) return;
-    setFilters({scope: 'all', project: '', status: '', role: '', search: '', link: target});
-  }, [link, setLink, focus, setFocus, user, selectedCompanyId, selectedCompanyMode, quickCreate]);
   const [showSystemTasks, setShowSystemTasks] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
   const [createError, setCreateError] = React.useState('');
@@ -506,6 +485,40 @@ export default function AssignmentsPage({
     projectId: quickCreate ? link.projectId : null,
     rows: [createDraftRow()],
   }));
+  const focusState = React.useContext(RecordFocus);
+  const focus = Array.isArray(focusState) ? focusState[0] : null;
+  const setFocus = Array.isArray(focusState) ? focusState[1] : null;
+  React.useLayoutEffect(() => {
+    const target = link || (focus?.recordType === 'assignment' ? {id: focus.id, companyId: focus.companyId, userId: user?.id} : null);
+    if (!target) return;
+    if (link && typeof setLink === 'function') setLink(null);
+    if (focus?.recordType === 'assignment' && typeof setFocus === 'function') setFocus(null);
+    if (target.intent === 'create') {
+      if (quickCreate && !creating) {
+        setShowCreate(true);
+        // The registry may already be mounted with its default site selected.
+        // Do not move an unfinished assignment to a different project.
+        const hasDraft = draft.rows.length > 1 || draft.rows.some(row =>
+          [row.title, row.description, row.assignedRole, row.assignedTo, row.dueDate].some(clean)
+        );
+        if (hasDraft) {
+          setCreateError('Сначала завершите текущий черновик или очистите его поля.');
+        } else {
+          setDraft({ projectName: '', quickCreate: true, projectId: target.projectId ?? null, rows: [createDraftRow()] });
+          setCreateError('');
+        }
+      }
+      return;
+    }
+    if (target.intent === 'scope') {
+      const scope = assignmentScopeFromLink(target, user, selectedCompanyId, selectedCompanyMode);
+      if (scope) setFilters({scope, project: '', status: '', role: '', search: ''});
+      return;
+    }
+    if (target.userId && target.userId !== user?.id) return;
+    if (target.companyId && Number(target.companyId) !== Number(user?.companyId)) return;
+    setFilters({scope: 'all', project: '', status: '', role: '', search: '', link: target});
+  }, [link, setLink, focus, setFocus, user, selectedCompanyId, selectedCompanyMode, quickCreate, creating, draft]);
 
   const canInspectSystemTasks = ['директор', 'зам_директора'].includes(user?.role || '');
 
