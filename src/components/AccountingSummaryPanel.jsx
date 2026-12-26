@@ -1,6 +1,7 @@
 import {signedPiecework} from '../utils/signedPiecework';
 import {portfolioTotals,expenseBasis} from '../utils/projectEconomyUtils';
 import React from 'react';
+import { paymentPrimaryGap } from '../utils/paymentPrimaryGap';
 import { isBrigadeReversal, isSupplierLedgerPayment, projectPaymentObjectCost, projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
 import {
   ACCOUNTING_INVOICE_STATUSES,
@@ -74,15 +75,11 @@ export default function AccountingSummaryPanel({
     () => buildAccountingInvoiceRows(invoices, warehouseInvoiceEstimateControl, { includeControls: false }),
     [invoices, warehouseInvoiceEstimateControl]
   );
-  const checkedPrimaryRows = accountingInvoiceRows.filter(row => row.status !== 'Нет фото');
-  const primaryDocumentGap = totalProjectPaymentsOut > 0 && checkedPrimaryRows.length === 0
-    ? {
-        status: 'Нет первички',
-        label: 'Оплаты без первички',
-        count: outgoingProjectPayments.length,
-        amount: totalProjectPaymentsOut,
-        tab: 'payments',
-      }
+  const gap = paymentPrimaryGap(outgoingProjectPayments, {
+    invoices: accountingInvoiceRows, supplierInvoices, brigadeContracts, ownExpenses,
+  });
+  const primaryDocumentGap = gap
+    ? { ...gap, status: 'Нет первички', label: 'Оплаты без первички', tab: 'payments' }
     : null;
   const invoiceQueueCards = ACCOUNTING_INVOICE_STATUSES
     .map(status => {
