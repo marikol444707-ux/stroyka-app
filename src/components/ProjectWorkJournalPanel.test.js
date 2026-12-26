@@ -84,6 +84,7 @@ describe('ProjectWorkJournalPanel object identity', () => {
     })} />);
 
     expect(screen.getByText('Свой отчёт')).toBeTruthy();
+    expect(screen.getByText('На проверке: 1')).toBeInTheDocument();
     expect(screen.queryByText('Чужой отчёт')).toBeNull();
     expect(screen.queryByText('Старый без номера')).toBeNull();
     expect(screen.queryByText('Чужая компания')).toBeNull();
@@ -205,4 +206,23 @@ describe('leadership review of master reports', () => {
     render(<ProjectWorkJournalPanel {...buildProps('', {canConfirm: roles.isProrab()})}/>);
     expect(screen.queryByTitle('Принять (можно пересчитать)')).not.toBeInTheDocument();
   });
+});
+
+test('shows the pending count from loaded journal rows, not the filtered list or a server total', () => {
+  const common = {project:'Лицей', date:'2026-07-11', masterName:'Мастер', quantity:1, unit:'м2'};
+  render(<ProjectWorkJournalPanel {...buildProps('', {
+    workJournal: [
+      {...common, id:1, description:'Ожидает проверки', status:'На проверке'},
+      {...common, id:2, description:'Автоматическая запись', status:'Автоматически из сметы'},
+      {...common, id:3, description:'Без статуса'},
+      {...common, id:4, description:'Подтверждённая запись', status:'Подтверждено'},
+      {...common, id:5, description:'Отклонённая запись', status:'Отклонено'},
+      {...common, id:6, project:'Другой объект', status:'На проверке'},
+    ],
+    listSearch:'не найдено', matchSearch:() => false,
+    relatedJournals:<span>Связанные журналы</span>,
+  })}/>);
+  expect(screen.getByText('На проверке: 3')).toBeInTheDocument();
+  expect(screen.getByText(/в загруженных записях \(5\)/)).toBeInTheDocument();
+  expect(screen.getByText('Связанные журналы')).toBeInTheDocument();
 });
