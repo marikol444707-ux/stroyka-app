@@ -1,0 +1,95 @@
+.project-nav[data-director] {
+  --nav-bg:#fff;
+  --nav-ink:#1c4037;
+  --nav-edge:#c9dfd8;
+  --nav-active:#006d52;
+  --nav-tint:#e0f4ed;
+  --nav-on-active:#fff;
+  min-width:0;
+}
+html[data-theme="dark"] .project-nav[data-director] {
+  --nav-bg:#152d29;
+  --nav-ink:#e1f4ee;
+  --nav-edge:#395c52;
+  --nav-active:#7de6c7;
+  --nav-tint:#22473f;
+  --nav-on-active:#0b3026;
+}
+.project-nav[data-director] button,
+.project-tab-picker select {
+  border:1px solid var(--nav-edge);
+  background:var(--nav-bg);
+  color:var(--nav-ink);
+  font:inherit;
+  font-size:14px;
+  cursor:pointer;
+  border-radius:12px;
+  min-height:44px;
+}
+.project-nav[data-director] .project-nav-groups button {
+  display:flex;
+  gap:8px;
+  justify-content:center;
+  align-items:center;
+  font-weight:600;
+  min-height:60px;
+  padding:8px 4px;
+}
+.project-nav[data-director] button:hover { background:var(--nav-tint); }
+.project-nav[data-director] button[aria-pressed="true"] {
+  color:var(--nav-on-active);
+  background:var(--nav-active);
+  border-color:var(--nav-active);
+  font-weight:700;
+}
+.project-nav[data-director] button:focus-visible,
+.project-tab-picker select:focus-visible {
+  outline:3px solid var(--nav-active);
+  outline-offset:2px;
+}
+.project-nav[data-director] .project-nav-tabs { display:flex; gap:6px; flex-wrap:wrap; }
+.project-nav[data-director] .project-nav-tabs button { padding:6px 12px; border-radius:22px; }
+.project-tab-picker { display:none; }
+@container (max-width:760px) {
+  .project-nav[data-director] .project-nav-groups button {
+    flex-direction:column;
+    gap:4px;
+    font-size:13px;
+  }
+  .project-nav[data-director] .project-nav-tabs { display:none; }
+  .project-tab-picker {
+    position:relative;
+    display:block;
+    color:var(--nav-ink);
+  }
+  .project-tab-picker span {
+    position:absolute;
+    top:7px;
+    left:14px;
+    font-size:12px;
+    line-height:16px;
+    pointer-events:none;
+  }
+  .project-tab-picker select {
+    appearance:none;
+    box-sizing:border-box;
+    min-width:0;
+    width:100%;
+    min-height:54px;
+    padding:23px 34px 7px 13px;
+    font-size:16px;
+    font-weight:600;
+    text-overflow:ellipsis;
+  }
+  .project-tab-picker svg {
+    position:absolute;
+    top:50%;
+    right:12px;
+    transform:translateY(-50%);
+    pointer-events:none;
+  }
+}
+@container (max-width:310px) {
+  .project-nav[data-director] .project-nav-groups > button:nth-child(n) { grid-column:span 3; }
+  .project-nav[data-director] .project-nav-groups > button:last-child { grid-column:1 / -1; flex-direction:row; }
+}
