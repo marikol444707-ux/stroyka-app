@@ -356,6 +356,49 @@ def assigned_object_reader(current_user, company_context):
     return user
 
 
+def assigned_supply_request_filter(cur, actor, name_column="project"):
+    """Prefer project_id on supply rows; fall back to the project name on older schemas."""
+    if supply_requests_have_project_id(cur):
+        return assigned_project_row_filter(actor, name_column=name_column)
+    names = _assigned_projects(actor)
+    if not names:
+        return "FALSE", []
+    text = str(name_column or "").strip()
+    if not text or not text.replace("_", "").replace(".", "").isalnum():
+        raise ValueError("Invalid project column")
+    return f"{text} = ANY(%s)", [names]
+
+
+def supply_requests_have_project_id(cur):
+    """Older supply schemas may still identify a request only by project name."""
+    cur.execute(
+        """SELECT 1 FROM information_schema.columns
+            WHERE table_schema = ANY(current_schemas(false))
+              AND table_name='supply_requests' AND column_name='project_id'""",
+        (),
+    )
+    return bool(cur.fetchone())
+
+
+def supply_request_project_id(cur, request_id):
+    """Read a stored request project id when the column exists; older schemas stay name-only."""
+    request_id = _positive_int(request_id)
+    if not request_id:
+        return None
+    cur.execute(
+        """SELECT 1 FROM information_schema.columns
+            WHERE table_schema = ANY(current_schemas(false))
+              AND table_name='supply_requests' AND column_name='project_id'"""
+    )
+    if not cur.fetchone():
+        return None
+    cur.execute("SELECT project_id FROM supply_requests WHERE id=%s", (request_id,))
+    row = cur.fetchone()
+    if not row:
+        return None
+    return _positive_int(row.get("project_id") if isinstance(row, dict) else row[0])
+
+
 def require_assigned_supply_object(user, project_name, names_of, project_id=None):
     """Supply and warehouse reach only objects named on the selected membership."""
     if str((user or {}).get("role") or "") not in ASSIGNED_OBJECT_ROLES:

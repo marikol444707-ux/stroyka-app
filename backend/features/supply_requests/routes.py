@@ -382,11 +382,11 @@ def register_supply_request_read_module(app, deps):
             except ModuleNotFoundError:
                 from features.project_access.service import assigned_object_reader
             try:
-                from backend.features.project_access.service import assigned_project_row_filter
+                from backend.features.project_access.service import assigned_supply_request_filter
             except ModuleNotFoundError:
-                from features.project_access.service import assigned_project_row_filter
-            project_sql, project_params = assigned_project_row_filter(
-                assigned_object_reader(current_user, company_context),
+                from features.project_access.service import assigned_supply_request_filter
+            project_sql, project_params = assigned_supply_request_filter(
+                cur, assigned_object_reader(current_user, company_context),
             )
             project_filter_sql = " AND FALSE" if project_sql == "FALSE" else " AND " + project_sql
             cur.execute(
@@ -426,10 +426,10 @@ def register_supply_request_read_module(app, deps):
             params = [current_user.get("id"), current_user.get("name") or ""]
             if projects:
                 try:
-                    from backend.features.project_access.service import assigned_project_row_filter
+                    from backend.features.project_access.service import assigned_supply_request_filter
                 except ModuleNotFoundError:
-                    from features.project_access.service import assigned_project_row_filter
-                project_sql, project_params = assigned_project_row_filter(current_user)
+                    from features.project_access.service import assigned_supply_request_filter
+                project_sql, project_params = assigned_supply_request_filter(cur, current_user)
                 if project_sql != "FALSE":
                     clauses.append(project_sql)
                     params.extend(project_params)

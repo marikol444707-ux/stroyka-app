@@ -10,6 +10,7 @@ from backend.features.project_access.service import (
     require_project_write_actor,
     apply_resolved_assigned_projects,
     assigned_project_row_filter,
+    assigned_supply_request_filter,
     resolve_assigned_project_names,
     resolve_project_parent,
 )
@@ -281,6 +282,16 @@ class ProjectAccessTests(unittest.TestCase):
             or (row["project_id"] is None and row["project"] in row_params[1])
         ]
         self.assertEqual(visible_rows, [1, 3])
+
+        legacy = FakeCursor(one=None)
+        legacy_sql, legacy_params = assigned_supply_request_filter(legacy, actor)
+        self.assertEqual(legacy_sql, "project = ANY(%s)")
+        self.assertEqual(legacy_params, [["Лицей"]])
+
+        current = FakeCursor(one={"exists": 1})
+        current_sql, current_params = assigned_supply_request_filter(current, actor)
+        self.assertIn("project_id = ANY(%s)", current_sql)
+        self.assertEqual(current_params, [[5], ["Лицей"]])
 
     def test_parent_access_accepts_numeric_assignment(self):
         project = {"id": 17, "companyId": 4, "name": "Лицей"}

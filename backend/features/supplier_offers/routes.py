@@ -176,10 +176,10 @@ def register_supplier_offers_module(app, deps):
                         if not projects:
                             continue
                         try:
-                            from backend.features.project_access.service import assigned_project_row_filter
+                            from backend.features.project_access.service import assigned_supply_request_filter
                         except ModuleNotFoundError:
-                            from features.project_access.service import assigned_project_row_filter
-                        project_sql, project_params = assigned_project_row_filter(actor)
+                            from features.project_access.service import assigned_supply_request_filter
+                        project_sql, project_params = assigned_supply_request_filter(cur, actor)
                         if project_sql == "FALSE":
                             continue
                         package_sql, package_params = package_access_filter(actor) if company_role == "прораб" else ("", [])
@@ -238,7 +238,7 @@ def register_supplier_offers_module(app, deps):
         _ensure_supplier_offer_events_table(cur)
         cur.execute("""
             SELECT o.id, o.supplier_id, o.company_id, o.request_id,
-                   r.company_id AS request_company_id, r.project, r.project_id
+                   r.company_id AS request_company_id, r.project
               FROM supplier_offers o
               LEFT JOIN supply_requests r ON r.id=o.request_id
              WHERE o.id=%s
@@ -276,8 +276,13 @@ def register_supplier_offers_module(app, deps):
                 )
                 if offer.get("project"):
                     require_project_or_warehouse_access(effective_user, offer.get("project") or "")
+                    try:
+                        from backend.features.project_access.service import supply_request_project_id
+                    except ModuleNotFoundError:
+                        from features.project_access.service import supply_request_project_id
                     require_assigned_supply_object(
-                        effective_user, offer.get("project") or "", user_project_names, offer.get("project_id"),
+                        effective_user, offer.get("project") or "", user_project_names,
+                        supply_request_project_id(cur, offer.get("request_id")),
                     )
             except Exception:
                 cur.close(); conn.close()
@@ -508,7 +513,7 @@ def register_supplier_offers_module(app, deps):
             action = data.get('action')
             cur.execute("""
                 SELECT o.id, o.supplier_id, o.request_id, o.company_id, o.party_snapshot_json,
-                       o.status, o.delivery_status, r.company_id AS request_company_id, r.project, r.project_id
+                       o.status, o.delivery_status, r.company_id AS request_company_id, r.project
                 FROM supplier_offers o
                 LEFT JOIN supply_requests r ON r.id=o.request_id
                 WHERE o.id=%s FOR UPDATE OF o
@@ -518,12 +523,16 @@ def register_supplier_offers_module(app, deps):
                 raise HTTPException(status_code=404, detail="КП не найдено")
             if offer_access.get('company_id') != locked_company:
                 raise HTTPException(409, 'Компания КП изменилась. Повторите запрос')
-            cur.execute('SELECT company_id,project,project_id FROM supply_requests WHERE id=%s FOR UPDATE',
+            cur.execute('SELECT company_id,project FROM supply_requests WHERE id=%s FOR UPDATE',
                         (offer_access['request_id'],))
             request_scope = cur.fetchone()
             offer_access['request_company_id'] = request_scope['company_id'] if request_scope else None
             offer_access['project'] = request_scope['project'] if request_scope else None
-            offer_access['project_id'] = request_scope['project_id'] if request_scope else None
+            try:
+                from backend.features.project_access.service import supply_request_project_id
+            except ModuleNotFoundError:
+                from features.project_access.service import supply_request_project_id
+            offer_access['project_id'] = supply_request_project_id(cur, offer_access.get('request_id'))
             role = _current_user.get("role")
             actor_user = _current_user
             if role == "поставщик":
