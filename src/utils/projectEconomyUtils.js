@@ -41,8 +41,8 @@ export const closedAmount = project => {
 
 const performedAmount = project => {
   const summary=project.estimateSummary;
-  if (summary?.source && summary.source!=='confirmed') return null;
-  return summary?.source==='confirmed' ? (Number.isFinite(summary.done) ? summary.done : null) : closedAmount(project);
+  // signedActSummary describes performer settlements, not customer revenue.
+  return summary?.source === 'confirmed' && Number.isFinite(summary.done) ? summary.done : null;
 };
 
 const profitAfterExpenses = (earned, expenses) => (
@@ -187,13 +187,13 @@ export const buildProjectEconomy = ({
   const pendingWorks = projectWorks.filter(work => !work.status || work.status === 'На проверке' || work.status === 'Автоматически из сметы');
   const executionConfirmed = confirmedWorks.reduce((sum, work) => sum + workExecutionTotalValue(work), 0);
   const executionPending = pendingWorks.reduce((sum, work) => sum + workExecutionTotalValue(work), 0);
-  const customerClosed = closedAmount(project);
+  const customerClosed = performedAmount(project);
   const legacyWorkCost = Math.max(0, Number(spent.works || 0) - executionConfirmed);
   const otherCost = Number(spent.other || 0) + Number(spent.unexpected || 0);
   const currentCost = executionConfirmed + legacyWorkCost + Number(spent.materials || 0) + otherCost;
   const forecastCost = executionConfirmed + executionPending + legacyWorkCost + Number(spent.materials || 0) + otherCost;
-  const performed = performedAmount(project);
-  const marginClosed = profitAfterExpenses(performed, spent.total ?? currentCost);
+
+  const marginClosed = profitAfterExpenses(customerClosed, spent.total ?? currentCost);
 
   return {
     customerPlan: Number(planDone.plan || 0),
@@ -211,7 +211,7 @@ export const buildProjectEconomy = ({
     materialCost: Number(spent.materials || 0),
     otherCost,
     marginClosed,
-    marginClosedPct: performed===null ? null : performed > 0 ? (marginClosed / performed) * 100 : 0,
+    marginClosedPct: customerClosed===null ? null : customerClosed > 0 ? (marginClosed / customerClosed) * 100 : 0,
     marginForecast: Number(planDone.plan || 0) - forecastCost,
   };
 };

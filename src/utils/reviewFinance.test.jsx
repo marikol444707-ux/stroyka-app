@@ -9,7 +9,7 @@ const project={id:4,companyId:2,name:'Test',budget:0};
 const estimate={id:8,companyId:2,projectId:4,projectName:'Test',status:'Активная',smetaType:'Заказчик',
   sectionsLoaded:true,sections:[{items:[{type:'work',quantity:100,priceWork:33.33,name:'Row',doneQuantity:99}]}]};
 test('один расчёт бюджета, затрат и прибыли',()=>{
-  expect(portfolioTotals([{...project,signedActSummary:{count:1,total:3333}}],[estimate],()=>({works:33.33})))
+  expect(portfolioTotals([{...project,estimateSummary:{source:'confirmed',done:3333},signedActSummary:{count:1,total:3333}}],[estimate],()=>({works:33.33})))
     .toEqual({budget:3333,expenses:33.33,closed:3333,profit:3299.67});
 });
 test('на прогресс влияет только подтверждённый журнал',()=>{
