@@ -81,22 +81,32 @@ export default function WarehouseHistoryPanel({
       }}>Отменить списание</button>);
 
   const [visibleRows, setVisibleRows] = React.useState(isMobile ? 40 : 100);
-  const [mobileTypeFilter, setMobileTypeFilter] = React.useState('all');
+  const [typeFilter, setTypeFilter] = React.useState('all');
+  const [projectFilter, setProjectFilter] = React.useState('');
+  const projects = React.useMemo(() => (
+    [...new Set((history || []).map(item => item.project || ''))].sort((a,b) => a.localeCompare(b, 'ru'))
+  ), [history]);
+  React.useLayoutEffect(() => {
+    setProjectFilter('');
+    setTypeFilter('all');
+  }, [companyId, user?.id, companyContext?.mode]);
   const rowsStep = isMobile ? 40 : 100;
   const searchedRows = React.useMemo(
-    () => (history || []).filter(item => matchSearch(listSearch, item.material, item.project, item.type, movementLabel(item))),
-    [history, listSearch, matchSearch],
+    () => (history || []).filter(item =>
+      (!projectFilter || projectFilter === '#' + (item.project || '')) &&
+      matchSearch(listSearch, item.material, item.project, item.type, movementLabel(item), item.issuedBy, item.issuedTo)),
+    [history, listSearch, matchSearch, projectFilter],
   );
   const rows = React.useMemo(() => (
     searchedRows.filter(item => {
-      if (mobileTypeFilter === 'income') return incoming(item);
-      if (mobileTypeFilter === 'outcome') return !incoming(item);
+      if (typeFilter === 'income') return incoming(item);
+      if (typeFilter === 'outcome') return !incoming(item);
       return true;
     })
-  ), [searchedRows, mobileTypeFilter]);
+  ), [searchedRows, typeFilter]);
   const displayedRows = rows.slice(0, visibleRows);
   const hiddenRows = Math.max(0, rows.length - displayedRows.length);
-  const mobileStats = React.useMemo(() => {
+  const stats = React.useMemo(() => {
     const income = searchedRows.filter(item => incoming(item)).length;
     const outcome = searchedRows.length - income;
     const projects = new Set(searchedRows.map(item => item.project || 'Без объекта'));
@@ -119,16 +129,17 @@ export default function WarehouseHistoryPanel({
 
   React.useEffect(() => {
     setVisibleRows(isMobile ? 40 : 100);
-  }, [isMobile, listSearch, history?.length, mobileTypeFilter]);
+  }, [isMobile, listSearch, history?.length, typeFilter, projectFilter]);
 
   const typeFilterButton = (value, label, count) => (
     <button
       type="button"
-      onClick={() => setMobileTypeFilter(value)}
+      aria-pressed={typeFilter === value}
+      onClick={() => setTypeFilter(value)}
       style={{
-        border: '1.5px solid ' + (mobileTypeFilter === value ? C.accent : C.border),
-        backgroundColor: mobileTypeFilter === value ? C.accent : C.bgWhite,
-        color: mobileTypeFilter === value ? 'white' : C.text,
+        border: '1.5px solid ' + (typeFilter === value ? C.accent : C.border),
+        backgroundColor: typeFilter === value ? C.accent : C.bgWhite,
+        color: typeFilter === value ? 'white' : C.text,
         borderRadius: '999px',
         padding: '8px 10px',
         fontSize: '12px',
@@ -148,7 +159,7 @@ export default function WarehouseHistoryPanel({
     <>{message && <p role="status">{message}</p>}<div>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',flexWrap:'wrap',marginBottom:'15px'}}>
         <b style={{color:C.text,fontSize:'15px',fontWeight:'700'}}>История движения</b>
-        <button onClick={() => exportToExcel((history || []).map(item => ({
+        <button type="button" disabled={!rows.length} onClick={() => exportToExcel(rows.map(item => ({
           Материал:item.material,
           Тип:movementLabel(item),
           Количество:item.quantity,
@@ -157,6 +168,31 @@ export default function WarehouseHistoryPanel({
           Кому:item.issuedTo||'',
           Ответственный:item.issuedBy||'',
         })), 'История_склада')} style={{...btnG,...(isMobile ? {width:'100%',justifyContent:'center'} : {})}}><Download size={14}/>Excel</button>
+      </div>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:10}}>
+        <select aria-label="Объект движения" value={projectFilter} onChange={event => setProjectFilter(event.target.value)}
+          style={{flex:'1 1 180px',minWidth:0,padding:9,borderRadius:10,border:'1px solid '+C.border,background:C.bgWhite,color:C.text}}>
+          <option value="">Все объекты</option>
+          {projectFilter && !projects.includes(projectFilter.slice(1)) && (
+            <option value={projectFilter}>{projectFilter.slice(1) || 'Без объекта'} (нет движений)</option>
+          )}
+          {projects.map(name => <option key={name} value={'#' + name}>{name || 'Без объекта'}</option>)}
+        </select>
+        {typeof setListSearch === 'function' && (
+          <div style={{position:'relative',flex:'2 1 250px',minWidth:0}}>
+            <Search size={14} style={{position:'absolute',left:11,top:'50%',transform:'translateY(-50%)',color:C.textMuted}}/>
+            <input type="search" aria-label="Поиск по материалу, объекту, типу, ответственному или получателю"
+              value={listSearch || ''} onChange={event => setListSearch(event.target.value)}
+              placeholder="Материал, объект, тип или имя"
+              style={{width:'100%',boxSizing:'border-box',border:'1px solid '+C.border,borderRadius:10,
+                backgroundColor:C.bgWhite,color:C.text,padding:'10px 8px 10px 32px',fontSize:13}}/>
+          </div>
+        )}
+      </div>
+      <div style={{display:'flex',flexWrap:'wrap',gap:6,marginBottom:10}}>
+        {typeFilterButton('all', 'Все', searchedRows.length)}
+        {typeFilterButton('income', 'Приход', stats.income)}
+        {typeFilterButton('outcome', 'Расход', stats.outcome)}
       </div>
       {isMobile ? (
         <div style={{display:'grid',gap:'10px'}}>
@@ -168,37 +204,12 @@ export default function WarehouseHistoryPanel({
               </div>
               <div>
                 <span style={{display:'block',color:C.textMuted,fontSize:'10px',fontWeight:800,textTransform:'uppercase'}}>Приход</span>
-                <b style={{display:'block',color:C.success,fontSize:'15px'}}>{mobileStats.income}</b>
+                <b style={{display:'block',color:C.success,fontSize:'15px'}}>{stats.income}</b>
               </div>
               <div>
                 <span style={{display:'block',color:C.textMuted,fontSize:'10px',fontWeight:800,textTransform:'uppercase'}}>Объекты</span>
-                <b style={{display:'block',color:C.text,fontSize:'15px'}}>{mobileStats.projects}</b>
+                <b style={{display:'block',color:C.text,fontSize:'15px'}}>{stats.projects}</b>
               </div>
-            </div>
-            {typeof setListSearch === 'function' && (
-              <div style={{position:'relative'}}>
-                <Search size={14} style={{position:'absolute',left:'11px',top:'50%',transform:'translateY(-50%)',color:C.textMuted}}/>
-                <input
-                  value={listSearch}
-                  onChange={event => setListSearch(event.target.value)}
-                  placeholder="Найти материал, объект или тип"
-                  style={{
-                    width:'100%',
-                    border:'1.5px solid '+C.border,
-                    borderRadius:'12px',
-                    backgroundColor:C.bg,
-                    color:C.text,
-                    padding:'10px 12px 10px 34px',
-                    fontSize:'13px',
-                    outline:'none',
-                  }}
-                />
-              </div>
-            )}
-            <div className="grid-3-mobile-1" style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:'8px'}}>
-              {typeFilterButton('all', 'Все', searchedRows.length)}
-              {typeFilterButton('income', 'Приход', mobileStats.income)}
-              {typeFilterButton('outcome', 'Расход', mobileStats.outcome)}
             </div>
           </div>
           {mobileGroups.map((group, groupIndex) => (
@@ -244,16 +255,12 @@ export default function WarehouseHistoryPanel({
               </div>
             </details>
           ))}
-          {!rows.length && (
-            <div style={{padding:'18px',borderRadius:'12px',backgroundColor:C.bgWhite,border:'1.5px solid '+C.border,color:C.textMuted,textAlign:'center'}}>
-              {searchedRows.length ? 'По выбранному фильтру движений нет' : 'История пуста'}
-            </div>
-          )}
         </div>
       ) : (
+      <div style={{overflowX:'auto'}}>
       <table style={tbl}>
         <thead>
-          <tr><th style={tblH}>Материал</th><th style={tblH}>Тип</th><th style={tblH}>Кол-во</th><th style={tblH}>Проект</th><th style={tblH}>Дата</th><th style={tblH}>Ответственный</th></tr>
+          <tr><th style={tblH}>Материал</th><th style={tblH}>Тип</th><th style={tblH}>Кол-во</th><th style={tblH}>Проект</th><th style={tblH}>Дата</th><th style={tblH}>Кому</th><th style={tblH}>Ответственный</th></tr>
         </thead>
         <tbody>
           {displayedRows.map((item, index) => (
@@ -263,11 +270,18 @@ export default function WarehouseHistoryPanel({
               <td style={tblC}>{item.quantity}</td>
               <td style={tblC}>{item.project}</td>
               <td style={tblC}>{warehouseStamp(item,zone)}</td>
+              <td style={tblC}>{item.issuedTo || '—'}</td>
               <td style={tblC}>{item.issuedBy || '—'}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
+      )}
+      {!rows.length && (
+        <p style={{color:C.textMuted,textAlign:'center'}}>
+          {history?.length ? 'По выбранному фильтру движений нет' : 'История пуста'}
+        </p>
       )}
       {hiddenRows > 0 && (
         <button
