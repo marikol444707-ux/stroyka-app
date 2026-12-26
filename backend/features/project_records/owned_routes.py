@@ -433,6 +433,42 @@ def register_owned_record_routes(app, deps):
             result.append(item)
         return result
 
+    @app.get('/project-documents/{id}/review-history')
+    def review_history(id: int, _current_user: dict = Depends(authenticated), request: Request = None):
+        # Internal project editors only. Decisions contain internal comments;
+        # external cabinets are deliberately not readers of this history.
+        history_roles = tuple(r for r in write_roles if r in (
+            'директор', 'зам_директора', 'главный_инженер', 'прораб', 'сметчик'))
+        scope = deps['record_scope']
+        with scope.transaction(_current_user, request, history_roles) as (cur, actors):
+            if len(actors) != 1 or (request and request.headers.get('x-company-mode') == 'all_companies'):
+                raise HTTPException(404, 'Документ не найден в доступном объекте')
+            where, params = scope.visible(actors, history_roles)
+            cur.execute('''SELECT r.company_id,r.project_id FROM project_documents r
+                JOIN projects p ON p.id=r.project_id AND p.company_id=r.company_id
+                WHERE r.id=%s AND COALESCE(r.sign_status,'')<>'Аннулирован' AND ''' + where,
+                (id, *params))
+            owner = cur.fetchone()
+            if not owner:
+                raise HTTPException(404, 'Документ не найден в доступном объекте')
+            company_id, project_id = owner
+            cur.execute("SELECT to_regclass('public.project_document_reviews')")
+            exists = cur.fetchone()
+            if not exists or not exists[0]:
+                return {'available': False, 'companyId': company_id, 'projectId': project_id, 'documentId': id, 'events': []}
+            cur.execute('''SELECT id,content_version,actor_id,actor_role,decision,reason,assignee_id,due_at,created_at
+                FROM project_document_reviews
+                WHERE company_id=%s AND project_id=%s AND document_id=%s ORDER BY id DESC''',
+                (company_id, project_id, id))
+            events = []
+            for row in cur.fetchall():
+                event = dict(zip(('id','contentVersion','actorId','actorRole','decision','reason',
+                                  'assigneeId','dueAt','createdAt'), row))
+                event['dueAt'] = str(event['dueAt']) if event['dueAt'] else ''
+                event['createdAt'] = event['createdAt'].isoformat() if event['createdAt'] else ''
+                events.append(event)
+            return {'available': True, 'companyId': company_id, 'projectId': project_id, 'documentId': id, 'events': events}
+
     @app.post('/project-documents/{id}/submit')
     def submit_document(id: int, data: dict = None, _current_user: dict = Depends(authenticated), request: Request = None):
         scope = deps['record_scope']

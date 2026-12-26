@@ -6419,6 +6419,19 @@
         }
       ],
       "methods": [
+        "GET"
+      ],
+      "path": "/project-documents/{id}/review-history"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "_current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "POST"
       ],
       "path": "/project-documents/{id}/submit"
