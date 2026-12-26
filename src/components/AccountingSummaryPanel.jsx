@@ -1,5 +1,5 @@
 import {signedPiecework} from '../utils/signedPiecework';
-import {portfolioTotals,expenseBasis} from '../utils/projectEconomyUtils';
+import {companyExpenseSummary,portfolioTotals,expenseBasis} from '../utils/projectEconomyUtils';
 import React from 'react';
 import { paymentPrimaryGap } from '../utils/paymentPrimaryGap';
 import { isBrigadeReversal, isSupplierLedgerPayment, projectPaymentObjectCost, projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
@@ -65,7 +65,10 @@ export default function AccountingSummaryPanel({
   warehouseInvoiceEstimateControl,
   setAccountingTab,
 }) {
-  const activeProjectsCount = (projects || []).filter(project => project.status === 'В работе').length;
+  const portfolio = (projects || []).filter(project => !project.archived && (
+    !Number(selectedCompanyId) || Number(project.companyId ?? project.company_id) === Number(selectedCompanyId)
+  ));
+  const activeProjectsCount = portfolio.filter(project => project.status === 'В работе').length;
 
   const payments = journalRows(projectPayments, selectedCompanyId);
   const paidReceipts = new Set();
@@ -107,7 +110,8 @@ export default function AccountingSummaryPanel({
     if (key) paidReceipts.add(key);
     visibleReimbursedOwnExpenses += Number(expense.amount || 0);
   }
-  const directObjectExpenses = (manualExpenses || [])
+  const {direct, overhead} = companyExpenseSummary(portfolio, manualExpenses, ownExpenses, selectedCompanyId);
+  const directObjectExpenses = expByCategory ? direct : (manualExpenses || [])
     .filter(expense => !expense.ownExpenseId && expense.source !== 'own_expense')
     .reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
   const reports = (expenseReports || []).filter(r=>Number(selectedCompanyId)>0 &&
@@ -120,10 +124,18 @@ export default function AccountingSummaryPanel({
   const ledger = signedPiecework(selectedCompanyId,staff,interimActs,piecework);
   const totalPiecework = [...ledger.rows,...ledger.journal].reduce((sum, row) => sum + Number(row.total || 0), 0);
   const {hasSuppliers, hasBrigades, suppliers, brigades} = projectPaymentsOutByPurpose;
-  const totals=portfolioTotals((projects||[]).filter(p=>!p.archived),estimatesList,expByCategory||(()=>({})));
+  const totals=portfolioTotals(portfolio,estimatesList,expByCategory||(()=>({})));
   const totalBudget=totals.budget;
-  const totalExpenses=expByCategory ? totals.expenses : totalAccountable + totalProjectPaymentsOut + directObjectExpenses;
-  const netProfit=expByCategory ? totals.profit : totalPayIn-totalExpenses;
+  const showResults = (isLeadership || showCompanyResult) && canSeeProfit;
+  const totalExpenses = expByCategory
+    ? roundKopecks(totals.expenses + (showResults ? overhead : 0))
+    : totalAccountable + totalProjectPaymentsOut + directObjectExpenses;
+  const netProfit = !expByCategory ? totalPayIn - totalExpenses
+    : totals.profit === null ? null : roundKopecks(totals.profit - overhead);
+  const resultCard = (label, value, hint) => ({
+    label, hint, value: value === null ? 'Нужна сверка выполнения' : formatRub(value),
+    color: value === null ? C.warning : value >= 0 ? C.success : C.danger,
+  });
   const accountingInvoiceRows = React.useMemo(
     () => buildAccountingInvoiceRows(invoices, warehouseInvoiceEstimateControl, { includeControls: false }),
     [invoices, warehouseInvoiceEstimateControl]
@@ -145,7 +157,7 @@ export default function AccountingSummaryPanel({
   if (primaryDocumentGap) invoiceQueueCards.unshift(primaryDocumentGap);
 
   const cards = [
-    { label: 'Активных проектов', value: activeProjectsCount + ' из ' + (projects || []).length, color: C.accent },
+    { label: 'Активных проектов', value: activeProjectsCount + ' из ' + portfolio.length, color: C.accent },
     { label: 'Общий бюджет', value: formatRub(totalBudget), color: C.text },
     ...(expByCategory && isLeadership && canSeeProfit ? [{label:'По актам исполнителей', value: totals.closed===null ? 'Нужна сверка' : formatRub(totals.closed),color:C.success}] : []),
     { label: 'Поступило от заказчиков', value: formatRub(totalPayIn), color: C.success },
@@ -162,8 +174,15 @@ export default function AccountingSummaryPanel({
       {label:'Остаток по авансовым отчётам',value:formatRub(reportBalance),color:C.textSec},
     ] : []),
     { label: 'Выдано через подотчёт', value: formatRub(totalAccountable), color: C.warning },
+    ...(expByCategory && showResults ? [
+      {label: 'Расходы по объектам', value: formatRub(totals.expenses), color: C.danger},
+      resultCard('Результат объектов', totals.profit, 'Подтверждённое выполнение за вычетом затрат объектов'),
+      {label: 'Расходы без объекта', value: formatRub(overhead), color: C.danger,
+        hint: 'Прямые расходы компании и возмещённые чеки без объекта'},
+    ] : []),
     ...(isLeadership || showCompanyResult ? [{ label: isLeadership && !canSeeProfit ? 'Доступные расходы' : 'Всего расходов', value: formatRub(totalExpenses), color: C.danger }] : []),
-    ...((isLeadership && canSeeProfit) || (showCompanyResult && canSeeProfit) ? [{ label: 'Чистая прибыль', value: netProfit===null ? 'Нужна сверка выполнения' : formatRub(netProfit), color: netProfit >= 0 ? C.success : C.danger }] : []),
+    ...(showResults ? [resultCard('Чистая прибыль', netProfit,
+      expByCategory ? 'Результат компании после расходов без объекта' : null)] : []),
     ...(canSeeProfit ? [{ label: 'Зарплата-сделка (начислено)', value: formatRub(totalPiecework), color: C.textSec }] : []),
   ];
 
