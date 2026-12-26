@@ -10,6 +10,17 @@ import { isBrigadeReversal, isSupplierLedgerPayment, projectPaymentObjectCost, p
 import { accountableBalance, accountableOutflow, formatRub } from '../utils/formatMoney';
 import { supplierInvoiceSettlement } from '../utils/supplierInvoiceSettlement';
 
+function accountableTotals(payments) {
+  const issues = payments.filter(payment => payment.paymentKind === 'expense');
+  if (!issues.length) return null;
+  const sum = getAmount => issues.reduce((total, row) => total + Math.round(getAmount(row) * 100), 0) / 100;
+  return {
+    outflow: sum(accountableOutflow),
+    spent: sum(row => Number(row.spentAmount || 0)),
+    balance: sum(accountableBalance),
+  };
+}
+
 export default function AccountingPaymentsPanel({
   C,
   card,
@@ -201,15 +212,18 @@ export default function AccountingPaymentsPanel({
   const paymentRows = () => visibleProjects.flatMap(key => {
     const {companyLabel, projectName} = projectIdentities[key];
     const group = allMovesByProject[key];
-    const line = (row, kind, note, incoming, outgoing, debt) =>
-      [companyLabel, projectName, row.date || row.invoiceDate || row.periodEnd, kind, row.id, note, incoming, outgoing, debt];
+    const line = (row, kind, note, incoming, outgoing, debt, spent, balance) =>
+      [companyLabel, projectName, row.date || row.invoiceDate || row.periodEnd, kind, row.id, note, incoming, outgoing, debt, spent, balance];
     return [
       ...group.incoming.map(p => line(p, p._amountIn < 0 ? 'Сторно поступления' : 'Поступление', p.note, p._amountIn)),
       ...group.projectOut.map(p => line(p, isBrigadeReversal(p) ? 'Сторно выплаты бригаде' : 'Выплата', (p.note||'')+receiptLabel(p), null, p._amountOut)),
       ...(group.manualExp || []).map(p => line(p, 'Прямой расход', p.note || p.category, null, p.amount)),
-      ...group.accountable.map(p => line(p, p.paymentKind === 'salary_advance' ? 'Зарплатный аванс' : 'Под отчёт',
-        p.givenTo + (p.returnedAmount > 0 ? ' · выдано ' + formatRub(p.amount) + ' · возврат ' + formatRub(p.returnedAmount) : ''),
-        null, accountableOutflow(p))),
+      ...group.accountable.map(p => line(p, p.paymentKind === 'salary_advance' ? 'Зарплатный аванс' :
+        p.paymentKind === 'expense' ? 'Под отчёт' : 'Выдача без уточнения',
+        (p.givenTo || '—') + (p.returnedAmount > 0 ? ' · выдано ' + formatRub(p.amount) + ' · возврат ' + formatRub(p.returnedAmount) : ''),
+        null, accountableOutflow(p), null,
+        p.paymentKind === 'expense' ? Number(p.spentAmount || 0) : null,
+        p.paymentKind === 'expense' ? accountableBalance(p) : null)),
       ...group.supplierInv.map(p => line(p, 'Счёт поставщика', p.supplierName, null, null, supplierInvoiceSettlement(p).debt)),
       ...group.actsPaid.map(p => line(p, 'Акт', p.masterName, null, null, actRemaining(p))),
     ];
@@ -225,7 +239,8 @@ export default function AccountingPaymentsPanel({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', flexWrap: 'wrap', gap: '10px' }}>
         <b style={{ color: C.text, fontSize: '15px', fontWeight: '700' }}>💸 Платежи по объектам</b>
         <RegistryExcel csv style={btnG} title="Платежи" moneyFrom={6} disabled={!visibleProjects.length}
-          columns={['Компания','Объект','Дата','Операция','Номер записи','Назначение','Поступило, ₽','В расходах объекта, ₽','Долг, ₽']} rows={paymentRows}/>
+          columns={['Компания','Объект','Дата','Операция','Номер записи','Назначение','Поступило, ₽','Выплаты и прямые расходы, ₽','Долг, ₽',
+            'Потрачено из подотчёта, ₽','Остаток подотчёта, ₽']} rows={paymentRows}/>
         <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
             onClick={() => setShowIncomingPaymentForm(true)}
@@ -275,7 +290,7 @@ export default function AccountingPaymentsPanel({
               <b style={{ color: C.success, fontSize: '15px' }}>{formatRub(totalIncoming)}</b>
             </div>
             <div style={{ ...card, padding: '12px', backgroundColor: C.dangerLight, border: '1.5px solid ' + C.dangerBorder }}>
-              <p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px' }}>Расходов оплачено</p>
+              <p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px' }}>Выплаты и прямые расходы</p>
               <b style={{ color: C.danger, fontSize: '15px' }}>{formatRub(totalOutgoing)}</b>
             </div>
             {totalSupplyDebt > 0 && (
@@ -307,6 +322,7 @@ export default function AccountingPaymentsPanel({
             const identity = projectIdentities[projectName];
             const isOpen = expandedProject === 'pay-' + projectName;
             const balance = group.totalIn - group.totalOut;
+            const reported = accountableTotals(group.accountable);
 
             return (
               <div key={projectName} style={{ ...card, marginBottom: '8px', borderLeft: '3px solid ' + (balance >= 0 ? C.success : C.danger) }}>
@@ -338,6 +354,13 @@ export default function AccountingPaymentsPanel({
                       {group.supplyDebt > 0 && <><span style={{ color: C.warning }}> · ⚠️ долг постав. {formatRub(group.supplyDebt)}</span></>}
                       {group.actsDebt > 0 && <><span style={{ color: C.warning }}> · ⚠️ долг мастерам {formatRub(group.actsDebt)}</span></>}
                     </p>
+                    {reported && (
+                      <p style={{ color: C.textSec, margin: '4px 0', fontSize: '12px' }}>
+                        Отток по подотчёту <b>{formatRub(reported.outflow)}</b>
+                        {' · '}Потрачено <b>{formatRub(reported.spent)}</b>
+                        {' · '}Остаток <b>{formatRub(reported.balance)}</b>
+                      </p>
+                    )}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <b style={{ color: balance >= 0 ? C.success : C.danger, fontSize: '15px' }}>
@@ -460,10 +483,11 @@ export default function AccountingPaymentsPanel({
                           <div key={payment.id} style={{ padding: '4px 10px', color: C.textSec, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', borderBottom: '1px dashed ' + C.border }}>
                             <span>{(payment.givenTo || '—') + ' · ' + (payment.date || '') + (payment.purpose ? ' · ' + payment.purpose : '')}</span>
                             <div>
-                              <b style={{ color: C.warning }}>{formatRub(accountableOutflow(payment))}</b>
+                              <b style={{ color: C.warning }}>Отток {formatRub(accountableOutflow(payment))}</b>
                               {payment.returnedAmount > 0 && <div>Выдано {formatRub(payment.amount)} · возврат {formatRub(payment.returnedAmount)}</div>}
                               {payment.paymentKind === 'salary_advance' && <div>Зарплатный аванс</div>}
                               {payment.paymentKind === 'expense' && <>
+                                <div>Потрачено {formatRub(payment.spentAmount || 0)}</div>
                                 <div>Остаток {formatRub(accountableBalance(payment))}</div>
                                 {setReportingPayment && companyContext.mode === 'company' &&
                                   Number(payment.companyId) === Number(companyContext.selectedCompanyId) &&

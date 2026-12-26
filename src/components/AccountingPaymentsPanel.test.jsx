@@ -93,7 +93,7 @@ test('wagon delivery reimbursement linked to the direct expense is subtracted on
   const group = screen.getByRole('button', { name: /Строй А/ });
   expect(group).toHaveTextContent('Поступило: 0,00 ₽ · Оплачено: 15 000,00 ₽');
   expect(group).toHaveTextContent('-15 000,00 ₽');
-  expect(screen.getByText('Расходов оплачено').parentElement).toHaveTextContent('15 000,00 ₽');
+  expect(screen.getByText('Выплаты и прямые расходы').parentElement).toHaveTextContent('15 000,00 ₽');
   fireEvent.click(group);
   expect(screen.getByText(/Доставка лесов и вагона/)).toBeInTheDocument();
   expect(screen.getByText(/погашение долга, уже в расходе объекта/)).toBeInTheDocument();
