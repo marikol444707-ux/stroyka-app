@@ -781,6 +781,7 @@ export default function ProjectsPage({ ctx }) {
                       projectId={p.id}
                       projectName={p.name}
                       projectCustomerName={p.client}
+                      companyContext={ctx.companyContext}
                       companyId={p.companyId ?? p.company_id ?? ctx.companyContext?.selectedCompanyId}
                       relatedDocuments={[[ctx.contracts,'Договор исполнителя'],[brigadeContracts,'Договор бригады'],
                         [ctx.interimActs,'Акт исполнителя'],[ctx.hiddenActs,'АОСР'],[projectLetters,'Письмо']]
