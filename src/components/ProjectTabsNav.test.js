@@ -102,10 +102,10 @@ test('a group opens the existing first tab and reselecting it preserves the curr
 
 test('keeps a newly selected journal tab inside the scroller on a narrow screen', () => {
   const nav = tab => <ProjectTabsNav C={{}} role="директор" activeProjectTab={tab} />;
-  const { container, rerender, getByText } = render(nav('Журнал ТБ'));
+  const { container, rerender, getByRole } = render(nav('Журнал ТБ'));
   const row = container.querySelector('.project-nav-tabs');
   row.getBoundingClientRect = () => ({ left: 30, right: 290 });
-  getByText('Предписания').getBoundingClientRect = () => ({ left: 210, right: 330 });
+  getByRole('button',{name:'Предписания'}).getBoundingClientRect = () => ({ left: 210, right: 330 });
   rerender(nav('Предписания'));
   expect(row.scrollLeft).toEqual(110);
 });
@@ -160,4 +160,43 @@ test.each(['директор', 'бухгалтер', 'сметчик', 'глав
   expect(screen.getByRole('button', {name:'Общее', pressed:true})).toBeInTheDocument();
   expect(screen.queryByRole('button', {name:'Паспорт'})).not.toBeInTheDocument();
   expect(select).not.toHaveBeenCalled();
+});
+
+test('director can jump to another group in one selection, keeping actual tab IDs', () => {
+  const setTab = jest.fn();
+  const setGroup = jest.fn();
+  const view = tab => <ProjectTabsNav C={{}} role="директор" activeProjectTab={tab}
+    setActiveProjectTab={setTab} setActiveTabGroup={setGroup}/>;
+  const {rerender} = render(view('Паспорт'));
+  const picker = screen.getByRole('combobox', {name:'Перейти к вкладке объекта'});
+  expect(picker).toHaveValue('Общее');
+  expect(within(picker).getAllByRole('option').map(item=>item.value))
+    .toEqual(projectTabGroupsForRole('директор').flatMap(group=>group.tabs));
+  fireEvent.change(picker, {target:{value:'КС-3'}});
+  expect(setGroup).toHaveBeenCalledWith('docs');
+  expect(setTab).toHaveBeenCalledWith('КС-3');
+  rerender(view('КС-3'));
+  expect(picker).toHaveValue('КС-3');
+  fireEvent.change(picker, {target:{value:'КС-3'}});
+  expect(setTab).toHaveBeenCalledTimes(1);
+  fireEvent.change(picker, {target:{value:'Финансы'}});
+  expect(setGroup).toHaveBeenLastCalledWith('finance');
+  expect(setTab).toHaveBeenLastCalledWith('Финансы');
+});
+
+test('direct-link tabs are shown only while active, without adding destinations for other roles', () => {
+  const setTab = jest.fn();
+  const view = (tab,role='директор') => <ProjectTabsNav C={{}} role={role} activeProjectTab={tab}
+    setActiveProjectTab={setTab} setActiveTabGroup={jest.fn()}/>;
+  const {rerender} = render(view('Погода'));
+  expect(screen.getByRole('option',{name:'Погода'})).toBeDisabled();
+  rerender(view('Главный'));
+  expect(screen.getByRole('combobox')).toHaveValue('Производство работ');
+  expect(screen.queryByRole('option',{name:'Погода'})).toBeNull();
+  rerender(view('Неизвестная вкладка'));
+  expect(screen.getByRole('combobox')).toHaveValue('');
+  expect(setTab).not.toHaveBeenCalled();
+  rerender(view('Погода','прораб'));
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(screen.getByRole('button',{name:'Погода',pressed:true})).toBeVisible();
 });
