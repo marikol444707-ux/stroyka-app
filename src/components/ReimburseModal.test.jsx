@@ -249,3 +249,49 @@ test('the workflow keeps only one reimbursement window across ledger updates and
   rerender(view(false, items));
   expect(screen.queryByText(heading)).toBeNull();
 });
+
+describe('FIN-01 · personal receipt and warehouse intake', () => {
+  const originalFetch = global.fetch;
+  const receipt = {id:9,companyId:7,projectId:41,projectName:'Цех',status:'Ожидает',amount:3000};
+  const invoice = {id:8,companyId:7,projectId:41,totalWithVat:3000};
+  const view = (invoices, expense=receipt) => <ReimburseModal showReimburseModal C={{}} roleLabels={{}}
+    expenseCategories={[]} ownExpenses={[expense]} warehouseInvoices={invoices} API="" loadAll={jest.fn()}/>;
+  const approve = () => screen.getByRole('button',{name:'Возместить'});
+  const select = value => fireEvent.change(screen.getByLabelText('Связь для траты 9'),{target:{value}});
+  beforeEach(() => {
+    jest.spyOn(window,'confirm').mockReturnValue(true);
+    global.fetch = jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true})});
+  });
+  afterEach(() => { global.fetch = originalFetch; jest.restoreAllMocks(); });
+
+  it.each([['invoice:8',{linkedWarehouseInvoiceId:8}],['separate',{}]])(
+    'requires an explicit decision before reimbursement (%s)', async (value, fields) => {
+      render(view([invoice,{...invoice,id:12,companyId:9},{...invoice,id:13,projectId:42},
+        {...invoice,id:14,totalWithVat:3000.01},{...invoice,id:15,status:'Аннулирована'}]));
+      expect(screen.getAllByRole('option',{name:/Приход/})).toHaveLength(1);
+      expect(approve()).toBeDisabled();
+      fireEvent.click(approve());
+      expect(global.fetch).not.toHaveBeenCalled();
+      select(value);
+      fireEvent.click(approve());
+      await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({status:'Возмещено', ...fields});
+    });
+
+  it('does not send an invisible selection after the intake disappears', () => {
+    const page = render(view([invoice]));
+    select('invoice:8');
+    page.rerender(view([]));
+    expect(approve()).toBeDisabled();
+    expect(screen.getByText('Выберите заново')).toBeInTheDocument();
+    select('separate');
+    expect(approve()).toBeEnabled();
+  });
+
+  it('keeps a stored link visible even when the invoice is off the loaded page', () => {
+    render(view([],{...receipt,linkedWarehouseInvoiceId:8}));
+    expect(screen.getByText(/Уже учтено · Приход №8/)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(approve()).toBeEnabled();
+  });
+});

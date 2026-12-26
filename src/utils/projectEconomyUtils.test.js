@@ -103,3 +103,18 @@ test('wagon delivery linked to a direct expense is not also kept as the hidden m
   expect(categories.delivery).toBe(15000);
   expect(categories.other).toBe(0);
 });
+
+test.each([true, false])('FIN-01: equal personal receipt linked to intake = %s', linked => {
+  // A linked reimbursement removes the expense mirror. An independent receipt keeps it.
+  const owner = {companyId:7, projectId:8};
+  const categories = projectExpenseCategories({
+    project,
+    materialControlSummaryForProject: () => ({suppliedSum:3000}),
+    manualExpenses: linked ? [] : [
+      {...owner, id:12, source:'own_expense', ownExpenseId:9, amount:3000, category:'other'},
+    ],
+    projectPayments:[{...owner, amount:-3000, ownExpenseId:9, expenseId:linked ? null : 12}],
+  });
+  expect(categories.materials).toBe(3000);
+  expect(Object.values(categories).reduce((total, amount) => total + amount, 0)).toBe(linked ? 3000 : 6000);
+});
