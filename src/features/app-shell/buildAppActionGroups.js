@@ -351,6 +351,7 @@ export function buildAppActionGroups({
     contractRequisitesWarning,
     estimateChangeRowsForDocs,
     estimateWorkNormRequirementRows,
+    estimatesList: appMainState.estimatesList,
     expByCategory,
     generateQR,
     getRoomNetWall,
