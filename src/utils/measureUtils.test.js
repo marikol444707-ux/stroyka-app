@@ -21,6 +21,10 @@ describe('measureUtils', () => {
 
   test('normalizeUnit collapses common estimate units', () => {
     expect(normalizeUnit('100 м2')).toBe('м2');
+    expect(normalizeUnit('1 м2')).toBe('м2');
+    expect(normalizeUnit('1м2')).toBe('м2');
+    expect(normalizeUnit('1 т')).toBe('т');
+    expect(normalizeUnit('1т')).toBe('т');
     expect(normalizeUnit('м²')).toBe('м2');
     expect(normalizeUnit('кв.м')).toBe('м2');
     expect(normalizeUnit('1000 шт')).toBe('шт');

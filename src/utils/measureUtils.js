@@ -26,7 +26,9 @@ export const unglueEstimateUnit = (unit) => {
 export const normalizeUnit = (u) => {
   const unglued = unglueEstimateUnit(u);
   if (unglued) return unglued;
-  const raw = (u || '').toLowerCase().trim().replace(/[²]/g, '2').replace(/[³]/g, '3');
+  const raw = (u || '').toLowerCase().trim().replace(/\u00a0/g, ' ').replace(/[²]/g, '2').replace(/[³]/g, '3');
+  const single = raw.match(/^1\s*(шт\.?|м2|м3|кг|т|л|м)$/);
+  if (single) return single[1].replace(/\.$/, '') === 'шт' ? 'шт' : single[1].replace(/\.$/, '');
   const x = raw.replace(/^\d{2,}\s*/, '').replace(/\s+/g, '');
   if (x.startsWith('м2') || x.startsWith('квм')) return 'м2';
   if (x.startsWith('м3') || x.startsWith('кубм')) return 'м3';
