@@ -15,6 +15,22 @@ it('company roles wait for the selected company before the first cabinet load', 
   await act(async () => {});
   expect(input.loadMobileInitial).toHaveBeenCalledTimes(1);
 });
+it('director in all-companies mode still starts the first cabinet load', async () => {
+  const input = props('директор');
+  input.storageScope = {companyId: null, companyMode: 'all_companies', loading: false, contextReady: true};
+  renderHook(() => useAuthenticatedAppBootstrapEffect(input));
+  await act(async () => {});
+  expect(input.loadMobileInitial).toHaveBeenCalledTimes(1);
+});
+it('company roles wait while company context is still loading', async () => {
+  const input = props('директор');
+  input.storageScope = {companyId: null, companyMode: 'company', loading: true, contextReady: false};
+  const {rerender} = renderHook(next => useAuthenticatedAppBootstrapEffect(next), {initialProps: input});
+  expect(input.loadMobileInitial).not.toHaveBeenCalled();
+  rerender({...input, storageScope: {companyId: null, companyMode: 'all_companies', loading: false, contextReady: true}});
+  await act(async () => {});
+  expect(input.loadMobileInitial).toHaveBeenCalledTimes(1);
+});
 it('a brigadier waits for the company before the first cabinet load', async () => {
   const input = props('бригадир');
   input.storageScope = {companyId: null};

@@ -285,8 +285,15 @@ export function useAuthenticatedAppBootstrapEffect({
       setInitialDataLoaded?.(true);
       return undefined;
     }
+    const companyMode = storageScope?.companyMode || storageScope?.mode || '';
+    const contextLoading = storageScope?.loading === true;
+    const contextReady = storageScope?.contextReady === true;
     const waitsForCompany = user.role !== 'поставщик';
-    if (waitsForCompany && !companyId) return undefined;
+    // Wait only while company context is unresolved. all_companies has no
+    // selectedCompanyId, and a finished empty/error context must still boot.
+    if (waitsForCompany && (contextLoading || (!companyId && companyMode !== 'all_companies' && !contextReady))) {
+      return undefined;
+    }
 
     mobileLoadedScopesRef.current.clear();
     mobileApiRequestsRef.current.clear();
@@ -353,5 +360,5 @@ export function useAuthenticatedAppBootstrapEffect({
       clearInterval(pingInterval);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, storageScope?.companyId]);
+  }, [user, storageScope?.companyId, storageScope?.companyMode, storageScope?.loading, storageScope?.contextReady]);
 }
