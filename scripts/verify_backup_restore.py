@@ -8,8 +8,10 @@ Passwords and the contents of the dump are not written to the log.
 
 from __future__ import annotations
 
+import datetime as dt
 import fcntl
 import gzip
+import json
 import os
 import re
 import secrets
@@ -410,11 +412,33 @@ def run():
         own_lock.close()
 
 
+def restore_result_path(backup_dir):
+    configured = os.environ.get("BACKUP_VERIFY_RESULT", "").strip()
+    if configured:
+        return Path(configured)
+    return Path(backup_dir) / "last-restore-check.json"
+
+
+def write_restore_check(backup_dir, *, ok, dump_name, result):
+    path = restore_result_path(backup_dir)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({
+            "ok": bool(ok),
+            "checkedAt": dt.datetime.utcnow().replace(microsecond=0).isoformat() + "Z",
+            "dumpName": dump_name or "",
+            "result": result,
+        }, ensure_ascii=False) + "\n", encoding="utf-8")
+    except OSError as exc:
+        log("Результат проверки не записан: " + exc.__class__.__name__)
+
+
 def _check(settings):
     backup_dir = os.environ.get("BACKUP_DIR", "/var/backups/stroyka")
     dump = newest_dump(backup_dir)
     if dump is None:
         log("Файл резервной копии не найден в " + backup_dir + ". Удалять нечего.")
+        write_restore_check(backup_dir, ok=False, dump_name="", result="Файл резервной копии не найден")
         return 1
     size = dump.stat().st_size
     free = shutil.disk_usage(dump.parent).free
@@ -450,6 +474,7 @@ def _check(settings):
         detail = restore_dump(kind, restored_path, settings, temp_name, env, admin, mode)
         if detail:
             log("Копия не развернулась. Файл не удалён. " + detail[-500:])
+            write_restore_check(backup_dir, ok=False, dump_name=dump.name, result="Копия не развернулась")
             return 1
         live = connect(settings, settings["dbname"], read_only=True)
         try:
@@ -466,11 +491,13 @@ def _check(settings):
             log(line)
         if errors:
             log("Проверка копии не пройдена: " + "; ".join(errors) + ". Файл не удалён.")
+            write_restore_check(backup_dir, ok=False, dump_name=dump.name, result="Проверка копии не пройдена")
             return 1
         if admin is not None and temp_name:
             drop_temp(admin, temp_name, settings["dbname"])
             temp_name = None
         log("Проверка копии пройдена. Временная база удалена, файл копии сохранён.")
+        write_restore_check(backup_dir, ok=True, dump_name=dump.name, result="Проверка копии пройдена")
         return 0
     finally:
         if admin is not None and temp_name:

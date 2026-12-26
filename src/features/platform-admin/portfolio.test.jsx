@@ -39,6 +39,13 @@ test('one filtered list selects the exact company and displays the stored AI swi
   fireEvent.click(screen.getByText('Закрыть карточку'));
   expect(screen.getByRole('button',{name:/ID 22/})).toBeInTheDocument();
 });
+test('portfolio list matches commercial summary and hides system company',()=>{
+  render(<Screen/>);
+  expect(screen.getByLabelText('Сводка клиентов')).toHaveTextContent('2');
+  expect(screen.getByText('Найдено организаций · 4')).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:/ID 1$/})).toBeNull();
+  expect(screen.queryByRole('button',{name:/ID 25/})).toBeNull();
+});
 test('registry unavailable does not show zero counts or stale company',()=>{
   render(<Screen available={false}/>);
   expect(screen.getByText('Реестр компаний пока недоступен')).toBeInTheDocument();

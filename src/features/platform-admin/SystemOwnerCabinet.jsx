@@ -9,6 +9,8 @@ import {
 } from './companyOnboarding';
 import ClientContractsPanel from './ClientContractsPanel';
 import { CompanyFinder, OwnerNavigation, ServiceHealth } from './OwnerWorkspace';
+import AiCompaniesPanel from './AiCompaniesPanel';
+import { getPortfolio, isCommercial } from './portfolio';
 import CompanyFeaturesPanel from './CompanyFeaturesPanel';
 import { formatPaymentLockDate } from '../billing/paymentAccess';
 import OrganizationParticipants from './OrganizationParticipants';
@@ -70,6 +72,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
   const [showNewPayment, setShowNewPayment] = useState(() => Boolean(pendingPayment(user.id)));
   const [paymentWorking, setPaymentWorking] = useState(false);
   const [paymentError, setPaymentError] = useState('');
+  const [paymentNotice, setPaymentNotice] = useState('');
   const [paymentPending, setPaymentPending] = useState(() => Boolean(pendingPayment(user.id)));
   const paymentBusy = useRef(false);
   const [newBillingDocument, setNewBillingDocument] = useState({companyId:'',clientContractId:'',documentType:'invoice',status:'draft',amount:'',issueDate:new Date().toISOString().split('T')[0],dueDate:'',periodStart:'',periodEnd:'',paymentProvider:'manual',paymentUrl:'',fileUrl:'',notes:''});
@@ -970,11 +973,18 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     canManagePlatform && {id:'demos', label:'🎁 Демо-заявки'},
     canUseSupport && {id:'support', label:'🛟 Поддержка'},
     canUseSupport && {id:'dataSupport', label:'Доступ поддержки'},
+    {id:'ai', label:'ИИ компаний'},
     canManageTeam && {id:'team', label:'👥 Команда'},
     {id:'audit', label:'🧾 Журнал'},
     user.role === 'system_owner' && {id:'pdIncident', label:'Инцидент ПДн'},
     {id:'system', label:'🔧 Система'},
   ].filter(Boolean);
+  const portfolio = getPortfolio(companies);
+  const commercialActive = companies.filter(company => isCommercial(company) && company.active === true).length;
+  const connectedJev = (jevFeatureData.companies || []).filter(item => {
+    const company = companies.find(row => String(row.id) === String(item.companyId));
+    return company && isCommercial(company) && Boolean(item.available ?? item.enabled);
+  }).length;
 
   return (
     <div className="system-owner-cabinet" style={{'--owner-text':C.text, '--owner-muted':C.textSec, '--owner-border':C.border, '--owner-card':C.bgWhite, minHeight:'100vh',backgroundColor:C.bg}}>
@@ -1052,6 +1062,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
             onReload={loadAll}
           />
         )}
+        {tab==='ai' && (
+          <AiCompaniesPanel companies={companies} tariffs={tariffOptions} C={C} card={card} />
+        )}
         {tab==='usage' && (
           <UsagePanel
             fetchJson={fetchJson}
@@ -1070,10 +1083,13 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           />
         )}
         {tab==='dashboard' && dashboard && (<div>
+          <p className="owner-note">Сводка клиентов совпадает со списком компаний: {portfolio.totals.companies} клиентских компаний, {commercialActive} активных, подключений поиска заказов {connectedJev}. Системная и учебные компании в эти итоги не входят. Черновики подключения и приглашения открываются только для выбранного клиента.</p>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:'12px',marginBottom:'18px'}}>
-	            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🧭 Клиентские аккаунты</p><b style={{color:C.success,fontSize:'24px'}}>{dashboard.activeAccounts ?? groupsWithLimitStatus.length}</b></div>
+	            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🧭 Клиентские аккаунты</p><b style={{color:C.success,fontSize:'24px'}}>{portfolio.totals.clients}</b></div>
 	            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🚦 Лимиты</p><b style={{color:limitWarningAccounts.length?C.warning:C.success,fontSize:'24px'}}>{limitWarningAccounts.length}</b></div>
-	            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🏢 Активные компании</p><b style={{color:C.success,fontSize:'24px'}}>{dashboard.activeCompanies}</b></div>
+	            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🏢 Активные компании</p><b style={{color:C.success,fontSize:'24px'}}>{companiesReady ? commercialActive : dashboard.activeCompanies}</b></div>
+            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🏢 Компании клиентов</p><b style={{color:C.success,fontSize:'24px'}}>{portfolio.totals.companies}</b></div>
+            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🔌 Подключения</p><b style={{color:C.success,fontSize:'24px'}}>{connectedJev}</b></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🎁 В демо</p><b style={{color:C.info,fontSize:'24px'}}>{dashboard.inDemo}</b></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>⏳ Демо 3 дня</p><b style={{color:(dashboard.trialExpiring||0)?C.warning:C.success,fontSize:'24px'}}>{dashboard.trialExpiring || 0}</b></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🚨 Демо истекло</p><b style={{color:(dashboard.trialExpired||0)?C.danger:C.success,fontSize:'24px'}}>{dashboard.trialExpired || 0}</b></div>
@@ -1083,8 +1099,8 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>💳 Оплата истекла</p><b style={{color:(dashboard.paymentExpired||0)?C.danger:C.success,fontSize:'24px'}}>{dashboard.paymentExpired || 0}</b></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>📞 Задачи</p><b style={{color:followupStats.open?C.warning:C.success,fontSize:'24px'}}>{dashboard.openFollowups ?? followupStats.open}</b></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🔥 Проср. задачи</p><b style={{color:(dashboard.overdueFollowups||followupStats.overdue)?C.danger:C.success,fontSize:'24px'}}>{dashboard.overdueFollowups ?? followupStats.overdue}</b></div>
-            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>💰 Выручка месяц</p><b style={{color:C.success,fontSize:'20px'}}>{formatRub(dashboard.monthRevenue)}</b></div>
-            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>💰 Выручка год</p><b style={{color:C.success,fontSize:'20px'}}>{formatRub(dashboard.yearRevenue)}</b></div>
+            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>💰 Выручка платформы за месяц</p><b style={{color:C.success,fontSize:'20px'}}>{formatRub(dashboard.monthRevenue)}</b><small>Оплаты подписки, не деньги клиента</small></div>
+            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>💰 Выручка платформы за год</p><b style={{color:C.success,fontSize:'20px'}}>{formatRub(dashboard.yearRevenue)}</b><small>Оплаты подписки, не деньги клиента</small></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🎁 Новых заявок</p><b style={{color:C.warning,fontSize:'24px'}}>{dashboard.newDemoRequests}</b></div>
           </div>
           <div style={{...card,padding:'16px',marginBottom:'18px'}}>
@@ -1598,6 +1614,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 
 	        {/* Тарифы */}
 	        {tab==='tariffs' && (<div>
+            <p className="owner-note">Продление подписки учитывается один раз: повторное подтверждение того же платежа не сдвигает срок второй раз. Выручка платформы считается по оплатам подписки и не смешивается с деньгами строительных компаний.</p>
             {canManageBilling && <div style={{...card,padding:'14px',marginBottom:'14px',minWidth:0,color:C.text}}>
               <CompanyPlans companies={companies} selected={pricingCompany} select={setPricingCompany}
                 tariffs={tariffOptions} API={API} sendJson={sendJson} canEdit={canManagePlatform}
@@ -1644,7 +1661,8 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',flexWrap:'wrap',marginBottom:'14px'}}>
             <div>
               <b style={{color:C.text,fontSize:'15px',display:'block'}}>Биллинг платформы</b>
-              <p style={{color:C.textSec,fontSize:'12px',margin:'3px 0 0'}}>Документы создают основание, а факт денег фиксируется отдельным платежом.</p>
+              <p style={{color:C.textSec,fontSize:'12px',margin:'3px 0 0'}}>Документы создают основание, а факт денег фиксируется отдельным платежом. Это выручка платформы, не касса и не платежи клиента по объектам. Повтор того же зачисления не продлевает доступ второй раз.</p>
+              {paymentNotice && <p role="status">{paymentNotice}</p>}
             </div>
             <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap'}}>
               <button onClick={()=>setShowNewBillingDocument(!showNewBillingDocument)} style={btnG}>+ Счет/акт</button>
@@ -1884,6 +1902,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                   finishPayment(user.id);
                   setPaymentPending(false);
                   setShowNewPayment(false);
+                  setPaymentNotice(data.replayed
+                    ? 'Повторное подтверждение уже учтённого платежа. Подписка второй раз не продлена.'
+                    : 'Платёж платформы зачислен один раз.');
                   setNewPayment({companyId:'',clientContractId:'',amount:'',paymentDate:new Date().toISOString().split('T')[0],method:'card',invoiceNumber:'',periodStart:'',periodEnd:'',notes:''});
                   await loadAll();
                 } catch (error) {
@@ -1924,7 +1945,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'12px',flexWrap:'wrap',marginBottom:'14px'}}>
             <div>
               <b style={{color:C.text,fontSize:'15px',display:'block'}}>Задачи по демо и оплате ({platformFollowups.length})</b>
-              <p style={{color:C.textSec,fontSize:'12px',margin:'4px 0 0'}}>Фиксируем, кому позвонить или написать, когда следующий контакт, чем закончился разговор и к какому счету это относится.</p>
+              <p style={{color:C.textSec,fontSize:'12px',margin:'4px 0 0'}}>У каждого обращения есть ответственный и срок следующего контакта. Временный доступ поддержки ограничен компанией, причиной и сроком.</p>
             </div>
             <div style={{display:'flex',gap:'6px',flexWrap:'wrap',justifyContent:'flex-end'}}>
               <span style={badge(C.warning,C.warningLight,C.warningBorder)}>открытых {followupStats.open}</span>
@@ -2052,7 +2073,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'12px',flexWrap:'wrap',marginBottom:'14px'}}>
             <div>
               <b style={{color:C.text,fontSize:'15px',display:'block'}}>Режим поддержки ({supportSessions.length})</b>
-              <p style={{color:C.textSec,fontSize:'12px',margin:'4px 0 0'}}>Это журналируемое разрешение на разбор проблемы клиента. Само по себе оно не открывает ЖПР, склад или финансы.</p>
+              <p style={{color:C.textSec,fontSize:'12px',margin:'4px 0 0'}}>Это журналируемое разрешение на разбор проблемы клиента. Само по себе оно не открывает ЖПР, склад или финансы. У сессии видны ответственный, срок и границы доступа.</p>
             </div>
             {canManagePlatform && <span style={badge(C.warning,C.warningLight,C.warningBorder)}>открывает владелец/админ</span>}
           </div>
@@ -2188,10 +2209,12 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           {auditLog.length===0 && <div style={{...card,padding:'30px',textAlign:'center',color:C.textMuted}}>Событий пока нет</div>}
           {auditLog.map(item=>{
             const details = item.details || {};
+            const reason = details.reason || details.basis || details.notes || details.source || '';
+            const result = details.status || details.after?.status || (details.replayed ? 'повтор без второго продления' : '') || auditActionLabels[item.action] || item.action;
             const meta = [
-              item.actor_name || item.actor_role || 'system',
+              'Автор: ' + (item.actor_name || item.actor_role || 'system'),
               item.entity_name,
-              item.company_id ? 'company #' + item.company_id : '',
+              item.company_id ? 'компания #' + item.company_id : '',
             ].filter(Boolean).join(' · ');
             return (
               <div key={item.id} style={{...card,padding:'12px',marginBottom:'8px'}}>
@@ -2199,6 +2222,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                   <div style={{minWidth:0,flex:1}}>
                     <b style={{color:C.text,fontSize:'13px',display:'block'}}>{auditActionLabels[item.action] || item.action}</b>
                     <p style={{color:C.textSec,margin:'3px 0 0',fontSize:'11px',overflowWrap:'anywhere'}}>{meta || '—'}</p>
+                    <p style={{color:C.textMuted,margin:'4px 0 0',fontSize:'11px',overflowWrap:'anywhere'}}>
+                      Основание: {reason || 'не указано'} · Итог: {result}
+                    </p>
                     {(details.amount || details.plan || details.status || details.paymentDate || details.periodEnd) && (
                       <p style={{color:C.textMuted,margin:'4px 0 0',fontSize:'11px',overflowWrap:'anywhere'}}>
                         {[details.plan && 'тариф '+details.plan, details.status, details.amount && formatRub(Number(details.amount)), details.paymentDate, details.periodEnd && 'до '+details.periodEnd].filter(Boolean).join(' · ')}
@@ -2213,7 +2239,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
         </div>)}
 
         {/* Система */}
-        {tab==='system' && <ServiceHealth API={API} />}
+        {tab==='system' && <ServiceHealth API={API} fetchJson={fetchJson} />}
       </div>
     </div>
   );

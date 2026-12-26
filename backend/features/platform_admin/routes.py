@@ -1906,7 +1906,7 @@ def register_platform_admin_routes(app, deps):
                        LEFT JOIN platform_accounts pa ON pa.id=c.platform_account_id
                        ORDER BY COALESCE(c.platform_account_id, c.id), c.id""")
         rows = [dict(r) for r in cur.fetchall()]
-        if _current_user.get("role") in PLATFORM_MANAGE_ROLES:
+        if _current_user.get("role") in PLATFORM_VIEW_ROLES:
             from .company_ai import platform_ai_switches
             switches = platform_ai_switches(cur, [row["id"] for row in rows])
             for company in rows:
@@ -2726,6 +2726,17 @@ def register_platform_admin_routes(app, deps):
         )
         return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
+    @app.get("/system/service")
+    def system_service_status(_current_user: dict = Depends(require_roles(*PLATFORM_VIEW_ROLES))):
+        """Состояние заданий и последнее проверенное восстановление. Без содержимого заданий и путей сервера."""
+        from .service_status import build_service_status
+        conn = get_db()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        try:
+            return build_service_status(cur)
+        finally:
+            conn.close()
+
     @app.get("/system/dashboard")
     def system_dashboard(_current_user: dict = Depends(require_roles(*PLATFORM_VIEW_ROLES))):
         """Сводка для главной страницы кабинета системы."""
@@ -2748,7 +2759,7 @@ def register_platform_admin_routes(app, deps):
                                 )
                          )""")
         active_accounts = cur.fetchone()["c"]
-        not_sample = " AND COALESCE(is_demo, FALSE)=FALSE"
+        not_sample = " AND COALESCE(is_demo, FALSE)=FALSE AND id<>1"
         cur.execute("SELECT COUNT(*) as c FROM companies WHERE active=TRUE" + not_sample)
         active = cur.fetchone()["c"]
         cur.execute("SELECT COUNT(*) as c FROM companies WHERE plan='demo' AND active=TRUE" + not_sample)

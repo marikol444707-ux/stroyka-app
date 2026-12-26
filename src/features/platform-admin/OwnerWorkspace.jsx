@@ -1,14 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AI_LABELS, PAGE_SIZE, accountKey, billingLabel, getPortfolio, isCommercial } from './portfolio';
+import { OWNER_SECTIONS } from './ownerSections';
 import { formatRub } from '../../utils/formatMoney';
-
-const groups = [
-  ['Управление', ['dashboard', 'usage', 'system']],
-  ['Клиенты и продажи', ['companies', 'clientUsers', 'demos', 'followups', 'marketing']],
-  ['Продукты и деньги', ['tariffs', 'features', 'payments']],
-  ['Помощь', ['support', 'dataSupport']],
-  ['Контроль', ['team', 'audit', 'pdIncident']],
-];
 
 export function OwnerNavigation({ tabs, tab, select }) {
   const [expanded, setExpanded] = useState(false);
@@ -19,7 +12,7 @@ export function OwnerNavigation({ tabs, tab, select }) {
       <span>{current?.label || 'Разделы'}</span><b>{expanded ? 'Закрыть ×' : 'Все разделы ▾'}</b>
     </button>
     <div className="owner-groups" id="owner-menu" data-expanded={expanded}>
-      {groups.map(([title, ids]) => {
+      {OWNER_SECTIONS.map(([title, ids]) => {
         const items = ids.map(id => tabs.find(t => t.id === id)).filter(Boolean);
         return items.length > 0 && <div key={title} role="group" aria-label={title}>
           <strong>{title}</strong>
@@ -85,7 +78,7 @@ export function CompanyFinder({ companies, available=true, selectedId, choose, t
   const portfolio = getPortfolio(companies, {query, account, filter});
   const canSeePortfolio = Boolean(actions.features);
   const text = query.trim();
-  const matches = portfolio.matches;
+  const matches = canSeePortfolio ? portfolio.matches.filter(isCommercial) : portfolio.matches;
   const pages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages - 1);
   const reset = () => { choose(null); setPage(0); };
@@ -168,9 +161,10 @@ export function CompanyFinder({ companies, available=true, selectedId, choose, t
   </section>;
 }
 
-export function ServiceHealth({ API }) {
+export function ServiceHealth({ API, fetchJson }) {
   const [revision, setRevision] = useState(0);
   const [health, setHealth] = useState(null);
+  const [service, setService] = useState(null);
   useEffect(() => {
     const abort = new AbortController();
     let live = true;
@@ -181,16 +175,44 @@ export function ServiceHealth({ API }) {
     }).then(data => {
       if (live) setHealth(data?.service === 'stroyka-backend' ? data : false);
     }).catch(() => { if (live) setHealth(false); }).finally(() => clearTimeout(timeout));
+    const loadService = fetchJson
+      ? fetchJson('/system/service', null)
+      : fetch(API + '/system/service', {cache:'no-store', credentials:'include', signal:abort.signal})
+        .then(response => response.ok ? response.json() : null);
+    Promise.resolve(loadService).then(data => {
+      if (live) setService(data && data.ok ? data : false);
+    }).catch(() => { if (live) setService(false); });
     return () => { live = false; clearTimeout(timeout); abort.abort(); };
-  }, [API, revision]);
+  }, [API, fetchJson, revision]);
+  const jobs = service && service.jobs;
+  const restore = service && service.restore;
   return <section className="owner-finder" aria-label="Состояние сервиса">
     <div className="owner-actions"><b role="status">{health === null ? 'Проверяем связь…' : !health ?
       'Не удалось проверить сервис' : health.ok && health.db?.ok ? 'Сервис и база доступны' : 'Сервис работает с ограничениями'}</b>
-      <button disabled={health === null} onClick={() => { setHealth(null); setRevision(revision+1); }}>Проверить ещё раз</button></div>
+      <button disabled={health === null} onClick={() => { setHealth(null); setService(null); setRevision(revision+1); }}>Проверить ещё раз</button></div>
     {health && <dl>
       <div><dt>Установленная версия</dt><dd>{health.version || 'Не определена'}</dd></div>
       <div><dt>Ответ базы данных</dt><dd>{health.db?.ok ? (health.db.latencyMs ?? '—') + ' мс' : 'Нет ответа'}</dd></div>
       <div><dt>Время проверки</dt><dd>{health.time ? new Date(health.time).toLocaleString('ru-RU') : '—'}</dd></div>
     </dl>}
+    <div className="owner-service-extra">
+      <b>Задания</b>
+      {service === null && <p role="status">Сверяем очередь заданий…</p>}
+      {service === false && <p>Состояние заданий сейчас недоступно</p>}
+      {jobs && !jobs.available && <p>Очередь заданий ещё не подключена</p>}
+      {jobs && jobs.available && <dl>
+        <div><dt>В очереди</dt><dd>{jobs.queued}</dd></div>
+        <div><dt>Выполняются</dt><dd>{jobs.running}</dd></div>
+        <div><dt>Ошибки</dt><dd>{jobs.failed}</dd></div>
+        <div><dt>Завершены</dt><dd>{jobs.succeeded}</dd></div>
+      </dl>}
+      <b>Последнее проверенное восстановление</b>
+      {restore && restore.checked ? <dl>
+        <div><dt>Итог</dt><dd>{restore.ok ? 'Проверка пройдена' : 'Проверка не пройдена'}</dd></div>
+        <div><dt>Результат</dt><dd>{restore.result}</dd></div>
+        <div><dt>Копия</dt><dd>{restore.dumpName || 'не указана'}</dd></div>
+        <div><dt>Время проверки</dt><dd>{restore.checkedAt ? new Date(restore.checkedAt).toLocaleString('ru-RU') : '—'}</dd></div>
+      </dl> : service !== null && <p>Проверенного восстановления пока нет</p>}
+    </div>
   </section>;
 }
