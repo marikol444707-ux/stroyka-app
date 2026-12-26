@@ -1,0 +1,115 @@
+import React from 'react';
+import {fireEvent, render, screen, within} from '@testing-library/react';
+import {Archive, Plus} from 'lucide-react';
+import ProjectCardHeader from '../../components/ProjectCardHeader';
+import ProjectsPage from './ProjectsPage';
+
+const company = id => ({mode:'company',selectedCompanyId:id,selectedCompany:{companyId:id,role:'директор'}});
+const projects = [
+  {id:1,companyId:4,name:'Северный',client:'ООО Ёлка',address:'Улица Дубовая',status:'В работе',progress:0,budget:8510.25},
+  {id:2,companyId:4,name:'Маяк',status:'Планирование'},
+  {id:3,companyId:4,name:'Сданный',archived:true,status:'Завершён'},
+  {id:4,companyId:4,name:'Гарантийный',archived:true,status:'Завершён'},
+  {id:5,companyId:4,name:'Скрытый',status:'Заморожен'},
+];
+
+function Draft() {
+  return <input aria-label="Черновик"/>;
+}
+
+function page(overrides = {}) {
+  return <ProjectsPage ctx={{
+    C:{},badge:()=>({}),Archive,Plus,ProjectCardHeader,ProjectTabsNav:Draft,
+    user:{id:6,role:'директор'},companyContext:company(4),isLeadership:true,isFinanceRole:true,
+    projects,projectBudgetSpent:()=>({total:147.23}),estimatesList:[],
+    visibleProjects:rows=>rows.filter(p=>p.id!==5),
+    warrantyDefects:[{projectId:4,status:'Открыт'}],
+    setEditingItem:jest.fn(),setShowForm:jest.fn(),...overrides,
+  }}/>;
+}
+
+const search = value => fireEvent.change(screen.getByRole('searchbox'),{target:{value}});
+
+test('search works within permitted projects, handles ё, combines with status and resets',()=>{
+  render(page());
+  expect(screen.getByText('Показано 3 из 3')).toBeVisible();
+  expect(screen.queryByText('Скрытый')).toBeNull();
+  expect(screen.queryByText('Заморожен')).toBeNull();
+  for (const term of ['СЕВЕР',' дубовая  ','ООО   елка']) {
+    search(term);
+    expect(screen.getByText('Северный')).toBeVisible();
+    expect(screen.queryByText('Маяк')).toBeNull();
+  }
+  fireEvent.change(screen.getByLabelText('Статус объекта'),{target:{value:'Планирование'}});
+  expect(screen.getByText(/Ничего не найдено/)).toBeVisible();
+  fireEvent.click(screen.getByText('Сбросить'));
+  expect(screen.getByText('Маяк')).toBeVisible();
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+});
+
+test('open warranty stays visible, archive and a different company start without the previous search',()=>{
+  const setShowArchive=jest.fn();
+  const {rerender}=render(page({setShowArchive}));
+  expect(screen.getByText(/Гарантия · открыто 1/)).toBeVisible();
+  expect(screen.queryByText('Сданный')).toBeNull();
+  search('Северный');
+  fireEvent.click(screen.getByRole('button',{name:'Архив'}));
+  expect(setShowArchive).toHaveBeenCalledWith(true);
+  rerender(page({showArchive:true}));
+  expect(screen.getByText('Сданный')).toBeVisible();
+  expect(screen.getAllByText('Вернуть в работу')).toHaveLength(2);
+  expect(screen.queryByText('Новый проект')).toBeNull();
+  search('Сданный');
+  rerender(page({companyContext:company(8),showArchive:true,projects:[]}));
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+  expect(screen.getByText('Архив пуст')).toBeVisible();
+  expect(screen.getByRole('button',{name:'Активные'})).toBeEnabled();
+});
+
+test('a hidden open tab keeps its draft and an external navigation can reveal a filtered project',()=>{
+  const {rerender}=render(page({expandedProject:1}));
+  fireEvent.change(screen.getByLabelText('Черновик'),{target:{value:'Замер'}});
+  search('Маяк');
+  expect(screen.getByLabelText('Черновик')).not.toBeVisible();
+  search('');
+  expect(screen.getByLabelText('Черновик')).toHaveValue('Замер');
+  search('Северный');
+  rerender(page({expandedProject:2}));
+  expect(screen.getByRole('button',{name:'Свернуть проект Маяк'})).toBeVisible();
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+});
+
+test('progress distinguishes missing, zero and confirmed work, and uses the nearest linked unfinished stage',()=>{
+  const stage={projectId:1,companyId:4,status:'В работе',endDate:'2027-01-12'};
+  const {rerender}=render(page({projectStages:[
+    {...stage,name:'Чужой',companyId:7},{...stage,name:'Завершённый',status:'Завершён'},
+    {...stage,name:'Позже',endDate:'2027-02-10'},{...stage,name:'Фасад'},
+  ]}));
+  const first = within(screen.getByRole('button',{name:'Открыть проект Северный'}));
+  expect(first.getByRole('progressbar')).toHaveAttribute('value','0');
+  expect(first.getByText('Фасад · до 12.01.2027')).toBeVisible();
+  expect(screen.queryByText(/Чужой|Завершённый|Позже/)).toBeNull();
+  expect(within(screen.getByRole('button',{name:'Открыть проект Маяк'})).queryByRole('progressbar')).toBeNull();
+  rerender(page({projects:[{...projects[0],estimateSummary:{source:'confirmed',percent:68},deadline:'2020-05-06'}]}));
+  expect(screen.getByText('68%')).toBeVisible();
+  expect(screen.getByText('Срок истёк · 06.05.2020')).toBeVisible();
+});
+
+test('director layout keeps financial permissions and project actions independent',()=>{
+  const setExpandedProject=jest.fn(),setActiveProjectTab=jest.fn(),editProject=jest.fn();
+  const ctx={projects:[projects[0]],setExpandedProject,setActiveProjectTab,editProject,projectAiSummaries:{'4:1:директор':{}}};
+  const {rerender}=render(page({...ctx,darkMode:true}));
+  expect(screen.getByText(/147,23/)).toBeVisible();
+  expect(screen.getByText(/8 510,25/)).toBeVisible();
+  fireEvent.click(screen.getByText('Изменить'));
+  expect(editProject).toHaveBeenCalledWith(projects[0]);
+  expect(setExpandedProject).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Открыть проект Северный'}));
+  expect(setExpandedProject).toHaveBeenCalledWith(1);
+  expect(setActiveProjectTab).toHaveBeenCalledWith('Общее');
+  rerender(page({...ctx,isFinanceRole:false}));
+  expect(screen.queryByText(/147,23|8 510,25/)).toBeNull();
+  rerender(page({...ctx,companyContext:{...company(4),selectedCompany:{companyId:4,role:'прораб'}}}));
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.queryByText(/147,23|8 510,25/)).toBeNull();
+});
