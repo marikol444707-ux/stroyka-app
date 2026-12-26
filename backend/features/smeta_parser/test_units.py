@@ -9,6 +9,10 @@ class UnglueEstimateUnitTest(unittest.TestCase):
         self.assertEqual(unglue_estimate_unit("1задвижка"), "шт")
         self.assertEqual(unglue_estimate_unit("1кран"), "шт")
         self.assertEqual(unglue_estimate_unit("1труба"), "шт")
+        self.assertEqual(unglue_estimate_unit("1 точка"), "шт")
+        self.assertEqual(unglue_estimate_unit("1 теплообменник"), "шт")
+        self.assertEqual(unglue_estimate_unit("1 термостат"), "шт")
+        self.assertEqual(unglue_estimate_unit("1 табличка"), "шт")
 
     def test_leaves_a_real_unit_alone(self):
         self.assertIsNone(unglue_estimate_unit("м2"))
@@ -46,6 +50,8 @@ class UnglueEstimateUnitTest(unittest.TestCase):
             "1 т. груза",
             "1т груза",
             "1 тонна конструкций",
+            "1тконструкций",
+            "1тоборудования",
         ):
             with self.subTest(unit=unit):
                 self.assertEqual(unglue_estimate_unit(unit), "т")

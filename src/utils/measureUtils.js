@@ -11,7 +11,7 @@ export const unglueEstimateUnit = (unit) => {
   if (['1тгруза', '1тгрузов', '1тоннагруза', '1тоннагрузов'].includes(compact)) return 'т';
   const spaced = String(unit || '').toLowerCase().replace(/\u00a0/g, ' ').replace(/[.\s]+/g, ' ').trim();
   if (/^1\s*т\s+[а-яё]/.test(spaced) || /^1\s*тонн(?:а|ы|у)?\s+[а-яё]/.test(spaced)) return 'т';
-  if (/^1т(?!р)[а-яё]{4,}$/.test(compact) || /^1тонн(?:а|ы|у)?[а-яё]{3,}$/.test(compact)) return 'т';
+  if (/^1(?:т(?:конструкц|оборудован|арматур|металл|груз|стал|издел|материал|бетон|раствор|щебн|песк|грунт|мусор|отход|сыпуч|трубопровод)|тонн(?:а|ы|у)?[а-яё]{3,})/.test(compact)) return 'т';
   if (/^(?:10|100|1000|10000)(?:м2|м3|маш-ч|чел-ч|шт|кг|т|л|м)[а-яё]/.test(compact)) return '';
   if (/^1[а-яё]{2,}$/.test(compact)) return 'шт';
   if (compact.length < 8) return '';

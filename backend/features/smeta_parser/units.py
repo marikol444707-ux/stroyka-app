@@ -10,8 +10,12 @@ _PREFIXES = (
     ("т", "т"),
     ("л", "л"),
 )
-_TONNE_WITH_NOTE = re.compile(
-    r"^1(?:т(?!р)[а-яё]{4,}|тонн(?:а|ы|у)?[а-яё]{3,})$"
+_TONNE_GLUED_NOTE = re.compile(
+    r"^1(?:"
+    r"т(?:конструкц|оборудован|арматур|металл|груз|стал|издел|материал|"
+    r"бетон|раствор|щебн|песк|грунт|мусор|отход|сыпуч|трубопровод)"
+    r"|тонн(?:а|ы|у)?[а-яё]{3,}"
+    r")"
 )
 _SCALED_UNIT_WITH_NOTE = re.compile(
     r"^(?:10|100|1000|10000)(?:м2|м3|маш-ч|чел-ч|шт|кг|т|л|м)[а-яё]"
@@ -30,7 +34,7 @@ def unglue_estimate_unit(value):
     if (
         re.match(r"^1\s*т\s+[а-яё]", spaced)
         or re.match(r"^1\s*тонн(?:а|ы|у)?\s+[а-яё]", spaced)
-        or _TONNE_WITH_NOTE.match(compact)
+        or _TONNE_GLUED_NOTE.match(compact)
     ):
         return "т"
     # Keep GESN multipliers: "100 м2 стяжки" must stay scalable, not collapse to "м2".

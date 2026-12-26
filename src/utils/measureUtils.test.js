@@ -34,6 +34,10 @@ describe('measureUtils', () => {
     expect(unglueEstimateUnit('1задвижка')).toBe('шт');
     expect(unglueEstimateUnit('1кран')).toBe('шт');
     expect(unglueEstimateUnit('1труба')).toBe('шт');
+    expect(unglueEstimateUnit('1 точка')).toBe('шт');
+    expect(unglueEstimateUnit('1 теплообменник')).toBe('шт');
+    expect(unglueEstimateUnit('1 термостат')).toBe('шт');
+    expect(unglueEstimateUnit('1 табличка')).toBe('шт');
     expect(normalizeUnit('м2')).toBe('м2');
     expect(normalizeUnit('мешок')).toBe('мешок');
   });
@@ -47,6 +51,8 @@ describe('measureUtils', () => {
     expect(unglueEstimateUnit('1000 м2 покрытия')).toBe('');
     expect(unglueEstimateUnit('1 т конструкций')).toBe('т');
     expect(unglueEstimateUnit('1 т оборудования')).toBe('т');
+    expect(unglueEstimateUnit('1тконструкций')).toBe('т');
+    expect(unglueEstimateUnit('1тоборудования')).toBe('т');
     expect(normalizeUnit('100 м2 оштукатуриваемой поверхности')).toBe('м2');
     expect(normalizeUnit('1 т конструкций')).toBe('т');
     expect(normalizeMeasure('40,544', '100 м2 оштукатуриваемой поверхности')).toEqual({
