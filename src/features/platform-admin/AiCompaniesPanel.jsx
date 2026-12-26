@@ -16,8 +16,15 @@ function roleText(rows) {
   }).join(' · ');
 }
 
+function companyLimit(companyValue, tariffValue) {
+  if (companyValue === null) return null;
+  if (companyValue === undefined || companyValue === '') return tariffValue;
+  return companyValue;
+}
+
 function limitText(value) {
-  if (value == null || value === '') return 'нет сведений';
+  if (value === null || value === 0 || value === '0') return 'без ограничения';
+  if (value === undefined || value === '') return 'нет сведений';
   return Number(value) > 0 ? String(value) : 'без ограничения';
 }
 
@@ -50,11 +57,11 @@ export default function AiCompaniesPanel({ companies = [], tariffs = [], C = {},
                 </div>
                 <div>
                   <dt>Лимит сотрудников</dt>
-                  <dd>{limitText(company.max_users ?? tariff.maxUsers)}</dd>
+                  <dd>{limitText(companyLimit(company.max_users, tariff.maxUsers))}</dd>
                 </div>
                 <div>
                   <dt>Лимит объектов</dt>
-                  <dd>{limitText(company.max_projects ?? tariff.maxProjects)}</dd>
+                  <dd>{limitText(companyLimit(company.max_projects, tariff.maxProjects))}</dd>
                 </div>
                 <div>
                   <dt>OCR в месяц</dt>

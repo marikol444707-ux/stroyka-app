@@ -11,7 +11,7 @@ const companies = [
     plan:'starter', monthly_fee:19900, users_active_count:2, active:true, max_users:10, max_projects:3,
     ai_feature_state:'enabled', users_by_role:[{role:'директор', active:1, total:1}]},
   {id:22, name:'Север', inn:'100022', platform_account_id:2, platform_account_name:'Строитель',
-    plan:'starter', monthly_fee:19900, users_active_count:1, active:true, max_users:10, max_projects:3,
+    plan:'starter', monthly_fee:19900, users_active_count:1, active:true, max_users:null, max_projects:null,
     ai_feature_state:'disabled', users_by_role:[{role:'директор', active:1, total:1},{role:'бухгалтер', active:1, total:1}]},
   {id:25, name:'Учебная', is_demo:true, active:true, platform_account_id:5},
 ];
@@ -65,6 +65,7 @@ test('six platform sections keep original entries and stay separate from company
   expect(screen.getByText(/Север · ID 22/)).toBeInTheDocument();
   expect(screen.queryByText(/Учебная/)).toBeNull();
   expect(screen.getByText(/Помощник отключён. Ручные операции компании не блокируются./)).toBeInTheDocument();
+  expect(screen.getAllByText('без ограничения').length).toBeGreaterThanOrEqual(2);
   fireEvent.click(within(menu).getByRole('button', {name:'🧾 Журнал'}));
   expect(await screen.findByText(/Автор: Владелец/)).toBeInTheDocument();
   expect(screen.getByText(/Основание: Разобрать приглашение/)).toBeInTheDocument();
@@ -82,4 +83,7 @@ test('support sees six sections without billing writes or team control', async (
   expect(within(menu).queryByRole('button', {name:/Команда/})).toBeNull();
   fireEvent.click(within(menu).getByRole('button', {name:'ИИ компаний'}));
   expect(screen.getByText(/Для каждой клиентской компании видны роли/)).toBeInTheDocument();
+  fireEvent.click(within(menu).getByRole('button', {name:'📊 Дашборд'}));
+  expect(screen.getByText(/подключений поиска заказов нет сведений/)).toBeInTheDocument();
+  expect(screen.queryByText(/подключений поиска заказов 0/)).toBeNull();
 });

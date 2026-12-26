@@ -40,6 +40,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
   const [companies, setCompanies] = useState([]);
   const [companiesReady, setCompaniesReady] = useState(false);
   const [jevFeatureData, setJevFeatureData] = useState({ companies: [], enabledCompanies: 0, potentialMonthlyRevenue: '0.00' });
+  const [jevReady, setJevReady] = useState(false);
   const [payments, setPayments] = useState([]);
   const [billingDocuments, setBillingDocuments] = useState([]);
   const [billingContractOptions, setBillingContractOptions] = useState([]);
@@ -270,7 +271,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
         canViewClientUsers ? fetchJson('/system/client-users?'+clientUserParams.toString(), []) : Promise.resolve([]),
         canManageTeam ? fetchJson('/system/platform-users', []) : Promise.resolve([]),
         canUseSupport ? fetchJson('/system/support-sessions', []) : Promise.resolve([]),
-        canManagePlatform ? fetchJson('/system/company-features/jev', { companies: [], enabledCompanies: 0, potentialMonthlyRevenue: '0.00' }) : Promise.resolve({ companies: [], enabledCompanies: 0, potentialMonthlyRevenue: '0.00' }),
+        canManagePlatform ? fetchJson('/system/company-features/jev', null) : Promise.resolve(null),
         canManagePlatform ? fetchJson('/system/demo-company', {company:null, users:[]}) : Promise.resolve({company:null, users:[]}),
       ]);
       setDashboard(d);
@@ -288,9 +289,10 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
       setPlatformUsers(Array.isArray(u)?u:[]);
       setSupportSessions(Array.isArray(s)?s:[]);
       setJevFeatureData(jf && Array.isArray(jf.companies) ? {...jf, contracts:Array.isArray(bc) ? bc : []} : { companies: [], enabledCompanies: 0, potentialMonthlyRevenue: '0.00' });
+      setJevReady(canManagePlatform && Boolean(jf && Array.isArray(jf.companies)));
       setDemoCompany(demoCo && Object.prototype.hasOwnProperty.call(demoCo, 'company') ? demoCo : {company:null, users:[]});
       setLoadFailed(!d || !Array.isArray(c));
-    } catch(_) { setLoadFailed(true); setCompaniesReady(false); }
+    } catch(_) { setLoadFailed(true); setCompaniesReady(false); setJevReady(false); }
 	  }, [auditFilters, canManageBilling, canManagePlatform, canManageTeam, canUseFollowups, canUseSupport, canViewClientUsers, clientUserFilters, fetchJson]);
 	  useEffect(()=>{ loadAll(); }, [loadAll]);
 
@@ -981,10 +983,11 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
   ].filter(Boolean);
   const portfolio = getPortfolio(companies);
   const commercialActive = companies.filter(company => isCommercial(company) && company.active === true).length;
-  const connectedJev = (jevFeatureData.companies || []).filter(item => {
+  const connectedJev = jevReady ? (jevFeatureData.companies || []).filter(item => {
     const company = companies.find(row => String(row.id) === String(item.companyId));
     return company && isCommercial(company) && Boolean(item.available ?? item.enabled);
-  }).length;
+  }).length : null;
+  const connectionsLabel = connectedJev == null ? 'нет сведений' : String(connectedJev);
 
   return (
     <div className="system-owner-cabinet" style={{'--owner-text':C.text, '--owner-muted':C.textSec, '--owner-border':C.border, '--owner-card':C.bgWhite, minHeight:'100vh',backgroundColor:C.bg}}>
@@ -1083,13 +1086,13 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           />
         )}
         {tab==='dashboard' && dashboard && (<div>
-          <p className="owner-note">Сводка клиентов совпадает со списком компаний: {portfolio.totals.companies} клиентских компаний, {commercialActive} активных, подключений поиска заказов {connectedJev}. Системная и учебные компании в эти итоги не входят. Черновики подключения и приглашения открываются только для выбранного клиента.</p>
+          <p className="owner-note">Сводка клиентов совпадает со списком компаний: {portfolio.totals.companies} клиентских компаний, {commercialActive} активных, подключений поиска заказов {connectionsLabel}. Системная и учебные компании в эти итоги не входят. Черновики подключения и приглашения открываются только для выбранного клиента.</p>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:'12px',marginBottom:'18px'}}>
 	            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🧭 Клиентские аккаунты</p><b style={{color:C.success,fontSize:'24px'}}>{portfolio.totals.clients}</b></div>
 	            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🚦 Лимиты</p><b style={{color:limitWarningAccounts.length?C.warning:C.success,fontSize:'24px'}}>{limitWarningAccounts.length}</b></div>
 	            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🏢 Активные компании</p><b style={{color:C.success,fontSize:'24px'}}>{companiesReady ? commercialActive : dashboard.activeCompanies}</b></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🏢 Компании клиентов</p><b style={{color:C.success,fontSize:'24px'}}>{portfolio.totals.companies}</b></div>
-            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🔌 Подключения</p><b style={{color:C.success,fontSize:'24px'}}>{connectedJev}</b></div>
+            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🔌 Подключения</p><b style={{color:C.success,fontSize:'24px'}}>{connectionsLabel}</b></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🎁 В демо</p><b style={{color:C.info,fontSize:'24px'}}>{dashboard.inDemo}</b></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>⏳ Демо 3 дня</p><b style={{color:(dashboard.trialExpiring||0)?C.warning:C.success,fontSize:'24px'}}>{dashboard.trialExpiring || 0}</b></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🚨 Демо истекло</p><b style={{color:(dashboard.trialExpired||0)?C.danger:C.success,fontSize:'24px'}}>{dashboard.trialExpired || 0}</b></div>

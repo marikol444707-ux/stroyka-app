@@ -11,7 +11,7 @@ def restore_result_path():
     if configured:
         return Path(configured)
     backup_dir = os.getenv("BACKUP_DIR", "/var/backups/stroyka").strip() or "/var/backups/stroyka"
-    return Path(backup_dir) / "last-restore-check.json"
+    return Path(backup_dir).resolve().parent / "stroyka-last-restore-check.json"
 
 
 def read_restore_check(path=None):

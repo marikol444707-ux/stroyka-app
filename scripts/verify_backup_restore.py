@@ -416,7 +416,8 @@ def restore_result_path(backup_dir):
     configured = os.environ.get("BACKUP_VERIFY_RESULT", "").strip()
     if configured:
         return Path(configured)
-    return Path(backup_dir) / "last-restore-check.json"
+    # Keep the report beside BACKUP_DIR so freshness checks do not treat JSON as a dump.
+    return Path(backup_dir).resolve().parent / "stroyka-last-restore-check.json"
 
 
 def write_restore_check(backup_dir, *, ok, dump_name, result):

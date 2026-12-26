@@ -8,10 +8,16 @@ from backend.features.platform_admin.service_status import (
     build_service_status,
     job_counts,
     read_restore_check,
+    restore_result_path,
 )
 
 
 class ServiceStatusTests(unittest.TestCase):
+    def test_default_restore_report_stays_outside_backup_dir(self):
+        path = restore_result_path()
+        self.assertEqual(path.name, "stroyka-last-restore-check.json")
+        self.assertNotEqual(path.parent.name, "stroyka")
+
     def test_missing_restore_file_is_unchecked(self):
         missing = Path(tempfile.gettempdir()) / "stroyka-missing-restore-check.json"
         if missing.exists():
