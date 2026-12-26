@@ -55,11 +55,43 @@ export const projectMaterialCost = (project, materialControlSummaryForProject) =
   Number(materialControlSummaryForProject?.(project)?.suppliedSum || 0)
 );
 
-export const projectLaborCost = ({ project, projectName, allBrigadeItems = [], staff = [], piecework = [], calcSalary = () => 0 }) => {
+const estimateKey = row => String(row.estimateItemKey || row.estimate_item_key || '').trim();
+
+const combinedWorkCost = (object, brigadeRows, journalRows) => {
+  const byId = new Map();
+  const byEstimate = new Map();
+  for (const item of brigadeRows) {
+    const id = positiveId(item.id);
+    const key = estimateKey(item);
+    if (id) byId.set(id, item);
+    // A split estimate line alone cannot identify which contract was performed.
+    if (key) byEstimate.set(key, byEstimate.has(key) ? null : item);
+  }
+
+  const confirmations = new Map();
+  let total = 0;
+  for (const work of journalRows || []) {
+    if (work.status !== 'Подтверждено' || !journalRowMatchesProject(work, object)) continue;
+    const id = positiveId(work.contractItemId ?? work.contract_item_id);
+    const item = id ? byId.get(id) : byEstimate.get(estimateKey(work));
+    const amount = workExecutionTotalValue(work);
+    if (item) confirmations.set(item, (confirmations.get(item) || 0) + amount);
+    else total += amount;
+  }
+
+  for (const item of brigadeRows) {
+    const accrued = Number(item.doneQuantity) * Number(item.priceBrigade || 0);
+    // A partial journal for this line must not erase its other accrued volume.
+    total += confirmations.has(item) ? Math.max(accrued, confirmations.get(item)) : accrued;
+  }
+  return total;
+};
+
+export const projectLaborCost = ({ project, projectName, allBrigadeItems = [], workJournal = [], staff = [], piecework = [], calcSalary = () => 0 }) => {
   const object = project || { name: projectName };
-  const brigadeCost = (allBrigadeItems || [])
-    .filter(item => postedCost(item) && financeRowMatchesProject(item, object) && Number(item.doneQuantity || 0) > 0)
-    .reduce((sum, item) => sum + Number(item.doneQuantity || 0) * Number(item.priceBrigade || 0), 0);
+  const brigadeRows = (allBrigadeItems || [])
+    .filter(item => postedCost(item) && financeRowMatchesProject(item, object) && Number(item.doneQuantity || 0) > 0);
+  const brigadeCost = combinedWorkCost(object, brigadeRows, workJournal);
   const salaryCost = (staff || [])
     .filter(person => financeRowMatchesProject(person, object))
     .reduce((sum, person) => sum + Number(calcSalary(person) || 0), 0);
@@ -88,12 +120,7 @@ export const projectExpenseCategories = ({
     result[category.id] = 0;
   });
   result.materials = projectMaterialCost(project, materialControlSummaryForProject);
-  result.works = projectLaborCost({ project, projectName, allBrigadeItems, staff, piecework, calcSalary });
-  const confirmedLabor = workJournal.filter(w => w.status==='Подтверждено' && journalRowMatchesProject(w,project))
-    .reduce((sum,w)=>sum+workExecutionTotalValue(w),0);
-  // Journal and labor ledger can represent the same work. Keep the existing
-  // reconciliation rule in one place for all consumers.
-  result.works = roundKopecks(Math.max(result.works,confirmedLabor));
+  result.works = projectLaborCost({ project, projectName, allBrigadeItems, workJournal, staff, piecework, calcSalary });
   const settledOwnExpenseIds = new Set();
   (projectPayments || []).forEach(payment => {
     if (!projectPaymentSettlesDirectExpense(payment, manualExpenses)) return;
