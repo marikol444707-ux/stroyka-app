@@ -252,6 +252,28 @@ function ReportAttachments({report, API}) {
   </div>;
 }
 
+// Report records are immutable history entries. Closing with a comment
+// creates a separate entry; it does not replace the executor's report.
+function AssignmentReportEntry({report, API, C, latest = false, legacyReturn = false}) {
+  const label = report.status === 'Закрытие' ? 'Комментарий при закрытии'
+    : report.status === 'На доработке' || (!report.status && legacyReturn) ? 'Причина возврата'
+    : latest ? 'Последний отчет' : 'Отчет';
+  const reportDate = moscowDateKey(report.createdAt);
+  return (
+    <div style={{ marginTop: '8px', padding: '10px 12px', borderRadius: '8px', backgroundColor: C.bg, border: '1px solid ' + C.border }}>
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', color: C.textSec, fontSize: '11px', marginBottom: '4px', overflowWrap: 'anywhere' }}>
+        <FileText size={12} />{label}{report.authorName ? ': ' + report.authorName : ''}{report.id && ' · № ' + report.id}
+        {reportDate && ' · ' + reportDate}
+        {report.status && <span style={chipStyle(C, report.status)}>{report.status}</span>}
+      </div>
+      <div style={{ color: C.text, fontSize: '13px', lineHeight: 1.45, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+        {report.text || 'Отчет без текста'}
+      </div>
+      <ReportAttachments report={report} API={API}/>
+    </div>
+  );
+}
+
 function AssignmentCard({
   focusRequest,
   API,
@@ -280,7 +302,7 @@ function AssignmentCard({
   const [closing, setClosing] = React.useState(false);
   const [closeText, setCloseText] = React.useState('');
   const latestReport = latestReportOf(task);
-  const reportDate = moscowDateKey(latestReport?.createdAt);
+  const previousReports = (task.reports || []).filter(report => report.id !== latestReport?.id);
   const closed = isClosedTask(task);
   const ordinary = task.ownerScope !== 'platform' && !task.systemGenerated;
   const reviewing = task.status === REVIEW_STATUS && Boolean(latestReport?.id);
@@ -351,6 +373,7 @@ function AssignmentCard({
           <dt>Создано</dt><dd>{moscowDateKey(task.createdAt) || 'Дата не указана'}</dd>
           {task.acceptedBy && <><dt>Принял</dt><dd>{task.acceptedBy}</dd></>}
           {task.closedBy && <><dt>Закрыл</dt><dd>{task.closedBy}</dd></>}
+          {task.closedAt && <><dt>Закрыто</dt><dd>{moscowDateKey(task.closedAt) || 'Дата не указана'}</dd></>}
           {task.archivedAt && <><dt>В архиве с</dt><dd>{moscowDateKey(task.archivedAt)}</dd></>}
         </dl>
       )}
@@ -361,25 +384,14 @@ function AssignmentCard({
       )}
 
       {latestReport && (
-        <div style={{ marginTop: '12px', padding: '10px 12px', borderRadius: '8px', backgroundColor: C.bg, border: '1px solid ' + C.border }}>
-          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', color: C.textSec, fontSize: '11px', marginBottom: '4px', overflowWrap: 'anywhere' }}>
-            <FileText size={12} />{ordinary && (latestReport.status === 'На доработке' || task.status === 'На доработке') ? 'Причина возврата' : 'Последний отчет'}{latestReport.authorName ? ': ' + latestReport.authorName : ''}{latestReport.id && ' · № ' + latestReport.id}
-            {reportDate && ' · ' + reportDate}
-          </div>
-          <div style={{ color: C.text, fontSize: '13px', lineHeight: 1.45, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-            {latestReport.text || 'Отчет без текста'}
-          </div>
-          <ReportAttachments report={latestReport} API={API}/>
-        </div>
+        <AssignmentReportEntry report={latestReport} API={API} C={C} latest
+          legacyReturn={ordinary && task.status === 'На доработке'}/>
       )}
-      {(task.reports || []).some(report => report.id !== latestReport?.id) && (
-        <details style={{marginTop: '12px'}}>
-          <summary>История отчетов</summary>
-          {task.reports.filter(report => report.id !== latestReport?.id).map(report => (
-            <div key={report.id} style={{marginTop: '8px'}}>
-              <b>{report.authorName}</b><p>{report.text || 'Отчет без текста'}</p>
-              <ReportAttachments report={report} API={API}/>
-            </div>
+      {previousReports.length > 0 && (
+        <details style={{marginTop: '12px'}} open={closed && latestReport?.status === 'Закрытие' ? true : undefined}>
+          <summary>История отчетов ({previousReports.length})</summary>
+          {previousReports.map(report => (
+            <AssignmentReportEntry key={report.id} report={report} API={API} C={C}/>
           ))}
         </details>
       )}
