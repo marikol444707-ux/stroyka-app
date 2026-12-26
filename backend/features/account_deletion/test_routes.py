@@ -6,6 +6,7 @@ from backend.features.account_deletion.routes import register_account_deletion_m
 from backend.features.account_deletion.service import (
     SOLE_DIRECTOR_DETAIL,
     SYSTEM_OWNER_DETAIL,
+    NO_PASSWORD_DETAIL,
     WRONG_CONFIRM_DETAIL,
     WRONG_PASSWORD_DETAIL,
     delete_own_account,
@@ -320,6 +321,21 @@ class AccountDeletionTests(unittest.TestCase):
             )
         self.assertEqual(raised.exception.status_code, 400)
         self.assertEqual(raised.exception.detail, WRONG_PASSWORD_DETAIL)
+        self.assertTrue(store["users"][7]["active"])
+        self.assertIsNone(store["sessions"][0]["revoked_at"])
+
+    def test_empty_password_cannot_delete_with_session_alone(self):
+        store = _store()
+        store["users"][7]["password"] = ""
+        with self.assertRaises(HTTPException) as raised:
+            delete_own_account(
+                FakeCursor(store),
+                {"id": 7},
+                {"password": "", "confirm": "УДАЛИТЬ"},
+                _verify,
+            )
+        self.assertEqual(raised.exception.status_code, 400)
+        self.assertEqual(raised.exception.detail, NO_PASSWORD_DETAIL)
         self.assertTrue(store["users"][7]["active"])
         self.assertIsNone(store["sessions"][0]["revoked_at"])
 

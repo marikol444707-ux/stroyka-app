@@ -23,7 +23,11 @@ SYSTEM_OWNER_DETAIL = "Владелец платформы не может уд�
 WRONG_PASSWORD_DETAIL = "Неверный пароль"
 WRONG_CONFIRM_DETAIL = "Чтобы подтвердить удаление, введите слово УДАЛИТЬ"
 SOLE_OWNER_CONFIRM_DETAIL = (
-    "Вы единственный пользователь компании. Подтвердите удаление аккаунта и компании."
+    "Вы единственный пользователь компании. Подтвердите удаление аккаунта. "
+    "Компания останется в системе без активных пользователей."
+)
+NO_PASSWORD_DETAIL = (
+    "У этой учётной записи нет пароля. Задайте пароль или войдите заново, затем повторите удаление."
 )
 
 
@@ -266,10 +270,11 @@ def verify_confirmation(account, payload, verify_password):
     if confirm != CONFIRM_WORD:
         raise HTTPException(status_code=400, detail=WRONG_CONFIRM_DETAIL)
     stored = account.get("password") or ""
-    if stored:
-        password = (payload or {}).get("password")
-        if not isinstance(password, str) or not verify_password(password, stored):
-            raise HTTPException(status_code=400, detail=WRONG_PASSWORD_DETAIL)
+    if not stored:
+        raise HTTPException(status_code=400, detail=NO_PASSWORD_DETAIL)
+    password = (payload or {}).get("password")
+    if not isinstance(password, str) or not verify_password(password, stored):
+        raise HTTPException(status_code=400, detail=WRONG_PASSWORD_DETAIL)
 
 
 def guard_self_delete(cur, account, payload):

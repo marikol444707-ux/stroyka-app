@@ -145,7 +145,7 @@ export default function AccountProfileModal({
             </label>
             <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: '13px', marginBottom: 8 }}>
               <input type="checkbox" checked={soleOwner} onChange={(event) => setSoleOwner(event.target.checked)} />
-              <span>Если я единственный пользователь компании, подтверждаю удаление аккаунта.</span>
+              <span>Если я единственный пользователь компании, подтверждаю удаление аккаунта. Компания останется без активных пользователей.</span>
             </label>
             {error && <p role="alert" style={{ color: theme.danger, fontSize: '13px' }}>{error}</p>}
             <button
