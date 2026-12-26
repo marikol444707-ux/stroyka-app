@@ -16,6 +16,8 @@ async function start(role='system_owner', feature={}) {
         companyId:c.id, companyName:c.name, enabled:c.id===21, monthlyFee:'1300', companyActive:true, inn:c.inn, ...feature,
       }))},
       '/health':{service:'stroyka-backend',ok:true,version:'test123',db:{ok:true,latencyMs:7}},
+      '/system/service':{ok:true,jobs:{available:true,queued:1,running:0,failed:0,succeeded:4},
+        restore:{checked:true,ok:true,checkedAt:'2026-12-26T10:00:00Z',dumpName:'copy.dump',result:'Проверка копии пройдена'}},
     }[url] || []),
   }));
   render(<SystemOwnerCabinet API="" user={{role, id:9, name:'Проверка'}} C={{}} badge={()=>({})} card={{}} btnG={{}} />);
@@ -28,8 +30,10 @@ function findCompany() {
 test('owner groups all tools and drills into one exact company including JEV', async () => {
   await start();
   const menu = screen.getByRole('navigation');
-  expect(within(menu).getAllByRole('group')).toHaveLength(5);
-  expect(within(menu).getAllByRole('button', {pressed:false})).toHaveLength(14);
+  expect(within(menu).getAllByRole('group')).toHaveLength(6);
+  expect(within(menu).getByRole('group', {name:'Клиенты'})).toBeInTheDocument();
+  expect(within(menu).getByRole('group', {name:'Сервис'})).toBeInTheDocument();
+  expect(within(menu).getAllByRole('button', {pressed:false})).toHaveLength(15);
   findCompany();
   expect(screen.getByText('Включён')).toBeInTheDocument();
   fireEvent.click(screen.getByText('Управлять подключениями'));
@@ -52,10 +56,50 @@ test('reports live health and a failed retry clears the previous result', async 
   await start();
   fireEvent.click(screen.getByRole('button',{name:/Система/}));
   expect(await screen.findByText('test123')).toBeInTheDocument();
+  expect(screen.getByText('Проверка копии пройдена')).toBeInTheDocument();
+  expect(screen.getByText('В очереди')).toBeInTheDocument();
   global.fetch.mockRejectedValueOnce(new Error('offline'));
   fireEvent.click(screen.getByText('Проверить ещё раз'));
   expect(await screen.findByText('Не удалось проверить сервис')).toBeInTheDocument();
   expect(screen.queryByText('test123')).toBeNull();
+});
+
+test('unavailable service status is not reported as a missing restore check', async () => {
+  global.fetch = jest.fn(async url => ({
+    ok: url !== '/system/service',
+    json: async () => ({
+      '/system/dashboard':{},
+      '/system/companies':companies,
+      '/system/company-features/jev':{companies:[]},
+      '/health':{service:'stroyka-backend',ok:true,version:'test123',db:{ok:true,latencyMs:7}},
+    }[url] || []),
+  }));
+  render(<SystemOwnerCabinet API="" user={{role:'system_owner', id:9, name:'Проверка'}} C={{}} badge={()=>({})} card={{}} btnG={{}} />);
+  await screen.findByText('🏢 Активные компании');
+  fireEvent.click(screen.getByRole('button',{name:/Система/}));
+  expect(await screen.findByText('Результат восстановления сейчас недоступен')).toBeInTheDocument();
+  expect(screen.getByText('Состояние заданий сейчас недоступно')).toBeInTheDocument();
+  expect(screen.queryByText('Проверенного восстановления пока нет')).toBeNull();
+  expect(screen.queryByText('Проверка копии пройдена')).toBeNull();
+});
+
+test('successful service without a restore check stays distinct from a load error', async () => {
+  global.fetch = jest.fn(async url => ({
+    ok:true, json:async () => ({
+      '/system/dashboard':{},
+      '/system/companies':companies,
+      '/system/company-features/jev':{companies:[]},
+      '/health':{service:'stroyka-backend',ok:true,version:'test123',db:{ok:true,latencyMs:7}},
+      '/system/service':{ok:true,jobs:{available:true,queued:0,running:0,failed:0,succeeded:1},
+        restore:{checked:false,ok:false,checkedAt:'',dumpName:'',result:'Проверенного восстановления пока нет'}},
+    }[url] || []),
+  }));
+  render(<SystemOwnerCabinet API="" user={{role:'system_owner', id:9, name:'Проверка'}} C={{}} badge={()=>({})} card={{}} btnG={{}} />);
+  await screen.findByText('🏢 Активные компании');
+  fireEvent.click(screen.getByRole('button',{name:/Система/}));
+  expect(await screen.findByText('Проверенного восстановления пока нет')).toBeInTheDocument();
+  expect(screen.queryByText('Результат восстановления сейчас недоступен')).toBeNull();
+  expect(screen.getByText('Завершены')).toBeInTheDocument();
 });
 
 test('an expired paid service does not appear enabled or show a second monthly charge', async () => {
