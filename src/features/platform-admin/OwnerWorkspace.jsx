@@ -207,12 +207,14 @@ export function ServiceHealth({ API, fetchJson }) {
         <div><dt>Завершены</dt><dd>{jobs.succeeded}</dd></div>
       </dl>}
       <b>Последнее проверенное восстановление</b>
-      {restore && restore.checked ? <dl>
+      {service === null && <p role="status">Сверяем результат восстановления…</p>}
+      {service === false && <p>Результат восстановления сейчас недоступен</p>}
+      {service && restore && restore.checked ? <dl>
         <div><dt>Итог</dt><dd>{restore.ok ? 'Проверка пройдена' : 'Проверка не пройдена'}</dd></div>
         <div><dt>Результат</dt><dd>{restore.result}</dd></div>
         <div><dt>Копия</dt><dd>{restore.dumpName || 'не указана'}</dd></div>
         <div><dt>Время проверки</dt><dd>{restore.checkedAt ? new Date(restore.checkedAt).toLocaleString('ru-RU') : '—'}</dd></div>
-      </dl> : service !== null && <p>Проверенного восстановления пока нет</p>}
+      </dl> : service && restore && restore.checked === false && <p>Проверенного восстановления пока нет</p>}
     </div>
   </section>;
 }

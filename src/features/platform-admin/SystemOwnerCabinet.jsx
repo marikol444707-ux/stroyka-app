@@ -983,11 +983,12 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
   ].filter(Boolean);
   const portfolio = getPortfolio(companies);
   const commercialActive = companies.filter(company => isCommercial(company) && company.active === true).length;
-  const connectedJev = jevReady ? (jevFeatureData.companies || []).filter(item => {
+  const connectedJev = companiesReady && jevReady ? (jevFeatureData.companies || []).filter(item => {
     const company = companies.find(row => String(row.id) === String(item.companyId));
     return company && isCommercial(company) && Boolean(item.available ?? item.enabled);
   }).length : null;
   const connectionsLabel = connectedJev == null ? 'нет сведений' : String(connectedJev);
+  const registryCount = value => companiesReady ? value : 'нет сведений';
 
   return (
     <div className="system-owner-cabinet" style={{'--owner-text':C.text, '--owner-muted':C.textSec, '--owner-border':C.border, '--owner-card':C.bgWhite, minHeight:'100vh',backgroundColor:C.bg}}>
@@ -1086,12 +1087,14 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           />
         )}
         {tab==='dashboard' && dashboard && (<div>
-          <p className="owner-note">Сводка клиентов совпадает со списком компаний: {portfolio.totals.companies} клиентских компаний, {commercialActive} активных, подключений поиска заказов {connectionsLabel}. Системная и учебные компании в эти итоги не входят. Черновики подключения и приглашения открываются только для выбранного клиента.</p>
+          {companiesReady
+            ? <p className="owner-note">Сводка клиентов совпадает со списком компаний: {portfolio.totals.companies} клиентских компаний, {commercialActive} активных, подключений поиска заказов {connectionsLabel}. Системная и учебные компании в эти итоги не входят. Черновики подключения и приглашения открываются только для выбранного клиента.</p>
+            : <p className="owner-note" role="status">Сводка по списку компаний пока недоступна: реестр компаний не загрузился.</p>}
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:'12px',marginBottom:'18px'}}>
-	            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🧭 Клиентские аккаунты</p><b style={{color:C.success,fontSize:'24px'}}>{portfolio.totals.clients}</b></div>
-	            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🚦 Лимиты</p><b style={{color:limitWarningAccounts.length?C.warning:C.success,fontSize:'24px'}}>{limitWarningAccounts.length}</b></div>
+	            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🧭 Клиентские аккаунты</p><b style={{color:C.success,fontSize:'24px'}}>{registryCount(portfolio.totals.clients)}</b></div>
+	            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🚦 Лимиты</p><b style={{color:companiesReady && limitWarningAccounts.length?C.warning:C.success,fontSize:'24px'}}>{registryCount(limitWarningAccounts.length)}</b></div>
 	            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🏢 Активные компании</p><b style={{color:C.success,fontSize:'24px'}}>{companiesReady ? commercialActive : dashboard.activeCompanies}</b></div>
-            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🏢 Компании клиентов</p><b style={{color:C.success,fontSize:'24px'}}>{portfolio.totals.companies}</b></div>
+            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🏢 Компании клиентов</p><b style={{color:C.success,fontSize:'24px'}}>{registryCount(portfolio.totals.companies)}</b></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🔌 Подключения</p><b style={{color:C.success,fontSize:'24px'}}>{connectionsLabel}</b></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🎁 В демо</p><b style={{color:C.info,fontSize:'24px'}}>{dashboard.inDemo}</b></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>⏳ Демо 3 дня</p><b style={{color:(dashboard.trialExpiring||0)?C.warning:C.success,fontSize:'24px'}}>{dashboard.trialExpiring || 0}</b></div>

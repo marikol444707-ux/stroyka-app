@@ -75,6 +75,32 @@ test('six platform sections keep original entries and stay separate from company
   expect(screen.getByText('Проверка копии пройдена')).toBeInTheDocument();
 });
 
+test('unavailable company registry does not claim a matching zero summary', async () => {
+  global.fetch = jest.fn(async url => ({
+    ok: url !== '/system/companies',
+    json: async () => ({
+      '/system/dashboard':{activeAccounts:1, activeCompanies:4, monthRevenue:1500, yearRevenue:9000, marketingEditor:false},
+      '/system/tariffs':[{id:'starter', name:'Старт', monthlyFee:19900, maxUsers:10, maxProjects:3, ocrPages:200}],
+      '/system/company-features/jev':{companies:[
+        {companyId:21, companyName:'Юг', enabled:true, monthlyFee:'1300', companyActive:true, inn:'100021'},
+      ]},
+      '/health':{service:'stroyka-backend',ok:true,version:'test123',db:{ok:true,latencyMs:7}},
+      '/system/service':{ok:true,jobs:{available:true,queued:2,running:1,failed:0,succeeded:8},
+        restore:{checked:true,ok:true,checkedAt:'2026-12-26T08:00:00Z',dumpName:'night.dump',result:'Проверка копии пройдена'}},
+    }[url] || []),
+  }));
+  render(<SystemOwnerCabinet API="" user={{role:'system_owner', id:9, name:'Проверка'}} C={{}} badge={()=>({})} card={{}} btnG={{}} />);
+  expect(await screen.findByText('🏢 Активные компании')).toBeInTheDocument();
+  expect(screen.getByText('Реестр компаний пока недоступен')).toBeInTheDocument();
+  expect(screen.getByText('Сводка по списку компаний пока недоступна: реестр компаний не загрузился.')).toBeInTheDocument();
+  expect(screen.queryByText(/Сводка клиентов совпадает со списком компаний/)).toBeNull();
+  expect(screen.queryByText(/0 клиентских компаний/)).toBeNull();
+  expect(screen.getByText('🏢 Активные компании').parentElement).toHaveTextContent('4');
+  expect(screen.getByText('🧭 Клиентские аккаунты').parentElement).toHaveTextContent('нет сведений');
+  expect(screen.getByText('🏢 Компании клиентов').parentElement).toHaveTextContent('нет сведений');
+  expect(screen.getByText('🔌 Подключения').parentElement).toHaveTextContent('нет сведений');
+});
+
 test('support sees six sections without billing writes or team control', async () => {
   await start('platform_support');
   const menu = screen.getByRole('navigation');
