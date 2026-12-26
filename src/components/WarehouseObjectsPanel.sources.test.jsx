@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import WarehouseObjectsPanel from './WarehouseObjectsPanel';
 
 const recipient = {userId:21, name:'Иван', role:'мастер'};
@@ -9,11 +9,19 @@ beforeEach(() => { global.fetch = jest.fn(fetchRecipients); });
 afterEach(() => { global.fetch = originalFetch; });
 const stock = { id: 7, companyId: 2, name: 'Кабель', project: 'Школа', workPackage: 'Электрика', unit: 'м', quantity: 3 };
 const source = (invoiceLineIndex, quantity = '1') => ({ materialName: 'Кабель', workPackage: 'Электрика', unit: 'м', quantity, invoiceId: 5, invoiceLineIndex });
-function Editor({ initialItems, stockQuantity = 3, context, onUpdate = () => {} }) {
+function Editor({ initialItems, stockQuantity = 3, context, onUpdate = () => {}, secondProject = false, isMobile = false }) {
+  const [project, setProject] = React.useState('Школа');
+  const projects = [{ id: 1, companyId: 2, name: 'Школа' }];
+  const materials = [{ ...stock, quantity: stockQuantity }];
+  if (secondProject) {
+    projects.push({id:2, companyId:2, name:'Цех'});
+    materials.push({...stock, id:8, project:'Цех', quantity:1});
+  }
   const [form, setForm] = React.useState({ items: initialItems, invoiceId: 5, invoiceLineIndex: 2, toPerson: 'Иван', toPersonRole: 'мастер', toUserId: '', transferDate: '2026-09-16', notes: '' });
-  return <><WarehouseObjectsPanel C={{}} card={{}} inp={{}} selectedWarehouseProject="Школа" companyContext={context}
-    projects={[{ id: 1, companyId: 2, name: 'Школа' }]} visibleActiveProjects={v => v}
-    materials={[{ ...stock, quantity: stockQuantity }]} user={{ role: 'кладовщик', name: 'Тест' }}
+  return <><WarehouseObjectsPanel C={{}} card={{}} inp={{}} isMobile={isMobile}
+    selectedWarehouseProject={project} setSelectedWarehouseProject={setProject} companyContext={context}
+    projects={projects} visibleActiveProjects={v => v}
+    materials={materials} user={{ role: 'кладовщик', name: 'Тест' }}
     renderMaterialReconciliationPanel={() => null}
     newTransfer={form} setNewTransfer={setForm} showTransferForm setShowTransferForm={() => {}}
     supplyRequests={[]} staff={[{ id: 1, name: 'Иван', role: 'мастер', project: 'Школа' }]}
@@ -149,4 +157,77 @@ test('changing company stops the batch before the next write and suppresses a st
   await waitFor(()=>expect(screen.getByRole('button',{name:'Передать'})).toBeDisabled());
   expect(sentLines()).toEqual([2]);
   expect(props.onUpdate).not.toHaveBeenCalled();
+});
+
+const otherRecipient = {userId:22, name:'Лев', role:'мастер'};
+const chooseProject = value => fireEvent.change(screen.getByLabelText('Объект передачи'), {target:{value}});
+const chooseRecipient = value => fireEvent.change(screen.getByLabelText('Кому передать'), {target:{value}});
+const sendButton = () => screen.getByRole('button', {name:'Передать'});
+
+test.each([false,true])('changing object resets the invoice draft and uses new stock and recipients, mobile %p', async isMobile => {
+  global.fetch.mockImplementationOnce(fetchRecipients).mockResolvedValueOnce({
+    ok:true, json:async () => [otherRecipient],
+  });
+  render(<Editor secondProject isMobile={isMobile} initialItems={[source(2,'2')]}/>);
+  await screen.findByRole('option', {name:/Иван/});
+  chooseRecipient('21');
+  expect(sendButton()).toBeEnabled();
+  expect(screen.getAllByText('Остаток: 3 м').length).toBeGreaterThan(0);
+  const search = screen.getByPlaceholderText(/Поиск для передачи/);
+  fireEvent.change(search, {target:{value:'Кабель'}});
+  chooseProject('Цех');
+  expect(search).toHaveValue('');
+  expect(rows()).toEqual([]);
+  expect(screen.getByLabelText('Кому передать')).toBeDisabled();
+  await screen.findByRole('option', {name:/Лев/});
+  expect(screen.queryByRole('option', {name:/Иван/})).toBeNull();
+  expect(screen.getByLabelText('Кому передать')).toHaveValue('');
+  expect(screen.getByText('Остаток: 1 м')).toBeInTheDocument();
+  expect(screen.queryByText('Остаток: 3 м')).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox'));
+  const quantity = screen.getByPlaceholderText('Кол-во *');
+  fireEvent.change(quantity, {target:{value:'2'}});
+  chooseRecipient('22');
+  expect(screen.getByText(/Нельзя выдать больше остатка/)).toBeInTheDocument();
+  expect(sendButton()).toBeDisabled();
+  fireEvent.change(quantity, {target:{value:'1'}});
+  expect(sendButton()).toBeEnabled();
+  expect(global.fetch.mock.calls.map(([url]) => url.split('?')[1])).toEqual(['project_id=1','project_id=2']);
+});
+
+test('an older recipient response is ignored even after switching back to the same object', async () => {
+  let finish;
+  global.fetch.mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}))
+    .mockResolvedValueOnce({ok:true, json:async () => []})
+    .mockResolvedValueOnce({ok:true, json:async () => [otherRecipient]});
+  render(<Editor secondProject initialItems={[]}/>);
+  chooseProject('Цех');
+  await screen.findByText(/Нет доступных исполнителей/);
+  chooseProject('Школа');
+  await screen.findByRole('option', {name:/Лев/});
+  chooseRecipient('22');
+  await act(async () => { finish(await fetchRecipients()); });
+  expect(screen.queryByRole('option', {name:/Иван/})).toBeNull();
+  expect(screen.getByLabelText('Кому передать')).toHaveValue('22');
+  expect(sendButton()).toBeDisabled();
+  expect(global.fetch).toHaveBeenCalledTimes(3);
+});
+
+test('a shared recipient must be selected again and a failed reload leaves no cached option', async () => {
+  global.fetch.mockImplementationOnce(fetchRecipients).mockImplementationOnce(fetchRecipients)
+    .mockRejectedValueOnce(new Error('offline'));
+  render(<Editor secondProject initialItems={[source(2)]}/>);
+  await screen.findByRole('option', {name:/Иван/});
+  chooseRecipient('21');
+  expect(sendButton()).toBeEnabled();
+  chooseProject('Цех');
+  await screen.findByRole('option', {name:/Иван/});
+  expect(screen.getByLabelText('Кому передать')).toHaveValue('');
+  chooseRecipient('21');
+  chooseProject('Школа');
+  await screen.findByText(/Не удалось получить исполнителей/);
+  expect(screen.queryByRole('option', {name:/Иван/})).toBeNull();
+  expect(screen.getByLabelText('Кому передать')).toBeDisabled();
+  expect(sendButton()).toBeDisabled();
+  expect(global.fetch).toHaveBeenCalledTimes(3);
 });
