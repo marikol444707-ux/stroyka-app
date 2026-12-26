@@ -120,6 +120,15 @@ class AiFindingsRouteTests(unittest.TestCase):
         self.assertIn("project_id = ANY(%s)", cursor.calls[1][0])
         self.assertEqual(cursor.calls[1][1], (4, [10]))
 
+    def test_assigned_role_list_accepts_numeric_project_ids(self):
+        cursor = FakeCursor([[
+            {"id": 5, "company_id": 4, "name": "Кисловодск"},
+        ], [{"id": 20, "projectName": "Кисловодск"}]])
+        app, _conn = self.build_app(cursor, actors=[actor(4, "мастер", ["5"])])
+        rows = app.routes[("GET", "/ai-findings")](None, "4", "company", {"role": "мастер"})
+        self.assertEqual(rows[0]["id"], 20)
+        self.assertEqual(cursor.calls[1][1], (4, [5]))
+
     def test_update_hides_finding_owned_by_another_company(self):
         cursor = FakeCursor([None])
         app, conn = self.build_app(cursor)

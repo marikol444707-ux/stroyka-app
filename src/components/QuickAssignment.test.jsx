@@ -105,6 +105,8 @@ test('быстрое создание показывает поручение в
   createAiTask.mockResolvedValueOnce(task);
   const view = render(<Shell users={users}/>);
   begin();
+  expect(screen.getByRole('button',{name:/Открытые/})).toHaveAttribute('aria-pressed','true');
+  fireEvent.click(screen.getByRole('button',{name:/На согласование/}));
   expect(screen.getByRole('button',{name:/На согласование/})).toHaveAttribute('aria-pressed','true');
   fireEvent.change(screen.getByPlaceholderText('Поиск по поручениям'),{target:{value:'Старый запрос'}});
   fireEvent.change(screen.getByPlaceholderText('Что нужно сделать'),{target:{value:task.title}});

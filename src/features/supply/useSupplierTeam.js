@@ -13,7 +13,7 @@ export default function useSupplierTeam(API,user) {
    const response=await fetch(API+'/supplier-team',{cache:'no-store'});
    const data=await response.json().catch(()=>null);
    if(current.current!==scope||run!==generation.current)return;
-   if(response.status===404){setState({scope,status:'legacy',suppliers:[]});return;}
+   if(response.status===404||(response.ok&&Array.isArray(data)&&data.length===0)){setState({scope,status:'legacy',suppliers:[]});return;}
    if(!response.ok||!Array.isArray(data))throw new Error(data?.detail||'Не удалось загрузить команду');
    const customerResponse=await fetch(API+'/supplier-team/customers',{cache:'no-store'});
    const customers=await customerResponse.json();

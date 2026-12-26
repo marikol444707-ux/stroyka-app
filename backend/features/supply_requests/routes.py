@@ -340,6 +340,11 @@ def register_supply_request_read_module(app, deps):
     ):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        try:
+            from backend.features.supply_requests.estimate_control import _ensure_supply_runtime_columns
+        except ModuleNotFoundError:
+            from features.supply_requests.estimate_control import _ensure_supply_runtime_columns
+        _ensure_supply_runtime_columns(cur)
         role = current_user.get("role")
         page_sql, page_params = limit_offset_sql(limit, offset)
         company_filter_sql = ""
@@ -376,9 +381,14 @@ def register_supply_request_read_module(app, deps):
                 from backend.features.project_access.service import assigned_object_reader
             except ModuleNotFoundError:
                 from features.project_access.service import assigned_object_reader
-            project_filter_sql, project_params = scoped_project_filter(
-                assigned_object_reader(current_user, company_context), "project",
+            try:
+                from backend.features.project_access.service import assigned_supply_request_filter
+            except ModuleNotFoundError:
+                from features.project_access.service import assigned_supply_request_filter
+            project_sql, project_params = assigned_supply_request_filter(
+                cur, assigned_object_reader(current_user, company_context),
             )
+            project_filter_sql = " AND FALSE" if project_sql == "FALSE" else " AND " + project_sql
             cur.execute(
                 SUPPLY_SELECT + " WHERE TRUE" + project_filter_sql + company_filter_sql + " ORDER BY id DESC" + page_sql,
                 project_params + company_filter_params + page_params,
@@ -415,8 +425,14 @@ def register_supply_request_read_module(app, deps):
             clauses = ["requested_by_id=%s", "created_by=%s"]
             params = [current_user.get("id"), current_user.get("name") or ""]
             if projects:
-                clauses.append("project = ANY(%s)")
-                params.append(projects)
+                try:
+                    from backend.features.project_access.service import assigned_supply_request_filter
+                except ModuleNotFoundError:
+                    from features.project_access.service import assigned_supply_request_filter
+                project_sql, project_params = assigned_supply_request_filter(cur, current_user)
+                if project_sql != "FALSE":
+                    clauses.append(project_sql)
+                    params.extend(project_params)
             package_sql, package_params = package_access_filter(current_user)
             cur.execute(
                 SUPPLY_SELECT + " WHERE (" + " OR ".join(clauses) + ")" + package_sql + company_filter_sql + " ORDER BY id DESC" + page_sql,
@@ -1916,7 +1932,9 @@ def register_supply_request_write_module(app, deps):
                 )
             if req.get("project"):
                 require_project_or_warehouse_access(actor, req.get("project") or "")
-                require_assigned_supply_object(actor, req.get("project") or "", user_project_names)
+                require_assigned_supply_object(
+                    actor, req.get("project") or "", user_project_names, req.get("project_id"),
+                )
             changed_at = datetime.now()
             cur.execute(
                 """UPDATE supply_requests

@@ -417,6 +417,7 @@ export default function AccountingPage(props) {
           expByCategory={props.expByCategory}
           projectPaymentInAmount={projectPaymentInAmount}
           estimatesList={estimatesList}
+          loadEstimateDetails={props.loadEstimateDetails}
           C={C}
           card={card}
           btnO={btnO}

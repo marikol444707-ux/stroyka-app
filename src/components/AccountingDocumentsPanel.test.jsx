@@ -120,3 +120,17 @@ test.each([
   expect(Boolean(screen.queryByText('подтверждено сметой'))).toBe(visible);
   expect(Boolean(screen.queryByText('Сверка недоступна'))).toBe(!visible);
 });
+
+test('object accounting loads summary estimate rows before showing the plan', async () => {
+  const project = {companyId:2,id:7,name:'Кисловодск'};
+  const summary = {id:11,companyId:2,projectId:7,projectName:project.name,status:'Активная',
+    smetaType:'Заказчик',sectionsLoaded:false,sections:[]};
+  const loadEstimateDetails = jest.fn(async () => [{...summary, sectionsLoaded:true, sections:[{items:[{name:'Кабель'}]}]}]);
+  render(<AccountingDocumentsPanel C={{}} card={{}} btnO={{}} btnG={{}} btnB={{}}
+    accountingDocProject={project.name} projects={[project]} estimatesList={[summary]}
+    loadEstimateDetails={loadEstimateDetails}
+    projectPlanDone={()=>({done:0})} badge={()=>({})}
+    materialControlSummaryForProject={()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[],planSum:587})} />);
+  expect(loadEstimateDetails).toHaveBeenCalled();
+  expect(loadEstimateDetails.mock.calls[0][0][0].id).toBe(11);
+});

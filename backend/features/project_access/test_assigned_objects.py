@@ -45,3 +45,14 @@ class AssignedObjectTests(unittest.TestCase):
             "Чужой объект",
             lambda actor: actor["assignedProjects"],
         )
+
+    def test_numeric_assignment_rejects_the_other_same_named_project_id(self):
+        user = {
+            "role": "снабженец",
+            "assignedProjects": ["Лицей"],
+            "assignedProjectTokens": ["5"],
+        }
+        require_assigned_supply_object(user, "Лицей", lambda actor: actor["assignedProjects"], 5)
+        with self.assertRaises(HTTPException) as error:
+            require_assigned_supply_object(user, "Лицей", lambda actor: actor["assignedProjects"], 6)
+        self.assertEqual(error.exception.status_code, 403)

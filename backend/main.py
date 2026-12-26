@@ -490,6 +490,11 @@ def _public_user_by_id(user_id, two_factor_passed: bool = False) -> dict:
     user = cur.fetchone()
     if user:
         user = enrich_worker_project_links(cur, user)
+        try:
+            from backend.features.project_access.service import apply_resolved_assigned_projects
+        except ModuleNotFoundError:
+            from features.project_access.service import apply_resolved_assigned_projects
+        user = apply_resolved_assigned_projects(cur, dict(user))
     cur.close(); conn.close()
     if not user:
         raise HTTPException(status_code=401, detail="Пользователь не найден")
@@ -825,6 +830,11 @@ def _worker_contract_scope_pairs(cur, user: dict) -> list[tuple[str, str]]:
 
 def enrich_worker_project_links(cur, user: dict) -> dict:
     """Назначенные договорные позиции тоже открывают исполнителю объект и пакет."""
+    try:
+        from backend.features.project_access.service import apply_resolved_assigned_projects
+    except ModuleNotFoundError:
+        from features.project_access.service import apply_resolved_assigned_projects
+    user = apply_resolved_assigned_projects(cur, dict(user or {}))
     if user.get("role") not in WORKER_EXECUTION_ROLES:
         return user
     try:

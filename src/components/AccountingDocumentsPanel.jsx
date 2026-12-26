@@ -36,6 +36,7 @@ export default function AccountingDocumentsPanel({
   supplierInvoices,
   brigadeContracts,
   materialControlSummaryForProject,
+  loadEstimateDetails,
   invoices,
   warehouseInvoiceEstimateControl,
   badge,
@@ -61,6 +62,22 @@ export default function AccountingDocumentsPanel({
 }) {
   const [journalError, setJournalError] = useState(null);
   const selectedProject = uniqueStoredProjectForName(projects, accountingDocProject);
+  const pendingEstimateDetails = (estimatesList || []).filter(estimate => (
+    selectedProject
+    && sameStoredProjectOwner(selectedProject, estimate)
+    && estimate.status === 'Активная'
+    && !estimate.isTemplate
+    && estimateKind(estimate) === 'Заказчик'
+    && estimate.sectionsLoaded === false
+  ));
+  const pendingEstimateKey = pendingEstimateDetails.map(estimate => estimate.id).sort().join(',');
+  React.useEffect(() => {
+    if (!pendingEstimateKey || typeof loadEstimateDetails !== 'function') return undefined;
+    Promise.resolve(loadEstimateDetails(pendingEstimateDetails)).catch(() => {});
+    return undefined;
+    // pendingEstimateDetails is derived from the current list snapshot.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingEstimateKey, loadEstimateDetails]);
 
   const [statement, setStatement] = useState({});
   const scope = selectedProject && [selectedProject.companyId,selectedProject.id].join('/');

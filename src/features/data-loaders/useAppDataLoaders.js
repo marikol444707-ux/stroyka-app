@@ -1,4 +1,4 @@
-import { canReadWarehouseDirectory, canUseOwnExpenses, isFinanceUser } from '../../utils/accessUtils';
+import { canReadMaterials, canReadQualityJournals, canReadWarehouseDirectory, canUseOwnExpenses, isFinanceUser } from '../../utils/accessUtils';
 import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import { usesStandaloneCabinet } from '../app-shell/standaloneCabinet';
 import { useCallback, useEffect, useRef } from 'react';
@@ -150,7 +150,7 @@ export const useAppDataLoaders = (ctx) => {
   };
   const reloadQualityJournals = async ({ preserveRows = false } = {}) => {
     const flags = roleFlagsForUser(user);
-    const enabled = Boolean(flags.canSeeProjectDocs || flags.isWarehouseRole);
+    const enabled = canReadQualityJournals(flags.role || user?.role);
     const cableEnabled = enabled;
     const results = await Promise.all([
       loadQualityJournal('inspections', enabled, preserveRows),
@@ -279,11 +279,12 @@ export const useAppDataLoaders = (ctx) => {
   };
   const loadCostSources = async (enabled, page) => {
     if (!enabled) return;
+    const canLoadMaterials = canReadMaterials(roleFlags().role);
     // Costs include priced project stock without a receipt. The warehouse
     // search page is only a slice and must never replace the financial snapshot.
     const expensesCurrent = expenseSnapshot();
     const reads = [
-      ['/materials', applyFullStock],
+      ...(canLoadMaterials ? [['/materials', applyFullStock]] : []),
       ['/supply-deliveries',setSupplyDeliveries], ['/supply-history',setSupplyHistory],
       ...(page === 'accounting' ? [] : [
         ['/warehouse-invoices',setInvoices], ['/accountable-payments',setAccountablePayments],
@@ -486,8 +487,8 @@ export const useAppDataLoaders = (ctx) => {
           canLoadEstimates ? getApi(estimatesLoadPath, null) : Promise.resolve(null),
           canLoadEstimates ? getApi('/estimate-reconciliations') : Promise.resolve([]),
           canSeeProjectDocs && role !== 'заказчик' ? getApi('/hidden-works-acts') : Promise.resolve([]),
-          loadQualityJournal('inspections', canSeeProjectDocs),
-          loadQualityJournal('cables', canSeeProjectDocs),
+          loadQualityJournal('inspections', canReadQualityJournals(role)),
+          loadQualityJournal('cables', canReadQualityJournals(role)),
           canSeeProjectDocs ? getApi('/supervisor-acts') : Promise.resolve([]),
           role !== 'заказчик' && (isInternalRole || isFinanceRole) ? getApi('/project-documents') : Promise.resolve([]),
           canSeeProjectDocs ? getApi('/project-measurements') : Promise.resolve([]),
@@ -606,7 +607,7 @@ export const useAppDataLoaders = (ctx) => {
       const reviewInvoices = role === 'бухгалтер' && canSeeSupplierInvoices;
       const reviewClaims = isSupplyRole && ['директор','зам_директора','снабженец','кладовщик','прораб'].includes(role);
       const [aif,ait,sh,sd,scat,offers,invoices,claims] = await Promise.all([
-        canSeeProjectDocs ? getApi('/company/ai-feature', null)
+        canSeeProjectDocs && companyContext?.mode === 'company' ? getApi('/company/ai-feature', null)
           .then(feature => feature?.enabled === true ? getApi('/ai-findings') : []) : Promise.resolve([]),
         canSeeProjectDocs ? getApi(assignmentsPathForRole(role)) : Promise.resolve([]),
         (isSupplyRole || isWarehouseRole || isFinanceRole) ? getApi('/supply-history') : Promise.resolve([]),
@@ -659,8 +660,8 @@ export const useAppDataLoaders = (ctx) => {
         (canLoadPeopleData || isWorkerRole) ? getApi('/brigade-contracts') : Promise.resolve([]),
         (canLoadPeopleData || isWorkerRole) ? getApi('/brigade-contract-items-all') : Promise.resolve([]),
         canSeeProjectDocs && role !== 'заказчик' ? getApi('/hidden-works-acts') : Promise.resolve([]),
-        loadQualityJournal('inspections', canSeeProjectDocs || isWarehouseRole),
-        loadQualityJournal('cables', canSeeProjectDocs || isWarehouseRole),
+        loadQualityJournal('inspections', canReadQualityJournals(role)),
+        loadQualityJournal('cables', canReadQualityJournals(role)),
         canSeeProjectDocs ? getApi('/supervisor-acts') : Promise.resolve([]),
         canSeeProjectDocs ? getApi('/inspection-orders') : Promise.resolve([]),
         role !== 'заказчик' && canSeeProjectDocs ? getApi('/warranty-defects') : Promise.resolve([]),
@@ -765,15 +766,15 @@ export const useAppDataLoaders = (ctx) => {
     if (['warehouse','materials'].includes(page)) return loadMobileScopeOnce('mobile:warehouse', async () => {
       if (isWarehouseRole) markEstimatesLoading(true);
       const [m,winv,wm,wmov,h,wh,mt,mij,cbj,sr,sh,sd,tl,th,inv,sup,clientRows,warehouseEstimates] = await Promise.all([
-        role === 'поставщик' ? Promise.resolve([]) : getApi(isFinanceRole ? '/materials' : pagedPath('/materials', {limit: MATERIALS_PAGE_LIMIT})),
+        !canReadMaterials(role) ? Promise.resolve([]) : getApi(isFinanceRole ? '/materials' : pagedPath('/materials', {limit: MATERIALS_PAGE_LIMIT})),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-invoices') : Promise.resolve([]),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-main') : Promise.resolve([]),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-movements') : Promise.resolve([]),
 	        (isWarehouseRole || isFinanceRole || ['мастер','субподрядчик','бригадир'].includes(role)) ? getApi('/warehouse-history', null) : Promise.resolve([]),
         canReadWarehouseDirectory(companyContext?.selectedCompany?.role || role) ? getApi('/warehouses') : Promise.resolve([]),
 	        (isWarehouseRole || ['мастер','субподрядчик','бригадир'].includes(role)) ? getApi('/material-transfers') : Promise.resolve([]),
-        loadQualityJournal('inspections', canSeeProjectDocs || isWarehouseRole),
-        loadQualityJournal('cables', canSeeProjectDocs || isWarehouseRole),
+        loadQualityJournal('inspections', canReadQualityJournals(role)),
+        loadQualityJournal('cables', canReadQualityJournals(role)),
         supplyReader ? getApi('/supply-requests') : Promise.resolve([]),
         (isSupplyRole || isWarehouseRole || isFinanceRole) ? getApi('/supply-history') : Promise.resolve([]),
         supplyReader ? getApi('/supply-deliveries') : Promise.resolve([]),
