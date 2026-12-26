@@ -12,7 +12,7 @@ const commonTabs = [
   'Акты технадзора', 'Замечания ГСН', 'Гарантия', 'Смета', 'Изменения к смете',
   'Сверки смет', 'Чек-листы',
 ];
-const financeTabs = ['Финансы', 'Паспорт'];
+const financeTabs = ['Финансы'];
 const statements = ['КС-2', 'КС-3'];
 
 test.each([
@@ -20,7 +20,7 @@ test.each([
   ['зам_директора', ['Сверка ЖПР', ...financeTabs], false],
   ['бухгалтер', ['Расчёт с бригадой', 'Сверка ЖПР', ...financeTabs, ...statements], false],
   ['сметчик', ['Расчёт с бригадой', 'Сверка ЖПР', ...financeTabs, ...statements], false],
-  ['главный_инженер', ['Сверка ЖПР', 'Паспорт', 'Погода'], true],
+  ['главный_инженер', ['Сверка ЖПР', 'Погода'], true],
   ['прораб', ['Расчёт с бригадой', 'Сверка ЖПР', 'Погода'], true],
 ])('retains existing operational tabs without the duplicate journal hub for %s', (role, extras, siteRole) => {
   const groups = projectTabGroupsForRole(role);
@@ -39,7 +39,7 @@ test.each([
 test('groups the existing project operations by work area', () => {
   const groups = projectTabGroupsForRole('директор');
   expect(groups.find(group => group.id === 'object').tabs).toEqual([
-    'Общее', 'Запуск объекта', ...planningTabs, 'ИИ-контроль', 'Паспорт', 'Чат',
+    'Общее', 'Запуск объекта', ...planningTabs, 'ИИ-контроль', 'Чат',
   ]);
   expect(groups.find(group => group.id === 'work').tabs).toEqual(expect.arrayContaining([
     'Смета', 'Проект / Обмеры', 'Помещения', 'Расчёт с бригадой', 'Изменения к смете',
@@ -150,4 +150,14 @@ test.each(['директор', 'прораб', 'главный_инженер'])
   expect(screen.getByRole('button', {name:'Производство работ', pressed:true})).toBeInTheDocument();
   expect(screen.queryByRole('button', {name:'Главный'})).not.toBeInTheDocument();
   expect(select).toHaveBeenCalledTimes(1);
+});
+
+test.each(['директор', 'бухгалтер', 'сметчик', 'главный_инженер', 'прораб'])('legacy passport tab opens overview for %s without another tab', role => {
+  const select = jest.fn();
+  render(<ProjectTabsNav C={{}} role={role} activeProjectTab="Паспорт"
+    setActiveProjectTab={select} setActiveTabGroup={jest.fn()}/>);
+  expect(screen.getByRole('button', {name:'Обзор', pressed:true})).toBeInTheDocument();
+  expect(screen.getByRole('button', {name:'Общее', pressed:true})).toBeInTheDocument();
+  expect(screen.queryByRole('button', {name:'Паспорт'})).not.toBeInTheDocument();
+  expect(select).not.toHaveBeenCalled();
 });
