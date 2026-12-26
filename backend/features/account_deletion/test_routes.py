@@ -52,6 +52,11 @@ class FakeCursor:
             user = self.store["users"].get(int(params[0]))
             self._result = dict(user) if user else None
             return
+        if "account-delete-has-memberships" in text:
+            user_id = int(params[0])
+            found = any(row["user_id"] == user_id for row in self.store["memberships"])
+            self._result = {"ok": 1} if found else None
+            return
         if "account-delete-companies" in text:
             user_id = int(params[0])
             self._results = [
@@ -70,6 +75,33 @@ class FakeCursor:
                 for row in self.store["memberships"]
             )
             self._result = {"ok": 1} if found else None
+            return
+        if "account-delete-legacy-members" in text:
+            company_id, exclude = params
+            member_ids = {row["user_id"] for row in self.store["memberships"]}
+            self._results = [
+                {"id": user["id"]}
+                for user in self.store["users"].values()
+                if user.get("company_id") == int(company_id)
+                and user["id"] != int(exclude)
+                and user["id"] not in member_ids
+                and not user.get("deleted_at")
+                and user.get("active") is not False
+            ]
+            return
+        if "account-delete-legacy-directors" in text:
+            company_id, exclude, roles = params
+            member_ids = {row["user_id"] for row in self.store["memberships"]}
+            self._results = [
+                {"id": user["id"]}
+                for user in self.store["users"].values()
+                if user.get("company_id") == int(company_id)
+                and user["id"] != int(exclude)
+                and user["id"] not in member_ids
+                and not user.get("deleted_at")
+                and user.get("active") is not False
+                and user.get("role") in set(roles)
+            ]
             return
         if "account-delete-company-users" in text:
             company_id, exclude = params
@@ -129,10 +161,15 @@ class FakeCursor:
             return
         if "account-delete-staff-ids" in text:
             user_id = int(params[0])
+            taken = {
+                row["staff_id"]
+                for row in self.store["memberships"]
+                if row["user_id"] != user_id and row.get("staff_id") and row.get("active", True)
+            }
             self._results = [
                 {"staff_id": row["staff_id"]}
                 for row in self.store["memberships"]
-                if row["user_id"] == user_id and row.get("staff_id")
+                if row["user_id"] == user_id and row.get("staff_id") and row["staff_id"] not in taken
             ]
             return
         if "account-delete-user" in lowered or "account-delete-user" in text:
@@ -234,7 +271,7 @@ def _store(**overrides):
         "tables": {"user_company_roles", "staff", "master_profiles"},
         "columns": {
             "users": {
-                "telegram_id", "telegram_chat_id", "two_factor_secret", "two_factor_enabled",
+                "telegram_id", "telegram_chat_id", "vk_id", "two_factor_secret", "two_factor_enabled",
             },
             "user_company_roles": {"staff_id"},
             "staff": {
@@ -380,6 +417,38 @@ class AccountDeletionTests(unittest.TestCase):
         )
         self.assertTrue(result["sessionsRevoked"] >= 1)
         self.assertFalse(store["users"][7]["active"])
+
+    def test_reassigned_staff_card_is_not_anonymized(self):
+        store = _store()
+        store["memberships"][0]["active"] = False
+        store["memberships"].append({
+            "user_id": 8, "company_id": 3, "role": "прораб", "active": True, "staff_id": 21,
+        })
+        delete_own_account(
+            FakeCursor(store),
+            {"id": 7, "role": "прораб"},
+            {"password": "secret", "confirm": "УДАЛИТЬ"},
+            _verify,
+        )
+        self.assertEqual(store["staff"][21]["phone"], "+7999")
+        self.assertEqual(store["staff"][21]["name"], "Иван Петров")
+
+    def test_revoked_director_membership_does_not_count_as_remaining_owner(self):
+        store = _store(role="директор")
+        store["users"][7]["role"] = "директор"
+        store["memberships"][0]["role"] = "директор"
+        store["users"][8]["role"] = "директор"
+        store["memberships"][1]["role"] = "прораб"
+        store["memberships"][1]["active"] = True
+        with self.assertRaises(HTTPException) as raised:
+            delete_own_account(
+                FakeCursor(store),
+                {"id": 7, "role": "директор"},
+                {"password": "secret", "confirm": "УДАЛИТЬ"},
+                _verify,
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertTrue(store["users"][7]["active"])
 
     def test_system_owner_cannot_self_delete(self):
         store = _store(role="system_owner")

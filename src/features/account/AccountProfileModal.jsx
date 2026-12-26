@@ -59,6 +59,9 @@ export default function AccountProfileModal({
         sessionStorage.setItem('accountDeletedNotice', '1');
       } catch (_e) {}
       if (typeof onDeleted === 'function') onDeleted();
+      if (typeof window !== 'undefined' && window.location && typeof window.location.reload === 'function') {
+        window.location.reload();
+      }
     } catch (submitError) {
       setError(submitError.message || 'Не удалось удалить аккаунт');
     } finally {

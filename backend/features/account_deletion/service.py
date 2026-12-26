@@ -111,74 +111,74 @@ def load_account(cur, user_id):
     }
 
 
-def _company_ids(cur, account):
-    ids = []
-    company_id = account.get("company_id")
-    try:
-        company_id = int(company_id) if company_id not in (None, "") else None
-    except (TypeError, ValueError):
-        company_id = None
-    if company_id:
-        ids.append(company_id)
-    if _table_exists(cur, "user_company_roles"):
-        cur.execute(
-            """SELECT DISTINCT company_id
-                 FROM user_company_roles
-                WHERE user_id = %s
-                  AND COALESCE(active, TRUE) = TRUE
-                  AND company_id IS NOT NULL
-                /* account-delete-companies */""",
-            (int(account["id"]),),
-        )
-        for row in cur.fetchall() or []:
-            value = _row_value(row, "company_id", 0)
-            try:
-                number = int(value)
-            except (TypeError, ValueError):
-                continue
-            if number > 0 and number not in ids:
-                ids.append(number)
-    return ids
-
-
-def _is_owner_in_company(cur, account, company_id):
-    role = _text(account.get("role"))
-    if role in OWNER_ROLES and int(account.get("company_id") or 0) == int(company_id):
-        return True
+def _has_explicit_memberships(cur, user_id):
     if not _table_exists(cur, "user_company_roles"):
         return False
     cur.execute(
         """SELECT 1
              FROM user_company_roles
             WHERE user_id = %s
-              AND company_id = %s
-              AND role = ANY(%s)
-              AND COALESCE(active, TRUE) = TRUE
             LIMIT 1
-            /* account-delete-owner-role */""",
-        (int(account["id"]), int(company_id), list(OWNER_ROLES)),
+            /* account-delete-has-memberships */""",
+        (int(user_id),),
     )
     return cur.fetchone() is not None
 
 
-def _active_member_ids(cur, company_id, exclude_user_id):
-    members = set()
+def _company_ids(cur, account):
+    ids = []
+    user_id = int(account["id"])
+    explicit = _has_explicit_memberships(cur, user_id)
+    if not explicit:
+        company_id = account.get("company_id")
+        try:
+            company_id = int(company_id) if company_id not in (None, "") else None
+        except (TypeError, ValueError):
+            company_id = None
+        if company_id:
+            ids.append(company_id)
+        return ids
     cur.execute(
-        """SELECT id
-             FROM users
-            WHERE company_id = %s
-              AND id <> %s
-              AND deleted_at IS NULL
+        """SELECT DISTINCT company_id
+             FROM user_company_roles
+            WHERE user_id = %s
               AND COALESCE(active, TRUE) = TRUE
-            /* account-delete-company-users */""",
-        (int(company_id), int(exclude_user_id)),
+              AND company_id IS NOT NULL
+            /* account-delete-companies */""",
+        (user_id,),
     )
     for row in cur.fetchall() or []:
-        value = _row_value(row, "id", 0)
+        value = _row_value(row, "company_id", 0)
         try:
-            members.add(int(value))
+            number = int(value)
         except (TypeError, ValueError):
             continue
+        if number > 0 and number not in ids:
+            ids.append(number)
+    return ids
+
+
+def _is_owner_in_company(cur, account, company_id):
+    user_id = int(account["id"])
+    if _has_explicit_memberships(cur, user_id):
+        cur.execute(
+            """SELECT 1
+                 FROM user_company_roles
+                WHERE user_id = %s
+                  AND company_id = %s
+                  AND role = ANY(%s)
+                  AND COALESCE(active, TRUE) = TRUE
+                LIMIT 1
+                /* account-delete-owner-role */""",
+            (user_id, int(company_id), list(OWNER_ROLES)),
+        )
+        return cur.fetchone() is not None
+    role = _text(account.get("role"))
+    return role in OWNER_ROLES and int(account.get("company_id") or 0) == int(company_id)
+
+
+def _active_member_ids(cur, company_id, exclude_user_id):
+    members = set()
     if _table_exists(cur, "user_company_roles"):
         cur.execute(
             """SELECT DISTINCT m.user_id
@@ -198,28 +198,41 @@ def _active_member_ids(cur, company_id, exclude_user_id):
                 members.add(int(value))
             except (TypeError, ValueError):
                 continue
+        cur.execute(
+            """SELECT u.id
+                 FROM users u
+                WHERE u.company_id = %s
+                  AND u.id <> %s
+                  AND u.deleted_at IS NULL
+                  AND COALESCE(u.active, TRUE) = TRUE
+                  AND NOT EXISTS (
+                        SELECT 1 FROM user_company_roles m WHERE m.user_id = u.id
+                  )
+                /* account-delete-legacy-members */""",
+            (int(company_id), int(exclude_user_id)),
+        )
+    else:
+        cur.execute(
+            """SELECT id
+                 FROM users
+                WHERE company_id = %s
+                  AND id <> %s
+                  AND deleted_at IS NULL
+                  AND COALESCE(active, TRUE) = TRUE
+                /* account-delete-company-users */""",
+            (int(company_id), int(exclude_user_id)),
+        )
+    for row in cur.fetchall() or []:
+        value = _row_value(row, "id", 0) or _row_value(row, "user_id", 0)
+        try:
+            members.add(int(value))
+        except (TypeError, ValueError):
+            continue
     return members
 
 
 def _other_active_owners(cur, company_id, exclude_user_id):
     owners = set()
-    cur.execute(
-        """SELECT id
-             FROM users
-            WHERE company_id = %s
-              AND id <> %s
-              AND deleted_at IS NULL
-              AND COALESCE(active, TRUE) = TRUE
-              AND role = ANY(%s)
-            /* account-delete-other-directors */""",
-        (int(company_id), int(exclude_user_id), list(OWNER_ROLES)),
-    )
-    for row in cur.fetchall() or []:
-        value = _row_value(row, "id", 0)
-        try:
-            owners.add(int(value))
-        except (TypeError, ValueError):
-            continue
     if _table_exists(cur, "user_company_roles"):
         cur.execute(
             """SELECT DISTINCT m.user_id
@@ -240,6 +253,38 @@ def _other_active_owners(cur, company_id, exclude_user_id):
                 owners.add(int(value))
             except (TypeError, ValueError):
                 continue
+        cur.execute(
+            """SELECT u.id
+                 FROM users u
+                WHERE u.company_id = %s
+                  AND u.id <> %s
+                  AND u.deleted_at IS NULL
+                  AND COALESCE(u.active, TRUE) = TRUE
+                  AND u.role = ANY(%s)
+                  AND NOT EXISTS (
+                        SELECT 1 FROM user_company_roles m WHERE m.user_id = u.id
+                  )
+                /* account-delete-legacy-directors */""",
+            (int(company_id), int(exclude_user_id), list(OWNER_ROLES)),
+        )
+    else:
+        cur.execute(
+            """SELECT id
+                 FROM users
+                WHERE company_id = %s
+                  AND id <> %s
+                  AND deleted_at IS NULL
+                  AND COALESCE(active, TRUE) = TRUE
+                  AND role = ANY(%s)
+                /* account-delete-other-directors */""",
+            (int(company_id), int(exclude_user_id), list(OWNER_ROLES)),
+        )
+    for row in cur.fetchall() or []:
+        value = _row_value(row, "id", 0) or _row_value(row, "user_id", 0)
+        try:
+            owners.add(int(value))
+        except (TypeError, ValueError):
+            continue
     return owners
 
 
@@ -295,11 +340,19 @@ def _staff_ids_for_user(cur, user_id):
     if not _table_exists(cur, "user_company_roles") or not _column_exists(cur, "user_company_roles", "staff_id"):
         return ids
     cur.execute(
-        """SELECT DISTINCT staff_id
-             FROM user_company_roles
-            WHERE user_id = %s AND staff_id IS NOT NULL
+        """SELECT DISTINCT m.staff_id
+             FROM user_company_roles m
+            WHERE m.user_id = %s
+              AND m.staff_id IS NOT NULL
+              AND NOT EXISTS (
+                    SELECT 1
+                      FROM user_company_roles other
+                     WHERE other.staff_id = m.staff_id
+                       AND other.user_id <> %s
+                       AND COALESCE(other.active, TRUE) = TRUE
+              )
             /* account-delete-staff-ids */""",
-        (int(user_id),),
+        (int(user_id), int(user_id)),
     )
     for row in cur.fetchall() or []:
         value = _row_value(row, "staff_id", 0)
@@ -401,7 +454,7 @@ def anonymize_account(cur, account):
         "locked_until = NULL",
     ]
     params = [email, ANONYMOUS_NAME, ""]
-    for column in ("telegram_id", "telegram_chat_id", "two_factor_secret", "two_factor_enabled"):
+    for column in ("telegram_id", "telegram_chat_id", "vk_id", "two_factor_secret", "two_factor_enabled"):
         if _column_exists(cur, "users", column):
             if column == "two_factor_enabled":
                 assignments.append("two_factor_enabled = FALSE")

@@ -8,6 +8,8 @@ const user = { id: 7, name: 'Иван Петров', email: 'ivan@example.test',
 beforeEach(() => {
   sessionStorage.clear();
   global.fetch = jest.fn();
+  delete window.location;
+  window.location = { reload: jest.fn() };
 });
 
 test('delete account asks for password, confirmation word and checkbox', async () => {
@@ -28,6 +30,7 @@ test('delete account asks for password, confirmation word and checkbox', async (
   await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
   expect(global.fetch).toHaveBeenCalledWith('/auth/delete-account', expect.objectContaining({ method: 'POST' }));
   expect(sessionStorage.getItem('accountDeletedNotice')).toBe('1');
+  expect(window.location.reload).toHaveBeenCalledTimes(1);
 });
 
 test('wrong confirmation stays on the form and shows the server error', async () => {
