@@ -9,7 +9,40 @@ import {
   accountingQueueHint,
   buildAccountingInvoiceRows,
 } from '../utils/accountingInvoices';
-import { accountableOutflow, formatRub } from '../utils/formatMoney';
+import { accountableOutflow, formatRub, roundKopecks } from '../utils/formatMoney';
+
+const recordKey = (company, id) => {
+  const scope = Number(company);
+  const number = Number(id);
+  return Number.isSafeInteger(scope) && scope > 0 && Number.isSafeInteger(number) && number > 0
+    ? scope + ':' + number : null;
+};
+
+// Project payment ids and supplier operation ids belong to different tables.
+function journalRows(payments, selectedCompanyId) {
+  const seenPayments = new Set();
+  const seenOperations = new Set();
+  return (payments || []).filter(payment => {
+    const company = payment.companyId ?? selectedCompanyId;
+    const key = recordKey(company, payment.id);
+    const operation = isSupplierLedgerPayment(payment) && recordKey(company, payment.operationId);
+    if ((key && seenPayments.has(key)) || (operation && seenOperations.has(operation))) return false;
+    if (key) seenPayments.add(key);
+    if (operation) seenOperations.add(operation);
+    return true;
+  });
+}
+
+// paidAmount is a balance without operation ids. It cannot be combined
+// with the cash journal or used to discard an offsetting refund.
+function paymentCard(hasPayments, paid, balance, basis) {
+  if (!hasPayments) return {value:formatRub(balance), hint:balance ? basis : null};
+  const different = roundKopecks(paid) !== roundKopecks(balance);
+  return {
+    value:formatRub(paid),
+    hint:different && balance ? `По журналу. ${basis} — ${formatRub(balance)}. Нужна сверка.` : null,
+  };
+}
 
 export default function AccountingSummaryPanel({
   canSeeProfit=true,
@@ -33,24 +66,46 @@ export default function AccountingSummaryPanel({
 }) {
   const activeProjectsCount = (projects || []).filter(project => project.status === 'В работе').length;
 
-  const totalPayIn = (projectPayments || []).reduce((sum, payment) => sum + (isSupplierLedgerPayment(payment) ? 0 : projectPaymentInAmount(payment)), 0);
-  const outgoingProjectPayments = (projectPayments || []).filter(payment => projectPaymentOutgoingAmount(payment) !== 0);
+  const payments = journalRows(projectPayments, selectedCompanyId);
+  const paidReceipts = new Set();
+  const totalPayIn = payments.reduce((sum, payment) => sum + (isSupplierLedgerPayment(payment) ? 0 : projectPaymentInAmount(payment)), 0);
+  const outgoingProjectPayments = payments.filter(payment => projectPaymentOutgoingAmount(payment) !== 0);
   const totalProjectPaymentsOut = outgoingProjectPayments.reduce((sum, payment) => sum + projectPaymentObjectCost(payment, manualExpenses), 0);
   const projectPaymentsOutByPurpose = outgoingProjectPayments.reduce((acc, payment) => {
     const note = String(payment?.note || '').trim().toLowerCase();
     const amount = projectPaymentOutgoingAmount(payment);
-    if (isSupplierLedgerPayment(payment) || note.startsWith('оплата счёта')) acc.suppliers += amount;
-    else if (isBrigadeReversal(payment) || note.startsWith('оплата бригаде') || note.startsWith('выплата исполнителю')) acc.brigades += amount;
-    else if (note.startsWith('возмещение')) acc.reimbursements += amount;
+    const receipt = recordKey(payment.companyId ?? selectedCompanyId, payment.ownExpenseId);
+    if (isSupplierLedgerPayment(payment) || (!receipt && /^оплата сч[её]та/.test(note))) {
+      acc.hasSuppliers = true;
+      acc.suppliers += amount;
+    } else if (receipt) {
+      paidReceipts.add(receipt);
+      acc.reimbursements += amount;
+    } else if (isBrigadeReversal(payment) || note.startsWith('оплата бригаде') || note.startsWith('выплата исполнителю') || note.startsWith('оплата исполнителю')) {
+      acc.hasBrigades = true;
+      acc.brigades += amount;
+    } else if (note.startsWith('возмещение')) acc.reimbursements += amount;
     else acc.other += amount;
     return acc;
   }, { suppliers: 0, brigades: 0, reimbursements: 0, other: 0 });
   const pendingOwnExpenses = (ownExpenses || [])
     .filter(expense => expense.status === 'Ожидает')
     .reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
-  const reimbursedOwnExpenses = (ownExpenses || [])
-    .filter(expense => expense.status === 'Возмещено')
-    .reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
+  // Count a receipt outside the payment journal only once. Never use an
+  // amount, employee name or the payment's own primary key to infer a link.
+  let visibleReimbursedOwnExpenses = projectPaymentsOutByPurpose.reimbursements;
+  let missingReceiptIdentity = false;
+  for (const expense of ownExpenses || []) {
+    if (expense.status !== 'Возмещено') continue;
+    const key = recordKey(expense.companyId ?? selectedCompanyId, expense.id);
+    if (!key && projectPaymentsOutByPurpose.reimbursements) {
+      missingReceiptIdentity = true;
+      continue;
+    }
+    if (key && paidReceipts.has(key)) continue;
+    if (key) paidReceipts.add(key);
+    visibleReimbursedOwnExpenses += Number(expense.amount || 0);
+  }
   const directObjectExpenses = (manualExpenses || [])
     .filter(expense => !expense.ownExpenseId && expense.source !== 'own_expense')
     .reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
@@ -63,9 +118,7 @@ export default function AccountingSummaryPanel({
   const totalBrigades = (brigadeContracts || []).reduce((sum, contract) => sum + Number(contract.paidAmount || 0), 0);
   const ledger = signedPiecework(selectedCompanyId,staff,interimActs,piecework);
   const totalPiecework = [...ledger.rows,...ledger.journal].reduce((sum, row) => sum + Number(row.total || 0), 0);
-  const visibleSupplierPaid = Math.max(totalSuppliers, projectPaymentsOutByPurpose.suppliers);
-  const visibleBrigadePaid = Math.max(totalBrigades, projectPaymentsOutByPurpose.brigades);
-  const visibleReimbursedOwnExpenses = Math.max(reimbursedOwnExpenses, projectPaymentsOutByPurpose.reimbursements);
+  const {hasSuppliers, hasBrigades, suppliers, brigades} = projectPaymentsOutByPurpose;
   const totals=portfolioTotals((projects||[]).filter(p=>!p.archived),estimatesList,expByCategory||(()=>({})));
   const totalBudget=totals.budget;
   const totalExpenses=expByCategory ? totals.expenses : totalAccountable + totalProjectPaymentsOut + directObjectExpenses;
@@ -99,12 +152,13 @@ export default function AccountingSummaryPanel({
     { label: 'Общий бюджет', value: formatRub(totalBudget), color: C.text },
     ...(expByCategory && isLeadership && canSeeProfit ? [{label:'По актам исполнителей', value: totals.closed===null ? 'Нужна сверка' : formatRub(totals.closed),color:C.success}] : []),
     { label: 'Поступило от заказчиков', value: formatRub(totalPayIn), color: C.success },
-    { label: 'Оплачено поставщикам', value: formatRub(visibleSupplierPaid), color: C.warning },
-    ...(canSeeProfit ? [{ label: 'Оплачено бригадам', value: formatRub(visibleBrigadePaid), color: C.warning }] : []),
+    { label: 'Оплачено поставщикам', ...paymentCard(hasSuppliers, suppliers, totalSuppliers, 'По счетам поставщиков'), color: C.warning },
+    ...(canSeeProfit ? [{ label: 'Оплачено бригадам', ...paymentCard(hasBrigades, brigades, totalBrigades, 'По договорам бригад'), color: C.warning }] : []),
     { label: 'Платежи по журналу', value: formatRub(totalProjectPaymentsOut), color: C.danger },
     { label: 'Прямые расходы объектов', value: formatRub(directObjectExpenses), color: C.danger },
     { label: 'К возмещению сотрудникам', value: formatRub(pendingOwnExpenses), color: C.warning },
-    { label: 'Возмещено сотрудникам', value: formatRub(visibleReimbursedOwnExpenses), color: C.textSec },
+    { label: 'Возмещено сотрудникам', value: formatRub(visibleReimbursedOwnExpenses), color: C.textSec,
+      hint: missingReceiptIdentity ? 'Чеки без идентификатора требуют сверки и не добавлены к платежам.' : null },
     ...(projectPaymentsOutByPurpose.other > 0 ? [{ label: 'Прочие выплаты', value: formatRub(projectPaymentsOutByPurpose.other), color: C.danger }] : []),
     ...(reports.length ? [
       {label:'Выдано по авансовым отчётам',value:formatRub(issuedReports),color:C.warning},
@@ -146,6 +200,7 @@ export default function AccountingSummaryPanel({
           <div key={cardItem.label} style={{ ...card, padding: '16px' }}>
             <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 6px' }}>{cardItem.label}</p>
             <b style={{ color: cardItem.color, fontSize: '18px' }}>{cardItem.value}</b>
+            {cardItem.hint && <small style={{display:'block',color:C.textSec}}>{cardItem.hint}</small>}
           </div>
         ))}
       </div>
