@@ -543,3 +543,59 @@ test('approval sends the current revision and keeps the original record in the a
     global.fetch=originalFetch;
   }
 });
+
+test('history opens on demand on the existing document, shows stored decisions, and repeated opening is read-only', async () => {
+  const original=global.fetch;
+  const doc={id:11,companyId:4,projectId:17,side:'contractor',docType:'Акт',number:'1',
+    signStatus:'Не подписан',contentVersion:3,reviewStatus:'Возвращён'};
+  const response={available:true,companyId:4,projectId:17,documentId:11,events:[
+    {id:2,contentVersion:3,actorId:7,actorRole:'директор',decision:'return',reason:'Уточнить объём',assigneeId:8,dueAt:'2026-12-30',createdAt:'2026-12-26T05:00:00+00:00'},
+    {id:1,contentVersion:2,actorId:8,actorRole:'прораб',decision:'submit',reason:'',createdAt:'2026-12-25T05:00:00+00:00'}]};
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));
+  try {
+    const props=buildProps({showDocForm:false,companyId:4,companyContext:{mode:'company',selectedCompanyId:4,selectedCompany:{companyId:4,role:'прораб'}},user:{id:8,role:'прораб'},projectDocuments:[doc]});
+    const {getByRole,findByText,queryByText,rerender}=render(<ProjectDocumentsRegistryPanel {...props}/>);
+    expect(global.fetch).not.toHaveBeenCalled();
+    fireEvent.click(getByRole('button',{name:'История согласования'}));
+    expect(await findByText('Возвращено на доработку · ред. 3')).toBeInTheDocument();
+    expect(await findByText('Направлено на согласование · ред. 2')).toBeInTheDocument();
+    expect(await findByText('Ответственный: Вы')).toBeInTheDocument();
+    expect(await findByText('Причина: Уточнить объём')).toBeInTheDocument();
+    expect(await findByText('Срок: 2026-12-30')).toBeInTheDocument();
+    fireEvent.click(getByRole('button',{name:'Скрыть историю'}));
+    expect(queryByText('Возвращено на доработку · ред. 3')).toBeNull();
+    fireEvent.click(getByRole('button',{name:'История согласования'}));
+    expect(await findByText('Возвращено на доработку · ред. 3')).toBeInTheDocument();
+    expect(global.fetch.mock.calls).toHaveLength(2);
+    global.fetch.mock.calls.forEach(([url,options])=>{
+      expect(url).toMatch(/\/project-documents\/11\/review-history$/);
+      expect(options.method).toBeUndefined();
+    });
+    rerender(<ProjectDocumentsRegistryPanel {...props} user={{id:9,role:'прораб'}}/>);
+    expect(queryByText('Возвращено на доработку · ред. 3')).toBeNull();
+    rerender(<ProjectDocumentsRegistryPanel {...props} user={{id:8,role:'заказчик'}}/>);
+    expect(queryByText('История согласования')).toBeNull();
+  } finally { global.fetch=original; }
+});
+
+test('history reports unavailable and failed loads separately from a record with no decisions',async()=>{
+  const original=global.fetch;
+  const doc={id:11,companyId:4,projectId:17,side:'contractor',docType:'Акт',signStatus:'Не подписан'};
+  const data={companyId:4,projectId:17,documentId:11,events:[]};
+  global.fetch=jest.fn()
+    .mockResolvedValueOnce({ok:true,json:async()=>({...data,available:false})})
+    .mockResolvedValueOnce({ok:false})
+    .mockResolvedValueOnce({ok:true,json:async()=>({...data,available:true})});
+  try {
+    const {getByRole,findByText}=render(<ProjectDocumentsRegistryPanel {...buildProps({
+      showDocForm:false,companyId:4,companyContext:{mode:'company',selectedCompanyId:4,selectedCompany:{companyId:4,role:'прораб'}},user:{id:8,role:'прораб'},projectDocuments:[doc]})}/>);
+    fireEvent.click(getByRole('button',{name:'История согласования'}));
+    expect(await findByText('История пока недоступна.')).toBeInTheDocument();
+    fireEvent.click(getByRole('button',{name:'Скрыть историю'}));
+    fireEvent.click(getByRole('button',{name:'История согласования'}));
+    expect(await findByText(/Не удалось загрузить историю/)).toBeInTheDocument();
+    fireEvent.click(getByRole('button',{name:'Скрыть историю'}));
+    fireEvent.click(getByRole('button',{name:'История согласования'}));
+    expect(await findByText('Сохранённых решений пока нет.')).toBeInTheDocument();
+  } finally {global.fetch=original;}
+});
