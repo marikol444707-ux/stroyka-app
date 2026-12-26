@@ -23,6 +23,7 @@ import {
 import {
   assignmentScopeFromLink, assignmentStats, isClosedTask, isMyOpenTask, isOpenTask,
   isTaskAssignedToUser, isTaskOverdue, moscowDateKey, visibleAssignmentTasks,
+  canCloseOrdinaryAssignment, isIncomingAssignmentReport, latestReportOf,
 } from '../features/assignments/assignmentListScope';
 
 // Preserve legacy imports used by existing screens/tests.
@@ -112,19 +113,6 @@ const chipStyle = (C, status) => {
     fontWeight: 700,
     whiteSpace: 'nowrap',
   };
-};
-
-const latestReportOf = task => {
-  if (task?.latestReport) return task.latestReport;
-  if (task?.latestReportText) {
-    return {
-      text: task.latestReportText,
-      authorName: task.latestReportAuthor,
-      createdAt: task.latestReportAt,
-    };
-  }
-  const reports = Array.isArray(task?.reports) ? task.reports : [];
-  return reports[0] || null;
 };
 
 function TaskReportForm({ C, btnG, btnO, inp, isMobile, submitAiTaskReport, task, uploadPhoto }) {
@@ -292,14 +280,12 @@ function AssignmentCard({
   const [closing, setClosing] = React.useState(false);
   const [closeText, setCloseText] = React.useState('');
   const latestReport = latestReportOf(task);
+  const reportDate = moscowDateKey(latestReport?.createdAt);
   const closed = isClosedTask(task);
   const ordinary = task.ownerScope !== 'platform' && !task.systemGenerated;
   const reviewing = task.status === REVIEW_STATUS && Boolean(latestReport?.id);
   const canClose = ordinary
-    ? task.status !== 'На доработке' && latestReport?.status !== 'На доработке' && !isTaskAssignedToUser(task,user)
-      && !(reviewing && Number(latestReport.authorId) === Number(user?.id))
-      && (['директор','зам_директора'].includes(user?.role)
-          || (Boolean(user?.id) && Number(task.createdById) === Number(user.id)))
+    ? canCloseOrdinaryAssignment(task, user, latestReport)
     : ['директор', 'зам_директора', 'главный_инженер', 'прораб', 'стройконтроль', 'технадзор'].includes(user?.role || '');
   const overdue = isTaskOverdue(task);
   const assigned = [task.assignedRole && roleLabel(task.assignedRole), task.assignedTo].filter(Boolean).join(' / ');
@@ -376,8 +362,9 @@ function AssignmentCard({
 
       {latestReport && (
         <div style={{ marginTop: '12px', padding: '10px 12px', borderRadius: '8px', backgroundColor: C.bg, border: '1px solid ' + C.border }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: C.textSec, fontSize: '11px', marginBottom: '4px' }}>
-            <FileText size={12} />{ordinary && (latestReport.status === 'На доработке' || task.status === 'На доработке') ? 'Причина возврата' : 'Последний отчет'}{latestReport.authorName ? ': ' + latestReport.authorName : ''}
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', color: C.textSec, fontSize: '11px', marginBottom: '4px', overflowWrap: 'anywhere' }}>
+            <FileText size={12} />{ordinary && (latestReport.status === 'На доработке' || task.status === 'На доработке') ? 'Причина возврата' : 'Последний отчет'}{latestReport.authorName ? ': ' + latestReport.authorName : ''}{latestReport.id && ' · № ' + latestReport.id}
+            {reportDate && ' · ' + reportDate}
           </div>
           <div style={{ color: C.text, fontSize: '13px', lineHeight: 1.45, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
             {latestReport.text || 'Отчет без текста'}
@@ -465,8 +452,11 @@ export default function AssignmentsPage({
     [projects],
   );
   const leadership = ['директор', 'зам_директора'].includes(user?.role || selectedCompanyRole || '');
+  const inboxCompanyId = Number(selectedCompanyId || user?.companyId || user?.company_id);
+  const inboxAvailable = selectedCompanyMode !== 'all_companies' && Boolean(user?.id)
+    && Number.isSafeInteger(inboxCompanyId) && inboxCompanyId > 0;
   const [filters, setFilters] = React.useState({
-    scope: leadership ? 'review' : 'mine', project: '', status: '', role: '', search: '',
+    scope: leadership ? (inboxAvailable ? 'incoming' : 'review') : 'mine', project: '', status: '', role: '', search: '',
   });
   const canCreate = canCreateAssignment(user);
   const [showCreate, setShowCreate] = React.useState(false);
@@ -541,8 +531,8 @@ export default function AssignmentsPage({
   }, [assignmentTasks]);
 
   const stats = React.useMemo(
-    () => assignmentStats(assignmentTasks, user, selectedCompanyRole),
-    [assignmentTasks, selectedCompanyRole, user],
+    () => assignmentStats(assignmentTasks, user, selectedCompanyRole, undefined, inboxCompanyId),
+    [assignmentTasks, selectedCompanyRole, user, inboxCompanyId],
   );
 
   const filteredTasks = React.useMemo(() => {
@@ -556,6 +546,7 @@ export default function AssignmentsPage({
         if (filters.scope === 'open' && !isOpenTask(task)) return false;
         if (filters.scope === 'mine' && !isMyOpenTask(task, user, selectedCompanyRole)) return false;
         if (filters.scope === 'review' && task.status !== REVIEW_STATUS) return false;
+        if (filters.scope === 'incoming' && (!inboxAvailable || !isIncomingAssignmentReport(task, user, inboxCompanyId))) return false;
         if (filters.scope === 'overdue' && !isTaskOverdue(task)) return false;
         if (filters.scope === 'closed' && !isClosedTask(task)) return false;
         if (term) {
@@ -573,7 +564,7 @@ export default function AssignmentsPage({
         if (aOverdue !== bOverdue) return bOverdue - aOverdue;
         return String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
       });
-  }, [assignmentTasks, filters, selectedCompanyRole, user]);
+  }, [assignmentTasks, filters, selectedCompanyRole, user, inboxAvailable, inboxCompanyId]);
 
   const sortedAssignees = React.useMemo(() => {
     const seen = new Set();
@@ -680,7 +671,11 @@ export default function AssignmentsPage({
     const active = filters.scope === id;
     return (
     <button
-      onClick={() => setFilters(prev => ({ ...prev, scope: id }))}
+      type="button"
+      aria-pressed={active}
+      onClick={() => setFilters(prev => id === 'incoming'
+        ? {scope:id, project:'', status:'', role:'', search:''}
+        : {...prev, scope:id})}
       style={{
         border: '1.5px solid ' + (active ? (C.accentBorder || C.accent) : C.border),
         backgroundColor: active ? C.accentLight : C.bgWhite,
@@ -724,7 +719,8 @@ export default function AssignmentsPage({
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(110px, 1fr))', gap: '10px', marginBottom: '14px' }}>
         {statButton('open', 'Открытые', stats.open)}
         {statButton('mine', 'Мои задачи', stats.mine)}
-        {statButton('review', 'На проверке', stats.review)}
+        {statButton('review', 'Все на проверке', stats.review)}
+        {inboxAvailable && statButton('incoming', 'На согласование', stats.incoming)}
         {statButton('overdue', 'Просрочены', stats.overdue)}
         {statButton('all', 'Все', stats.all)}
         {statButton('archive', 'Архив', stats.archived)}

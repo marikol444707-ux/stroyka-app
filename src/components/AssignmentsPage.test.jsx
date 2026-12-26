@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import AssignmentsPage, { isTaskAssignedToUser, isTaskOverdue } from './AssignmentsPage';
+import { AssignmentLink } from '../features/notifications/AssignmentLink';
 
 jest.mock('../features/assignment-daily-drafts/AssignmentDailyDraftPreviewPanel', () => () => (
   <div>Дублирующий черновик назначений</div>
@@ -243,4 +244,79 @@ test('selecting a person first retains their role and user ID', async () => {
   const [row] = createAiTask.mock.calls[0];
   expect(row).toMatchObject({assignedRole:'зам_директора', assignedTo:'Заместитель А'});
   expect(JSON.parse(row.actionPayload).assignedUserId).toBe('18');
+});
+
+
+test('incoming report leaves the queue after return and is visible in the executor work list',async()=>{
+  const actor={id:8,name:'Автор',role:'директор',companyId:2};
+  const executor={id:9,name:'Мастер',role:'мастер',companyId:2};
+  const latestReport={id:31,authorId:9,authorName:'Мастер',text:'Работа выполнена',status:'На проверке'};
+  const task={id:21,companyId:2,title:'Снять размеры',status:'На проверке',ownerScope:'company',
+    createdById:8,assignedTo:'Мастер',assignedRole:'мастер',latestReport,reports:[latestReport]};
+  const closeAiTask=jest.fn().mockResolvedValue({id:21});
+  const props={C:{},user:actor,aiTasks:[task],closeAiTask,selectedCompanyId:2};
+  const {rerender,unmount}=render(<AssignmentsPage {...props}/>);
+  fireEvent.click(screen.getByRole('button',{name:/На согласование/}));
+  fireEvent.change(screen.getByPlaceholderText('Для возврата укажите, что доработать'),{target:{value:'Добавить размеры'}});
+  fireEvent.click(screen.getByRole('button',{name:'Вернуть на доработку'}));
+  await waitFor(()=>expect(closeAiTask).toHaveBeenCalledWith(21,{reportId:31,status:'На доработке',text:'Добавить размеры'}));
+  // Model the existing server refresh; the UI does not create or copy another task.
+  const returnedReport={id:32,authorId:8,authorName:'Автор',text:'Добавить размеры',status:'На доработке'};
+  const returned={...task,status:'На доработке',latestReport:returnedReport,reports:[returnedReport,latestReport]};
+  rerender(<AssignmentsPage {...props} aiTasks={[returned]}/>);
+  expect(screen.queryByRole('heading',{name:task.title})).not.toBeInTheDocument();
+  expect(screen.getByRole('button',{name:/0 На согласование/})).toBeInTheDocument();
+  unmount();
+  render(<AssignmentsPage {...props} user={executor} aiTasks={[returned]}/>);
+  expect(screen.getByRole('heading',{name:task.title})).toBeInTheDocument();
+  expect(screen.getByText('Добавить размеры')).toBeInTheDocument();
+  expect(screen.getByText('Работа выполнена')).toBeInTheDocument();
+});
+
+test('reopening the same report notification uses the same card and retains the accepted report',()=>{
+  const actor={id:8,name:'Автор',role:'директор',companyId:2};
+  const report={id:31,authorId:9,text:'Принятый объём',authorName:'Мастер',status:'Закрыто'};
+  const task={id:21,companyId:2,title:'Проверка объёма',status:'Закрыто',latestReport:report,reports:[report]};
+  const createAiTask=jest.fn();
+  const submitAiTaskReport=jest.fn();
+  const closeAiTask=jest.fn();
+  function NotificationWorkflow(){
+    const link=React.useState(null);
+    return <AssignmentLink.Provider value={link}>
+      <button onClick={()=>link[1]({id:21,userId:8,companyId:2})}>Уведомление отчёта</button>
+      <AssignmentsPage C={{}} user={actor} selectedCompanyId={2} aiTasks={[task]}
+        createAiTask={createAiTask} submitAiTaskReport={submitAiTaskReport} closeAiTask={closeAiTask}/>
+    </AssignmentLink.Provider>;
+  }
+  render(<NotificationWorkflow/>);
+  fireEvent.click(screen.getByRole('button',{name:/На согласование/}));
+  expect(screen.queryByRole('heading',{name:task.title})).not.toBeInTheDocument();
+  const notification=screen.getByRole('button',{name:'Уведомление отчёта'});
+  fireEvent.click(notification);
+  fireEvent.click(notification);
+  expect(screen.getAllByRole('heading',{name:task.title})).toHaveLength(1);
+  expect(screen.getByText('Принятый объём')).toBeInTheDocument();
+  expect(createAiTask).not.toHaveBeenCalled();
+  expect(submitAiTaskReport).not.toHaveBeenCalled();
+  expect(closeAiTask).not.toHaveBeenCalled();
+});
+
+test('acceptance closes the original report and it remains available in the same register',async()=>{
+  const actor={id:8,name:'Автор',role:'директор',companyId:2};
+  const report={id:31,authorId:9,text:'Итоговый объём',authorName:'Мастер',status:'На проверке'};
+  const task={id:21,companyId:2,title:'Принять объём',status:'На проверке',ownerScope:'company',
+    assignedTo:'Мастер',assignedRole:'мастер',createdById:8,latestReport:report,reports:[report]};
+  const closeAiTask=jest.fn().mockResolvedValue({id:21});
+  const props={C:{},user:actor,selectedCompanyId:2,closeAiTask};
+  const {rerender}=render(<AssignmentsPage {...props} aiTasks={[task]}/>);
+  expect(screen.getByRole('button',{name:/На согласование/})).toHaveAttribute('aria-pressed','true');
+  fireEvent.click(screen.getByRole('button',{name:'Принять отчёт и закрыть'}));
+  await waitFor(()=>expect(closeAiTask).toHaveBeenCalledWith(21,{reportId:31,status:'Закрыто',text:''}));
+  const acceptedReport={...report,status:'Закрыто'};
+  rerender(<AssignmentsPage {...props} aiTasks={[{...task,status:'Закрыто',latestReport:acceptedReport,reports:[acceptedReport]}]}/>);
+  expect(screen.queryByRole('heading',{name:task.title})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:/1 Все$/}));
+  expect(screen.getAllByRole('heading',{name:task.title})).toHaveLength(1);
+  expect(screen.getByText('Итоговый объём')).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Принять отчёт и закрыть'})).not.toBeInTheDocument();
 });

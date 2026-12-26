@@ -16,13 +16,13 @@ const tasks=[
   {id:6,companyId:12,title:'Чужое в будущем',assignedTo:'Другой',assignedRole:'прораб',status:'Новое',dueDate:'2099-01-01'},
 ];
 
-function Workflow({initialTasks=tasks,ctx=companyContext,allowed=true}) {
+function Workflow({initialTasks=tasks,ctx=companyContext,allowed=true,actor=user}) {
   const [page,setPage]=React.useState('dashboard');
   const link=React.useState(null);
   return <AssignmentLink.Provider value={link}>
     {page==='dashboard' ? <DashboardAssignmentsPanel role={ctx.selectedCompany?.role} companyContext={ctx}
-      user={user} tasks={initialTasks} navigateTo={setPage} canAccess={()=>allowed}/>
-      : <AssignmentsPage C={{}} aiTasks={initialTasks} user={user} selectedCompanyId={ctx.selectedCompanyId}
+      user={actor} tasks={initialTasks} navigateTo={setPage} canAccess={()=>allowed}/>
+      : <AssignmentsPage C={{}} aiTasks={initialTasks} user={actor} selectedCompanyId={ctx.selectedCompanyId}
         selectedCompanyRole={ctx.selectedCompany?.role} selectedCompanyMode={ctx.mode}/>}
   </AssignmentLink.Provider>;
 }
@@ -81,4 +81,49 @@ test('scope link cannot be applied after change of company or user or in a group
   expect(assignmentScopeFromLink(link,{...user,id:9},12,'company')).toBeNull();
   expect(assignmentScopeFromLink(link,user,12,'all_companies')).toBeNull();
   expect(assignmentScopeFromLink({...link,scope:'unknown'},user,12,'company')).toBeNull();
+});
+
+
+const incomingTask = {id:10,companyId:12,title:'Отчёт на решение',status:'На проверке',
+  assignedTo:'Другой',assignedRole:'мастер',createdById:7,ownerScope:'company',
+  latestReport:{id:101,authorId:9,authorName:'Исполнитель',text:'Работа выполнена',createdAt:'2026-12-24'}};
+
+test('incoming counts and dashboard link use the same ordinary reports in the existing register',()=>{
+  const reviews=[incomingTask,
+    {...incomingTask,id:11,title:'Свой отчёт',assignedTo:user.name,latestReport:{id:102,authorId:7}},
+    {...incomingTask,id:12,title:'Возвращённый отчёт',status:'На доработке'},
+    {...incomingTask,id:13,title:'Архивный отчёт',archivedAt:'2026-12-25'},
+    {...incomingTask,id:14,title:'Системный отчёт',systemGenerated:true},
+    {...incomingTask,id:15,title:'Отчёт платформы',ownerScope:'platform'},
+    {...incomingTask,id:16,title:'Без записи отчёта',latestReport:null},
+    {...incomingTask,id:17,title:'Отчёт своего автора',latestReport:{id:103,authorId:7}},
+  ];
+  expect(assignmentStats(reviews,user,'прораб').incoming).toBe(1);
+  render(<Workflow initialTasks={[...tasks,...reviews]}/>);
+  fireEvent.click(screen.getByRole('button',{name:'На согласование 1'}));
+  expect(screen.getByRole('heading',{name:incomingTask.title})).toBeInTheDocument();
+  expect(screen.getByText(/Исполнитель · № 101 · 2026-12-24/)).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Принять отчёт и закрыть'})).toBeInTheDocument();
+  reviews.slice(1).forEach(row=>expect(screen.queryByRole('heading',{name:row.title})).not.toBeInTheDocument());
+  expect(screen.queryByText('Моё открытое')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:/Мои задачи/}));
+  expect(screen.getByText('Моё открытое')).toBeInTheDocument();
+  expect(screen.queryByRole('heading',{name:incomingTask.title})).not.toBeInTheDocument();
+});
+
+test('incoming reports use the existing creator decision rule, not a global review count',()=>{
+  const other={...incomingTask,id:11,createdById:80};
+  const creator={...user,role:'главный_инженер'};
+  const outsider={...creator,id:80};
+  expect(assignmentStats([incomingTask,other],creator).incoming).toBe(1);
+  expect(assignmentStats([incomingTask],outsider).incoming).toBe(0);
+  expect(assignmentStats([incomingTask],creator,undefined,undefined,99).incoming).toBe(0);
+  expect(assignmentStats([incomingTask],{...creator,id:undefined}).incoming).toBe(0);
+});
+
+test('incoming navigation is bound to the current dashboard company and user',()=>{
+  const link={intent:'scope',scope:'incoming',userId:7,companyId:12};
+  expect(assignmentScopeFromLink(link,user,12,'company')).toBe('incoming');
+  expect(assignmentScopeFromLink(link,user,13,'company')).toBeNull();
+  expect(assignmentScopeFromLink(link,user,12,'all_companies')).toBeNull();
 });

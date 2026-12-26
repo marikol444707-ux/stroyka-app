@@ -47,7 +47,40 @@ export const visibleAssignmentTasks = (tasks, showSystemTasks = false, linkedId 
 export const isMyOpenTask = (task, user, companyRole) =>
   isOpenTask(task) && isTaskAssignedToUser(task, user, companyRole);
 
-export function assignmentStats(tasks, user, companyRole, today = moscowDateKey(new Date())) {
+export const latestReportOf = task => {
+  if (task?.latestReport) return task.latestReport;
+  if (task?.latestReportText) {
+    return {
+      text: task.latestReportText,
+      authorName: task.latestReportAuthor,
+      createdAt: task.latestReportAt,
+    };
+  }
+  const reports = Array.isArray(task?.reports) ? task.reports : [];
+  return reports[0] || null;
+};
+
+// Reuse the current card's ordinary-task decision rule. This is a display
+// predicate; actual report decisions still use the existing server operation.
+export const canCloseOrdinaryAssignment = (task, user, report = latestReportOf(task)) =>
+  task.status !== 'На доработке' && report?.status !== 'На доработке'
+  && !isTaskAssignedToUser(task, user)
+  && !(task.status === 'На проверке' && Boolean(report?.id) && Number(report.authorId) === Number(user?.id))
+  && (['директор', 'зам_директора'].includes(user?.role)
+    || (Boolean(user?.id) && Number(task.createdById) === Number(user.id)));
+
+export function isIncomingAssignmentReport(task, user, companyId) {
+  if (!user?.id || !task || task.archivedAt || task.systemGenerated
+    || task.ownerScope === 'platform' || task.status !== 'На проверке') return false;
+  const currentCompany = Number(companyId || user.companyId || user.company_id);
+  const owner = task.companyId ?? task.company_id;
+  if (!Number.isSafeInteger(currentCompany) || currentCompany <= 0
+    || (owner != null && Number(owner) !== currentCompany)) return false;
+  const report = latestReportOf(task);
+  return Boolean(report?.id && canCloseOrdinaryAssignment(task, user, report));
+}
+
+export function assignmentStats(tasks, user, companyRole, today = moscowDateKey(new Date()), companyId) {
   const rows = tasks.filter(task => !task.archivedAt);
   return {
     all: rows.length,
@@ -55,6 +88,7 @@ export function assignmentStats(tasks, user, companyRole, today = moscowDateKey(
     open: rows.filter(isOpenTask).length,
     mine: rows.filter(task => isMyOpenTask(task, user, companyRole)).length,
     review: rows.filter(task => task.status === 'На проверке').length,
+    incoming: rows.filter(task => isIncomingAssignmentReport(task, user, companyId)).length,
     // Array.filter passes the item index as its second argument; explicitly
     // pass the date rather than accidentally treating the index as a date.
     overdue: rows.filter(task => isTaskOverdue(task, today)).length,
@@ -63,7 +97,7 @@ export function assignmentStats(tasks, user, companyRole, today = moscowDateKey(
 
 // Scope links select only one of the existing register views for the current
 // company/user. They never carry a task payload or grant new access.
-export const DASHBOARD_ASSIGNMENT_SCOPES = ['mine', 'overdue', 'all'];
+export const DASHBOARD_ASSIGNMENT_SCOPES = ['mine', 'overdue', 'all', 'incoming'];
 export function assignmentScopeFromLink(link, user, companyId, companyMode) {
   const currentCompany = Number(companyId || user?.companyId || user?.company_id);
   if (link?.intent !== 'scope' || companyMode === 'all_companies' || !user?.id
