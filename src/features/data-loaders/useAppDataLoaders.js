@@ -598,7 +598,7 @@ export const useAppDataLoaders = (ctx) => {
       return;
     }
     if (page === 'pricelist-directory') {
-      const rows = ((isInternalRole && !isWorkerRole) || role === 'технадзор') ? await getApi('/pricelists') : [];
+      const rows = ((isInternalRole && !isWorkerRole && role !== 'менеджер_crm') || role === 'технадзор') ? await getApi('/pricelists') : [];
       setPricelists(Array.isArray(rows) ? rows : []);
       return;
     }
@@ -686,7 +686,7 @@ export const useAppDataLoaders = (ctx) => {
         loadReceipts ? getApi('/supply-deliveries') : null,
         loadReceipts ? getApi('/warehouse-invoices') : null,
         loadCostSources(isFinanceRole, 'projects'),
-        isInternalRole && !isWorkerRole ? getApi('/pricelists', null) : null,
+        isInternalRole && !isWorkerRole && role !== 'менеджер_crm' ? getApi('/pricelists', null) : null,
       ]);
       if (Array.isArray(priceRows)) setPricelists(priceRows);
       if (loadReceipts) {
@@ -744,7 +744,7 @@ export const useAppDataLoaders = (ctx) => {
         canLoadEstimates && role!=='поставщик' ? getApi('/projects',null) : Promise.resolve(null),
         canLoadEstimates ? getApi(estimatesLoadPath, null) : Promise.resolve(null),
         canLoadEstimates ? getApi('/estimate-reconciliations') : Promise.resolve([]),
-        ((isInternalRole && !['мастер','субподрядчик','бригадир'].includes(role)) || role === 'технадзор') ? getApi('/pricelists') : Promise.resolve([]),
+        ((isInternalRole && !['мастер','субподрядчик','бригадир','менеджер_crm'].includes(role)) || role === 'технадзор') ? getApi('/pricelists') : Promise.resolve([]),
         canSeeProjectDocs ? getApi(pagedPath('/material-norms', {limit: MATERIAL_NORMS_PAGE_LIMIT})) : Promise.resolve([]),
         canSeeProjectDocs && !ownedAliasesEnabled() ? getApi('/material-aliases') : Promise.resolve([]),
         canSeeProjectDocs ? getApi('/material-norms/overrides') : Promise.resolve([]),
@@ -911,7 +911,7 @@ export const useAppDataLoaders = (ctx) => {
       setClients(Array.isArray(c)?c:[]);
     });
     if (page === 'pricelists') return loadMobileScopeOnce('mobile:pricelists', async () => {
-      const pl = ((isInternalRole && !['мастер','субподрядчик','бригадир'].includes(role)) || role === 'технадзор') ? await getApi('/pricelists') : [];
+      const pl = ((isInternalRole && !['мастер','субподрядчик','бригадир','менеджер_crm'].includes(role)) || role === 'технадзор') ? await getApi('/pricelists') : [];
       setPricelists(Array.isArray(pl)?pl:[]);
     });
     if (page === 'crm') return loadMobileScopeOnce('mobile:crm', async () => {

@@ -317,7 +317,7 @@ export function renderAppEarlyRoleRoute({
       <AppRoleCabinetRoutes
         user={user}
         pageFallback={pageFallback}
-        ui={{ C, card, btnG, btnB, btnO, btnGr, btnR, inp }}
+        ui={{ C, card, btnG, btnB, btnO, btnGr, btnR, inp, API }}
         state={{
           listSearch: appMainState.listSearch,
           showForm: appMainState.showForm,

@@ -726,6 +726,22 @@ test.each(['стройконтроль', 'заказчик', 'менеджер_c
   expect(urls.some((url) => url.includes('/own-expenses'))).toBe(false);
 });
 
+test('CRM manager opening Site does not request pricelists', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, headers: snapshotHeaders, json: async () => [] }));
+  const { result } = renderHook(() => useJournalHarness(company(2), {
+    user: { id: 3, role: 'менеджер_crm' },
+    activePage: 'site',
+    roleFlagsForUser: () => ({
+      role: 'менеджер_crm',
+      isInternalRole: true,
+      canSeeProjectDocs: false,
+    }),
+  }));
+  await act(async () => { await result.current.refreshData('site'); });
+  const urls = global.fetch.mock.calls.map(([url]) => String(url));
+  expect(urls.some((url) => url.includes('/pricelists'))).toBe(false);
+});
+
 test('supplier initial load populates its linked card, catalog and claims', async () => {
   const card = { id: 5, userId: 8, name: 'Поставщик' };
   const item = { id: 9, supplierId: 5, materialName: 'Цемент' };

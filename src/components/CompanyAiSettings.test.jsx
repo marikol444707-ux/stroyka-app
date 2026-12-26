@@ -44,6 +44,13 @@ test('a director confirms the yandex notice before switching AI on', async () =>
   expect(global.fetch.mock.calls[1][0]).toBe('/api/company/ai-feature');
 });
 
+test('ошибка проверки ИИ снимает вечную загрузку', async () => {
+  global.fetch = jest.fn().mockRejectedValue(new Error('network'));
+  render(<CompanyAiSettings API="/api" C={colors} companyId={2} user={{role:'директор'}}/>);
+  expect(screen.getByText('Проверяем состояние ИИ…')).toBeInTheDocument();
+  expect(await screen.findByText(/Не удалось получить состояние ИИ/)).toBeInTheDocument();
+});
+
 test('HTML вместо статуса не означает, что ИИ выключен', async () => {
   global.fetch = jest.fn().mockResolvedValue({ok:true, headers:{get:()=> 'text/html'}});
   render(<CompanyAiSettings API="/api" C={colors} companyId={2} user={{role:'директор'}}/>);

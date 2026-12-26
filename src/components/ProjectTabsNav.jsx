@@ -134,7 +134,7 @@ function ProjectTabsNav({
       {director && <ProjectTabPicker groups={tabGroups} currentTab={currentTab}
         activeGroup={activeGroup} onSelect={openTab}/>}
       {activeGroup&&(
-        <div key={activeGroup.id} className="project-nav-tabs" role="group" aria-label={'Вкладки: '+activeGroup.label} style={director ? undefined : {display:'flex',gap:'4px',overflowX:'auto',minHeight:'34px',alignItems:'center',paddingBottom:'2px'}}>
+        <div key={activeGroup.id} className="project-nav-tabs" role="group" aria-label={'Вкладки: '+activeGroup.label} style={director ? undefined : {display:'flex',gap:'4px',overflowX:'auto',minHeight:'34px',alignItems:'center',paddingBottom:'2px',paddingRight:'20px',WebkitOverflowScrolling:'touch'}}>
           {visibleTabs.map(tab=>(
             <button type="button" ref={currentTab===tab ? selectedTab : null} aria-pressed={currentTab===tab} key={tab} onClick={()=>setActiveProjectTab(tab)} style={director ? {minHeight:44} : {padding:'6px 12px',minHeight:44,backgroundColor:currentTab===tab?C.accent:C.bgWhite,cursor:'pointer',fontSize:'12px',fontWeight:currentTab===tab?'700':'400',color:currentTab===tab?'white':C.textSec,borderRadius:'20px',border:'1.5px solid '+(currentTab===tab?C.accent:C.border),flexShrink:0,whiteSpace:'nowrap'}}>
               {tabTitle(tab)}

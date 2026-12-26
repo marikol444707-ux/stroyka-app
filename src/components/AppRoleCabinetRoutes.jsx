@@ -231,6 +231,8 @@ export default function AppRoleCabinetRoutes({
       subtitle={user?.name || ''}
       items={menuForRole(user?.role)}
       onLogout={handleLogout}
+      user={user}
+      API={ui?.API}
     >
       <p role="status">Раздел для этой роли не открылся. Выйдите и войдите снова или обратитесь к администратору.</p>
     </RoleAppShell>

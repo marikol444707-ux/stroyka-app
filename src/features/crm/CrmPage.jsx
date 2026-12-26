@@ -557,7 +557,7 @@ export default function CrmPage({
   };
 
   return (
-    <div onChange={() => { if (formError) setFormError(''); }} style={{ width: '100%', maxWidth: '100%', minWidth: 0, overflowX: 'hidden' }}>
+    <div onChange={() => { if (formError) setFormError(''); }} style={{ width: '100%', maxWidth: '100%', minWidth: 0, overflowX: 'auto' }}>
       <FormErrorNotice message={formError} onClose={() => setFormError('')} />
       {showClientsTab && (
         <div role="tablist" aria-label="Разделы CRM" style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px', marginBottom: '14px' }}>
@@ -795,7 +795,7 @@ export default function CrmPage({
         </section>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'repeat(5,minmax(220px,1fr))', gap: '12px', overflowX: compact ? 'hidden' : 'auto', alignItems: 'start' }}>
+      <div role="region" aria-label="Колонки воронки CRM" style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : `repeat(${Math.max(grouped.size, 1)}, minmax(220px, 1fr))`, gap: '12px', overflowX: compact ? 'hidden' : 'auto', alignItems: 'start', paddingRight: compact ? 0 : 16, paddingBottom: 8 }}>
         {Array.from(grouped.entries()).map(([stage, items]) => {
           const [color, bg, border] = stageColor(stage);
           return (

@@ -1,5 +1,6 @@
 import React from 'react';
 import { menuForRole } from '../features/app-shell/roleMenus';
+import { AccountAccessButton } from '../features/account/AccountProfileModal';
 
 export default function RoleAppShell({
   title,
@@ -8,6 +9,8 @@ export default function RoleAppShell({
   activeId,
   onSelect,
   onLogout,
+  user,
+  API,
   children,
 }) {
   const menu = Array.isArray(items) && items.length ? items : menuForRole();
@@ -22,7 +25,10 @@ export default function RoleAppShell({
             <b style={{ display: 'block', fontSize: '18px' }}>{title || 'Кабинет'}</b>
             {subtitle ? <p style={{ margin: 0, fontSize: '13px' }}>{subtitle}</p> : null}
           </div>
-          <button className="role-app-logout" type="button" onClick={() => logout()}>Выйти</button>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <AccountAccessButton API={API} user={user} onDeleted={logout} />
+            <button className="role-app-logout" type="button" onClick={() => logout()}>Выйти</button>
+          </div>
         </div>
         <nav aria-label="Меню" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
           {menu.map((item) => (

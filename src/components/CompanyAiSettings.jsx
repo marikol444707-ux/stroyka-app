@@ -10,21 +10,36 @@ export default function CompanyAiSettings({ API, C, btnO, btnG, card, companyId,
   const director = user?.role === 'директор';
 
   useEffect(() => {
-    if (!API || typeof fetch !== 'function') return undefined;
+    if (typeof fetch !== 'function') {
+      setError('Не удалось получить состояние ИИ. Обновите страницу.');
+      return undefined;
+    }
     let cancelled = false;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = setTimeout(() => { if (controller) controller.abort(); }, 12000);
     const headers = companyId ? { 'X-Company-Id': String(companyId) } : {};
     setState(null);
     setError('');
     setAcknowledged(false);
-    fetch(API + '/company/ai-feature', { credentials: 'include', headers, cache: 'no-store' })
+    fetch((API || '') + '/company/ai-feature', {
+      credentials: 'include',
+      headers,
+      cache: 'no-store',
+      signal: controller ? controller.signal : undefined,
+    })
       .then(async response => {
         if (!response.ok || (response.headers && !response.headers.get('content-type')?.includes('json'))) throw new Error();
         const data = await response.json();
         if (typeof data?.enabled !== 'boolean') throw new Error();
         if (!cancelled) setState(data);
       })
-      .catch(() => { if (!cancelled) setError('Не удалось получить состояние ИИ. Обновите страницу.'); });
-    return () => { cancelled = true; };
+      .catch(() => { if (!cancelled) setError('Не удалось получить состояние ИИ. Обновите страницу.'); })
+      .finally(() => clearTimeout(timer));
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      if (controller) controller.abort();
+    };
   }, [API, companyId]);
 
   const save = async (enabled) => {

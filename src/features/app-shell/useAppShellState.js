@@ -81,6 +81,10 @@ export function useAuthEntryState() {
 
   const [loginError, setLoginError] = useState(() => {
     try {
+      if (typeof window !== 'undefined' && sessionStorage.getItem('accountDeletedNotice')) {
+        sessionStorage.removeItem('accountDeletedNotice');
+        return 'Аккаунт удалён. Вход закрыт, персональные данные профиля обезличены.';
+      }
       if (typeof window !== 'undefined' && sessionStorage.getItem('authExpiredNotice')) {
         sessionStorage.removeItem('authExpiredNotice');
         return 'Сессия истекла, войдите снова';

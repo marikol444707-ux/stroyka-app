@@ -478,7 +478,7 @@ export default function ProjectsPage({ ctx }) {
                       {!projectIsClosed(p)&&estimatesOf(p).length>0&&<button type="button" onClick={()=>openProjectEstimateRegister(p,ctx)} style={{...btnB,marginBottom:12}}>Все сметы этого объекта</button>}
                       <div style={{marginBottom:'14px',position:'relative'}}>
                         <Search size={15} style={{position:'absolute',left:'12px',top:'50%',transform:'translateY(-50%)',color:C.textMuted}}/>
-                        <input placeholder='🔍 Поиск по позициям сметы (например: «демонтаж»)' value={estimateSearch||''} onChange={e=>setEstimateSearch(e.target.value)} style={{...inp,marginBottom:0,paddingLeft:'34px'}}/>
+                        <input placeholder='Поиск по позициям сметы (например: «демонтаж»)' value={estimateSearch||''} onChange={e=>setEstimateSearch(e.target.value)} style={{...inp,marginBottom:0,paddingLeft:'34px'}}/>
                       </div>
                       {estimateSearch&&estimateSearch.trim().length>=2&&(()=>{
                         const q=estimateSearch.toLowerCase().trim();

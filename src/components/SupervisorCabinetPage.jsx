@@ -14,6 +14,7 @@ import { Search, Eye, Check, Plus, Upload, ChevronRight } from 'lucide-react';
 import { createSupervisorActForm } from '../features/documents/projectDocumentInitialForms';
 import { confirmedQualityJournalRows, qualityJournalOwnerId } from '../utils/projectObjectLinksUtils';
 import { qualityJournalScopeKey } from '../utils/qualityJournalScope';
+import { AccountAccessButton } from '../features/account/AccountProfileModal';
 
 const SUPERVISOR_WORK_LINKS = [
   ['Работы', 'supervisor-works'],
@@ -118,9 +119,12 @@ export default function SupervisorCabinetPage(props) {
               <p style={{ color: C.textSec, margin: 0, fontSize: '13px' }}>{user.name}</p>
             </div>
           </div>
-          <button type="button" onClick={() => handleLogout()} style={{ ...btnG, fontSize: '12px' }}>
-            Выйти
-          </button>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <AccountAccessButton API={API} user={user} onDeleted={handleLogout} C={C} btnG={btnG} />
+            <button type="button" onClick={() => handleLogout()} style={{ ...btnG, fontSize: '12px' }}>
+              Выйти
+            </button>
+          </div>
         </div>
         <nav id="supervisor-menu" tabIndex={-1} aria-label="Меню" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,132px),1fr))', gap: '8px', marginBottom: '16px' }}>
           {SUPERVISOR_WORK_LINKS.map(([label,id]) => (

@@ -432,6 +432,11 @@ button { touch-action: manipulation; }
   font-family: inherit;
   overflow-wrap: anywhere;
 }
+.project-nav-tabs {
+  overflow-x: auto;
+  padding-right: 20px;
+  scrollbar-gutter: stable;
+}
 .project-nav-tabs > button { min-height: 40px; }
 @container (max-width: 455px) {
   .project-nav-groups { grid-template-columns: repeat(6, minmax(0, 1fr)); }
