@@ -1,0 +1,30 @@
+.logistics-day { margin-bottom: 18px; align-items: start; }
+.logistics-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.logistics-day .logistics-links button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  padding: clamp(12px, 1.4cqw, 20px);
+  font-size: clamp(14px, 1.3cqw, 17px);
+  font-weight: 650;
+  border: 1px solid var(--day-line);
+  border-radius: 14px;
+}
+.logistics-links:first-of-type button:first-child { background: var(--day-hover); }
+.logistics-links small { font-size: 13px; color: var(--day-muted); font-weight: 400; }
+.logistics-links + .logistics-links { padding-top: 12px; border-top: 1px solid var(--day-line); }
+@container (max-width: 310px) {
+  .logistics-day .logistics-links { grid-template-columns: minmax(0,1fr); gap: 6px; }
+  .logistics-day .logistics-links button {
+    display: grid;
+    grid-template-columns: 24px minmax(0,1fr);
+    align-items: center;
+  }
+  .logistics-links small { grid-column: 2; }
+}

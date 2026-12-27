@@ -27,6 +27,7 @@ import {openProjectEstimateRegister} from '../estimates/estimateProjectScope';
 import DirectorSummaryPanel from './DirectorSummaryPanel';
 import SubscriptionExpiryNotice from './SubscriptionExpiryNotice';
 import PilotOffer from './PilotOffer';
+import LogisticsDay from './LogisticsDay';
 import PlacementPortal from '../marketing/PlacementPortal';
 import { projectPaymentObjectCost } from '../../utils/projectPaymentUtils';
 import { displayedProjectBudget } from '../../utils/projectBudgetDisplay';
@@ -381,11 +382,14 @@ export default function DashboardPage({
   // shortcuts in a confirmed, matching company context; do not override it.
   const hasConfirmedWorkContext = hasCompanyWorkContext && !companyContext?.error
     && (companyContext?.mode !== 'company' || Boolean(companyContext?.selectedCompany));
-  const canOpenSupplyWork = hasConfirmedWorkContext
+  const validLogisticsRole = hasConfirmedWorkContext && subscriptionCompany?.active !== false
+    && subscriptionCompany?.companyActive !== false && (companyContext?.selectedCompanyId == null
+      || Number(subscriptionCompany?.companyId) === Number(companyContext.selectedCompanyId));
+  const canOpenSupplyWork = validLogisticsRole
     && currentUserRole === 'снабженец' && subscriptionRole === 'снабженец'
     && typeof actions.canAccess === 'function' && actions.canAccess('supply')
     && typeof setSupplyTab === 'function';
-  const isStorekeeperWorkRole = hasConfirmedWorkContext
+  const isStorekeeperWorkRole = validLogisticsRole
     && currentUserRole === 'кладовщик' && subscriptionRole === 'кладовщик';
   const canOpenStorekeeperWarehouse = isStorekeeperWorkRole && typeof actions.canAccess === 'function'
     && actions.canAccess('warehouse') && typeof setWarehouseTab === 'function';
@@ -494,14 +498,24 @@ export default function DashboardPage({
   const dashboardExtraKey = 'dashboard-extra-panels';
   const showDashboardExtra = !isMobile || !!mobileExpandedRenderListsState[dashboardExtraKey];
   const showSupplyDashboard = showDashboardExtra && ['директор','зам_директора','бухгалтер','прораб'].includes(currentUserRole);
-  const supplyPendingRequests = showDashboardExtra ? supplyRequestsList.filter(r=>{
+  const logisticsCompany = Number(companyContext?.selectedCompanyId);
+  const logisticsDay = (canOpenSupplyWork || canOpenStorekeeperWarehouse || canOpenStorekeeperSupply)
+    && companyContext?.mode === 'company' && Number.isSafeInteger(logisticsCompany) && logisticsCompany > 0
+    && Number(subscriptionCompany?.companyId) === logisticsCompany;
+  // Never turn a missing list or an unscoped response into a zero for this company.
+  const queueSize = (source, filtered) => {
+    if (!Array.isArray(source) || !source.length) return null;
+    const scoped = row => Number(row?.companyId ?? row?.company_id) === logisticsCompany;
+    return source.some(scoped) ? filtered.filter(scoped).length : null;
+  };
+  const supplyPendingRequests = showDashboardExtra || logisticsDay ? supplyRequestsList.filter(r=>{
     if (currentUserRole==='прораб') return r.status==='Новая';
     if (currentUserRole==='кладовщик') return r.status==='Утверждена';
     if (isLeadershipUser()) return ['Новая','Подтверждена прорабом','Утверждена','КП запрошены'].includes(r.status || 'Новая');
     return r.status==='Утверждена'||r.status==='КП запрошены';
   }) : [];
-  const supplyOffersToReview = showDashboardExtra ? supplierOffersList.filter(o=>o.status==='Получено') : [];
-  const supplyInvoicesToPay = showDashboardExtra ? supplierInvoicesList.filter(i=>i.status==='На утверждении'||i.status==='Утверждён'||i.status==='Частично оплачен'||!i.status) : [];
+  const supplyOffersToReview = showDashboardExtra || (logisticsDay && canOpenSupplyWork) ? supplierOffersList.filter(o=>o.status==='Получено') : [];
+  const supplyInvoicesToPay = showDashboardExtra || (logisticsDay && canOpenSupplyWork) ? supplierInvoicesList.filter(i=>i.status==='На утверждении'||i.status==='Утверждён'||i.status==='Частично оплачен'||!i.status) : [];
   const supplyInvoiceDebt = showDashboardExtra ? supplyInvoicesToPay.reduce((s,i)=>s+Math.max(0,Number(i.effectiveAmount ?? i.amount ?? i.totalAmount ?? 0)-Number(i.paidAmount||0)),0) : 0;
   const supplyControlIssueRowsRaw = showDashboardExtra ? getSupplyControlIssues() : [];
   const supplyControlIssueRows = Array.isArray(supplyControlIssueRowsRaw) ? supplyControlIssueRowsRaw : [];
@@ -706,6 +720,49 @@ export default function DashboardPage({
           )}
         </div>
   );
+
+  if (logisticsDay) {
+    const allowed = page => actions.canAccess(page);
+    return (
+      <div className="director-day" data-tone={darkMode ? 'dark' : 'light'}>
+        <DashboardTopBar {...topBarProps} emerald/>
+        <LogisticsDay buyer={canOpenSupplyWork && openWorkSupplyTab}
+          warehouse={canOpenStorekeeperWarehouse && openWorkWarehouseTab}
+          supply={canOpenStorekeeperSupply && openWorkSupplyTab}
+          requests={queueSize(supplyRequests, supplyPendingRequests)}
+          offers={canOpenSupplyWork ? queueSize(supplierOffers, supplyOffersToReview) : null}
+          invoices={canOpenSupplyWork ? queueSize(supplierInvoices, supplyInvoicesToPay) : null}>
+          {workInbox}
+          <DashboardRisksPanel emerald risks={risks.filter(r => r.page && allowed(r.page))}
+            setActivePage={page => {if (allowed(page)) safeSetActivePage(page);}}
+            setWarehouseTab={tab => {if (allowed('warehouse')) safeSetWarehouseTab(tab);}}
+            openProject={({projectId, tab, tabGroup}) => {
+              if (!allowed('projects')) return;
+              safeSetExpandedProject(projectId);
+              setActiveProjectTab?.(tab);
+              setActiveTabGroup?.(tabGroup);
+            }}/>
+        </LogisticsDay>
+        <PlacementPortal API={API} user={user} companyContext={companyContext}
+          requests={supplyRequestsList} openKp={actions.openRequestKpModal}/>
+        <PilotOffer API={API} user={user} companyContext={companyContext}/>
+        <div className="day-secondary">
+          {allowed('projects') && <>{projectStats}{projectList}</>}
+          {!showDashboardExtra ? <button type="button" style={workShortcutStyle}
+            onClick={() => safeSetMobileExpandedRenderLists(prev => ({...prev,[dashboardExtraKey]:true}))}>
+            Показать ещё
+          </button> : <>
+            {allowed('projects') && <DashboardProductionSummaryPanel workJournal={workJournalList}
+              workDocDate={getWorkDocDate} normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate}
+              user={user} showMoney={false} canOpenActs={allowed('accounting')}
+              setActivePage={page => {if (allowed(page)) safeSetActivePage(page);}}
+              setAccountingTab={tab => {if (allowed('accounting')) safeSetAccountingTab(tab);}}/>}
+            <DashboardActivityPanel auditLog={auditLogList}/>
+          </>}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={emerald ? 'director-day' : undefined} data-tone={emerald ? (darkMode ? 'dark' : 'light') : undefined}
