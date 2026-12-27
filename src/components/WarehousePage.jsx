@@ -286,6 +286,7 @@ export default function WarehousePage(props) {
 
       {warehouseTab === 'invoices' && (
         <WarehouseInvoicesPanel
+          companyContext={companyContext}
           refreshData={refreshData}
           user={user}
           showForm={showForm}

@@ -7,6 +7,7 @@ import { invoiceImageAccept, normalizeInvoiceImageFiles } from '../../utils/invo
 import { createWarehouseInvoiceItemForm } from '../../features/warehouse/warehouseInitialForms';
 import { invoiceSupplierOptions } from '../../utils/supplierUtils';
 import { identifiedInvoiceLines, isInvoiceLineIndex } from '../../utils/warehouseInvoiceSource';
+import { canPrintReceiptOrder, buildReceiptOrder } from '../../utils/print/receiptOrder';
 import { formatRub } from '../../utils/formatMoney';
 import FormErrorNotice from '../common/FormErrorNotice';
 import { receiptRecoveryTarget } from '../../utils/receiptRecovery';
@@ -417,6 +418,7 @@ export function WarehouseInvoiceForm({
 }
 
 export function WarehouseInvoiceCard({
+  companyContext,
   refreshData,
   inp,
   user,
@@ -565,6 +567,12 @@ export function WarehouseInvoiceCard({
               <button disabled={inv.receiptAccepted === false} onClick={onPrepareTransfer} style={{...btnG,padding:'6px 9px'}} title="Подготовить выдачу по материалам этой накладной">
                 <Truck size={13}/>
                 В выдачу
+              </button>
+            )}
+            {showPreview && !invoiceRows.reconstructed && canPrintReceiptOrder(inv, companyContext) && (
+              <button type="button" aria-label="Приходный ордер М-4" title="Печать приходного ордера М-4"
+                onClick={() => showPreview(buildReceiptOrder(inv, companyContext), 'Приходный ордер М-4')} style={btnB}>
+                М-4
               </button>
             )}
             <button aria-label="Печать" onClick={() => showPreview(buildInvoiceContent(inv),'Накладная № '+inv.number)} style={btnB} title="Печать"><Eye size={13}/></button>
