@@ -114,3 +114,12 @@ test('director layout keeps financial permissions and project actions independen
   expect(screen.queryByRole('searchbox')).toBeNull();
   expect(screen.queryByText(/147,23|8 510,25/)).toBeNull();
 });
+
+test('сумма сметы в списке не получает подпись бюджета при нуле в карточке',()=>{
+  const row = {...projects[0],budget:0,estimateSummary:{source:'confirmed',plan:2400000,budget:2400000,percent:10}};
+  const {rerender}=render(page({projects:[row]}));
+  expect(screen.getByText('По смете')).toHaveTextContent('2 400 000,00');
+  expect(screen.queryByText('Бюджет')).toBeNull();
+  rerender(page({projects:[{...row,budget:18750000}]}));
+  expect(screen.getByText('Бюджет')).toHaveTextContent('18 750 000,00');
+});

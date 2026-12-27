@@ -25,6 +25,7 @@ export function brigadeCompletionLabel(contracts = [], journal = [], project, pr
 export default function ProjectOverviewTab({
   summaryKey,
   budgetSpent,
+  comparisonAmount,
   cat = {},
   ctx,
   economy,
@@ -103,6 +104,8 @@ export default function ProjectOverviewTab({
   const financialSummary=['директор','зам_директора','бухгалтер'].includes(summaryRole);
   const {signed:projectContracts,drafts} = contractGroups(contractsForProject(brigadeContracts,p));
   const _bs = budgetSpent || {};
+  const reference = Number(p.budget) > 0 ? Number(p.budget) : Number(comparisonAmount) || 0;
+  const spendColor = reference <= 0 ? C.textSec : total > reference ? C.danger : total > reference * 0.8 ? C.warning : C.success;
   const isFinanceUser = showContractTotals && (typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole));
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
   const teamCompanyId = Number(p.companyId ?? p.company_id ?? ctx.companyContext?.selectedCompanyId) || 0;
@@ -248,8 +251,13 @@ export default function ProjectOverviewTab({
       <div style={{ backgroundColor: C.bg, borderRadius: '10px', padding: '14px', border: '1.5px solid ' + C.border, marginBottom: '12px' }}>
         {isFinanceUser && (
           <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}><b style={{ color: C.text, fontSize: '13px' }}>Прогресс бюджета</b><span style={{ fontSize: '13px', color: total > p.budget ? C.danger : C.success }}>{formatRub(total) + ' из ' + formatRub(p.budget)}</span></div>
-            <div style={{ backgroundColor: C.bgGray, borderRadius: '6px', height: '10px' }}><div style={{ backgroundColor: total > p.budget ? C.danger : total > p.budget * 0.8 ? C.warning : C.success, width: Math.min(100, p.budget > 0 ? total / p.budget * 100 : 0) + '%', height: '100%', borderRadius: '6px', transition: 'width 0.3s' }} /></div>
+            <div style={{ display:'flex', justifyContent:'space-between', flexWrap:'wrap', gap:6, marginBottom:8 }}>
+              <b style={{ color:C.text, fontSize:13 }}>{Number(p.budget) > 0 ? 'Прогресс бюджета' : reference > 0 ? 'Расходы по отношению к смете' : 'Бюджет не задан'}</b>
+              <span style={{ fontSize:13, color:spendColor }}>{formatRub(total) + (reference > 0 ? ' из ' + formatRub(reference) : ' расходов')}</span>
+            </div>
+            {reference > 0 && <div style={{ backgroundColor:C.bgGray, borderRadius:6, height:10 }}>
+              <div style={{ backgroundColor:spendColor, width:Math.max(0, Math.min(100,total/reference*100))+'%', height:'100%', borderRadius:6 }}/>
+            </div>}
             <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '8px', fontSize: '11px', color: C.textSec }}>
               <span>🔨 Работы/Бригады: <b style={{ color: C.text }}>{formatRub(_bs.works || 0)}</b></span>
               <span>📦 Материалы: <b style={{ color: C.text }}>{formatRub(_bs.materials || 0)}</b></span>

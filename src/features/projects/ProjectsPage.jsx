@@ -286,7 +286,7 @@ export default function ProjectsPage({ ctx }) {
               return(<div key={directorList ? summaryKey : p.id} hidden={list.retained === p} className={directorList ? 'object-row' : undefined}
                 style={{...card,marginBottom:'12px',overflow:'visible'}}>
                 <ProjectCardHeader
-                  summary={directorList ? <ProjectListSummary project={displayProject} stages={list.stagesById.get(Number(p.id))}
+                  summary={directorList ? <ProjectListSummary project={displayProject} cardBudget={p.budget ?? 0} stages={list.stagesById.get(Number(p.id))}
                     projectPlanDone={projectPlanDone} canSeeFinance={isFinanceUser} total={total}/> : undefined}
                   C={C}
                   btnG={btnG}
@@ -339,7 +339,8 @@ export default function ProjectsPage({ ctx }) {
                     {activeProjectTab==='Общее'&&(
                       <ProjectOverviewTab
                         ctx={ctx}
-                        project={displayProject}
+                        project={p}
+                        comparisonAmount={displayProject.budget}
                         cat={cat}
                         summaryKey={summaryKey}
                         economy={economy}

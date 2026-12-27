@@ -1,8 +1,9 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {CalendarDays, Search, X} from 'lucide-react';
-import {projectProgressReading, financeRowMatchesProject} from '../../utils/projectEconomyUtils';
+import {CalendarDays, CircleAlert, Search, UserRound, X} from 'lucide-react';
+import {projectProgressReading} from '../../utils/projectEconomyUtils';
 import {businessDate, moscowTime, useCompanyZone} from '../../utils/moscowTime';
 import {formatRub} from '../../utils/formatMoney';
+import {positiveStoredId} from '../estimates/projectEstimateOwnership';
 import {projectIsClosed} from '../estimates/estimateProjectScope';
 import './directorProjectList.css';
 
@@ -74,24 +75,57 @@ export function ProjectListTools({filters, setFilters, count, total, statuses, a
   );
 }
 
-function nearestStage(project, stages) {
-  return (stages || []).reduce((best, stage) => {
-    if (!financeRowMatchesProject(stage, project)
-        || !stage.name || !['В работе','Просрочен','Не начат'].includes(stage.status)) return best;
-    if (!best || (stage.endDate && (!best.endDate || stage.endDate < best.endDate))) return stage;
-    return best;
-  }, null);
+function stageDate(value, zone) {
+  const day = businessDate(value, zone);
+  if (!day) return '';
+  const date = new Date(day + 'T00:00:00Z');
+  return Number.isFinite(date.valueOf()) && date.toISOString().slice(0,10) === day ? day : '';
 }
 
-export function ProjectListSummary({project, stages, projectPlanDone, canSeeFinance, total}) {
+function nearestStage(project, stages, zone) {
+  const owner = positiveStoredId(project.companyId ?? project.company_id);
+  const id = positiveStoredId(project.id);
+  if (!id || !owner) return null;
+  let next = null;
+  for (const stage of stages || []) {
+    if (positiveStoredId(stage?.projectId ?? stage?.project_id) !== id ||
+        positiveStoredId(stage.companyId ?? stage.company_id) !== owner ||
+        !stage.name?.trim() || !['В работе','Просрочен','Не начат','Заморожен'].includes(stage.status)) continue;
+    const day = stageDate(stage.endDate, zone);
+    if (!next || (day && (!next.day || day < next.day))) next = {stage, day};
+  }
+  return next;
+}
+
+function StageBrief({next, today, deadline}) {
+  const {stage, day} = next;
+  const owner = stage.responsible?.trim();
+  const issue = stage.status === 'Заморожен' ? 'Этап заморожен'
+    : stage.status === 'Просрочен' || (day && day < today) ? 'Этап просрочен'
+    : !day ? 'Нет даты окончания этапа'
+    : deadline && day > deadline ? 'Этап выходит за срок объекта'
+    : day === today ? 'Срок этапа сегодня' : '';
+  return <span className="object-stage">
+    <span className="object-stage-title">{stage.name}{day && ' · до ' + moscowTime(day)}</span>
+    <span className={'object-stage-owner' + (owner ? '' : ' object-warning')}>
+      <UserRound size={15} aria-hidden="true"/>
+      <span>{owner ? 'Отвечает за этап · ' + owner : 'Ответственный не назначен'}</span>
+    </span>
+    {issue && <strong className="object-warning"><CircleAlert size={15} aria-hidden="true"/>{issue}</strong>}
+  </span>;
+}
+
+export function ProjectListSummary({project, stages, projectPlanDone, canSeeFinance, total, cardBudget = project.budget}) {
   const zone = useCompanyZone();
   const closed = projectIsClosed(project);
-  const stage = !closed && nearestStage(project, stages);
+  const amount = Number(cardBudget) > 0 ? Number(cardBudget) : Number(project.budget);
+  const estimateOnly = !(Number(cardBudget) > 0) && amount > 0;
+  const stage = !closed && nearestStage(project, stages, zone);
   const {percent, label} = projectProgressReading(project, projectPlanDone);
   const details = [project.client, project.address, project.floors > 1 && project.floors + ' эт.',
     project.liters && 'Лит. ' + project.liters].filter(Boolean);
   const today = businessDate(new Date(), zone);
-  const deadline = project.deadline && businessDate(project.deadline, zone);
+  const deadline = stageDate(project.deadline, zone);
   const late = !closed && deadline && deadline < today;
   return (
     <span className="object-summary">
@@ -110,11 +144,13 @@ export function ProjectListSummary({project, stages, projectPlanDone, canSeeFina
       <span className="object-dates">
         <strong className={late ? 'object-warning' : undefined}><CalendarDays size={16} aria-hidden="true"/>
           {late ? 'Срок истёк' : 'Срок'} · {moscowTime(project.deadline, false, zone)}</strong>
-        {stage && <span>{stage.name}{stage.endDate && ' · до ' + moscowTime(stage.endDate,false,zone)}</span>}
+        {stage && <StageBrief next={stage} today={today} deadline={deadline}/>}
       </span>
       {canSeeFinance && <span className="object-finance">
         <span>Расходы <b>{formatRub(total)}</b></span>
-        <span>Бюджет <b>{formatRub(project.budget ?? 0)}</b></span>
+        <span>{estimateOnly ? 'По смете' : 'Бюджет'}{' '}
+          <b>{amount > 0 ? formatRub(amount) : 'не задан'}</b>
+        </span>
       </span>}
     </span>
   );
