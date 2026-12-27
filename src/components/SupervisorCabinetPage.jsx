@@ -1,3 +1,4 @@
+import '../styles/cabinetFieldFocus.css';
 import { businessDate, useCompanyZone, companyStamp } from '../utils/moscowTime';
 import './supervisorDay.css';
 import SubmitButton from './common/SubmitButton';
@@ -135,7 +136,7 @@ export default function SupervisorCabinetPage(props) {
   const progress = myProject && projectProgressReading(myProject, projectPlanDone);
 
   return (
-    <div className="safe-page supervisor-cabinet" style={{ minHeight: '100vh', backgroundColor: C.bg, '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
+    <div className="safe-page supervisor-cabinet cabinet-field-focus" style={{ minHeight: '100vh', backgroundColor: C.bg, '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
       <div style={{ maxWidth: '800px', margin: '0 auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap:'wrap', gap:10, overflowWrap:'anywhere', marginBottom: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -423,19 +424,25 @@ export default function SupervisorCabinetPage(props) {
 
             <div id="supervisor-remarks" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>⚠️ Выдать предписание</b>
-              <textarea id="pres_desc_tn" placeholder="Описание нарушения *" style={{ ...inp, height: '80px' }} />
+              <textarea id="pres_desc_tn" aria-label="Описание нарушения" aria-required="true" placeholder="Описание нарушения *" style={{ ...inp, height: '80px' }} />
               <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <select id="pres_priority_tn" style={{ ...inp, marginBottom: 0 }}>
-                  <option value="Критичное">🔴 Критичное</option>
-                  <option value="Важное">🟡 Важное</option>
-                  <option value="Замечание">🟢 Замечание</option>
-                </select>
-                <input
-                  type="date"
-                  id="pres_date_tn"
-                  style={{ ...inp, marginBottom: 0 }}
-                  defaultValue={businessDate(new Date(), businessZone)}
-                />
+                <label style={{ minWidth: 0, fontSize: '13px', color: C.text }}>
+                  Приоритет
+                  <select id="pres_priority_tn" style={{ ...inp, margin: '4px 0 0' }}>
+                    <option value="Критичное">🔴 Критичное</option>
+                    <option value="Важное">🟡 Важное</option>
+                    <option value="Замечание">🟢 Замечание</option>
+                  </select>
+                </label>
+                <label style={{ minWidth: 0, fontSize: '13px', color: C.text }}>
+                  Срок устранения
+                  <input
+                    type="date"
+                    id="pres_date_tn"
+                    style={{ ...inp, margin: '4px 0 0' }}
+                    defaultValue={businessDate(new Date(), businessZone)}
+                  />
+                </label>
               </div>
               <select id="pres_work_tn" aria-label="Работа по замечанию" style={{ ...inp, marginTop: '8px' }}>
                 <option value="">Работа не связана</option>

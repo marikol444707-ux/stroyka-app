@@ -1,3 +1,4 @@
+import '../styles/cabinetFieldFocus.css';
 import { businessDate, useCompanyZone, companyStamp } from '../utils/moscowTime';
 import './customerDay.css';
 import SubmitButton from './common/SubmitButton';
@@ -131,7 +132,7 @@ export default function CustomerCabinetPage(props) {
   });
 
   return (
-    <div className="safe-page customer-cabinet" style={{ minHeight: '100vh', backgroundColor: C.bg, '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
+    <div className="safe-page customer-cabinet cabinet-field-focus" style={{ minHeight: '100vh', backgroundColor: C.bg, '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
       <div style={{ maxWidth: '800px', margin: '0 auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap:'wrap', gap:10, overflowWrap:'anywhere', marginBottom: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>

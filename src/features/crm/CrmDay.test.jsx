@@ -30,7 +30,10 @@ test.each([false,true])('переключает очереди с сохране
   fireEvent.click(button('2 На сегодня'));
   expect(queue().queryByText('Архив')).toBeNull();
   expect(queue().getByText('Дом')).toBeVisible();
-  fireEvent.change(screen.getByPlaceholderText(/^Поиск: клиент/),{target:{value:'Офис'}});
+  for (const name of ['Тип заявки', 'Источник', 'Ответственный', 'Состояние заявки']) {
+    expect(screen.getByRole('combobox', {name})).toBeEnabled();
+  }
+  fireEvent.change(screen.getByRole('textbox', {name:'Поиск заявок'}),{target:{value:'Офис'}});
   expect(button('1 На сегодня')).toHaveAttribute('aria-pressed','true');
   fireEvent.click(button('1 Просрочено'));
   expect(queue().getByText('Офис Б')).toBeVisible();
