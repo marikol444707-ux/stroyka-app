@@ -1946,6 +1946,32 @@
     {
       "dependencies": [
         {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "бухгалтер",
+            "главный_инженер",
+            "директор",
+            "зам_директора",
+            "менеджер_crm",
+            "прораб",
+            "сметчик"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/company-requisites/parse"
+    },
+    {
+      "dependencies": [
+        {
           "callable": "get_current_user",
           "parameter": "current_user",
           "roles": null
@@ -4082,6 +4108,19 @@
         "GET"
       ],
       "path": "/legal-templates"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/legal-templates/counterparties"
     },
     {
       "dependencies": [

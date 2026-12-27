@@ -8,6 +8,8 @@ const FIELDS = [
   ['docDate', 'Дата'],
   ['counterpartyName', 'Контрагент'],
   ['legalForm', 'Тип'],
+  ['phone', 'Телефон'],
+  ['email', 'Email'],
   ['inn', 'ИНН'],
   ['kpp', 'КПП'],
   ['ogrn', 'ОГРН'],

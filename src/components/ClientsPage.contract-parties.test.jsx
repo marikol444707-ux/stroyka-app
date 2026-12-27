@@ -18,4 +18,5 @@ test('customer form separates identification, signer and bank details', () => {
   expect(screen.getByText('Адрес и подписант договора')).toBeInTheDocument();
   expect(screen.getByText('Банковские реквизиты')).toBeInTheDocument();
   expect(screen.queryByText('Плательщик')).not.toBeInTheDocument();
+  expect(screen.getByText('Загрузить карточку предприятия')).toBeInTheDocument();
 });

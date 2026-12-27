@@ -16,7 +16,12 @@ from .autofill import (
     project_values,
     supplier_values,
 )
-from .catalog import catalog_payload, fields_for_template, resolve_filename, template_id
+from .catalog import TEMPLATE_META, catalog_payload, fields_for_template, resolve_filename, template_id
+
+try:
+    from backend.features.document_recognition.requisites import requisites_to_counterparty_values
+except ModuleNotFoundError:
+    from features.document_recognition.requisites import requisites_to_counterparty_values
 from .export import docx_bytes, html_bytes, pdf_bytes
 from .render import render_document
 
@@ -158,15 +163,31 @@ def register_legal_templates_module(app, deps):
         values = company_values(load_company(cur, company_id))
         project = ensure_project_access(actor, load_project(cur, company_id, payload.get("projectId")))
         can_fill_parties = actor.get("role") in PARTY_AUTOFILL_ROLES
+        filename = resolve_filename(payload.get("templateKey") or payload.get("templateId") or "")
+        meta = TEMPLATE_META.get(filename or "", {})
+        silent_client = bool(meta.get("silentProjectClient", True))
+        manual_party = str(payload.get("counterpartyKind") or "").strip() in {"manual", "card"}
         if project:
             values = merge_values(project_values(project), values)
-            if can_fill_parties and project.get("client_id") and not payload.get("clientId"):
+            if (
+                can_fill_parties
+                and silent_client
+                and not manual_party
+                and project.get("client_id")
+                and not payload.get("clientId")
+            ):
                 payload = {**payload, "clientId": project.get("client_id")}
-            if can_fill_parties and project.get("client") and not values.get("counterparty_name"):
+            if (
+                can_fill_parties
+                and silent_client
+                and not manual_party
+                and project.get("client")
+                and not values.get("counterparty_name")
+            ):
                 values["counterparty_name"] = project.get("client")
-        if can_fill_parties:
+        if can_fill_parties and not manual_party:
             client = load_client(cur, company_id, payload.get("clientId"))
-            if not client and project and project.get("client"):
+            if not client and silent_client and project and project.get("client"):
                 cur.execute(
                     """SELECT id,company_id,name,phone,email,inn,kpp,ogrn,legal_address,actual_address,
                               director_name,director_position,basis,bank_name,bik,rs,ks
@@ -177,7 +198,7 @@ def register_legal_templates_module(app, deps):
                 client = cur.fetchone()
             if client:
                 values = merge_values(client_values(client), values)
-            elif project and project.get("client"):
+            elif silent_client and project and project.get("client"):
                 client_name = str(project.get("client") or "").strip()
                 values = merge_values({
                     "counterparty_full_name": client_name,
@@ -191,6 +212,9 @@ def register_legal_templates_module(app, deps):
             person = load_person(cur, company_id, payload.get("personUserId") or payload.get("masterUserId"))
             if person:
                 values = merge_values(person_values(person), values)
+        card_values = payload.get("cardValues") if isinstance(payload.get("cardValues"), dict) else None
+        if can_fill_parties and card_values:
+            values = merge_values(requisites_to_counterparty_values(card_values), values)
         works, schedule, total = ([], [], "")
         if project:
             works, schedule, total = load_estimate(cur, company_id, project.get("id"))
@@ -208,7 +232,9 @@ def register_legal_templates_module(app, deps):
         if cur is not None and payload.get("projectId"):
             ensure_project_access(actor, load_project(cur, company_id, payload.get("projectId")))
         if cur is not None and payload.get("autofill", True):
-            filled, estimate_works, estimate_schedule = collect_autofill(cur, actor or {}, company_id, payload)
+            filled, estimate_works, estimate_schedule = collect_autofill(
+                cur, actor or {}, company_id, {**payload, "templateKey": template_key},
+            )
             values = merge_values(values, filled)
             if works is None:
                 works = estimate_works
@@ -240,6 +266,60 @@ def register_legal_templates_module(app, deps):
         try:
             actor_scope(cur, current_user, "read", x_company_id, x_company_mode)
             return catalog_payload()
+        finally:
+            cur.close()
+            conn.close()
+
+    @app.get("/legal-templates/counterparties")
+    def list_legal_template_counterparties(
+        current_user: dict = Depends(get_current_user),
+        x_company_id: Optional[str] = Header(None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(None, alias="X-Company-Mode"),
+    ):
+        conn = get_db()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        try:
+            _actor, company_id = actor_scope(cur, current_user, "read", x_company_id, x_company_mode)
+            cur.execute(
+                """SELECT id,name,inn FROM clients WHERE company_id=%s ORDER BY name, id""",
+                (company_id,),
+            )
+            clients = [
+                {"id": row["id"], "name": row.get("name") or "", "inn": row.get("inn") or "", "kind": "client"}
+                for row in (cur.fetchall() or [])
+            ]
+            cur.execute(
+                """SELECT s.id,s.name,s.inn
+                     FROM suppliers s
+                     JOIN company_supplier_links l ON l.supplier_id=s.id AND l.company_id=%s
+                    ORDER BY s.name, s.id""",
+                (company_id,),
+            )
+            suppliers = [
+                {"id": row["id"], "name": row.get("name") or "", "inn": row.get("inn") or "", "kind": "supplier"}
+                for row in (cur.fetchall() or [])
+            ]
+            cur.execute(
+                """SELECT u.id, COALESCE(mp.full_name, u.name) AS name, COALESCE(m.role, u.role) AS role
+                     FROM users u
+                     LEFT JOIN master_profiles mp ON mp.user_id=u.id
+                     LEFT JOIN user_company_roles m ON m.user_id=u.id AND m.company_id=%s
+                    WHERE COALESCE(m.role, u.role) IN ('мастер','субподрядчик','бригадир')
+                      AND (m.id IS NOT NULL OR (u.company_id=%s AND NOT EXISTS (
+                            SELECT 1 FROM user_company_roles x WHERE x.user_id=u.id)))
+                    ORDER BY 2, u.id""",
+                (company_id, company_id),
+            )
+            executors = [
+                {
+                    "id": row["id"],
+                    "name": row.get("name") or "",
+                    "role": row.get("role") or "",
+                    "kind": "executor",
+                }
+                for row in (cur.fetchall() or [])
+            ]
+            return {"clients": clients, "suppliers": suppliers, "executors": executors}
         finally:
             cur.close()
             conn.close()
@@ -287,7 +367,9 @@ def register_legal_templates_module(app, deps):
             filename = resolve_filename(template_key)
             if not filename:
                 raise HTTPException(404, "Шаблон не найден")
-            values, works, schedule = collect_autofill(cur, actor, company_id, data or {})
+            values, works, schedule = collect_autofill(
+                cur, actor, company_id, {**(data or {}), "templateKey": template_key},
+            )
             return {
                 "id": template_id(filename),
                 "values": values,
@@ -343,13 +425,14 @@ def register_legal_templates_module(app, deps):
             rendered = render_from_payload(template_key, data or {}, cur, company_id, actor)
             fmt = str((data or {}).get("format") or "html").lower()
             filename = rendered["id"]
+            title = TEMPLATE_META.get(resolve_filename(template_key) or "", {}).get("title") or "Документ"
             if fmt == "pdf":
-                return Response(pdf_bytes(rendered["html"], filename), media_type="application/pdf", headers={
+                return Response(pdf_bytes(rendered["html"], title), media_type="application/pdf", headers={
                     "Content-Disposition": f'attachment; filename="{filename}.pdf"',
                 })
             if fmt == "docx":
                 return Response(
-                    docx_bytes(rendered["html"], filename),
+                    docx_bytes(rendered["html"], title),
                     media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                     headers={"Content-Disposition": f'attachment; filename="{filename}.docx"'},
                 )
@@ -380,7 +463,6 @@ def register_legal_templates_module(app, deps):
                 raise HTTPException(422, "Выберите объект, чтобы сохранить документ в реестр")
             rendered = render_from_payload(template_key, data or {}, cur, company_id, actor)
             filename = resolve_filename(template_key)
-            from .catalog import TEMPLATE_META
             meta = TEMPLATE_META[filename]
             values = rendered["values"]
             scan_url = str(data.get("scanUrl") or "").strip()

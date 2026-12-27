@@ -50,6 +50,8 @@ TEMPLATE_META = {
         "docType": "Договор",
         "side": "customer",
         "partyKind": "counterparty",
+        "defaultCounterpartyKind": "client",
+        "silentProjectClient": True,
     },
     "02_podryad_b2c.md": {
         "title": "Договор подряда с потребителем",
@@ -57,6 +59,8 @@ TEMPLATE_META = {
         "docType": "Договор",
         "side": "customer",
         "partyKind": "person",
+        "defaultCounterpartyKind": "client",
+        "silentProjectClient": True,
     },
     "03_subpodryad.md": {
         "title": "Договор субподряда",
@@ -64,6 +68,8 @@ TEMPLATE_META = {
         "docType": "Договор",
         "side": "contractor",
         "partyKind": "counterparty",
+        "defaultCounterpartyKind": "executor",
+        "silentProjectClient": False,
     },
     "04_postavka_materialov.md": {
         "title": "Договор поставки материалов",
@@ -71,6 +77,8 @@ TEMPLATE_META = {
         "docType": "Договор",
         "side": "contractor",
         "partyKind": "supplier",
+        "defaultCounterpartyKind": "supplier",
+        "silentProjectClient": False,
     },
     "05_arenda_spectehniki.md": {
         "title": "Аренда спецтехники с экипажем",
@@ -78,6 +86,8 @@ TEMPLATE_META = {
         "docType": "Договор",
         "side": "contractor",
         "partyKind": "supplier",
+        "defaultCounterpartyKind": "supplier",
+        "silentProjectClient": False,
     },
     "06_gph_fizlico.md": {
         "title": "Договор подряда с физлицом",
@@ -85,6 +95,8 @@ TEMPLATE_META = {
         "docType": "Договор",
         "side": "contractor",
         "partyKind": "person",
+        "defaultCounterpartyKind": "executor",
+        "silentProjectClient": False,
     },
     "07_gph_samozanyaty.md": {
         "title": "Договор с самозанятым",
@@ -92,6 +104,8 @@ TEMPLATE_META = {
         "docType": "Договор",
         "side": "contractor",
         "partyKind": "person",
+        "defaultCounterpartyKind": "executor",
+        "silentProjectClient": False,
     },
     "08_prilozhenie_tz_smeta_grafik.md": {
         "title": "Приложение: ТЗ, смета и график",
@@ -99,6 +113,8 @@ TEMPLATE_META = {
         "docType": "Другое",
         "side": "customer",
         "partyKind": "counterparty",
+        "defaultCounterpartyKind": "client",
+        "silentProjectClient": True,
     },
     "09_akt_peredachi_ploshadki.md": {
         "title": "Акт передачи площадки",
@@ -106,6 +122,8 @@ TEMPLATE_META = {
         "docType": "Другое",
         "side": "customer",
         "partyKind": "counterparty",
+        "defaultCounterpartyKind": "client",
+        "silentProjectClient": True,
     },
     "10_akt_priemki_rabot.md": {
         "title": "Акт сдачи-приёмки работ",
@@ -113,6 +131,8 @@ TEMPLATE_META = {
         "docType": "Акт выполненных работ",
         "side": "customer",
         "partyKind": "counterparty",
+        "defaultCounterpartyKind": "client",
+        "silentProjectClient": True,
     },
     "11_dopsoglashenie.md": {
         "title": "Дополнительное соглашение",
@@ -120,6 +140,8 @@ TEMPLATE_META = {
         "docType": "Доп.соглашение",
         "side": "customer",
         "partyKind": "counterparty",
+        "defaultCounterpartyKind": "client",
+        "silentProjectClient": True,
     },
     "12_uvedomlenie_priostanovka_dopraboty.md": {
         "title": "Уведомление о доп. работах и приостановке",
@@ -127,6 +149,8 @@ TEMPLATE_META = {
         "docType": "Письмо",
         "side": "customer",
         "partyKind": "counterparty",
+        "defaultCounterpartyKind": "client",
+        "silentProjectClient": True,
         "modules": (
             {"id": "A", "label": "А. Дополнительные работы (п. 3 ст. 743 ГК РФ)"},
             {"id": "B", "label": "Б. Препятствия (ст. 716 ГК РФ)"},
@@ -139,6 +163,8 @@ TEMPLATE_META = {
         "docType": "Письмо",
         "side": "customer",
         "partyKind": "counterparty",
+        "defaultCounterpartyKind": "client",
+        "silentProjectClient": True,
         "modules": (
             {"id": "A", "label": "А. Задолженность и неустойка"},
             {"id": "B", "label": "Б. Просрочка выполнения работ"},
@@ -228,6 +254,8 @@ def catalog_payload():
                 "docType": meta["docType"],
                 "side": meta["side"],
                 "partyKind": meta["partyKind"],
+                "defaultCounterpartyKind": meta.get("defaultCounterpartyKind") or "client",
+                "silentProjectClient": bool(meta.get("silentProjectClient", True)),
                 "group": group["id"],
                 "groupLabel": group["label"],
                 "modules": list(meta.get("modules") or ()),

@@ -182,3 +182,41 @@ class LegalTemplateRouteTests(unittest.TestCase):
         self.actor["role"] = "сметчик"
         response = self.client.get("/legal-templates")
         self.assertEqual(response.status_code, 200)
+
+    def test_subcontract_does_not_silently_fill_project_customer(self):
+        self.cur.fetchone.side_effect = [
+            {"full_name": "ООО Подрядчик"},
+            {"id": 4, "company_id": 7, "name": "Лицей", "address": "ул. Школьная, 1",
+             "budget": 1000, "deadline": "2027-06-30", "client_id": 8, "client": "ООО Заказчик"},
+            None,
+        ]
+        response = self.client.post("/legal-templates/03_subpodryad/autofill", json={"projectId": 4})
+        self.assertEqual(response.status_code, 200)
+        values = response.json()["values"]
+        self.assertEqual(values.get("counterparty_full_name") or "", "")
+        self.assertEqual(values.get("work_end_date"), "30.06.2027")
+        self.assertFalse(any("FROM clients" in call.args[0] for call in self.cur.execute.call_args_list))
+
+    def test_counterparties_are_company_scoped(self):
+        self.cur.fetchall.side_effect = [
+            [{"id": 8, "name": "ООО Заказчик", "inn": "2632000000"}],
+            [{"id": 4, "name": "ООО Поставщик", "inn": "2632000001"}],
+            [{"id": 21, "name": "Иванов Иван", "role": "мастер"}],
+        ]
+        response = self.client.get("/legal-templates/counterparties")
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["clients"][0]["name"], "ООО Заказчик")
+        self.assertEqual(payload["suppliers"][0]["id"], 4)
+        self.assertEqual(payload["executors"][0]["role"], "мастер")
+        sqls = [call.args[0] for call in self.cur.execute.call_args_list]
+        self.assertTrue(any("FROM clients WHERE company_id=%s" in sql for sql in sqls))
+        self.assertTrue(any("company_supplier_links" in sql and "l.company_id=%s" in sql for sql in sqls))
+
+    def test_customer_cannot_list_counterparties(self):
+        self.actor["role"] = "заказчик"
+        response = self.client.get("/legal-templates/counterparties")
+        self.assertEqual(response.status_code, 403)
+        supply = self.actor
+        supply["role"] = "снабженец"
+        self.assertEqual(self.client.get("/legal-templates/counterparties").status_code, 403)

@@ -2,6 +2,38 @@
 
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+import re
+
+
+_ISO_DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+_POSTAL_RE = re.compile(r"^\d{6}$")
+_REGION_RE = re.compile(
+    r"(?:\bкрай\b|\bобласть\b|\bреспублика\b|\bавтономн\w*\s+округ\b|\bрайон\b)$",
+    re.IGNORECASE,
+)
+_COUNTRY_RE = re.compile(r"^(?:россия|рф|российская федерация)$", re.IGNORECASE)
+_CITY_MARK_RE = re.compile(
+    r"^(?:г\.?|город|с\.?|село|пгт\.?|пос\.?|п\.|д\.?|деревня|ст-ца|станица|рп\.?)\s+",
+    re.IGNORECASE,
+)
+
+
+def format_ru_date(value):
+    if value is None or value == "":
+        return ""
+    if isinstance(value, datetime):
+        return value.strftime("%d.%m.%Y")
+    if isinstance(value, date):
+        return value.strftime("%d.%m.%Y")
+    text = str(value).strip()
+    match = _ISO_DATE_RE.fullmatch(text)
+    if match:
+        year, month, day = match.groups()
+        try:
+            return date(int(year), int(month), int(day)).strftime("%d.%m.%Y")
+        except ValueError:
+            return text
+    return text
 
 
 def _text(value):
@@ -9,7 +41,10 @@ def _text(value):
         return ""
     if isinstance(value, (datetime, date)):
         return value.strftime("%d.%m.%Y")
-    return str(value).strip()
+    text = str(value).strip()
+    if _ISO_DATE_RE.fullmatch(text):
+        return format_ru_date(text)
+    return text
 
 
 def _money(value):
@@ -63,8 +98,8 @@ def project_values(row):
         "object_name": _text(source.get("name")),
         "object_address": _text(source.get("address")),
         "total_price": _money(budget) if budget not in (None, "") else "",
-        "work_end_date": _text(deadline),
-        "contract_end_date": _text(deadline),
+        "work_end_date": format_ru_date(deadline),
+        "contract_end_date": format_ru_date(deadline),
         "work_description": _text(source.get("name")),
     }
 
@@ -212,8 +247,25 @@ def _decimal(value):
 
 
 def _city_from_address(address):
-    text = _text(address)
+    text = str(address or "").strip()
     if not text:
         return ""
-    first = text.split(",")[0].strip()
-    return first.replace("г.", "").replace("г ", "").strip()
+    marked = re.search(
+        r"(?:^|,\s*)((?:г\.?|город|с\.|село|пгт\.?|пос\.|п\.|д\.|деревня|ст-ца|станица)\s*[^,]+)",
+        text,
+        re.IGNORECASE,
+    )
+    if marked:
+        locality = marked.group(1).strip()
+        if re.match(r"^(?:г\.?|город)\s+", locality, re.IGNORECASE):
+            return re.sub(r"^(?:г\.?|город)\s+", "", locality, flags=re.IGNORECASE).strip()
+        return locality
+    for part in (item.strip() for item in text.split(",")):
+        if not part or _POSTAL_RE.fullmatch(part) or _COUNTRY_RE.fullmatch(part):
+            continue
+        if _REGION_RE.search(part) and not _CITY_MARK_RE.match(part):
+            continue
+        cleaned = re.sub(r"^(?:г\.?|город)\s+", "", part, flags=re.IGNORECASE).strip()
+        if cleaned and not _POSTAL_RE.fullmatch(cleaned):
+            return cleaned
+    return ""

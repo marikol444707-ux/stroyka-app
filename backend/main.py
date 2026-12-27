@@ -6200,6 +6200,19 @@ register_document_recognition_module(app, {
     "yandex_folder_id": YANDEX_FOLDER_ID,
     "upload_dir": UPLOAD_DIR,
     "log_audit": log_audit,
+    "get_db": get_db,
+    "resolve_work_company_context": _resolve_work_company_context,
+    "open_local_file": lambda file_url: open_document_local_file(UPLOAD_DIR, file_url, MAX_UPLOAD_BYTES),
+    "open_s3_object": lambda storage_key: open_document_s3_object(
+        key=storage_key,
+        endpoint_url=S3_ENDPOINT_URL,
+        bucket=S3_BUCKET,
+        region=S3_REGION,
+        access_key=S3_ACCESS_KEY_ID,
+        secret_key=S3_SECRET_ACCESS_KEY,
+        max_bytes=MAX_UPLOAD_BYTES,
+    ),
+    "s3_enabled": _s3_enabled,
 })
 
 try:
