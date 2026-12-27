@@ -1,4 +1,5 @@
-import { sameStoredProjectOwner } from '../features/estimates/projectEstimateOwnership';
+import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
+import { immutableStoredProjectOwner, uniqueStoredProjectForName, sameStoredProjectOwner } from '../features/estimates/projectEstimateOwnership';
 import {
   estimateImportedPlanMeasure,
   estimateMaterialPlanIssue,
@@ -193,75 +194,70 @@ export const buildM8Rows = ({
   })).sort((a,b) => a.name.localeCompare(b.name, 'ru') || a.unit.localeCompare(b.unit, 'ru'));
 };
 
+// normQuantity is the stored requirement for this work volume, not a unit rate.
+// The full project estimate and movements are reference data, not consumption.
+const materialKey = (name, unit) => JSON.stringify([name.trim().toLowerCase(), unit.trim().toLowerCase()]);
+const amount = value => {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const raw = String(value).trim().replace(',', '.');
+  const n = Number(raw);
+  return raw && Number.isFinite(n) && n >= 0 ? n : null;
+};
+
 export const buildM29Rows = ({
-  project,
-  periodFrom = '',
-  periodTo = '',
-  activeEstimates = [],
-  materialTransfers = [],
-  workJournal = [],
-  legacyNameMatchAllowed = true,
+  project, projects, periodFrom = '', periodTo = '', activeEstimates = [],
+  materialTransfers = [], workJournal = [], legacyNameMatchAllowed = true,
 } = {}) => {
-  const projectName = typeof project === 'string' ? project : (project?.name || '');
-  const projectId = Number(typeof project === 'object' ? project?.id : 0) || null;
-  const inRange = date => !date ? false : (!periodFrom || String(date).slice(0, 10) >= periodFrom) && (!periodTo || String(date).slice(0, 10) <= periodTo);
-  const transferMatchesProject = transfer => {
-    const frozenId = Number(transfer?.issuePartySnapshot?.project?.id || transfer?.projectId || 0) || null;
-    return projectId && frozenId ? projectId === frozenId : legacyNameMatchAllowed && transfer.projectName === projectName;
-  };
-  const workMatchesProject = work => {
-    const workProjectId = Number(work?.projectId || work?.project_id || 0) || null;
-    return projectId && workProjectId ? projectId === workProjectId : legacyNameMatchAllowed && work.project === projectName;
-  };
-  const planByName = {};
-
-  (activeEstimates || []).forEach(estimate => (
-    estimateSectionsOf(estimate).forEach(section => (
-      (section.items || []).forEach(item => {
-        if (!isEstimateMaterialItem(item, section.name)) return;
-        if (estimateMaterialPlanIssue(item, section.name)) return;
-        const planMeasure = estimateImportedPlanMeasure(item);
-        const planQty = toNum(planMeasure.qty);
-        if (planQty <= 0) return;
-        const key = (item.name || '').trim().toLowerCase();
-        if (!key) return;
-        if (!planByName[key]) planByName[key] = { name: item.name || '', unit: planMeasure.unit || item.unit || '', plan: 0, issued: 0, accepted: 0, pending: 0, fact: 0, historical: 0 };
-        if (!planByName[key].unit && planMeasure.unit) planByName[key].unit = planMeasure.unit;
-        planByName[key].plan += planQty;
-      })
-    ))
-  ));
-
-  (materialTransfers || []).filter(transfer => (
-    transferMatchesProject(transfer)
-    && (transfer.status || 'Активна') !== 'Аннулирована'
-    && inRange(transfer.transferDate || transfer.date)
-  )).forEach(transfer => {
-    const material = transfer.issuePartySnapshot?.material || {};
-    const name = material.name || transfer.materialName || '';
-    const unit = material.unit || transfer.unit || '';
-    const quantity = Number(material.quantity ?? transfer.quantity ?? 0);
-    const key = name.trim().toLowerCase();
-    if (!key) return;
-    if (!planByName[key]) planByName[key] = { name, unit, plan: 0, issued: 0, accepted: 0, pending: 0, fact: 0, historical: 0 };
-    planByName[key].issued += quantity;
-    if (transfer.signed) planByName[key].accepted += quantity;
-    else planByName[key].pending += quantity;
-    if (!transfer.issuePartySnapshot) planByName[key].historical += quantity;
-  });
-
-  (workJournal || [])
-    .filter(work => workMatchesProject(work) && !['Отклонено', 'Аннулировано'].includes(work.status) && inRange(work.date))
-    .forEach(work => (
-      parseJournalMaterialsValue(work.materialsUsed !== undefined ? work.materialsUsed : work.materials_used).forEach(material => {
-        const key = (material.name || '').trim().toLowerCase();
-        if (!key) return;
-        if (!planByName[key]) planByName[key] = { name: material.name || '', unit: material.unit || '', plan: 0, issued: 0, accepted: 0, pending: 0, fact: 0, historical: 0 };
-        planByName[key].fact += Number(material.quantity || 0);
-      })
-    ));
-
-  return Object.values(planByName).sort((a, b) => (b.fact - b.plan) - (a.fact - a.plan));
+  const ownerId = Number(project?.companyId ?? project?.company_id);
+  const scope = typeof project === 'string' ? {name:project} : project;
+  const rows = new Map();
+  for (const item of buildM8Rows({project,periodFrom,periodTo,activeEstimates,materialTransfers,legacyNameMatchAllowed})) {
+    const {name,unit,limit,hasPlan,issued,accepted,pending,historical,incomplete} = item;
+    rows.set(materialKey(name,unit), {name,unit,plan:hasPlan ? limit : null,issued,accepted,pending,historical,
+      incomplete, fact:null, norm:null, works:[], unapproved:null});
+  }
+  for (const work of workJournal || []) {
+    const day = String(work.date || '').slice(0,10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || (periodFrom && day < periodFrom) || (periodTo && day > periodTo)) continue;
+    if (ownerId && Number(work.companyId ?? work.company_id) !== ownerId) continue;
+    if (!legacyNameMatchAllowed && !(work.projectId ?? work.project_id)) continue;
+    if (!journalRowMatchesProject(work,scope,projects)) continue;
+    const confirmed = ['Подтверждено','Принято'].includes(work.status);
+    // In v2 rejecting work does not undo a physical write-off.
+    if (!confirmed && Number(work.materialAccountingVersion ?? work.material_accounting_version) !== 2) continue;
+    const raw = work.materialsUsed ?? work.materials_used;
+    if (!raw) continue;
+    let materials;
+    try { materials = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { materials = null; }
+    if (!Array.isArray(materials)) throw new Error('Проверьте список материалов в журнале работ.');
+    for (const material of materials) {
+      const name = String(material?.name || '').trim(), unit = String(material?.unit || '').trim();
+      const actual = amount(material?.quantity);
+      if (!name || !unit || actual == null) throw new Error('Проверьте наименование, единицу и расход материала в журнале работ.');
+      const key = materialKey(name,unit);
+      if (!rows.has(key)) rows.set(key,{name,unit,plan:null,issued:0,accepted:0,pending:0,historical:0,
+        fact:null,norm:null,works:[],unapproved:null});
+      const row = rows.get(key);
+      if (!confirmed) {
+        row.unapproved = (row.unapproved ?? 0) + actual;
+        continue;
+      }
+      const norm = amount(material.normQuantity ?? material.norm_quantity);
+      row.fact = (row.fact ?? 0) + actual;
+      row.works.push({
+        id:work.id, date:day, name:work.description || work.estimateItemName, unit:work.unit,
+        volume:amount(work.quantity), norm:norm > 0 ? norm : null,
+        source:material.normSource || material.normRuleId, reason:material.overNormReason,
+      });
+    }
+  }
+  return [...rows.values()].map(row => {
+    // A missing norm on even one row makes the comparison incomplete.
+    if (row.works.length && row.works.every(work=>work.norm != null)) {
+      row.norm = row.works.reduce((sum,work)=>sum+work.norm,0);
+    }
+    return row;
+  }).sort((a,b)=>a.name.localeCompare(b.name,'ru') || a.unit.localeCompare(b.unit,'ru'));
 };
 
 export const buildM8ReportContent = ({
@@ -326,17 +322,21 @@ export const buildM29ReportContent = ({
   activeEstimatesForProject = () => [],
   printDocContext = {},
 } = {}) => {
-  const selectedProject = typeof project === 'object' ? project : ((projects || []).find(row => row.name === project) || {});
-  const projectName = selectedProject.name || String(project || '');
-  const legacyNameMatchAllowed = (projects || []).filter(row => row.name === projectName).length <= 1;
-  const rows = buildM29Rows({
-    project: selectedProject,
-    periodFrom,
-    periodTo,
-    activeEstimates: activeEstimatesForProject(selectedProject, 'Заказчик'),
-    materialTransfers,
-    workJournal,
-    legacyNameMatchAllowed,
-  });
-  return buildM29DocContent({ projectName, periodFrom, periodTo, rows }, printDocContext);
+  const selectedProject = typeof project === 'object' ? project : uniqueStoredProjectForName(projects,project);
+  const owner = immutableStoredProjectOwner(selectedProject);
+  if (!owner) return '<p role="alert">Выберите объект и компанию для печати М-29.</p>';
+  const projectName = owner.projectName;
+  const requisites = printDocContext.companyRequisites;
+  const scoped = Number(requisites?.companyId) === owner.companyId ? requisites : {};
+  const legacyNameMatchAllowed = projects.filter(row => row.name === projectName).length === 1;
+  let rows;
+  try {
+    rows = buildM29Rows({
+      project:selectedProject, projects, periodFrom, periodTo, materialTransfers, workJournal,
+      activeEstimates:activeEstimatesForProject(selectedProject, 'Заказчик'), legacyNameMatchAllowed,
+    });
+  } catch {
+    return '<p role="alert">Не удалось сверить расход. Проверьте материалы, единицы и количества в журнале работ.</p>';
+  }
+  return buildM29DocContent({projectName,periodFrom,periodTo,rows}, {companyRequisites:scoped});
 };
