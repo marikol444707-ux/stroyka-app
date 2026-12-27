@@ -25,7 +25,7 @@ DOCUMENT_KEYS = ("id", "company_id", "project_id", "side", "doc_type", "number",
                  "project_name", "client_id")
 COMPANY_KEYS = ("company_id", "full_name", "inn", "kpp", "ogrn", "legal_address",
                 "actual_address", "phone", "email", "director_name", "director_position",
-                "basis", "bank_name", "bik", "rs", "ks")
+                "basis", "bank_name", "bik", "rs", "ks", "okpo", "chief_accountant")
 CUSTOMER_KEYS = ("id", "company_id", "name", "phone", "email", "inn", "kpp", "ogrn",
                  "legal_address", "actual_address", "director_name", "director_position",
                  "basis", "bank_name", "bik", "rs", "ks")
@@ -86,7 +86,7 @@ def freeze_customer_contract_if_ready(cur, document_id, actor):
         raise HTTPException(403, "Оригинал договора не принадлежит выбранной компании и объекту")
     document["source_file_id"] = source_file_id
     cur.execute("""SELECT company_id,full_name,inn,kpp,ogrn,legal_address,actual_address,
-        phone,email,director_name,director_position,basis,bank_name,bik,rs,ks
+        phone,email,director_name,director_position,basis,bank_name,bik,rs,ks,okpo,chief_accountant
         FROM company_requisites WHERE company_id=%s FOR SHARE""", (company_id,))
     company = _mapping(cur.fetchone(), COMPANY_KEYS)
     if not company:

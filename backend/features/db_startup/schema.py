@@ -1933,6 +1933,8 @@ def init_db():
             ks VARCHAR(40)
         );
         ALTER TABLE company_requisites ADD COLUMN IF NOT EXISTS company_id INT;
+        ALTER TABLE company_requisites ADD COLUMN IF NOT EXISTS okpo VARCHAR(10);
+        ALTER TABLE company_requisites ADD COLUMN IF NOT EXISTS chief_accountant VARCHAR(255);
         ALTER TABLE company_requisites ALTER COLUMN company_id DROP DEFAULT;
         DO $$
         BEGIN

@@ -12,6 +12,8 @@ export const createCompanyRequisitesForm = (overrides = {}) => ({
   inn: '',
   kpp: '',
   ogrn: '',
+  okpo: '',
+  chiefAccountant: '',
   legalAddress: '',
   actualAddress: '',
   phone: '',

@@ -127,7 +127,28 @@ def company_requisites_to_api(row, company_id=None):
         "bik": source.get("bik") or "",
         "rs": source.get("rs") or "",
         "ks": source.get("ks") or "",
+        "okpo": source.get("okpo") or "",
+        "chiefAccountant": source.get("chief_accountant") or "",
     }
+
+
+def ks_requisites(payload):
+    """Missing keys from older clients preserve existing fields, explicit blanks clear them."""
+    result = []
+    for key in ("okpo", "chiefAccountant"):
+        if key not in payload:
+            result.append(None)
+            continue
+        value = payload[key]
+        if not isinstance(value, str):
+            raise ValueError("Введите ОКПО и ФИО главного бухгалтера текстом")
+        value = " ".join(value.split())
+        if key == "okpo" and value and not re.fullmatch(r"[0-9]{8}(?:[0-9]{2})?", value):
+            raise ValueError("ОКПО должен содержать 8 или 10 цифр")
+        if key == "chiefAccountant" and len(value) > 255:
+            raise ValueError("ФИО главного бухгалтера не должно превышать 255 символов")
+        result.append(value)
+    return tuple(result)
 
 
 def upsert_company_requisites(cursor, company_id, payload):
@@ -139,8 +160,8 @@ def upsert_company_requisites(cursor, company_id, payload):
     cursor.execute(
         """INSERT INTO company_requisites
                (company_id,full_name,short_name,inn,kpp,ogrn,legal_address,actual_address,
-                phone,email,director_name,director_position,basis,bank_name,bik,rs,ks)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                phone,email,director_name,director_position,basis,bank_name,bik,rs,ks,okpo,chief_accountant)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
            ON CONFLICT (company_id) DO UPDATE SET
                full_name=EXCLUDED.full_name, short_name=EXCLUDED.short_name,
                inn=EXCLUDED.inn, kpp=EXCLUDED.kpp, ogrn=EXCLUDED.ogrn,
@@ -148,11 +169,13 @@ def upsert_company_requisites(cursor, company_id, payload):
                phone=EXCLUDED.phone, email=EXCLUDED.email,
                director_name=EXCLUDED.director_name, director_position=EXCLUDED.director_position,
                basis=EXCLUDED.basis, bank_name=EXCLUDED.bank_name,
-               bik=EXCLUDED.bik, rs=EXCLUDED.rs, ks=EXCLUDED.ks
+               bik=EXCLUDED.bik, rs=EXCLUDED.rs, ks=EXCLUDED.ks,
+               okpo=COALESCE(EXCLUDED.okpo, company_requisites.okpo),
+               chief_accountant=COALESCE(EXCLUDED.chief_accountant, company_requisites.chief_accountant)
            RETURNING id,company_id,full_name,short_name,inn,kpp,ogrn,legal_address,
                      actual_address,phone,email,director_name,director_position,basis,
-                     bank_name,bik,rs,ks""",
-        (selected_company_id, *(data[field] for field in REQUISITE_FIELDS)),
+                     bank_name,bik,rs,ks,okpo,chief_accountant""",
+        (selected_company_id, *(data[field] for field in REQUISITE_FIELDS), *ks_requisites(payload)),
     )
     return cursor.fetchone()
 

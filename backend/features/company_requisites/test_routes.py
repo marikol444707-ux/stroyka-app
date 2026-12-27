@@ -160,3 +160,33 @@ class CompanyRequisitesRoutesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KsRequisitesTests(unittest.TestCase):
+    def test_scoped_read_and_save_preserve_leading_zero_and_omitted_fields(self):
+        for code in ('00123456', '0012345678'):
+            cur = FakeCursor({'company_id': 7, 'okpo': code, 'chief_accountant': 'Петрова А.'})
+            app, conn = build(cur, {'mode': 'company', 'companyId': 7}, [{'role': 'бухгалтер'}])
+            args = dict(x_company_id='7', x_company_mode='company', _current_user={})
+            saved = app.routes['POST', '/company-requisites'](
+                data={'okpo': code, 'chiefAccountant': ' Петрова   А. '}, **args)
+            self.assertEqual(cur.calls[0][1][-2:], (code, 'Петрова А.'))
+            self.assertEqual(saved['okpo'], code)
+            self.assertTrue(conn.committed)
+            result = app.routes['GET', '/company-requisites'](**args)
+            self.assertEqual(result['chiefAccountant'], 'Петрова А.')
+            self.assertEqual(result['companyId'], 7)
+            app.routes['POST', '/company-requisites'](data={'okpo': ''}, **args)
+            self.assertEqual(cur.calls[-2][1][-2:], ('', None))
+
+    def test_invalid_values_rejected_before_write(self):
+        for data in ({'okpo': 12345678}, {'okpo': '123456789'}, {'okpo': '0000000Х'},
+                     {'chiefAccountant': 'А' * 256}):
+            cur = FakeCursor()
+            app, conn = build(cur, {'mode': 'company', 'companyId': 7}, [{'role': 'директор'}])
+            with self.assertRaises(HTTPException) as ctx:
+                app.routes['POST', '/company-requisites'](data=data, x_company_id='7',
+                                                          x_company_mode='company', _current_user={})
+            self.assertEqual(ctx.exception.status_code, 422)
+            self.assertFalse(cur.calls)
+            self.assertTrue(conn.rolled_back)

@@ -57,7 +57,7 @@ def register_company_requisites_module(app, deps):
                 raise HTTPException(status_code=409, detail="Компания для реквизитов не определена")
             cur.execute("""SELECT id,company_id,full_name,short_name,inn,kpp,ogrn,legal_address,
                                   actual_address,phone,email,director_name,director_position,basis,
-                                  bank_name,bik,rs,ks
+                                  bank_name,bik,rs,ks,okpo,chief_accountant
                            FROM company_requisites WHERE company_id=%s ORDER BY id LIMIT 1""", (company_id,))
             row = cur.fetchone()
             result = company_requisites_to_api(row, company_id) if row else {"companyId": company_id}
@@ -93,7 +93,10 @@ def register_company_requisites_module(app, deps):
                 raise HTTPException(status_code=409, detail="Компания для реквизитов не определена")
             if (actor.get("role") or "") not in finance_roles:
                 raise HTTPException(status_code=403, detail="Роль в выбранной компании не позволяет менять реквизиты")
-            row = upsert_company_requisites(cur, company_id, data)
+            try:
+                row = upsert_company_requisites(cur, company_id, data)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
             mirror_company_identity(cur, company_id, data)
             result = company_requisites_to_api(row, company_id)
             if 'timeZone' in data:

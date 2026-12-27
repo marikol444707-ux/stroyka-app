@@ -72,6 +72,8 @@ def build_customer_contract_snapshot(document, project, company, customer, actor
         raise HTTPException(409, "Договор относится к другому объекту")
 
     executor = _party(company, identity_key="companyId", identity_value=company_id)
+    executor["okpo"] = _text(company.get("okpo"))
+    executor["chiefAccountant"] = _text(company.get("chief_accountant"))
     customer_party = _party(customer, identity_key="clientId", identity_value=customer_id)
     _validate_party("исполнителя", executor)
     _validate_party("заказчика", customer_party)
