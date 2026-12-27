@@ -5,7 +5,7 @@ import { buildReceiptOrder, canPrintReceiptOrder } from '../../utils/print/recei
 import { sanitizeDocumentHtml } from '../../utils/safeHtml';
 
 const context = {mode:'company', selectedCompanyId:2, selectedCompany:{id:2,role:'директор',fullName:'Новое название'}};
-const line = {invoiceLineIndex:0, name:'Кабель <ВВГ>', unit:'м', quantity:10, price:12.15, total:121.5};
+const line = {invoiceLineIndex:0, name:'Кабель <ВВГ>', unit:'м', quantity:10, price:12.15, lineTotal:121.5};
 const invoice = {id:5,companyId:2,number:'А<1>',date:'2026-12-27',project:'Школа',status:'Принята',
   supplierName:'Поставщик',acceptedBy:'Иванов',vat:'Без НДС',totalBase:121.5,totalVat:0,totalWithVat:121.5,
   items:[line],documentParties:{buyer:{fullName:'ООО <Тест>',okpo:'00123456'},supplier:{fullName:'Архивный поставщик'}}};
@@ -26,6 +26,14 @@ test('М-4 выводит закреплённые реквизиты и све�
   expect(print({documentParties:null})).not.toContain('Новое название');
 });
 
+test('сумма нормализованной строки имеет приоритет, старый total применяется только без lineTotal', () => {
+  const row = changes => cells(print({items:[{...line, ...changes}]}))[0].slice(7,10);
+  expect(row({total:99})).toEqual(['121,50','0,00','121,50']);
+  expect(row({lineTotal:undefined,total:121.5})).toEqual(['121,50','0,00','121,50']);
+  expect(row({lineTotal:0,total:121.5})).toEqual(['','','']);
+  expect(row({lineTotal:121.49,total:121.5})).toEqual(['','','']);
+});
+
 test('недостача и брак уже вычтены складом, количество по документу в упаковках, суммы не переносятся', () => {
   const html = print({items:[{...line,documentQuantity:7,documentUnit:'уп.',conversionStatus:'confirmed',
     packageContentQuantity:2,shortage:1,defective:1},{...line,invoiceLineIndex:1,quantity:0,documentQuantity:3,shortage:3}]});
@@ -36,7 +44,7 @@ test('недостача и брак уже вычтены складом, ко�
 });
 
 test('НДС выводится из сохранённых итогов без распределения налога по строкам', () => {
-  const html = print({vat:'НДС 22%',totalBase:100,totalVat:22,totalWithVat:122,items:[{...line,total:122}]});
+  const html = print({vat:'НДС 22%',totalBase:100,totalVat:22,totalWithVat:122,items:[{...line,lineTotal:122}]});
   expect(cells(html)[0].slice(6,10)).toEqual(['','','','122,00']);
   expect(cells(html)[1].slice(1,4)).toEqual(['100,00','22,00','122,00']);
   expect(print({totalVat:9})).not.toContain('121,50');

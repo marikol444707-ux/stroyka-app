@@ -53,7 +53,7 @@ function receiptLine(row) {
   const documentUnit = row.documentUnit || row.unit;
   const documented = original == null ? '' : formatQuantity(original)
     + (documentUnit !== row.unit ? ' ' + documentUnit : '');
-  return { row, full, documented, accepted, price: paymentKopecks(row.price), total: paymentKopecks(row.total) };
+  return { row, full, documented, accepted, price: paymentKopecks(row.price), total: paymentKopecks(row.lineTotal ?? row.total) };
 }
 
 export function buildReceiptOrder(inv, context) {
