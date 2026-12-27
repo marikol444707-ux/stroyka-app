@@ -195,3 +195,48 @@ test('without an assigned object the customer menu contains no active section li
     global.fetch = originalFetch;
   }
 });
+
+test('сводка показывает назначенный объект и отличает оценку подрядчика от подтверждённых объёмов', () => {
+  useProgressData.mockReturnValue({loading:false,estimates:[],journal:[]});
+  const {rerender} = render(<CustomerCabinetPage {...props}/>);
+  const day = within(screen.getByRole('region',{name:'Ход строительства'}));
+  expect(day.getByRole('progressbar')).toHaveAttribute('aria-valuenow','40');
+  expect(day.getByText('Оценка подрядчика')).toBeVisible();
+  const projects = [{...props.projects[0],estimateSummary:{source:'confirmed', percent:0, plan:0, done:0}},
+    {id:3,companyId:4,name:'Другой объект',progress:80}];
+  rerender(<CustomerCabinetPage {...props} projects={projects}/>);
+  expect(day.getByRole('progressbar')).toHaveAttribute('aria-valuenow','0');
+  expect(day.getByText('По подтверждённым объёмам работ сметы')).toBeVisible();
+  expect(day.queryByText('Другой объект')).toBeNull();
+  useProgressData.mockReturnValue({loading:true,estimates:[],journal:[]});
+  rerender(<CustomerCabinetPage {...props} projects={projects}/>);
+  expect(day.queryByRole('progressbar')).toBeNull();
+});
+
+test('считает только доступные согласования с ценой после загрузки нужной компании', () => {
+  useProgressData.mockReturnValue({loading:false,estimates:[],journal:[]});
+  const row = {companyId:2,projectId:3,status:'Ожидает согласования',price:100,total:200};
+  const data = {...props,isApprovedEstimateChangeStatus:()=>false,unexpectedWorksList:[
+    {...row,id:1},{...row,id:2,companyId:5},{...row,id:3,projectId:5},{...row,id:4,total:0,price:0},
+  ]};
+  const {rerender} = render(<CustomerCabinetPage {...data} customerRecordsLoadState={{extraWorks:{scope:'1:2:3:',status:'ready'}}}/>);
+  const day = within(screen.getByRole('region',{name:'Ход строительства'}));
+  expect(day.getByText('Изменения к смете на согласовании — 1')).toBeVisible();
+  expect(day.queryByText(/₽/)).toBeNull();
+  expect(document.getElementById('customer-approvals')).not.toHaveTextContent('undefined');
+  rerender(<CustomerCabinetPage {...data} customerRecordsLoadState={{extraWorks:{scope:'1:5:3:',status:'ready'}}}/>);
+  expect(day.queryByText(/на согласовании/)).toBeNull();
+});
+
+test('завершение этапов отделено от общего процента готовности', () => {
+  useProgressData.mockReturnValue({loading:false,estimates:[],journal:[]});
+  const stage = {companyId:2,projectId:3,status:'Завершён'};
+  render(<CustomerCabinetPage {...props} projectStages={[
+    {...stage,id:1,name:'Подготовка'}, {...stage,id:2,name:'Фасад',status:'В работе'},
+    {...stage,id:3,name:'Другое здание',companyId:7},
+  ]}/>);
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','40');
+  expect(screen.getByText('Завершено 1 из 2')).toBeVisible();
+  expect(screen.queryByText('Другое здание')).toBeNull();
+  expect(document.getElementById('customer-progress')).not.toHaveTextContent('undefined');
+});
