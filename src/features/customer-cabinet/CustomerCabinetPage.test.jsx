@@ -1,3 +1,4 @@
+import { createProjectDashboardRuntime } from '../dashboard/projectDashboardRuntime';
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import CustomerCabinetPage from '../../components/CustomerCabinetPage';
@@ -245,4 +246,58 @@ test('завершение этапов отделено от общего пр�
   expect(screen.getByText('Завершено 1 из 2')).toBeVisible();
   expect(screen.queryByText('Другое здание')).toBeNull();
   expect(document.getElementById('customer-progress')).not.toHaveTextContent('undefined');
+});
+
+test('из уведомления заказчика можно открыть свой раздел и вернуться без подтверждения', () => {
+  useProgressData.mockReturnValue({loading:false,estimates:[],journal:[]});
+  const user = {...props.user, role:'заказчик'};
+  const ready = {scope:'1:2:3:',status:'ready'};
+  const change = {id:5,companyId:2,projectId:3,status:'Ожидает согласования',price:20,total:100,description:'Отделка'};
+  const act = {id:7,companyId:2,projectId:3,workName:'Проводка',actNumber:'А7',revision:1};
+  const data = {
+    ...props, user, isApprovedEstimateChangeStatus:()=>false,
+    hiddenActs:[act,{...act,id:8,companyId:4,projectName:'Site',workName:'Чужой акт'}],
+    unexpectedWorksList:[change,{...change,id:6,projectId:9,projectName:'Site',description:'Другая смета'}],
+  };
+  const {computeNotifications} = createProjectDashboardRuntime(data);
+  const page = state => <CustomerCabinetPage {...data} computeNotifications={computeNotifications} customerRecordsLoadState={state}/>;
+  const {rerender} = render(page({extraWorks:ready,hiddenActs:ready}));
+  const notices = within(screen.getByRole('region',{name:'Уведомления по объекту'}));
+  expect(notices.getAllByRole('button')).toHaveLength(2);
+  expect(notices.queryByText(/Чужой акт|Другая смета/)).toBeNull();
+  const calls = global.fetch.mock.calls.length;
+  for (const [label, id] of [[/Отделка/,'customer-approvals'],[/Проводка/,'customer-acts']]) {
+    const trigger = notices.getByRole('button',{name:label});
+    expect(trigger).toHaveAttribute('aria-controls',id);
+    fireEvent.click(trigger);
+    expect(document.getElementById(id)).toHaveFocus();
+    fireEvent.click(screen.getByRole('button',{name:'К уведомлению'}));
+    expect(trigger).toHaveFocus();
+  }
+  expect(global.fetch).toHaveBeenCalledTimes(calls);
+  rerender(page({extraWorks:{...ready,status:'error'},hiddenActs:{...ready,scope:'1:4:3:'}}));
+  expect(screen.queryByRole('region',{name:'Уведомления по объекту'})).toBeNull();
+});
+
+test('переход по уведомлению показывает замечание за пределами первых десяти строк', () => {
+  useProgressData.mockReturnValue({loading:false,estimates:[],journal:[]});
+  const user = {...props.user,role:'заказчик'};
+  const row = {companyId:2,projectId:3,createdByUserId:user.id,responsible:user.name};
+  const prescriptionsList = [
+    ...Array.from({length:10}, (_,i) => ({...row,id:i+1,status:'Закрыто',violation:'Архив ' + i})),
+    {...row,id:11,status:'На проверке',violation:'Проверить откос'},
+    {...row,id:12,createdByUserId:8,status:'Открыто',violation:'Замечание другого автора'},
+  ];
+  const {computeNotifications} = createProjectDashboardRuntime({user,prescriptionsList});
+  render(<CustomerCabinetPage {...props} user={user} prescriptionsList={prescriptionsList}
+    computeNotifications={computeNotifications}/>);
+  const section = within(document.getElementById('customer-remarks'));
+  const notice = screen.getByRole('button',{name:/Проверить откос/});
+  expect(section.queryByText('Проверить откос')).toBeNull();
+  fireEvent.click(notice);
+  expect(section.getByText('Проверить откос')).toBeVisible();
+  expect(screen.queryByText(/Замечание другого автора/)).toBeNull();
+  fireEvent.click(section.getByRole('button',{name:'К уведомлению'}));
+  expect(notice).toHaveFocus();
+  expect(section.queryByText('Проверить откос')).toBeNull();
 });

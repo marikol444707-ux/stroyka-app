@@ -1,3 +1,4 @@
+import { useCabinetNotices } from './useCabinetNotices';
 import '../styles/cabinetFieldFocus.css';
 import { businessDate, useCompanyZone, companyStamp } from '../utils/moscowTime';
 import './customerDay.css';
@@ -131,6 +132,17 @@ export default function CustomerCabinetPage(props) {
     refresh: refreshData,
   });
 
+  const ownRemarks = (prescriptionsList || []).filter(row => customerRemark(row, myProject, user));
+  const notices = useCabinetNotices(myProject ? computeNotifications({
+    project: myProject,
+    unexpectedWorksList: pending,
+    prescriptionsList: ownRemarks,
+    hiddenActs: recordLoadIssue(customerRecordsLoadState, 'hiddenActs', myProject, user)
+      ? [] : (hiddenActs || []).filter(row => customerProjectRecord(row, myProject)),
+  }) : [], { unx: 'customer-approvals', aosr: 'customer-acts', prescription: 'customer-remarks' }, openWorkSection);
+  // A notification may reference a remark beyond the ten most recent rows.
+  const visibleRemarks = notices.activeTarget === 'customer-remarks' ? ownRemarks : ownRemarks.slice(0, 10);
+
   return (
     <div className="safe-page customer-cabinet cabinet-field-focus" style={{ minHeight: '100vh', backgroundColor: C.bg, '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
       <div style={{ maxWidth: '800px', margin: '0 auto' }}>
@@ -184,35 +196,7 @@ export default function CustomerCabinetPage(props) {
           </div>
         ) : (
           <div>
-            {(() => {
-              const notifs = computeNotifications();
-              if (notifs.length === 0) return null;
-              return (
-                <div style={{ marginBottom: '16px' }}>
-                  {notifs.slice(0, 5).map((notification, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        padding: '10px 12px',
-                        backgroundColor: 'rgba(251,191,36,0.12)',
-                        border: `1.5px solid ${notification.color}`,
-                        borderRadius: '10px',
-                        marginBottom: '6px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px',
-                      }}
-                    >
-                      <span style={{ fontSize: '18px' }}>{notification.icon}</span>
-                      <div>
-                        <b style={{ fontSize: '12px', color: C.text, display: 'block' }}>{notification.title}</b>
-                        <span style={{ fontSize: '11px', color: C.textSec }}>{notification.text}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              );
-            })()}
+            {notices.list}
 
             <section id="customer-progress" tabIndex={-1} aria-label="Ход работ">
             {(() => {
@@ -373,11 +357,13 @@ export default function CustomerCabinetPage(props) {
             </section>
 
             <div id="customer-acts" tabIndex={-1}>
+              {notices.backToNotice('customer-acts')}
               <CustomerHiddenActs project={myProject} user={user} rows={hiddenActs}
                 loadState={customerRecordsLoadState} refresh={() => refreshData('projects')} C={C} card={card} />
             </div>
 
             <div id="customer-approvals" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px' }}>
+              {notices.backToNotice('customer-approvals')}
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>🆕 Изменения к смете</b>
               {(() => {
                 if (approvalIssue) return <p role="status">{approvalIssue}</p>;
@@ -661,6 +647,7 @@ export default function CustomerCabinetPage(props) {
                 C={C} card={card} inp={inp} btnB={btnB} btnG={btnG} />
             </div>
             <div id="customer-remarks" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px' }}>
+              {notices.backToNotice('customer-remarks')}
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>⚠️ Мои замечания подрядчику</b>
               <textarea id="client_remark" placeholder="Опишите замечание..." style={{ ...inp, height: '70px' }} />
               <SubmitButton
@@ -691,10 +678,7 @@ export default function CustomerCabinetPage(props) {
                 Отправить
               </SubmitButton>
               <div style={{ marginTop: '12px' }}>
-                {(prescriptionsList || [])
-                  .filter((prescription) => customerRemark(prescription, myProject, user))
-                  .slice(0, 10)
-                  .map((prescription) => (
+                {visibleRemarks.map((prescription) => (
                     <div
                       key={prescription.id}
                       style={{

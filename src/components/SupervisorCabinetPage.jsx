@@ -1,3 +1,4 @@
+import { useCabinetNotices } from './useCabinetNotices';
 import '../styles/cabinetFieldFocus.css';
 import { businessDate, useCompanyZone, companyStamp } from '../utils/moscowTime';
 import './supervisorDay.css';
@@ -135,6 +136,12 @@ export default function SupervisorCabinetPage(props) {
   };
   const progress = myProject && projectProgressReading(myProject, projectPlanDone);
 
+  const notices = useCabinetNotices(myProject ? computeNotifications({
+    project: myProject,
+    hiddenActs: assignedActs,
+    prescriptionsList: assignedRemarks,
+  }) : [], { aosr: 'supervisor-acts', prescription: 'supervisor-remarks-list' }, openWorkSection);
+
   return (
     <div className="safe-page supervisor-cabinet cabinet-field-focus" style={{ minHeight: '100vh', backgroundColor: C.bg, '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
       <div style={{ maxWidth: '800px', margin: '0 auto' }}>
@@ -216,35 +223,7 @@ export default function SupervisorCabinetPage(props) {
               </div>
             </div>
 
-            {(() => {
-              const notifs = computeNotifications();
-              if (notifs.length === 0) return null;
-              return (
-                <div style={{ marginBottom: '16px' }}>
-                  {notifs.slice(0, 5).map((notification, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        padding: '10px 12px',
-                        backgroundColor: 'rgba(251,191,36,0.12)',
-                        border: `1.5px solid ${notification.color}`,
-                        borderRadius: '10px',
-                        marginBottom: '6px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px',
-                      }}
-                    >
-                      <span style={{ fontSize: '18px' }}>{notification.icon}</span>
-                      <div>
-                        <b style={{ fontSize: '12px', color: C.text, display: 'block' }}>{notification.title}</b>
-                        <span style={{ fontSize: '11px', color: C.textSec }}>{notification.text}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              );
-            })()}
+            {notices.list}
 
             {(() => {
               const confirmedJournal = journal.filter(
@@ -354,6 +333,7 @@ export default function SupervisorCabinetPage(props) {
                 )}
               </div>
               <div id="supervisor-remarks-list" tabIndex={-1} style={{ ...card, padding: '16px' }}>
+              {notices.backToNotice('supervisor-remarks-list')}
                 <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>⚠️ Предписания</b>
                 {assignedRemarks
                   .map((prescription) => (
@@ -571,6 +551,7 @@ export default function SupervisorCabinetPage(props) {
             </div>
 
             <div id="supervisor-acts" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px' }}>
+              {notices.backToNotice('supervisor-acts')}
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>
                 🔒 Акты освидетельствования скрытых работ (АОСР)
               </b>
