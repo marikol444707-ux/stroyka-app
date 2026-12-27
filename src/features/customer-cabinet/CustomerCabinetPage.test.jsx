@@ -144,6 +144,11 @@ test('customer work menu reaches the existing sections without new requests or l
     expect(within(menu).getAllByRole('button')).toHaveLength(expected.length);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toContain('/customer-settlement');
+    const foundAt = screen.getByLabelText('Когда обнаружено');
+    expect(foundAt.closest('.cabinet-field-focus')).toContainElement(screen.getByLabelText(/Фотография \(до 10 МБ\)/));
+    foundAt.focus();
+    expect(foundAt).toHaveFocus();
+    fireEvent.change(foundAt, {target: {value: '2026-01-15'}});
     fireEvent.change(screen.getByLabelText('Что нужно исправить'), { target: { value: 'Черновик обращения' } });
     for (const [label, id, content] of expected) {
       const button = within(menu).getByRole('button', { name: label });
@@ -163,6 +168,7 @@ test('customer work menu reaches the existing sections without new requests or l
     expect(document.getElementById('customer-journal')).toHaveTextContent('Фото-отчёт');
     expect(document.getElementById('customer-settlement')).toHaveTextContent('Окончательный расчёт по договору');
     expect(document.getElementById('customer-settlement')).toHaveTextContent('120,75 ₽');
+    expect(screen.getByLabelText('Когда обнаружено')).toHaveValue('2026-01-15');
     expect(screen.getByLabelText('Что нужно исправить')).toHaveValue('Черновик обращения');
     menu.scrollIntoView = jest.fn();
     fireEvent.click(screen.getByRole('button', { name: 'К меню' }));

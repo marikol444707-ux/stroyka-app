@@ -42,13 +42,19 @@ test('issuing a prescription stores the object id and reloads the list', async (
   global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ id: 10, ok: true }) }));
   window.alert = jest.fn();
   const { refreshData } = renderCabinet();
-  fireEvent.change(document.getElementById('pres_desc_tn'), { target: { value: 'Нет ограждения' } });
+  fireEvent.change(screen.getByRole('textbox', {name: 'Описание нарушения'}), {target: {value: 'Нет ограждения'}});
+  fireEvent.change(screen.getByRole('combobox', {name: 'Приоритет'}), {target: {value: 'Важное'}});
+  const deadline = screen.getByLabelText('Срок устранения');
+  expect(deadline).toHaveAttribute('type', 'date');
+  fireEvent.change(deadline, {target: {value: '2031-05-17'}});
   fireEvent.click(screen.getByRole('button', { name: /Выдать предписание/ }));
   await waitFor(() => expect(refreshData).toHaveBeenCalledWith('project-prescriptions'));
   expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/prescriptions'), expect.objectContaining({
     method: 'POST',
     body: expect.stringContaining('"projectId":41'),
   }));
+  expect(JSON.parse(fetch.mock.calls.find(([url]) => url.endsWith('/prescriptions'))[1].body))
+    .toMatchObject({deadline: '2031-05-17', priority: 'Важное', violation: 'Нет ограждения'});
   expect(refreshData).toHaveBeenCalledWith('project-prescriptions');
 });
 

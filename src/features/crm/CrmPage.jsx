@@ -1,3 +1,4 @@
+import '../../styles/cabinetFieldFocus.css';
 import CrmDay from './CrmDay';
 import SubmitButton from '../../components/common/SubmitButton';
 import { checkedWrite } from '../../utils/checkedWrite';
@@ -576,7 +577,7 @@ export default function CrmPage({
   };
 
   return (
-    <div onChange={() => { if (formError) setFormError(''); }} style={{ width: '100%', maxWidth: '100%', minWidth: 0, overflowX: 'auto' }}>
+    <div className="cabinet-field-focus" onChange={() => { if (formError) setFormError(''); }} style={{ width: '100%', maxWidth: '100%', minWidth: 0, overflowX: 'auto' }}>
       <FormErrorNotice message={formError} onClose={() => setFormError('')} />
       {showClientsTab && (
         <div role="tablist" aria-label="Разделы CRM" style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px', marginBottom: '14px' }}>
@@ -971,13 +972,14 @@ function CrmFilters({ managerDay, C, inp, btnG, compact, filters, setFilters, le
       <label style={{ position: 'relative', display: 'block' }}>
         <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: C.textMuted }} />
         <input
+          aria-label="Поиск заявок"
           value={filters.search}
           onChange={event => update({ search: event.target.value })}
           placeholder="Поиск: клиент, телефон, объект, источник"
           style={{ ...inp, marginBottom: 0, paddingLeft: '32px', width: '100%', boxSizing: 'border-box' }}
         />
       </label>
-      <select value={filters.leadType} onChange={event => update({ leadType: event.target.value })} style={field(inp)}>
+      <select aria-label="Тип заявки" value={filters.leadType} onChange={event => update({ leadType: event.target.value })} style={field(inp)}>
         <option value="">Все типы</option>
         {leadTypes.map(type => <option key={type}>{type}</option>)}
       </select>
@@ -985,11 +987,11 @@ function CrmFilters({ managerDay, C, inp, btnG, compact, filters, setFilters, le
         <option value="">Все источники</option>
         {sourceOptions.map(source => <option key={source} value={source}>{source}</option>)}
       </select>
-      <select value={filters.responsibleName} onChange={event => update({ responsibleName: event.target.value })} style={field(inp)}>
+      <select aria-label="Ответственный" value={filters.responsibleName} onChange={event => update({ responsibleName: event.target.value })} style={field(inp)}>
         <option value="">Все ответственные</option>
         {responsibleOptions.map(name => <option key={name}>{name}</option>)}
       </select>
-      <select value={filters.attention} onChange={event => update({ attention: event.target.value })} style={field(inp)}>
+      <select aria-label="Состояние заявки" value={filters.attention} onChange={event => update({ attention: event.target.value })} style={field(inp)}>
         <option value="">Все состояния</option>
         {managerDay && <option value="fresh">Новые</option>}
         <option value="overdue">Просрочено</option>

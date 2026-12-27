@@ -1,0 +1,16 @@
+/* Include the internal date segments and picker button, which can receive
+   focus separately from their host input. Keep the ring inside scroll areas. */
+.cabinet-field-focus {
+  --cabinet-focus: #006b51;
+}
+html[data-theme="dark"] .cabinet-field-focus {
+  --cabinet-focus: #75e3bd;
+}
+.cabinet-field-focus :is(input, select, textarea):focus-within {
+  /* Shared field styles reset the outline inline. */
+  outline: 3px solid var(--cabinet-focus) !important;
+  outline-offset: -3px;
+}
+.customer-cabinet input[type="file"]::file-selector-button {
+  min-height: 44px;
+}
