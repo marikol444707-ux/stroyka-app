@@ -264,10 +264,13 @@ export function createProjectOperationActions({
   };
 
   const saveProjectStage = async (projectId, projectName) => {
-    if (!newStage.name) return;
+    if (!newStage.name?.trim() || (newStage.projectId != null && Number(newStage.projectId) !== Number(projectId))
+        || (newStage.startDate && newStage.endDate && newStage.endDate < newStage.startDate)) return false;
     if (!await checkedWrite(API + '/project-stages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...newStage, projectId, projectName, progress: Number(newStage.progress) || 0 }) })) return false;
+    // A delayed response must not clear a draft opened for a different object.
+    setNewStage(prev => prev === newStage ? createProjectStageForm() : prev);
     await refreshData();
-    setNewStage(createProjectStageForm());
+    return true;
   };
 
   const updateStage = async (stage) => {
