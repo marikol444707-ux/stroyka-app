@@ -1,6 +1,7 @@
 """Routes moved verbatim from backend/main.py."""
 
 import json
+import re
 import time
 import uuid
 import datetime as dt
@@ -8,6 +9,19 @@ import psycopg2
 from fastapi import APIRouter, Body, Depends, Header, HTTPException
 from pydantic import BaseModel
 from typing import Optional
+
+
+def _norm_work_candidate(name, material_name="", item_type=""):
+    def clean(value):
+        return " ".join(re.findall(r"\w+", str(value or "").casefold().replace("ё", "е")))
+
+    work = clean(name)
+    if not work or work == clean(material_name):
+        return False
+    if clean(item_type) in {"material", "materials", "материал", "материалы", "equipment", "оборудование"}:
+        return False
+    # Product rows can be imported with a work flag, or pasted into a journal description.
+    return not re.match(r"^(?:цемент|портландцемент|песок|щебень|кабель|краска|клей|кирпич|грунтовка глубокого проникновения)\b", work)
 
 
 def company_suggestion_project_names(company_project_names, visible_names=None, requested_name=""):
@@ -444,7 +458,7 @@ def register_material_norm_suggestions_module(app, deps):
             for mat in used:
                 material_name = str((mat or {}).get("name") or "").strip()
                 mat_qty = _safe_float((mat or {}).get("quantity"))
-                if not material_name or mat_qty <= 0:
+                if not material_name or mat_qty <= 0 or not _norm_work_candidate(work.get("description"), material_name):
                     continue
                 if diagnostics is not None:
                     diagnostics["workJournalMaterialFacts"] += 1
@@ -535,7 +549,8 @@ def register_material_norm_suggestions_module(app, deps):
             for section in sections:
                 section_name = section.get("name") or ""
                 items = section.get("items") or []
-                works = [it for it in items if _estimate_item_type_backend(it, section_name) == "work"]
+                works = [it for it in items if _estimate_item_type_backend(it, section_name) == "work"
+                         and _norm_work_candidate(it.get("name"), item_type=it.get("itemType") or it.get("type") or it.get("kind"))]
                 mats = [
                     it for it in items
                     if _estimate_item_type_backend(it, section_name) == "material"
@@ -553,13 +568,14 @@ def register_material_norm_suggestions_module(app, deps):
                     mat_qty = _estimate_imported_quantity(mat)
                     if mat_qty <= 0:
                         continue
-                    parent_work = _estimate_parent_work_for_material(mat, works)
-                    candidate_works = [parent_work] if parent_work else works
+                    compatible = [w for w in works if _norm_work_candidate(w.get("name"), material_name)]
+                    parent_work = _estimate_parent_work_for_material(mat, compatible)
+                    candidate_works = [parent_work] if parent_work else compatible
                     if any(_norm_rule_matches(r, w.get("name"), section_name, material_name, w.get("unit"), mat.get("unit") or "") for r in est_norm_rules for w in candidate_works):
                         if diagnostics is not None:
                             diagnostics["estimateMaterialsCoveredByNorm"] += 1
                         continue
-                    work = parent_work or _estimate_norm_candidate_work(material_name, works, section_name, mat.get("unit") or "")
+                    work = parent_work or _estimate_norm_candidate_work(material_name, compatible, section_name, mat.get("unit") or "")
                     if not work:
                         if diagnostics is not None:
                             diagnostics["estimateMaterialsWithoutCandidateWork"] += 1
@@ -1185,6 +1201,10 @@ def register_material_norm_suggestions_module(app, deps):
         conn, cur, row, owner = _owned_suggestion(id, current_user, x_company_id, x_company_mode)
         conn.autocommit = False
         suggestion = _material_norm_suggestion_row(dict(row))
+        if not _norm_work_candidate(suggestion["workName"], suggestion["materialName"]):
+            cur.close()
+            conn.close()
+            raise HTTPException(400, "Вместо работы указана позиция материала. Проверьте исходную запись и повторите расчёт.")
         raw_qty = (payload or {}).get("qtyPerUnit") if isinstance(payload, dict) else None
         qty = _safe_float(raw_qty, 0.0) if raw_qty not in (None, "") else suggestion["suggestedQtyPerUnit"]
         if qty <= 0:
@@ -1265,6 +1285,10 @@ def register_material_norm_suggestions_module(app, deps):
         conn, cur, row, owner = _owned_suggestion(id, current_user, x_company_id, x_company_mode)
         conn.autocommit = False
         suggestion = _material_norm_suggestion_row(dict(row))
+        if not _norm_work_candidate(suggestion["workName"], suggestion["materialName"]):
+            cur.close()
+            conn.close()
+            raise HTTPException(400, "Вместо работы указана позиция материала. Проверьте исходную запись и повторите расчёт.")
         raw_qty = (payload or {}).get("qtyPerUnit") if isinstance(payload, dict) else None
         qty = _safe_float(raw_qty, 0.0) if raw_qty not in (None, "") else suggestion["suggestedQtyPerUnit"]
         if qty <= 0:

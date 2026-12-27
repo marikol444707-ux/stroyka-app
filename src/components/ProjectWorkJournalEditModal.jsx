@@ -46,30 +46,27 @@ export default function ProjectWorkJournalEditModal({
   const summaryValue = summaryValueStyle(C);
 
   const fillByAI = async () => {
-    setEditingJournal(prev => ({...prev, __aiLoading: true}));
+    const token = Symbol('prefill');
+    const active = prev => prev?.id === journal.id && prev.__aiToken === token;
+    setEditingJournal(prev => ({...prev, __aiLoading:true, __aiToken:token}));
     try {
-      const res = await fetch(API + '/work-journal/' + journal.id + '/ai-prefill', {method: 'POST'});
+      const res = await fetch(API + '/work-journal/' + journal.id + '/ai-prefill?preview=true', {method: 'POST'});
       if (!res.ok) {
         const error = await res.json().catch(() => ({}));
         throw new Error(error.detail || ('HTTP ' + res.status));
       }
       const data = await res.json();
-      setEditingJournal(prev => ({
+      setEditingJournal(prev => !active(prev) ? prev : ({
         ...prev,
-        normatives: data.normatives || prev.normatives,
-        projectDocs: data.projectDocs || prev.projectDocs,
+        normatives: prev.normatives === journal.normatives ? data.normatives || prev.normatives : prev.normatives,
+        projectDocs: prev.projectDocs === journal.projectDocs ? data.projectDocs || prev.projectDocs : prev.projectDocs,
         comment: (prev.comment && prev.comment.trim()) ? prev.comment : (data.qualityNote || ''),
         aiFilled: true,
-        __aiLoading: false,
+        __aiLoading: false, __aiToken: undefined,
       }));
-      setWorkJournal(prev => prev.map(item => (
-        item.id === journal.id
-          ? {...item, normatives: data.normatives || item.normatives, projectDocs: data.projectDocs || item.projectDocs, aiFilled: true}
-          : item
-      )));
     } catch (error) {
       alert('Не получилось получить ответ от AI: ' + error.message);
-      setEditingJournal(prev => ({...prev, __aiLoading: false}));
+      setEditingJournal(prev => !active(prev) ? prev : ({...prev, __aiLoading:false, __aiToken:undefined}));
     }
   };
 

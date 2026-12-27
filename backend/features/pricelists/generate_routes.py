@@ -15,7 +15,7 @@ def register_pricelist_generation_module(app, deps):
     def ai_generate_pricelist(data: dict, _current_user: dict = Depends(require_roles(*PRICELIST_MANAGE_ROLES))):
         import json as _json
         description = (data.get("description") or "").strip()
-        name_hint = (data.get("name") or "Прайс-лист (ИИ)").strip()
+        name_hint = str(data.get("name") or "").strip()
         for_who = (data.get("forWho") or "").strip()
         if not description:
             raise HTTPException(status_code=400, detail="Опишите для каких работ нужен прайс — поле обязательно")
@@ -102,6 +102,6 @@ def register_pricelist_generation_module(app, deps):
                 "category": str(item.get("category") or ""),
             })
         return {"ok": True, "companyId": _current_user["companyId"],
-                "name": str(parsed.get("name") or "").strip() or name_hint or "Прайс-лист (ИИ)", "items": items}
+                "name": name_hint or str(parsed.get("name") or "").strip() or "Прайс-лист (ИИ)", "items": items}
 
     app.include_router(router)

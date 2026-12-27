@@ -7,6 +7,20 @@ import psycopg2
 from . import review
 from .quantity import require_act_quantity
 
+def _act_draft(parsed):
+    import re
+    # The model has no inspection results. Only the commission can provide its decision.
+    value = parsed.get("normatives") or ""
+    if isinstance(value, list):
+        value = ", ".join(item for item in value if isinstance(item, str))
+    parts = [part.strip(" .") for part in re.split(r"[,;\n]+", value if isinstance(value, str) else "")]
+    normatives = ", ".join(part for part in parts if part and not re.search(r"дефект|не выявлен|замечани|разрешен", part, re.I))
+    conclusion = "Результат осмотра и решение о последующих работах заполняет комиссия."
+    if normatives:
+        conclusion = "Нормативные документы для проверки · " + normatives + "\n\n" + conclusion
+    return normatives, conclusion
+
+
 def register_hidden_works_module(app, deps):
     FINANCE_ROLES = deps['FINANCE_ROLES']
     JOURNAL_WRITE_ROLES = deps['JOURNAL_WRITE_ROLES']
@@ -379,7 +393,7 @@ def register_hidden_works_module(app, deps):
                 cur.close(); conn.close()
 
     @router.post("/hidden-works-acts/{act_id}/ai-prefill")
-    def ai_prefill_hidden_works_act(act_id: int, _current_user: dict = Depends(get_current_user), request: Request = None):
+    def ai_prefill_hidden_works_act(act_id: int, _current_user: dict = Depends(get_current_user), request: Request = None, preview: bool = False):
         import json as j, re
         conn = get_db()
         conn.autocommit = False
@@ -405,12 +419,8 @@ def register_hidden_works_module(app, deps):
             "Бригада: " + (brigade or "—") + "\n"
             "Объём: " + str(quantity or 0) + " " + (unit or "") + "\n"
             "Использованные материалы (если указаны): " + (materials_used or "—") + "\n\n"
-            "Верни СТРОГО JSON-объект с тремя полями (без markdown, без тройных кавычек):\n"
-            '{"conclusion": "...", "normatives": "...", "projectDocs": "..."}\n'
-            "Где:\n"
-            "- conclusion: формальная формулировка заключения комиссии о качестве работ "
-            "со ссылкой на нормативы и проектные документы; разрешение на производство последующих работ; "
-            "официальный канцелярский русский, 2-4 предложения.\n"
+            'Верни JSON {"normatives": "...", "projectDocs": "..."} без разметки. '
+            "Не делай вывод о качестве, дефектах или возможности следующих работ без осмотра. "
             "- normatives: перечень применимых СНиП/СП/ГОСТ через запятую (только реально применимые к этому виду работ).\n"
             "- projectDocs: перечень типовых проектных документов (разделы, листы), к которым относится эта работа."
         )
@@ -438,14 +448,11 @@ def register_hidden_works_module(app, deps):
             conn.close()
             raise HTTPException(status_code=502, detail=internal_error(e))
 
-        conclusion = (parsed.get("conclusion") or "").strip()
-        normatives = (parsed.get("normatives") or "").strip()
-        project_docs = (parsed.get("projectDocs") or "").strip()
-
-        if normatives:
-            full_conclusion = "Применимые нормативные документы: " + normatives + "\n\n" + conclusion
-        else:
-            full_conclusion = conclusion
+        if not isinstance(parsed, dict):
+            raise HTTPException(502, "Не удалось получить черновик акта")
+        normatives, full_conclusion = _act_draft(parsed)
+        project_docs = parsed.get("projectDocs")
+        project_docs = project_docs.strip() if isinstance(project_docs, str) else ""
 
         conn = get_db()
         conn.autocommit = False
@@ -460,6 +467,9 @@ def register_hidden_works_module(app, deps):
             cur.execute('SELECT signed_customer FROM hidden_works_acts WHERE id=%s', (act_id,))
             if cur.fetchone()[0]:
                 raise HTTPException(409, 'Подтверждённый заказчиком акт нельзя заполнять заново')
+            if preview:
+                return {"ok": True, "conclusion": full_conclusion, "projectDocs": project_docs,
+                        "normatives": normatives, "aiFilled": True, "preview": True}
             cur.execute("""UPDATE hidden_works_acts
                            SET conclusion=%s, project_docs=%s, ai_filled=TRUE
                            WHERE id=%s""", (full_conclusion, project_docs, act_id))

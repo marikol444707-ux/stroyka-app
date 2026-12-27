@@ -35,29 +35,26 @@ export default function ProjectHiddenWorksActEditModal({
   const absoluteUrl = url => fileSrc(url);
 
   const fillByAI = async () => {
-    setEditingAct(prev => ({...prev, __aiLoading: true}));
+    const token = Symbol('prefill');
+    const active = prev => prev?.id === act.id && prev.__aiToken === token;
+    setEditingAct(prev => ({...prev, __aiLoading:true, __aiToken:token}));
     try {
-      const res = await fetch(API + '/hidden-works-acts/' + act.id + '/ai-prefill', {method: 'POST'});
+      const res = await fetch(API + '/hidden-works-acts/' + act.id + '/ai-prefill?preview=true', {method: 'POST'});
       if (!res.ok) {
         const error = await res.json().catch(() => ({}));
         throw new Error(error.detail || ('HTTP ' + res.status));
       }
       const data = await res.json();
-      setEditingAct(prev => ({
+      setEditingAct(prev => !active(prev) ? prev : ({
         ...prev,
-        conclusion: data.conclusion || prev.conclusion,
-        projectDocs: data.projectDocs || prev.projectDocs,
+        conclusion: prev.conclusion === act.conclusion ? data.conclusion || prev.conclusion : prev.conclusion,
+        projectDocs: prev.projectDocs === act.projectDocs ? data.projectDocs || prev.projectDocs : prev.projectDocs,
         aiFilled: true,
-        __aiLoading: false,
+        __aiLoading: false, __aiToken: undefined,
       }));
-      setHiddenActs(prevList => prevList.map(item => (
-        item.id === act.id
-          ? {...item, conclusion: data.conclusion || item.conclusion, projectDocs: data.projectDocs || item.projectDocs, aiFilled: true}
-          : item
-      )));
     } catch (error) {
       alert('Не получилось получить ответ от AI: ' + error.message);
-      setEditingAct(prev => ({...prev, __aiLoading: false}));
+      setEditingAct(prev => !active(prev) ? prev : ({...prev, __aiLoading:false, __aiToken:undefined}));
     }
   };
 

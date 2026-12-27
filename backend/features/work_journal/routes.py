@@ -950,6 +950,7 @@ def register_work_journal_write_module(app, deps):
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         _current_user: dict = Depends(get_current_user),
+        preview: bool = False,
     ):
         import json as j, re
         conn = get_db()
@@ -1046,6 +1047,20 @@ def register_work_journal_write_module(app, deps):
                 or save_project.get("name") != canonical_project_name
             ):
                 raise HTTPException(status_code=409, detail="Владелец ЖПР изменился во время AI-запроса")
+            if preview:
+                # Match the source again after the network round trip, without committing edits.
+                save_cur.execute(
+                    """SELECT description, section_name, unit, quantity, materials_used, hidden_work
+                       FROM work_journal WHERE id=%s AND company_id=%s AND project=%s""",
+                    (id, owner_company_id, canonical_project_name),
+                )
+                current = save_cur.fetchone()
+                if not current or any(current.get(key) != row.get(key) for key in
+                                      ("description", "section_name", "unit", "quantity", "materials_used", "hidden_work")):
+                    raise HTTPException(409, detail="ЖПР изменилась во время AI-запроса")
+                save_conn.rollback()
+                return {"ok": True, "normatives": normatives, "projectDocs": project_docs,
+                        "qualityNote": quality_note, "aiFilled": True, "preview": True}
             save_cur.execute(
                 """UPDATE work_journal
                     SET normatives=%s,project_docs=%s,
