@@ -106,6 +106,35 @@ export default function NotificationsDropdown({
 }) {
   const [, setAssignmentLink] = React.useContext(AssignmentLink);
   const rootRef = useRef(null);
+  const bellRef = useRef(null);
+  const closeRef = useRef(null);
+  const keyboardOpen = useRef(false);
+  const panelId = React.useId();
+
+  // The mobile panel is portaled outside the bell's tab order.
+  useLayoutEffect(() => {
+    if (showNotifications && keyboardOpen.current) {
+      keyboardOpen.current = false;
+      closeRef.current?.focus({preventScroll: true});
+    }
+  }, [showNotifications]);
+
+  const dismiss = () => {
+    if (typeof closeNotifications === 'function') closeNotifications();
+    else setShowNotifications?.(false);
+    bellRef.current?.focus({preventScroll: true});
+  };
+  const onKeyDown = event => {
+    if (showNotifications && event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss();
+    }
+  };
+  const onToggle = event => {
+    keyboardOpen.current = !showNotifications && event.detail === 0;
+    toggleNotifications?.(event);
+  };
   const touchCompact = typeof window !== 'undefined'
     && (window.visualViewport?.width || window.innerWidth || 0) < 1100
     && (
@@ -198,11 +227,23 @@ export default function NotificationsDropdown({
         maxHeight: '420px',
       };
 
+  // Below the space needed for the header, connection controls and one row,
+  // give the entire panel a single scrollbar and keep the messages first.
+  const shortPanel = compactDropdown && frame != null && frame.maxHeight < 240;
+  const vkControls = showVkConnect && (
+    <div style={{padding:compactDropdown?'12px':'12px 18px',borderTop:'1.5px solid '+C.border,backgroundColor:C.bg,flex:'0 0 auto',minWidth:0,maxWidth:'100%',boxSizing:'border-box'}}>
+      <p style={{fontSize:'11px',color:C.textSec,margin:'0 0 8px',overflowWrap:'anywhere'}}>📱 Уведомления в ВКонтакте:</p>
+      {user.vkId ? <span style={{fontSize:'12px',color:C.success,overflowWrap:'anywhere'}}>✅ ВК подключён (ID: {user.vkId})</span> :
+      <button type="button" onClick={connectVk} style={{...btnO,fontSize:'11px',padding:'5px 12px',width:'100%',maxWidth:'100%',boxSizing:'border-box',justifyContent:'center',whiteSpace:'normal'}}>Подключить ВК</button>}
+    </div>
+  );
+
   const panel = showNotifications ? (
     <div
       className={compactDropdown ? 'notification-panel-mobile' : undefined}
       data-notification-root="1"
       data-notification-panel="1"
+      id={panelId}
       style={{
         ...dropdownStyle,
         ...(compactDropdown ? {position:'fixed', display:'flex', flexDirection:'column', boxSizing:'border-box', minWidth:0, right:'auto'} : null),
@@ -212,33 +253,40 @@ export default function NotificationsDropdown({
         boxShadow: '0 8px 40px rgba(0,0,0,0.18)',
         zIndex: compactDropdown ? 5000 : 3000,
         overflowX: 'hidden',
-        overflowY: compactDropdown ? 'hidden' : 'auto',
+        overflowY: compactDropdown && !shortPanel ? 'hidden' : 'auto',
+        overscrollBehavior: shortPanel ? 'contain' : undefined,
       }}
     >
       <div style={{padding:compactDropdown?'12px':'14px 18px',borderBottom:'1.5px solid '+C.border,display:'flex',justifyContent:'space-between',alignItems:'center',gap:'8px',flexWrap:compactDropdown?'wrap':'nowrap',flex:'0 0 auto',minWidth:0,maxWidth:'100%',boxSizing:'border-box'}}>
         <b style={{color:C.text,fontSize:compactDropdown?'13px':'14px',minWidth:0,flex:'1 1 auto',overflowWrap:'anywhere',...(compactDropdown?{whiteSpace:'normal'}:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'})}}>{title}</b>
         <div style={{display:'flex',gap:'8px',alignItems:'center',marginLeft:'auto',flexWrap:'wrap',justifyContent:'flex-end',minWidth:0,maxWidth:'100%'}}>
-          <button onClick={markMyNotificationsRead} style={{...btnG,fontSize:compactDropdown?'10px':'11px',padding:compactDropdown?'5px 9px':'3px 10px',whiteSpace:compactDropdown?'normal':'nowrap',maxWidth:'100%',boxSizing:'border-box'}}>{markAllText}</button>
-          <button aria-label="Свернуть" onClick={closeNotifications} title="Свернуть" style={{...btnG,fontSize:'11px',padding:compactDropdown?'5px 8px':'3px 8px',display:'flex',alignItems:'center',justifyContent:'center',flex:'0 0 auto'}}><X size={13}/></button>
+          <button type="button" onClick={markMyNotificationsRead} style={{...btnG,fontSize:compactDropdown?'10px':'11px',padding:compactDropdown?'5px 9px':'3px 10px',whiteSpace:compactDropdown?'normal':'nowrap',maxWidth:'100%',boxSizing:'border-box'}}>{markAllText}</button>
+          <button type="button" ref={closeRef} aria-label="Свернуть" onClick={dismiss} title="Свернуть" style={{...btnG,fontSize:'11px',padding:compactDropdown?'5px 8px':'3px 8px',display:'flex',alignItems:'center',justifyContent:'center',flex:'0 0 auto'}}><X size={13}/></button>
         </div>
       </div>
       {fullList.length===0&&<p style={{padding:'20px',textAlign:'center',color:C.textMuted,flex:'0 0 auto',...emptyStyle}}>Нет уведомлений</p>}
-      {showVkConnect&&(
-        <div style={{padding:compactDropdown?'12px':'12px 18px',borderTop:'1.5px solid '+C.border,backgroundColor:C.bg,flex:'0 0 auto',minWidth:0,maxWidth:'100%',boxSizing:'border-box'}}>
-          <p style={{fontSize:'11px',color:C.textSec,margin:'0 0 8px',overflowWrap:'anywhere'}}>📱 Уведомления в ВКонтакте:</p>
-          {user.vkId ? <span style={{fontSize:'12px',color:C.success,overflowWrap:'anywhere'}}>✅ ВК подключён (ID: {user.vkId})</span> :
-          <button onClick={connectVk} style={{...btnO,fontSize:'11px',padding:'5px 12px',width:'100%',maxWidth:'100%',boxSizing:'border-box',justifyContent:'center',whiteSpace:'normal'}}>Подключить ВК</button>}
-        </div>
-      )}
+      {!shortPanel && vkControls}
       <div
         data-notification-list="1"
-        style={compactDropdown?{overflowY:'auto',overflowX:'hidden',flex:'1 1 auto',minHeight:0,minWidth:0,maxWidth:'100%',WebkitOverflowScrolling:'touch',overscrollBehavior:'contain'}:undefined}
+        style={shortPanel ? {flex: '0 0 auto'} : compactDropdown ? {overflowY:'auto',overflowX:'hidden',flex:'1 1 auto',minHeight:0,minWidth:0,maxWidth:'100%',WebkitOverflowScrolling:'touch',overscrollBehavior:'contain'}:undefined}
       >
         {list.map(n=>(
-          <div key={n.id} onClick={()=>markReadAndOpen(n)} style={{padding:compactDropdown?'12px':'12px 18px',borderBottom:'1px solid '+C.border,backgroundColor:n.read?'transparent':C.accentLight,cursor:'pointer',minWidth:0,maxWidth:'100%',boxSizing:'border-box'}}>
-            <p style={{margin:0,fontSize:compactDropdown?'12px':'13px',lineHeight:1.35,color:C.text,overflowWrap:'anywhere',wordBreak:'break-word',whiteSpace:'normal',maxWidth:'100%'}}>{n.text}</p>
-            <p style={{margin:'4px 0 0',fontSize:'11px',color:C.textMuted,overflowWrap:'anywhere',whiteSpace:'normal'}}>{n.time}</p>
-          </div>
+          <button
+            key={n.id}
+            type="button"
+            className="notification-entry"
+            onClick={() => markReadAndOpen(n)}
+            style={{
+              padding: compactDropdown ? '12px' : '12px 18px',
+              borderBottom: '1px solid ' + C.border,
+              backgroundColor: n.read ? 'transparent' : C.accentLight,
+              color: C.text,
+              fontSize: compactDropdown ? '12px' : '13px',
+            }}
+          >
+            <span style={{display:'block', lineHeight:1.35, overflowWrap:'anywhere', wordBreak:'break-word', whiteSpace:'normal'}}>{n.text}</span>
+            <span style={{display:'block', marginTop:'4px', fontSize:'11px', color:C.textMuted}}>{n.time}</span>
+          </button>
         ))}
         {fullList.length>list.length&&(
           <div style={{padding:'10px 18px',fontSize:'11px',color:C.textMuted,textAlign:'center',overflowWrap:'anywhere'}}>
@@ -246,12 +294,13 @@ export default function NotificationsDropdown({
           </div>
         )}
       </div>
+      {shortPanel && vkControls}
     </div>
   ) : null;
 
   return (
-    <div ref={rootRef} data-notification-root="1" style={{position:'relative',display:'flex',alignItems:'center'}}>
-      <button type="button" title="Уведомления" aria-label={unreadNotifications > 0 ? 'Уведомления, непрочитанных: ' + unreadNotifications : 'Уведомления'} aria-expanded={Boolean(showNotifications)} onClick={toggleNotifications} style={{position:'relative',padding:'8px',backgroundColor:C.bgGray,border:'1.5px solid '+C.border,borderRadius:'10px',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',...buttonStyle}}>
+    <div ref={rootRef} onKeyDown={onKeyDown} data-notification-root="1" style={{position:'relative',display:'flex',alignItems:'center'}}>
+      <button type="button" ref={bellRef} aria-controls={showNotifications ? panelId : undefined} title="Уведомления" aria-label={unreadNotifications > 0 ? 'Уведомления, непрочитанных: ' + unreadNotifications : 'Уведомления'} aria-expanded={Boolean(showNotifications)} onClick={onToggle} style={{position:'relative',padding:'8px',backgroundColor:C.bgGray,border:'1.5px solid '+C.border,borderRadius:'10px',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',...buttonStyle}}>
         <Bell size={bellSize} color={buttonStyle.color || C.textSec}/>
         {unreadNotifications>0&&<span style={{position:'absolute',top:'-4px',right:'-4px',backgroundColor:C.danger||'#ef4444',color:'white',borderRadius:'50%',padding:'1px 5px',fontSize:'10px',fontWeight:'700'}}>{unreadNotifications>99?'99+':unreadNotifications}</span>}
       </button>

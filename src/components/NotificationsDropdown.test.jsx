@@ -194,6 +194,24 @@ describe('NotificationsDropdown', () => {
     expect(screen.getByRole('button', { name: 'Подключить ВК' }).style.width).toBe('100%');
     expect(screen.getByRole('button', { name: 'Подключить ВК' }).style.maxWidth).toBe('100%');
   });
+  it('прокручивает всю панель при нехватке высоты для списка под шапкой', () => {
+    window.innerWidth = 568;
+    window.innerHeight = 320;
+    window.visualViewport = undefined;
+    renderDropdown({isMobile:true, showVkConnect:true});
+    const panel = document.querySelector('[data-notification-panel]');
+    const list = document.querySelector('[data-notification-list]');
+    const bell = screen.getByRole('button', {name: /Уведомления, непрочитанных/});
+    expect(bell).toHaveAttribute('aria-controls', panel.id);
+    expect(panel.style.overflowY).toBe('auto');
+    expect(list.style.overflowY).toBe('');
+    expect(screen.getByText(longText).compareDocumentPosition(screen.getByRole('button', {name:'Подключить ВК'}))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    window.innerHeight = 810;
+    fireEvent(window, new Event('resize'));
+    expect(panel.style.overflowY).toBe('hidden');
+    expect(list.style.overflowY).toBe('auto');
+  });
   /* eslint-enable testing-library/no-node-access, testing-library/no-container */
 });
 
@@ -255,4 +273,61 @@ test('clicking a hidden work review passes its project and revision to navigatio
   renderDropdown({navigateTo, notifications: [item], getNotifPage: () => 'projects'});
   fireEvent.click(screen.getByText(item.text));
   expect(navigateTo).toHaveBeenCalledWith('projects', item);
+});
+
+describe.each([false, true])('навигация по уведомлениям, телефон %s', isMobile => {
+  const item = {id: 'notice-1', type: 'supply', companyId: 7, text: 'Поставка №5', time: '09:30'};
+
+  function Panel({items = [item], navigateTo, setNotifications}) {
+    const [open, setOpen] = React.useState(false);
+    return <NotificationsDropdown C={theme} user={{id: 3, companyId: 7}} isMobile={isMobile}
+      showNotifications={open} toggleNotifications={() => setOpen(!open)}
+      closeNotifications={() => setOpen(false)} setShowNotifications={setOpen}
+      notifications={items} myNotifications={items} setNotifications={setNotifications}
+      getNotifPage={type => type} navigateTo={navigateTo}/>;
+  }
+
+  it('даёт фокус панели и возвращает его к колокольчику по Escape без отметки о чтении', () => {
+    const update = jest.fn();
+    const navigate = jest.fn();
+    render(<Panel setNotifications={update} navigateTo={navigate}/>);
+    const bell = screen.getByRole('button', {name: 'Уведомления'});
+    fireEvent.click(bell, {detail: 0});
+    expect(screen.getByRole('button', {name: 'Свернуть'})).toHaveFocus();
+    const row = screen.getByRole('button', {name: /Поставка №5/});
+    row.focus();
+    fireEvent.keyDown(row, {key: 'Escape'});
+    expect(bell).toHaveFocus();
+    expect(bell).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(item.text)).toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('показывает кнопку только для выбранной компании, открывает и отмечает один раз', () => {
+    const update = jest.fn();
+    const navigate = jest.fn();
+    const other = {...item, companyId: 8, id: 'notice-2', text: 'Другая поставка'};
+    render(<Panel items={[other, item]} setNotifications={update} navigateTo={navigate}/>);
+    fireEvent.click(screen.getByRole('button', {name: 'Уведомления'}), {detail: 1});
+    expect(screen.queryByText(other.text)).toBeNull();
+    const row = screen.getByRole('button', {name: /Поставка №5/});
+    expect(row).toHaveAttribute('type', 'button');
+    fireEvent.click(row);
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith('supply', item);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith([other, {...item, read: true}]);
+    expect(screen.queryByText(item.text)).toBeNull();
+  });
+
+  it('возвращает фокус при закрытии пустой панели', () => {
+    render(<Panel items={[]}/>);
+    const bell = screen.getByRole('button', {name:'Уведомления'});
+    fireEvent.click(bell);
+    expect(screen.getByText('Нет уведомлений')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', {name: 'Свернуть'}));
+    expect(bell).toHaveFocus();
+    expect(bell).toHaveAttribute('aria-expanded', 'false');
+  });
 });
