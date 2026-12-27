@@ -1,6 +1,9 @@
 import React from 'react';
 import { projectProfit, projectProgressReading } from '../../utils/projectEconomyUtils';
 import { Bot, Calculator, FileText, Package } from 'lucide-react';
+import DeputyDay from './DeputyDay';
+import {businessDate, moscowTime, useCompanyZone} from '../../utils/moscowTime';
+import {projectIsClosed} from '../estimates/estimateProjectScope';
 import DirectorDay, {DayProject} from './DirectorDay';
 import DashboardTopBar from '../../components/DashboardTopBar';
 import { buildAppMenuItems } from '../../components/AppMenuItems';
@@ -241,6 +244,7 @@ export default function DashboardPage({
     unreadNotifications,
     user,
   };
+  const zone = useCompanyZone();
   const summaryRef = React.useRef(null);
   const recordsRef = React.useRef(null);
   const currentUserRole = user?.role || '';
@@ -317,11 +321,25 @@ export default function DashboardPage({
   const getVisibleActiveProjects = typeof visibleActiveProjects === 'function'
     ? visibleActiveProjects
     : (list = []) => (list || []).filter(project => !project?.archived);
-  const dashboardProjects = getVisibleActiveProjects(projectsList);
+  const visibleProjects = getVisibleActiveProjects(projectsList);
   // Reuse the existing page permission and the same tab registry as the object
   // card. Do not guess a role while the selected company is changing.
   const hasCompanyWorkContext = !companyContext?.loading && companyContext?.mode !== 'all_companies';
-  const emerald = hasCompanyWorkContext && subscriptionRole === 'директор';
+  const deputy = hasCompanyWorkContext && !companyContext?.error
+    && companyContext?.mode === 'company' && subscriptionRole === 'зам_директора'
+    && Number(companyContext.selectedCompanyId) > 0
+    && Number(subscriptionCompany?.companyId) === Number(companyContext.selectedCompanyId)
+    && subscriptionCompany.active !== false && subscriptionCompany.companyActive !== false
+    && typeof actions.canAccess === 'function' && actions.canAccess('projects')
+    && typeof setExpandedProject === 'function';
+  const emerald = deputy || (hasCompanyWorkContext && subscriptionRole === 'директор');
+  const dashboardProjects = deputy ? visibleProjects.filter(p =>
+    Number(p.companyId ?? p.company_id) === Number(companyContext.selectedCompanyId)) : visibleProjects;
+  const openDayProject = id => {
+    if (deputy && !actions.canAccess('projects')) return;
+    safeNavigateTo('projects');
+    if (id != null) safeSetExpandedProject(id);
+  };
   const isSiteWorkRole = hasCompanyWorkContext && SITE_WORK_ROLES.includes(subscriptionRole);
   const isEstimatorWorkRole = hasCompanyWorkContext && subscriptionRole === 'сметчик';
   const workLinks = isSiteWorkRole ? SITE_PROJECT_LINKS : isEstimatorWorkRole ? ESTIMATOR_PROJECT_LINKS : [];
@@ -399,7 +417,17 @@ export default function DashboardPage({
   const risks = [];
   lowStockList.slice(0,2).forEach(m=>risks.push({icon:'📦',text:'Мало на объекте: '+m.name,severity:'warn',page:'warehouse'}));
   lowMainStockList.slice(0,2).forEach(m=>risks.push({icon:'🏭',text:'Мало на складе: '+m.name,severity:'warn',page:'warehouse',tab:'main'}));
-  dashboardProjects.filter(p=>p.deadline&&p.deadline<_today).slice(0,2).forEach(p=>risks.push({icon:'⏰',text:'Срок истёк: '+p.name+' (до '+p.deadline+')',severity:'danger',page:'projects'}));
+  const today = businessDate(new Date(), zone);
+  const deadlines = dashboardProjects
+    .filter(p => p.deadline && !projectIsClosed(p) && (!deputy || p.id != null))
+    .map(project => ({project, date: businessDate(project.deadline, zone)}))
+    .filter(row => row.date)
+    .sort((a,b) => a.date.localeCompare(b.date));
+  // The deputy already sees overdue projects at the top of the deadline list.
+  if (!deputy) deadlines.filter(row => row.date < today).slice(0,2).forEach(({project}) => {
+    risks.push({icon:'⏰',text:'Срок истёк: '+project.name+' (до '+moscowTime(project.deadline,false,zone)+')',
+      severity:'danger',page:'projects'});
+  });
   const pendingWorkReviews = workJournalList.filter(work => !work.status || work.status === 'На проверке' || work.status === 'Автоматически из сметы');
   if (pendingWorkReviews.length > 0) {
     const counts = new Map();
@@ -525,7 +553,7 @@ export default function DashboardPage({
             if (emerald) {
               return <DayProject key={p.id} project={p} reading={readings[index]}
                 budget={displayedProjectBudget(p, estimatesList)} spent={bs} profit={profit}
-                onOpen={() => {safeNavigateTo('projects'); safeSetExpandedProject(p.id);}}/>;
+                onOpen={() => openDayProject(p.id)}/>;
             }
             return (
               <div key={p.id} onClick={()=>{safeNavigateTo('projects');safeSetExpandedProject(p.id);}} className="dashboard-project-preview" style={{padding:isMobile?'10px':'16px',borderRadius:isMobile?'10px':'18px',minWidth:0,background:'rgba(30,41,59,.62)',border:'1px solid rgba(148,163,184,.18)',marginBottom:isMobile?'8px':'10px',cursor:'pointer'}}>
@@ -556,7 +584,7 @@ export default function DashboardPage({
             );
           })}
           {(emerald || isMobile)&&dashboardProjects.length>dashboardProjectPreviewLimit&&(
-            <button type="button" onClick={()=>safeNavigateTo('projects')} style={{...btnG,width:'100%',justifyContent:'center',marginTop:'8px',borderColor:'rgba(148,163,184,.28)',background:'rgba(30,41,59,.72)',color:'#e2e8f0'}}>
+            <button type="button" onClick={()=>openDayProject()} style={{...btnG,width:'100%',justifyContent:'center',marginTop:'8px',borderColor:'rgba(148,163,184,.28)',background:'rgba(30,41,59,.72)',color:'#e2e8f0'}}>
               Показать все объекты ({dashboardProjects.length})
             </button>
           )}
@@ -566,7 +594,7 @@ export default function DashboardPage({
   return (
     <div className={emerald ? 'director-day' : undefined} data-tone={emerald ? (darkMode ? 'dark' : 'light') : undefined}
       style={emerald ? undefined : {minHeight:'100%',padding:isMobile?'0 16px 16px':'28px',background:'radial-gradient(circle at 15% 0%,rgba(249,115,22,.15),transparent 32%),linear-gradient(135deg,#0b1120 0%,#111827 100%)',color:'#f8fafc'}}>
-      <DashboardTopBar {...topBarProps} emerald={emerald}/>
+      <DashboardTopBar {...topBarProps} emerald={emerald} dayTitle={deputy ? 'Кабинет заместителя' : undefined}/>
       <SubscriptionExpiryNotice
         company={subscriptionCompany}
         role={subscriptionRole}
@@ -574,10 +602,17 @@ export default function DashboardPage({
       />
       {emerald ? (
         <>
-          <DirectorDay summary={directorSummary} onDetails={showDetails}>
-            {workInbox}
-            {warnings}
-          </DirectorDay>
+          {deputy ? (
+            <DeputyDay deadlines={deadlines} today={today} zone={zone} onOpen={openDayProject}>
+              {workInbox}
+              {warnings}
+            </DeputyDay>
+          ) : (
+            <DirectorDay summary={directorSummary} onDetails={showDetails}>
+              {workInbox}
+              {warnings}
+            </DirectorDay>
+          )}
           {shortcuts}
           {projectList}
         </>

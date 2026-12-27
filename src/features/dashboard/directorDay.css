@@ -135,3 +135,15 @@
 .director-day .day-secondary:empty { display:none; }
 .director-day .day-secondary :focus-visible { outline-color:#8befcf; }
 .director-day .day-secondary > div { min-width:0; }
+.day-deadlines button {
+  display:flex; align-items:center; gap:12px; padding:10px 6px;
+  border-top:1px solid var(--day-line); border-radius:0;
+}
+.day-deadlines button > span { flex:1; min-width:0; }
+.day-deadlines button span span {
+  display:block; color:var(--day-muted); margin-top:4px; font-size:14px;
+}
+.day-deadlines [data-overdue="true"] { color:var(--day-danger); }
+.day-deadlines .day-all-projects {
+  margin-top:auto; justify-content:space-between; font-weight:700; color:var(--day-green);
+}
