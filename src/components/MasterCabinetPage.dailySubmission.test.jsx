@@ -1,3 +1,5 @@
+import {readFileSync} from 'fs';
+import path from 'path';
 import React from 'react';
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 
@@ -446,4 +448,30 @@ test('закрытие окна аккаунта возвращает фокус
   fireEvent.keyDown(account, {key:'Escape'});
   expect(profile.open).toBe(false);
   expect(toggle).toHaveFocus();
+});
+
+test('поля наряда сохраняют рамку фокуса и отступ для закреплённого меню', () => {
+  renderCabinet();
+  const menu = screen.getByRole('navigation', {name: 'Меню'});
+  const quantity = screen.getByPlaceholderText('сегодня, м2');
+  expect(menu.parentElement).toHaveClass('executor-day');
+  expect(menu).toHaveClass('master-cabinet-nav');
+  expect(quantity.closest('.executor-scroll')).toBeInTheDocument();
+
+  // JSDOM does not lay out the keyboard viewport. Inspect the real CSS rules
+  // without requiring its selector engine to support :has or :focus-visible.
+  const style = document.createElement('style');
+  style.textContent = readFileSync(path.join(__dirname, '../features/master-cabinet/executorDay.css'), 'utf8');
+  document.head.appendChild(style);
+  try {
+    const rules = Array.from(style.sheet.cssRules);
+    const scroll = rules.find(rule => rule.selectorText?.includes('html:has(.executor-day > .master-cabinet-nav)'));
+    expect(scroll.selectorText).toContain('.executor-scroll');
+    expect(scroll.style.getPropertyValue('scroll-padding-bottom')).toContain('var(--safe-bottom');
+    const focus = rules.find(rule => rule.selectorText === '.executor-day :focus-visible');
+    expect(focus.style.getPropertyValue('outline')).toContain('solid');
+    expect(focus.style.getPropertyPriority('outline')).toBe('important');
+  } finally {
+    style.remove();
+  }
 });

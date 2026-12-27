@@ -74,7 +74,15 @@
 }
 .executor-heading svg { flex-shrink: 0; }
 .executor-heading button:hover { background: var(--ex-tint); }
-.executor-day :focus-visible { outline: 3px solid var(--ex-green); outline-offset: 2px; }
+/* Keep focused fields above the fixed work menu, including the home indicator. */
+html:has(.executor-day > .master-cabinet-nav), .executor-scroll {
+  scroll-padding-bottom: calc(96px + var(--safe-bottom, 0px));
+}
+.executor-day :focus-visible {
+  /* Shared inline field styles reset the outline. */
+  outline: 3px solid var(--ex-green) !important;
+  outline-offset: 2px;
+}
 .executor-entry, .executor-row {
   background: var(--ex-card);
   border: 1px solid var(--ex-line);
