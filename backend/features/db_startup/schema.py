@@ -306,6 +306,19 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_user_sessions_user_id ON user_sessions(user_id);
         CREATE INDEX IF NOT EXISTS idx_user_sessions_hash_active ON user_sessions(session_hash) WHERE revoked_at IS NULL;
         CREATE INDEX IF NOT EXISTS idx_user_sessions_expires_at ON user_sessions(expires_at);
+        CREATE TABLE IF NOT EXISTS user_consents (
+            id SERIAL PRIMARY KEY,
+            user_id INT,
+            company_id INT,
+            doc_type VARCHAR(40) NOT NULL,
+            doc_version VARCHAR(120) NOT NULL,
+            accepted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            ip_address VARCHAR(80),
+            user_agent TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_user_consents_user_id ON user_consents(user_id);
+        CREATE INDEX IF NOT EXISTS idx_user_consents_company_id ON user_consents(company_id);
+        CREATE INDEX IF NOT EXISTS idx_user_consents_doc_type ON user_consents(doc_type);
         CREATE TABLE IF NOT EXISTS messages (
             id SERIAL PRIMARY KEY,
             chat_type VARCHAR(50) DEFAULT 'company',

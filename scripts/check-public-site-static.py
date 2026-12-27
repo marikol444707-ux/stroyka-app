@@ -23,6 +23,7 @@ REQUIRED_PAGES = [
     "contacts.html",
     "privacy.html",
     "soglasie.html",
+    "soglasie-erp.html",
     "terms.html",
     "our-objects.html",
     "our-objects/avtomoyka-kafe.html",
@@ -44,6 +45,7 @@ PUBLIC_URLS = [
     "https://stroyka26.pro/contacts.html",
     "https://stroyka26.pro/privacy.html",
     "https://stroyka26.pro/soglasie.html",
+    "https://stroyka26.pro/soglasie-erp.html",
     "https://stroyka26.pro/terms.html",
     "https://stroyka26.pro/our-objects.html",
     "https://stroyka26.pro/our-objects/avtomoyka-kafe.html",
@@ -143,7 +145,7 @@ def check_sitemap_robots_llms():
         if url not in sitemap:
             fail(f"sitemap missing {url}")
 
-    for page in ["features.html", "project-catalog.html", "project-catalog.json", "contacts.html", "privacy.html", "soglasie.html", "terms.html", "our-objects.html", "our-objects/avtomoyka-kafe.html"]:
+    for page in ["features.html", "project-catalog.html", "project-catalog.json", "contacts.html", "privacy.html", "soglasie.html", "soglasie-erp.html", "terms.html", "our-objects.html", "our-objects/avtomoyka-kafe.html"]:
         if f"Allow: /{page}" not in robots:
             fail(f"robots missing Allow for /{page}")
         if page not in llms:
@@ -650,6 +652,7 @@ def check_brand_lockup():
         "contacts.html",
         "privacy.html",
         "soglasie.html",
+        "soglasie-erp.html",
         "terms.html",
         "project-catalog.html",
         "our-objects.html",
@@ -674,7 +677,7 @@ def check_brand_lockup():
 def check_build_copy_if_present():
     if not BUILD.exists():
         return
-    for name in ["project-catalog.html", "project-catalog.json", "features.html", "contacts.html", "privacy.html", "soglasie.html", "terms.html", "our-objects.html", "our-objects/avtomoyka-kafe.html"]:
+    for name in ["project-catalog.html", "project-catalog.json", "features.html", "contacts.html", "privacy.html", "soglasie.html", "soglasie-erp.html", "terms.html", "our-objects.html", "our-objects/avtomoyka-kafe.html"]:
         if not (BUILD / name).exists():
             fail(f"build missing copied public page: {name}")
 

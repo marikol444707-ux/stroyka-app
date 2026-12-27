@@ -13,6 +13,7 @@ const PUBLIC_PAGES = [
   'our-objects/avtomoyka-kafe.html',
   'privacy.html',
   'soglasie.html',
+  'soglasie-erp.html',
   'terms.html',
 ];
 

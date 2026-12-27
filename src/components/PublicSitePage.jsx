@@ -306,6 +306,10 @@ const PublicSitePage = ({ onLogin }) => {
     setLead,
     leadConsent,
     setLeadConsent,
+    leadPrivacy,
+    setLeadPrivacy,
+    leadTerms,
+    setLeadTerms,
     leadWebsite,
     setLeadWebsite,
     sent,
@@ -319,6 +323,10 @@ const PublicSitePage = ({ onLogin }) => {
     setPartnerLead,
     partnerConsent,
     setPartnerConsent,
+    partnerPrivacy,
+    setPartnerPrivacy,
+    partnerTerms,
+    setPartnerTerms,
     partnerWebsite,
     setPartnerWebsite,
     partnerSending,
@@ -1358,8 +1366,15 @@ const PublicSitePage = ({ onLogin }) => {
             Комментарий
             <textarea className="ym-disable-keys ym-hide-content" value={lead.comment} onChange={(event) => setLead({ ...lead, comment: event.target.value })} placeholder="Адрес, сроки, что нужно построить" />
           </label>
-          <PublicLeadConsent checked={leadConsent} onChange={setLeadConsent} />
-          <button className="public-primary" type="submit" disabled={leadSending || !leadConsent}>
+          <PublicLeadConsent
+            checked={leadConsent}
+            onChange={setLeadConsent}
+            privacyChecked={leadPrivacy}
+            onPrivacyChange={setLeadPrivacy}
+            termsChecked={leadTerms}
+            onTermsChange={setLeadTerms}
+          />
+          <button className="public-primary" type="submit" disabled={leadSending || !leadConsent || !leadPrivacy || !leadTerms}>
             {leadSending ? 'Отправляем...' : 'Отправить заявку'}
           </button>
           {sent && <p className="public-form-success">Заявка отправлена в CRM. Менеджер или директор увидит её в разделе заявок.</p>}
@@ -1428,8 +1443,15 @@ const PublicSitePage = ({ onLogin }) => {
             Дополнительная информация
             <textarea className="ym-disable-keys ym-hide-content" value={partnerLead.comment} onChange={(event) => setPartnerLead({ ...partnerLead, comment: event.target.value })} placeholder="Опыт, условия работы, примеры объектов" />
           </label>
-          <PublicLeadConsent checked={partnerConsent} onChange={setPartnerConsent} />
-          <button className="public-primary" type="submit" disabled={partnerSending || !partnerConsent}>
+          <PublicLeadConsent
+            checked={partnerConsent}
+            onChange={setPartnerConsent}
+            privacyChecked={partnerPrivacy}
+            onPrivacyChange={setPartnerPrivacy}
+            termsChecked={partnerTerms}
+            onTermsChange={setPartnerTerms}
+          />
+          <button className="public-primary" type="submit" disabled={partnerSending || !partnerConsent || !partnerPrivacy || !partnerTerms}>
             {partnerSending ? 'Отправляем...' : 'Отправить на проверку'}
           </button>
           <button className="public-secondary dark" type="button" onClick={onLogin}>Уже есть доступ</button>

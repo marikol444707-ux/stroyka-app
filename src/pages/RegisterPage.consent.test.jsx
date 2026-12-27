@@ -47,44 +47,65 @@ const renderPage = (overrides = {}) => {
   return { handleRegister: overrides.handleRegister || handleRegister, setLoginError: overrides.setLoginError || setLoginError };
 };
 
+const checkAllConsents = () => {
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Согласие на обработку персональных данных' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Политика обработки персональных данных' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Условия использования' }));
+};
+
 test('registration consent starts unchecked and blocks a short password', () => {
   const { handleRegister, setLoginError } = renderPage();
-  const checkbox = screen.getByRole('checkbox', { name: 'Согласие на обработку персональных данных' });
-  expect(checkbox).not.toBeChecked();
-  expect(screen.getByRole('link', { name: 'Согласия' })).toHaveAttribute('href', '/soglasie.html');
-  expect(screen.getByRole('link', { name: 'Политика обработки персональных данных' })).toHaveAttribute('href', '/privacy.html');
-  expect(screen.getByRole('link', { name: 'Условия использования' })).toHaveAttribute('href', '/terms.html');
+  const consent = screen.getByRole('checkbox', { name: 'Согласие на обработку персональных данных' });
+  const privacy = screen.getByRole('checkbox', { name: 'Политика обработки персональных данных' });
+  const terms = screen.getByRole('checkbox', { name: 'Условия использования' });
+  expect(consent).not.toBeChecked();
+  expect(privacy).not.toBeChecked();
+  expect(terms).not.toBeChecked();
+  expect(screen.getByRole('link', { name: 'Согласия' })).toHaveAttribute('href', '/soglasie-erp.html');
+  expect(screen.getByRole('link', { name: 'Политикой обработки персональных данных' })).toHaveAttribute('href', '/privacy.html');
+  expect(screen.getByRole('link', { name: 'Условиями использования' })).toHaveAttribute('href', '/terms.html');
+  expect(screen.getByRole('button', { name: 'Зарегистрироваться' })).toBeDisabled();
 
   fireEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
   expect(handleRegister).not.toHaveBeenCalled();
-  expect(setLoginError).toHaveBeenCalledWith('Подтвердите согласие на обработку персональных данных.');
 
-  fireEvent.click(checkbox);
+  checkAllConsents();
   fireEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
   expect(handleRegister).not.toHaveBeenCalled();
   expect(setLoginError).toHaveBeenCalledWith('Пароль должен быть не короче 8 символов');
 });
 
-test('an employee invited by a company sees the operator notice instead of the platform consent', () => {
+test('an employee invited by a company sees the operator notice and separate consent boxes', () => {
   const handleRegister = jest.fn();
+  const setLoginError = jest.fn();
   renderPage({
     handleRegister,
+    setLoginError,
     regPassword: 'long-enough',
     regInviteInfo: { role: 'мастер', companyName: 'ООО Ромашка' },
   });
-  expect(screen.queryByRole('checkbox', { name: 'Согласие на обработку персональных данных' })).not.toBeInTheDocument();
+  expect(screen.getByRole('checkbox', { name: 'Согласие на обработку персональных данных' })).not.toBeChecked();
   expect(screen.getByText(/Оператор ваших данных/)).toBeInTheDocument();
   expect(screen.getAllByText('ООО Ромашка').length).toBeGreaterThan(0);
   expect(screen.getByText(/ИП Буцыкин Н\. С\./)).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Политика обработки персональных данных' })).toHaveAttribute('href', '/privacy.html');
+  expect(screen.getByRole('button', { name: 'Зарегистрироваться' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
+  expect(handleRegister).not.toHaveBeenCalled();
+  checkAllConsents();
   fireEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
   expect(handleRegister).toHaveBeenCalledTimes(1);
 });
 
-test('registration proceeds only after consent and a password of 8 characters', () => {
+test('registration proceeds only after all consents and a password of 8 characters', () => {
   const handleRegister = jest.fn();
   renderPage({ handleRegister, regPassword: 'long-enough' });
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Согласие на обработку персональных данных' }));
+  checkAllConsents();
   fireEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
   expect(handleRegister).toHaveBeenCalledTimes(1);
+  expect(handleRegister.mock.calls[0][0]).toMatchObject({
+    consentAccepted: true,
+    privacyAccepted: true,
+    termsAccepted: true,
+    consentVersion: 'soglasie-erp-v1-2026-12-27',
+  });
 });

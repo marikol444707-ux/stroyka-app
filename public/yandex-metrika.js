@@ -16,7 +16,8 @@
     '/our-objects/avtomoyka-kafe.html': true,
     '/privacy.html': true,
     '/terms.html': true,
-    '/soglasie.html': true
+    '/soglasie.html': true,
+    '/soglasie-erp.html': true
   };
   var settingsOpen = false;
   var started = false;

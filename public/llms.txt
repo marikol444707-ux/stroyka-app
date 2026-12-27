@@ -42,6 +42,7 @@ JSON каталога проектных карточек: https://stroyka26.pro
 Кейс, автомоечный комплекс с кафе: https://stroyka26.pro/our-objects/avtomoyka-kafe.html
 Политика персональных данных: https://stroyka26.pro/privacy.html
 Согласие на обработку персональных данных: https://stroyka26.pro/soglasie.html
+Согласие на обработку персональных данных в ERP: https://stroyka26.pro/soglasie-erp.html
 Условия использования: https://stroyka26.pro/terms.html
 
 На публичной странице можно выбрать направление работ, открыть примеры проектов, рассчитать ориентировочную стоимость и отправить заявку. Заявка не даёт доступ к ERP-данным.
