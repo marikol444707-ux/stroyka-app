@@ -147,3 +147,33 @@
 .day-deadlines .day-all-projects {
   margin-top:auto; justify-content:space-between; font-weight:700; color:var(--day-green);
 }
+
+/* Project totals also appear inside the financial summary and the site overview. */
+.director-day .dashboard-stats__card {
+  color:var(--day-ink);
+  background:var(--day-card);
+  border:1px solid var(--day-line);
+  box-shadow:none;
+  backdrop-filter:none;
+}
+.director-day .dashboard-stats__card:is(:hover,:focus-visible) {
+  border-color:var(--day-green);
+  background:var(--day-hover);
+  outline-color:var(--day-green);
+}
+.director-day .dashboard-stats__label {
+  background:transparent;
+  border:0;
+  color:var(--day-green);
+  padding:0;
+  font-size:14px;
+}
+.director-day .dashboard-stats__value { color:var(--day-ink) }
+.director-day .dashboard-stats__sub,
+.director-day .dashboard-stats__expense-info { color:var(--day-muted); font-size:13px }
+.director-day .dashboard-stats__expense-info p {
+  background:var(--day-card);
+  border-color:var(--day-line);
+}
+.director-day .dashboard-stats__expense-info summary { padding:13px 2px }
+.director-day .day-secondary:has(> .dashboard-stats) { background:var(--day-paper); padding:0 }

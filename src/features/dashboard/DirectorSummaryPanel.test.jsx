@@ -109,3 +109,20 @@ test('unavailable metrics remain unknown, and every six-section heading stays vi
   expect(screen.getByRole('region',{name:'Мы должны'})).toHaveTextContent('Нет данных');
   expect(screen.getByRole('region',{name:'Результат'})).toHaveTextContent('Нет данных');
 });
+
+test('при переходе между показателями детализация обозначает текущий раздел и сохраняет закрытие', () => {
+  const close = jest.fn();
+  const view = metric => <DirectorSummaryPanel isMobile summaryState={summary}
+    recordsState={{metric, status:'empty'}} onCloseMetric={close} />;
+  const {rerender} = render(view('cash'));
+  expect(screen.getByRole('region', {name:'Первичные записи · Касса'})).toHaveTextContent('Касса');
+  rerender(view('payables'));
+  expect(screen.queryByRole('region', {name:'Первичные записи · Касса'})).toBeNull();
+  const records = screen.getByRole('region', {name:'Первичные записи · Кредиторка'});
+  expect(records).toHaveTextContent('Кредиторка');
+  expect(screen.getByRole('button', {name:/Кредиторка/, pressed:true})).toBeVisible();
+  fireEvent.click(within(records).getByRole('button', {name:'Закрыть'}));
+  expect(close).toHaveBeenCalledTimes(1);
+  rerender(view(''));
+  expect(screen.queryByRole('region', {name:/Первичные записи/})).toBeNull();
+});
