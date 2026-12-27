@@ -31,6 +31,24 @@ test('a new password shorter than 8 characters is refused before the request', a
  expect(fetch).not.toHaveBeenCalled();
  expect(alert).toHaveBeenCalledWith('Пароль должен быть не короче 8 символов');
 });
+test('creating a storekeeper still requires an object, editing an existing one may clear objects', async () => {
+  const createProps = setup({
+    newUser: { name: 'Кладовщик', email: 'store@example.test', password: 'test-password', role: 'кладовщик', assignedProjects: [] },
+  });
+  global.fetch = jest.fn();
+  await createUserAccessActions(createProps).saveUser();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(alert).toHaveBeenCalledWith('Назначьте хотя бы один объект');
+
+  const editProps = setup({
+    editingItem: { id: 12 },
+    newUser: { name: 'Кладовщик', email: 'store@example.test', password: '', role: 'кладовщик', assignedProjects: [] },
+  });
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ ok: true }) }));
+  await createUserAccessActions(editProps).saveUser();
+  expect(fetch).toHaveBeenCalledWith('/api/users/12', expect.objectContaining({ method: 'PUT' }));
+  expect(JSON.parse(fetch.mock.calls[0][1].body).assignedProjects).toEqual([]);
+});
 test('successful user creation is company scoped',async()=>{
  const props=setup();global.fetch=jest.fn(async()=>({ok:true,json:async()=>({id:8})}));
  await createUserAccessActions(props).saveUser();

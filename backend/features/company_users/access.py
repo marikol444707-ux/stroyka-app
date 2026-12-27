@@ -89,7 +89,7 @@ def project_ids(data):
     return ids
 
 
-def assignments(cur,company,data,*,require_packages=True):
+def assignments(cur,company,data,*,require_packages=True,require_projects=True):
     role=data['role'];names=string_list(data.get('assignedProjects') if 'assignedProjects' in data else data.get('assigned_projects'));packages=string_list(data.get('assignedPackages') if 'assignedPackages' in data else data.get('assigned_packages'))
     name=str(data.get('projectName') or data.get('project_name') or '').strip()
     ids=project_ids(data)
@@ -108,7 +108,7 @@ def assignments(cur,company,data,*,require_packages=True):
         for row in cur.fetchall():resolved.setdefault(row['name'],[]).append(row['id'])
         if set(resolved)!=set(names):raise HTTPException(404,'Один из объектов не найден в выбранной компании')
         if any(len(ids)!=1 for ids in resolved.values()):raise HTTPException(409,'Названия объектов неоднозначны; уточните объекты перед назначением')
-    if role in PROJECT_ROLES and not names:raise HTTPException(400,'Назначьте хотя бы один объект')
+    if require_projects and role in PROJECT_ROLES and not names:raise HTTPException(400,'Назначьте хотя бы один объект')
     if role=='заказчик' and len(names)!=1:raise HTTPException(400,'Для кабинета заказчика выберите один объект')
     if role in ('мастер','субподрядчик','бригадир') and require_packages and not packages:raise HTTPException(400,'Назначьте виды работ или пакеты смет')
     if not name and len(names)==1:name=names[0]

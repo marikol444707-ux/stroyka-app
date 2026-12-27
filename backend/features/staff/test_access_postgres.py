@@ -280,6 +280,51 @@ class StaffAccessPostgresTests(unittest.TestCase):
         self.assertEqual(history.count(self.fixture['project']), 1)
         self.assertEqual(self._staff_row(sid)['accessAssignedProjects'], [garden])
 
+    def test_unassigning_last_object_keeps_employee_in_staff_without_project_access(self):
+        actor = self.fixture['users']['director']
+        project = self.fixture['project']
+        project_id = self.fixture['projectId']
+        cases = (
+            ('прораб', []),
+            ('мастер', ['Отделка']),
+            ('кладовщик', []),
+        )
+        for role, packages in cases:
+            with self.subTest(role=role):
+                email = role + '-last-object@staff.test'
+                body = {
+                    'name': 'Сотрудник ' + role, 'email': email, 'password': 'Original-password-2026',
+                    'systemRole': role, 'project': project,
+                    'assignedProjects': [project], 'assignedPackages': packages,
+                }
+                sid = self.api(actor, 'POST', '/staff', body)['id']
+                uid = self.sql('SELECT id FROM users WHERE email=%s', (email,))[0][0]
+                before = self.api({'id': uid, 'email': email, 'role': role, 'name': body['name']}, 'GET', '/projects')
+                self.assertIn(project_id, [row['id'] for row in before])
+                result = self.api(actor, 'PUT', f'/staff/{sid}/assignments', {
+                    'assignedProjects': [], 'assignedPackages': packages, 'systemRole': role,
+                })
+                self.assertEqual(result['assignedProjects'], [])
+                self.assertEqual(result['project'], '')
+                row = self._staff_row(sid)
+                self.assertEqual(row['status'], 'Активен')
+                self.assertEqual(row.get('accessAssignedProjects') or [], [])
+                self.assertEqual(row.get('project') or '', '')
+                self.assertEqual(self.sql(
+                    'SELECT assigned_projects FROM user_company_roles WHERE user_id=%s AND company_id=2 AND active',
+                    (uid,),
+                )[0][0], [])
+                self.assertEqual(self.sql(
+                    'SELECT assigned_projects, project_name, project_id FROM users WHERE id=%s',
+                    (uid,),
+                )[0], ([], '', None))
+                after = self.api({'id': uid, 'email': email, 'role': role, 'name': body['name']}, 'GET', '/projects')
+                self.assertNotIn(project_id, [item['id'] for item in after])
+                self.api(actor, 'PUT', f'/users/{uid}/assigned-projects', {
+                    'assignedProjects': [], 'assignedPackages': packages,
+                })
+                self.assertEqual(self._staff_row(sid).get('accessAssignedProjects') or [], [])
+
     def test_dismiss_and_restore_keep_history_and_revoke_company_access(self):
         actor = self.fixture['users']['director']
         email = 'lifecycle-restore@staff.test'

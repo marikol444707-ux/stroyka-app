@@ -149,7 +149,7 @@ def register_company_users(app,deps):
             require_user_capacity(cur,company,user_id)
         source=dict(values,role=role)
         if only_assignments:source.update(projectName='',projectId='')
-        project_id,project_name,names,packages=assignments(cur,company,source)
+        project_id,project_name,names,packages=assignments(cur,company,source,require_projects=False)
         name=str(values.get('name',row['name']) or '').strip();email=str(values.get('email',row['email']) or '').strip().lower()
         password=str(values.get('password') or '').strip()
         if shared and (name!=row['name'] or email!=row['email'] or password):

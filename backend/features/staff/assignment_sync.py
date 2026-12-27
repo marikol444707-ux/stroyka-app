@@ -14,10 +14,6 @@ STAFF_ACCESS_ROLES = (
     "сметчик", "мастер", "субподрядчик", "бригадир", "кладовщик", "снабженец",
     "технадзор", "стройконтроль", "менеджер_crm",
 )
-PROJECT_REQUIRED_ROLES = (
-    "прораб", "главный_инженер", "технадзор", "стройконтроль", "мастер",
-    "субподрядчик", "бригадир", "снабженец", "кладовщик",
-)
 PACKAGE_REQUIRED_ROLES = ("мастер", "субподрядчик", "бригадир")
 
 
@@ -241,8 +237,6 @@ def apply_staff_assignment_change(
         user_id = _row_value(membership, "user_id", 0)
         if user_id == (actor or {}).get("id") and next_role != current_role:
             raise HTTPException(400, "Нельзя изменить собственную роль")
-        if next_role in PROJECT_REQUIRED_ROLES and not names:
-            raise HTTPException(status_code=400, detail="Назначьте хотя бы один объект")
         if next_role in PACKAGE_REQUIRED_ROLES and not packages:
             raise HTTPException(status_code=400, detail="Назначьте виды работ или пакеты смет")
         cur.execute(

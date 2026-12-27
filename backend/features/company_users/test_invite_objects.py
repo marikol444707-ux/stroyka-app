@@ -63,6 +63,14 @@ class InviteObjectTests(unittest.TestCase):
         self.assertEqual(error.exception.detail, 'Объект относится к другой компании')
         self.assertEqual(cursor.calls[0][1][0], 2)
 
+    def test_existing_employee_assignment_update_allows_empty_projects(self):
+        project_id, name, projects, packages = assignments(
+            Cursor([]), 2, {'role': 'прораб', 'assignedProjects': []}, require_projects=False)
+        self.assertEqual((project_id, name, projects, packages), (None, '', [], []))
+        project_id, name, projects, packages = assignments(
+            Cursor([]), 2, {'role': 'кладовщик', 'assignedProjects': []}, require_projects=False)
+        self.assertEqual((project_id, name, projects, packages), (None, '', [], []))
+
     def test_company_user_creation_still_requires_work_packages(self):
         cursor = Cursor([[{'id': 7, 'name': 'Учебный объект'}], [{'id': 7, 'name': 'Учебный объект'}]])
         with self.assertRaises(HTTPException) as error:
