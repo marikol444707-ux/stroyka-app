@@ -455,6 +455,7 @@ export function buildAppShellProps({
     },
     projectsPageContext,
     sidebarProps: {
+      crmLeads: activePage === 'crm' ? appMainState.leads : undefined,
       API,
       C,
       companyContext,

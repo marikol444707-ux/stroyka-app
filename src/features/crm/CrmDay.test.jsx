@@ -1,5 +1,7 @@
 import React from 'react';
 import {fireEvent, render, screen, within, waitFor} from '@testing-library/react';
+import { ROLES } from '../../constants/roles';
+import { useAppNavigationRuntime } from '../navigation/appNavigationRuntime';
 import AppSecondaryPages from '../../components/AppSecondaryPages';
 import * as ui from '../../constants/uiTheme';
 import {CRM_STAGES} from '../../constants/catalogs';
@@ -90,4 +92,36 @@ test.each([true,false])('открывает новую заявку из воз�
   } finally {
     global.fetch = previous;
   }
+});
+
+function ManagerEntry({context = companyContext, destination, roles = ROLES}) {
+  const [page, setActivePage] = React.useState('dashboard');
+  const p = props({companyContext:context, user:{id:8, role:manager}});
+  React.useEffect(() => {
+    if (destination) setActivePage(destination);
+  }, [destination]);
+  useAppNavigationRuntime({ROLES:roles, state:p.state, actions:{setActivePage}});
+  return page === 'crm' ? <AppSecondaryPages {...p}/> : <span>{page}</span>;
+}
+
+test('показывает очередь менеджера после подтверждения компании', () => {
+  const {rerender} = render(<ManagerEntry context={{...companyContext, loading:true}}/>);
+  expect(screen.getByText('dashboard')).toBeVisible();
+  rerender(<ManagerEntry/>);
+  expect(screen.getByText('Обращения клиентов')).toBeVisible();
+  expect(queue().getByText('Офис А')).toBeVisible();
+});
+
+test.each(['companychat','site'])('вход по ссылке на %s сохраняет назначение', destination => {
+  render(<ManagerEntry destination={destination}/>);
+  expect(screen.getByText(destination)).toBeVisible();
+});
+
+test('не открывает CRM при ошибке, несовпадении компании или отсутствии доступа', () => {
+  const {rerender} = render(<ManagerEntry context={{...companyContext,error:'Ошибка'}}/>);
+  expect(screen.getByText('dashboard')).toBeVisible();
+  rerender(<ManagerEntry context={{...companyContext,selectedCompanyId:8}}/>);
+  expect(screen.getByText('dashboard')).toBeVisible();
+  rerender(<ManagerEntry roles={{[manager]:['site']}}/>);
+  expect(screen.getByText('dashboard')).toBeVisible();
 });

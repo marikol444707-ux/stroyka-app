@@ -1250,3 +1250,48 @@ test('an ordinary failed staff refresh never clears the last known staff link', 
   expect(setStaff).toHaveBeenCalledTimes(1);
   expect(loadedScopes.has('mobile:myexpenses')).toBe(false);
 });
+
+test('CRM очищает очередь при смене компании и не применяет устаревшие ответы при возврате', async () => {
+  const previous = global.fetch;
+  const pending = [];
+  const role = 'менеджер_crm';
+  const setLeads = jest.fn();
+  const options = {
+    user:{id:3,role}, activePage:'crm', setLeads,
+    mobileApiRequestsRef:{current:new Map()}, mobileLoadedScopesRef:{current:new Set()},
+    roleFlagsForUser:() => ({role}),
+  };
+  global.fetch = jest.fn(url => {
+    if (url !== '/api/crm/lead-summaries') throw new Error('Unexpected mock URL');
+    return new Promise(resolve => pending.push(id => resolve({ok:true,json:async () => [{id}]})));
+  });
+  try {
+    const {result,rerender} = renderHook(({id}) => {
+      const member = {companyId:id,role};
+      return useJournalHarness({...company(id),companies:[member],selectedCompany:member},options);
+    }, {initialProps:{id:2}});
+    const start = () => result.current.refreshData('crm');
+    const first = start();
+    setLeads.mockClear();
+    rerender({id:3});
+    expect(setLeads).toHaveBeenLastCalledWith([]);
+    const second = start();
+    rerender({id:2});
+    const latest = start();
+    expect(pending).toHaveLength(3);
+    setLeads.mockClear();
+    await act(async () => {
+      pending[2](30);
+      await latest;
+      pending[1](20);
+      pending[0](10);
+      await Promise.all([first,second]);
+    });
+    expect(setLeads).toHaveBeenCalledTimes(1);
+    expect(setLeads).toHaveBeenCalledWith([{id:30}]);
+    rerender({id:3});
+    expect(setLeads).toHaveBeenLastCalledWith([]);
+  } finally {
+    global.fetch = previous;
+  }
+});

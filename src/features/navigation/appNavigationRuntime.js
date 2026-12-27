@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { canOpenManagerHome } from '../crm/managerHome';
 import {
   canAccessRole,
   isFinanceUser,
@@ -51,6 +52,12 @@ export function useAppNavigationRuntime({
   } = actions;
 
   const canAccess = (page) => canAccessRole(user, page, ROLES);
+  const managerHome = canOpenManagerHome(user, state.companyContext, canAccess);
+  useEffect(() => {
+    // Bootstrap may already have queued a notification or a direct link.
+    if (managerHome) setActivePage(page => page === 'dashboard' ? 'crm' : page);
+  }, [managerHome, setActivePage, user?.id, state.companyContext?.selectedCompanyId]);
+
   const isFinanceRole = () => isFinanceUser(user);
   const visibleProjects = (list) => visibleProjectsForUser(list, user);
   const visibleEstimatesForCurrentUser = (list) => visibleEstimatesForUser(list, user);

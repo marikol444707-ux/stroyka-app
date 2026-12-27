@@ -1,7 +1,7 @@
 import { canReadMaterials, canReadQualityJournals, canReadWarehouseDirectory, canUseOwnExpenses, isFinanceUser } from '../../utils/accessUtils';
 import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import { usesStandaloneCabinet } from '../app-shell/standaloneCabinet';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import useCustomerRecordsLoader from '../customer-cabinet/useCustomerRecordsLoader';
 import { createCompanyRequisitesForm } from '../settings/settingsInitialForms';
 import { qualityJournalScopeKey, requireQualityJournalOwnership } from '../../utils/qualityJournalScope';
@@ -74,6 +74,16 @@ export const useAppDataLoaders = (ctx) => {
   const journalScope = qualityJournalScopeKey(companyContext, user);
   const currentJournalScope = useRef(journalScope);
   currentJournalScope.current = journalScope;
+  // A → B → A must not reuse the first company's still-pending request.
+  const crmGeneration = useRef(0);
+  const wasManager = useRef(false);
+  const manager = user?.role === 'менеджер_crm';
+  useLayoutEffect(() => {
+    if (manager || wasManager.current) setLeads?.([]);
+    wasManager.current = manager;
+    return () => { crmGeneration.current += 1; };
+  }, [journalScope, manager, user?.id, setLeads]);
+
   const journalRequests = useRef({ inspections: 0, cables: 0 });
   const journalStatuses = useRef({});
   const journalMounted = useRef(true);
@@ -215,8 +225,8 @@ export const useAppDataLoaders = (ctx) => {
     setUser(null);
   };
 
-  const getApi = (path, fallback = []) => {
-    if (mobileApiRequestsRef.current.has(path)) return mobileApiRequestsRef.current.get(path);
+  const getApi = (path, fallback = [], requestKey = path) => {
+    if (mobileApiRequestsRef.current.has(requestKey)) return mobileApiRequestsRef.current.get(requestKey);
     const request = fetch(API + path)
       .then(r => {
         if (r.ok) return r.json();
@@ -224,8 +234,8 @@ export const useAppDataLoaders = (ctx) => {
         return fallback;
       })
       .catch(() => fallback)
-      .finally(() => mobileApiRequestsRef.current.delete(path));
-    mobileApiRequestsRef.current.set(path, request);
+      .finally(() => mobileApiRequestsRef.current.delete(requestKey));
+    mobileApiRequestsRef.current.set(requestKey, request);
     return request;
   };
   // A different employee can change the next action while this tab stays open.
@@ -918,8 +928,10 @@ export const useAppDataLoaders = (ctx) => {
       setPricelists(Array.isArray(pl)?pl:[]);
     });
     if (page === 'crm') return loadMobileScopeOnce('mobile:crm', async () => {
-      const leads = (isLeadershipRole || role === 'менеджер_crm') ? await getApi('/crm/lead-summaries') : [];
-      setLeads(Array.isArray(leads)?leads:[]);
+      const generation = crmGeneration.current;
+      const leads = (isLeadershipRole || role === 'менеджер_crm')
+        ? await getApi('/crm/lead-summaries', [], 'crm:' + generation) : [];
+      if (generation === crmGeneration.current) setLeads(Array.isArray(leads) ? leads : []);
     });
     if (page === 'analytics') return loadMobileScopeOnce('mobile:analytics', async () => {
       if (canLoadEstimates) markEstimatesLoading(true);
@@ -969,7 +981,8 @@ export const useAppDataLoaders = (ctx) => {
     const decision = page === 'reimbursements';
     const expenseWrite = decision || (page === 'myexpenses' && afterWrite);
     const refreshStaffLink = page === 'myexpenses' && afterWrite && user && canRefreshPersonalStaff(roleFlags().role);
-    const refreshKey = `${journalScope}:${mobileScopeForPage(page) || page}`;
+    const refreshKey = page === 'crm' ? 'crm:' + crmGeneration.current
+      : `${journalScope}:${mobileScopeForPage(page) || page}`;
     // A rejection deletes the associated cost. A reimbursement also writes a
     // payment. Never join reads that started before the decision committed.
     if (page === 'project-measurements' && afterWrite) {
