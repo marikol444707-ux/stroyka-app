@@ -221,12 +221,22 @@ test.each(['главный_инженер','прораб'])('площадка %s
   expect(setExpandedProject).toHaveBeenLastCalledWith(chief?4:3);
   expect(setActiveTabGroup).toHaveBeenLastCalledWith('materials');
   fireEvent.click(screen.getByRole('button',{name:'Поставки'}));
+  const supply = within(screen.getByRole('navigation',{name:'Снабжение по объектам'}));
+  expect(supply.queryByRole('button',{name:'Счета поставщиков'})).toBeNull();
+  expect(supply.getAllByRole('button').map(b=>b.textContent)).toEqual(chief
+    ? ['Заявки','Поставки'] : ['Заявки','Поставки','На подтверждение','Поставщики']);
+  if (!chief) {
+    fireEvent.click(supply.getByRole('button',{name:'На подтверждение'}));
+    expect(setSupplyTab).toHaveBeenLastCalledWith('inbox');
+    fireEvent.click(supply.getByRole('button',{name:'Поставщики'}));
+    expect(setSupplyTab).toHaveBeenLastCalledWith('suppliers');
+  }
   expect(setSupplyTab).toHaveBeenCalledWith('deliveries');
   allowed=false;
   fireEvent.click(first);
   fireEvent.click(screen.getByRole('button',{name:'Заявки'}));
   fireEvent.click(screen.getByRole('button',{name:'Все объекты (3)'}));
-  expect(navigateTo).toHaveBeenCalledTimes(3);
+  expect(navigateTo).toHaveBeenCalledTimes(chief ? 3 : 5);
   allowed=true;
   for (const change of [{loading:true},{error:true},{mode:'all_companies'},{selectedCompanyId:13},
     {selectedCompany:{...selectedCompany,active:false}},{selectedCompany:{companyId:12,role:'сметчик'}}]) {

@@ -19,7 +19,7 @@ export function siteScope(projects, journal, user, companyId) {
 }
 
 const supplyLinks = [['Заявки', 'all'], ['Поставки', 'deliveries']];
-const foremanLinks = [['На подтверждение', 'inbox'], ['Счета поставщиков', 'invoices']];
+const foremanLinks = [['На подтверждение', 'inbox'], ['Поставщики', 'suppliers']];
 
 export default function SiteDay({role, projects, readings, links, works, limit, onProject, onTab, onSupply, children}) {
   const zone = useCompanyZone();
