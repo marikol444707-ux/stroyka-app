@@ -803,43 +803,7 @@ export const buildM15DocContent = (transfer = {}, context = {}) => {
   return html;
 };
 
-export const buildM8DocContent = (data = {}, context = {}) => {
-  const { companyRequisites = {}, companyName = '' } = context;
-  const {
-    projectName = '',
-    masterName = '',
-    periodFrom = '',
-    periodTo = '',
-    rows = [],
-  } = data;
-  const orgName = companyTitle(companyRequisites, companyName);
-  let html = '<style>.m8-tbl{border-collapse:collapse;width:100%;font-size:11px;margin:8px 0}.m8-tbl th,.m8-tbl td{border:1px solid #333;padding:5px 6px}.m8-tbl th{background:#f3f4f6}.m8-over{background:#fee2e2}.m8-ok{background:#dcfce7}</style>';
-  html += '<h3 style="text-align:center;margin:6px 0">Унифицированная форма № М-8</h3>';
-  html += '<h2 style="text-align:center;margin:0 0 6px">ЛИМИТНО-ЗАБОРНАЯ КАРТА</h2>';
-  html += '<p style="text-align:center;color:#92400e;font-weight:700">Черновик — не подписан</p>';
-  html += '<p style="text-align:center;font-size:11px;color:#444">Утверждена Постановлением Госкомстата России от 30.10.1997 № 71а</p>';
-  html += '<p style="font-size:12px"><b>Организация:</b> ' + docEsc(orgName) + '</p>';
-  html += '<p style="font-size:12px"><b>Объект:</b> ' + docEsc(projectName) + (masterName ? ' · <b>Получатель:</b> ' + docEsc(masterName) : '') + '</p>';
-  html += '<p style="font-size:12px"><b>Период:</b> ' + docEsc(periodFrom || '__.__.____') + ' — ' + docEsc(periodTo || '__.__.____') + '</p>';
-  if (rows.length === 0) {
-    html += '<p style="text-align:center;color:#888;font-size:11px;padding:14px">Нет данных за период</p>';
-  } else {
-    html += '<table class="m8-tbl"><tr><th>№</th><th>Наименование материала</th><th>Ед.</th><th>Лимит (по смете)</th><th>Отпущено со склада</th><th>Подтверждено мастером</th><th>Ожидает подписи</th><th>Остаток лимита</th></tr>';
-    rows.forEach((row, index) => {
-      const rem = row.limit - row.issued;
-      const cls = row.limit > 0 && row.issued > row.limit ? 'm8-over' : rem >= 0 ? 'm8-ok' : '';
-      html += '<tr class="' + cls + '"><td>' + (index + 1) + '</td><td>' + docEsc(row.name) + (row.historical ? '<br/><small>Есть исторические выдачи: '+docEsc(row.historical)+'</small>' : '') + '</td><td>' + docEsc(row.unit) + '</td><td>' + row.limit.toLocaleString('ru-RU') + '</td><td>' + row.issued.toLocaleString('ru-RU') + '</td><td>' + Number(row.accepted || 0).toLocaleString('ru-RU') + '</td><td>' + Number(row.pending || 0).toLocaleString('ru-RU') + '</td><td>' + rem.toLocaleString('ru-RU') + '</td></tr>';
-    });
-    html += '</table>';
-  }
-  html += '<div style="margin-top:24px;display:grid;grid-template-columns:1fr 1fr;gap:20px">';
-  html += '<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Установил лимит (главный инженер):</div><div style="border-bottom:1px solid #333;min-height:18px"></div></div>';
-  html += '<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Получатель:</div><div style="border-bottom:1px solid #333;min-height:18px">' + docEsc(masterName || '') + '</div></div>';
-  html += '</div>';
-  html += '<p style="margin-top:18px;font-size:10px;color:#666;text-align:center">Превышение лимита (красные строки) требует утверждения у главного инженера и письменного обоснования.</p>';
-  html += '<p style="font-size:10px;color:#666;text-align:center">После подписания сохраните оригинал в разделе «Настройки → Документы» вашей компании.</p>';
-  return html;
-};
+export { buildM8DocContent } from './print/limitCard';
 
 export const buildMaterialRequirementDocContent = (data = {}, context = {}) => {
   const { companyRequisites = {}, companyName = '' } = context;
