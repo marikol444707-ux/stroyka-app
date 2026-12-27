@@ -1,0 +1,3326 @@
+{
+  "version": "1.0",
+  "syntax": "{{snake_case}}",
+  "generated_for": "Стройка (stroyka26.pro)",
+  "placeholders": [
+    {
+      "key": "acceptance_days",
+      "label": "Срок приёмки/рассмотрения, рабочих дней",
+      "type": "number",
+      "group": "terms",
+      "example": "5",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "acceptance_docs_list",
+      "label": "Документы, подтверждающие сдачу/приёмку",
+      "type": "text",
+      "group": "claim",
+      "example": "акт № 1 от 31.03.2027",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "acceptance_remarks",
+      "label": "Замечания при приёмке",
+      "type": "text",
+      "group": "terms",
+      "example": "замечаний нет",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "acceptance_repeat_days",
+      "label": "Срок после повторного уведомления о готовности, рабочих дней",
+      "type": "number",
+      "group": "terms",
+      "example": "5",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "access_conditions",
+      "label": "Условия доступа и режим работ",
+      "type": "text",
+      "group": "object",
+      "example": "будни 8:00–18:00",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "act_amount",
+      "label": "Стоимость по акту, руб.",
+      "type": "money",
+      "group": "finance",
+      "example": "300 000,00",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "act_amount_words",
+      "label": "Стоимость по акту прописью",
+      "type": "string",
+      "group": "finance",
+      "example": "Триста тысяч",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "act_period_end",
+      "label": "Конец отчётного периода акта",
+      "type": "date",
+      "group": "doc",
+      "example": "31.03.2027",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "act_period_start",
+      "label": "Начало отчётного периода акта",
+      "type": "date",
+      "group": "doc",
+      "example": "01.03.2027",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "additional_works_amount",
+      "label": "Стоимость дополнительных работ, руб.",
+      "type": "money",
+      "group": "finance",
+      "example": "150 000,00",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "additional_works_payment_terms",
+      "label": "Порядок оплаты дополнительных работ",
+      "type": "text",
+      "group": "finance",
+      "example": "в течение 10 рабочих дней после приёмки",
+      "required_in": [
+        "11_dopsoglashenie.md"
+      ]
+    },
+    {
+      "key": "additional_works_response_days",
+      "label": "Срок ответа о дополнительных работах, дней",
+      "type": "number",
+      "group": "terms",
+      "example": "10",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "advance_amount",
+      "label": "Сумма аванса, руб.",
+      "type": "money",
+      "group": "finance",
+      "example": "450 000,00",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "advance_clause",
+      "label": "Условие об авансе (свободный текст)",
+      "type": "text",
+      "group": "finance",
+      "example": "Аванс не предусмотрен.",
+      "required_in": [
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "11_dopsoglashenie.md"
+      ]
+    },
+    {
+      "key": "advance_days",
+      "label": "Срок перечисления аванса, рабочих дней",
+      "type": "number",
+      "group": "finance",
+      "example": "5",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "advance_offset_amount",
+      "label": "Зачтённый аванс по акту, руб.",
+      "type": "money",
+      "group": "finance",
+      "example": "100 000,00",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "advance_offset_mode",
+      "label": "Порядок зачёта аванса",
+      "type": "string",
+      "group": "finance",
+      "example": "пропорционально стоимости принятых работ",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "advance_percent",
+      "label": "Аванс, %",
+      "type": "percent",
+      "group": "finance",
+      "example": "30",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "advance_trigger",
+      "label": "Событие, с которого исчисляется срок аванса",
+      "type": "string",
+      "group": "finance",
+      "example": "подписания Договора",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "amendment_appendix_list",
+      "label": "Приложения к дополнительному соглашению",
+      "type": "text",
+      "group": "terms",
+      "example": "скорректированная смета",
+      "required_in": [
+        "11_dopsoglashenie.md"
+      ]
+    },
+    {
+      "key": "amendment_reason",
+      "label": "Основание дополнительного соглашения",
+      "type": "text",
+      "group": "terms",
+      "example": "дополнительные работы",
+      "required_in": [
+        "11_dopsoglashenie.md"
+      ]
+    },
+    {
+      "key": "appendix_3_name",
+      "label": "Наименование приложения № 3",
+      "type": "string",
+      "group": "doc",
+      "example": "Перечень давальческих материалов",
+      "required_in": [
+        "01_podryad_b2b.md"
+      ]
+    },
+    {
+      "key": "appendix_number",
+      "label": "Номер приложения",
+      "type": "string",
+      "group": "doc",
+      "example": "1",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "attachment_list",
+      "label": "Перечень приложений к письму",
+      "type": "text",
+      "group": "doc",
+      "example": "расчёт, фото",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "claim_demand_1",
+      "label": "Требование претензии 1",
+      "type": "text",
+      "group": "claim",
+      "example": "оплатить задолженность …",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "claim_demand_2",
+      "label": "Требование претензии 2",
+      "type": "text",
+      "group": "claim",
+      "example": "уплатить неустойку …",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "claim_demand_3",
+      "label": "Требование претензии 3",
+      "type": "text",
+      "group": "claim",
+      "example": "сообщить о принятом решении",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "claim_response_days",
+      "label": "Срок ответа на претензию, дней",
+      "type": "number",
+      "group": "terms",
+      "example": "10",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "company_bank_name",
+      "label": "Сторона 1: банк",
+      "type": "string",
+      "group": "company",
+      "example": "наименование банка",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "company_bik",
+      "label": "Сторона 1: БИК",
+      "type": "string",
+      "group": "company",
+      "example": "040000000",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "company_email",
+      "label": "Сторона 1: e-mail для юридически значимых сообщений",
+      "type": "string",
+      "group": "company",
+      "example": "office@example.ru",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "company_full_name",
+      "label": "Сторона 1: полное наименование",
+      "type": "string",
+      "group": "company",
+      "example": "Общество с ограниченной ответственностью «Подрядчик»",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "company_inn",
+      "label": "Сторона 1: ИНН",
+      "type": "string",
+      "group": "company",
+      "example": "0000000000",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "11_dopsoglashenie.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "company_kpp",
+      "label": "Сторона 1: КПП (для ИП — прочерк)",
+      "type": "string",
+      "group": "company",
+      "example": "000000000",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "company_ks",
+      "label": "Сторона 1: корреспондентский счёт",
+      "type": "string",
+      "group": "company",
+      "example": "30101810000000000000",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "company_legal_address",
+      "label": "Сторона 1: юридический адрес",
+      "type": "string",
+      "group": "company",
+      "example": "адрес из ЕГРЮЛ/ЕГРИП",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "company_ogrn",
+      "label": "Сторона 1: ОГРН / ОГРНИП",
+      "type": "string",
+      "group": "company",
+      "example": "0000000000000",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "11_dopsoglashenie.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "company_phone",
+      "label": "Сторона 1: телефон",
+      "type": "string",
+      "group": "company",
+      "example": "+7 000 000-00-00",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "company_postal_address",
+      "label": "Сторона 1: почтовый адрес",
+      "type": "string",
+      "group": "company",
+      "example": "почтовый адрес",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "company_representative",
+      "label": "Сторона 1: уполномоченный представитель на объекте",
+      "type": "string",
+      "group": "company",
+      "example": "производитель работ Петров П.П., тел. …",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "company_rs",
+      "label": "Сторона 1: расчётный счёт",
+      "type": "string",
+      "group": "company",
+      "example": "40702810000000000000",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "company_short_name",
+      "label": "Сторона 1: краткое наименование",
+      "type": "string",
+      "group": "company",
+      "example": "ООО «Подрядчик»",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "company_signer_basis",
+      "label": "Сторона 1: основание полномочий подписанта",
+      "type": "string",
+      "group": "company",
+      "example": "Устава",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md"
+      ]
+    },
+    {
+      "key": "company_signer_fio",
+      "label": "Сторона 1: ФИО подписанта",
+      "type": "string",
+      "group": "company",
+      "example": "Иванов Иван Иванович",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "company_signer_position",
+      "label": "Сторона 1: должность подписанта",
+      "type": "string",
+      "group": "company",
+      "example": "Генеральный директор",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "company_sro_info",
+      "label": "Сторона 1: сведения о членстве в СРО",
+      "type": "string",
+      "group": "company",
+      "example": "член Ассоциации «…», рег. номер …",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "contract_end_date",
+      "label": "Дата окончания срока действия договора",
+      "type": "date",
+      "group": "doc",
+      "example": "31.12.2027",
+      "required_in": [
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "counterparty_bank_name",
+      "label": "Сторона 2: банк",
+      "type": "string",
+      "group": "counterparty",
+      "example": "наименование банка",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "counterparty_bik",
+      "label": "Сторона 2: БИК",
+      "type": "string",
+      "group": "counterparty",
+      "example": "040000000",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "counterparty_breach_description",
+      "label": "Описание неисполненных встречных обязанностей контрагента",
+      "type": "text",
+      "group": "counterparty",
+      "example": "не передан аванс, срок 05.02.2027",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "counterparty_email",
+      "label": "Сторона 2: e-mail",
+      "type": "string",
+      "group": "counterparty",
+      "example": "client@example.ru",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "counterparty_full_name",
+      "label": "Сторона 2 (ЮЛ/ИП): полное наименование",
+      "type": "string",
+      "group": "counterparty",
+      "example": "Общество с ограниченной ответственностью «Заказчик»",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "counterparty_inn",
+      "label": "Сторона 2: ИНН",
+      "type": "string",
+      "group": "counterparty",
+      "example": "0000000000",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "counterparty_kpp",
+      "label": "Сторона 2: КПП",
+      "type": "string",
+      "group": "counterparty",
+      "example": "000000000",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "counterparty_ks",
+      "label": "Сторона 2: корреспондентский счёт",
+      "type": "string",
+      "group": "counterparty",
+      "example": "30101810000000000000",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "counterparty_legal_address",
+      "label": "Сторона 2: юридический адрес",
+      "type": "string",
+      "group": "counterparty",
+      "example": "адрес из ЕГРЮЛ/ЕГРИП",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "counterparty_name",
+      "label": "Сторона 2 в приложениях/актах/письмах: наименование или ФИО (ЮЛ, ИП или физлицо)",
+      "type": "string",
+      "group": "counterparty",
+      "example": "ООО «Заказчик» / Иванов Иван Иванович",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "counterparty_ogrn",
+      "label": "Сторона 2: ОГРН / ОГРНИП",
+      "type": "string",
+      "group": "counterparty",
+      "example": "0000000000000",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "counterparty_phone",
+      "label": "Сторона 2: телефон",
+      "type": "string",
+      "group": "counterparty",
+      "example": "+7 000 000-00-00",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "counterparty_postal_address",
+      "label": "Сторона 2: почтовый адрес",
+      "type": "string",
+      "group": "counterparty",
+      "example": "почтовый адрес",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "counterparty_representative",
+      "label": "Сторона 2: уполномоченный представитель",
+      "type": "string",
+      "group": "counterparty",
+      "example": "инженер технадзора …",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "counterparty_rs",
+      "label": "Сторона 2: расчётный счёт",
+      "type": "string",
+      "group": "counterparty",
+      "example": "40702810000000000000",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "counterparty_short_name",
+      "label": "Сторона 2 (ЮЛ/ИП): краткое наименование",
+      "type": "string",
+      "group": "counterparty",
+      "example": "ООО «Заказчик»",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "counterparty_signer_basis",
+      "label": "Сторона 2: основание полномочий подписанта",
+      "type": "string",
+      "group": "counterparty",
+      "example": "Устава",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "counterparty_signer_fio",
+      "label": "Сторона 2: ФИО подписанта (для физлица — ФИО)",
+      "type": "string",
+      "group": "counterparty",
+      "example": "Сидоров Сидор Сидорович",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "counterparty_signer_position",
+      "label": "Сторона 2: должность подписанта",
+      "type": "string",
+      "group": "counterparty",
+      "example": "Директор",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "counterparty_sro_info",
+      "label": "Сторона 2: сведения о членстве в СРО",
+      "type": "string",
+      "group": "counterparty",
+      "example": "не требуется / член СРО …",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "court_name",
+      "label": "Суд для разрешения споров (B2B)",
+      "type": "string",
+      "group": "terms",
+      "example": "Арбитражный суд … края",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "cure_deadline",
+      "label": "Срок исполнения требования",
+      "type": "date",
+      "group": "claim",
+      "example": "15.05.2027",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "customer_materials_list",
+      "label": "Материалы, предоставляемые заказчиком (ГПХ)",
+      "type": "text",
+      "group": "terms",
+      "example": "перечень или «не предоставляются»",
+      "required_in": [
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "customer_payment_delay_days",
+      "label": "Просрочка оплаты, дающая право отказаться от договора, дней",
+      "type": "number",
+      "group": "terms",
+      "example": "30",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "customer_permits_list",
+      "label": "Разрешения и согласования, получаемые заказчиком",
+      "type": "text",
+      "group": "object",
+      "example": "разрешение на строительство …",
+      "required_in": [
+        "01_podryad_b2b.md"
+      ]
+    },
+    {
+      "key": "customer_property_list",
+      "label": "Имущество заказчика, остающееся на объекте",
+      "type": "text",
+      "group": "object",
+      "example": "перечень",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "customer_tools_list",
+      "label": "Инструмент, передаваемый заказчиком (ГПХ)",
+      "type": "text",
+      "group": "terms",
+      "example": "перечень или «не передаётся»",
+      "required_in": [
+        "06_gph_fizlico.md"
+      ]
+    },
+    {
+      "key": "deadline_compliance",
+      "label": "Соблюдение срока выполнения работ",
+      "type": "string",
+      "group": "terms",
+      "example": "в срок",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "debt_amount",
+      "label": "Сумма задолженности, руб.",
+      "type": "money",
+      "group": "claim",
+      "example": "300 000,00",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "debt_amount_words",
+      "label": "Сумма задолженности прописью",
+      "type": "string",
+      "group": "claim",
+      "example": "Триста тысяч",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "defect_costs",
+      "label": "Расходы на устранение недостатков, руб.",
+      "type": "money",
+      "group": "claim",
+      "example": "40 000,00",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "defect_inspection_days",
+      "label": "Срок совместного осмотра недостатков, рабочих дней",
+      "type": "number",
+      "group": "terms",
+      "example": "5",
+      "required_in": [
+        "01_podryad_b2b.md"
+      ]
+    },
+    {
+      "key": "defects_cure_days",
+      "label": "Срок устранения недостатков, рабочих дней",
+      "type": "number",
+      "group": "terms",
+      "example": "10",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "defects_description",
+      "label": "Описание недостатков",
+      "type": "text",
+      "group": "claim",
+      "example": "протечки кровли",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "delay_days",
+      "label": "Просрочка, дней",
+      "type": "number",
+      "group": "terms",
+      "example": "12",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "delivery_address",
+      "label": "Адрес доставки",
+      "type": "string",
+      "group": "supply",
+      "example": "адрес объекта",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "delivery_basis",
+      "label": "Базис поставки",
+      "type": "string",
+      "group": "supply",
+      "example": "доставка на объект",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "delivery_confirmation",
+      "label": "Отметка о вручении/направлении уведомления",
+      "type": "string",
+      "group": "terms",
+      "example": "получено 16.03.2027, подпись",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "delivery_cost_clause",
+      "label": "Стоимость доставки/трала",
+      "type": "text",
+      "group": "machinery",
+      "example": "включена в ставку",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "delivery_days",
+      "label": "Срок поставки, рабочих дней",
+      "type": "number",
+      "group": "supply",
+      "example": "7",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "delivery_party",
+      "label": "Кто доставляет технику",
+      "type": "string",
+      "group": "machinery",
+      "example": "Арендодателем",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "delivery_start_event",
+      "label": "Событие начала срока поставки",
+      "type": "string",
+      "group": "supply",
+      "example": "оплаты счёта",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "design_docs_list",
+      "label": "Согласованный образец/эскиз/проект (B2C)",
+      "type": "text",
+      "group": "object",
+      "example": "дизайн-проект от 01.02.2027",
+      "required_in": [
+        "02_podryad_b2c.md"
+      ]
+    },
+    {
+      "key": "discovery_date",
+      "label": "Дата обнаружения обстоятельств/недостатков",
+      "type": "date",
+      "group": "terms",
+      "example": "15.03.2027",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "doc_city",
+      "label": "Место составления (город)",
+      "type": "string",
+      "group": "doc",
+      "example": "Ставрополь",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "doc_date",
+      "label": "Дата документа",
+      "type": "date",
+      "group": "doc",
+      "example": "01.02.2027",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "doc_item_code",
+      "label": "Перечень документации: шифр/номер",
+      "type": "string",
+      "group": "object",
+      "example": "12-АР",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "doc_item_copies",
+      "label": "Перечень документации: листов/экземпляров",
+      "type": "string",
+      "group": "object",
+      "example": "1 экз.",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "doc_item_format",
+      "label": "Перечень документации: формат",
+      "type": "string",
+      "group": "object",
+      "example": "бумажный",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "doc_item_name",
+      "label": "Перечень документации: наименование",
+      "type": "string",
+      "group": "object",
+      "example": "Рабочая документация",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "doc_number",
+      "label": "Номер документа",
+      "type": "string",
+      "group": "doc",
+      "example": "15/2027",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "documents_priority",
+      "label": "Приоритет документов при расхождениях",
+      "type": "text",
+      "group": "object",
+      "example": "договор, затем ТЗ, затем ведомость",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "downtime_costs",
+      "label": "Расходы, связанные с простоем, руб.",
+      "type": "money",
+      "group": "finance",
+      "example": "45 000,00",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "downtime_fixation",
+      "label": "Способ фиксации простоя",
+      "type": "text",
+      "group": "terms",
+      "example": "акт о простое от 15.03.2027",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "downtime_rate_percent",
+      "label": "Оплата простоя по вине арендатора, % от ставки",
+      "type": "percent",
+      "group": "machinery",
+      "example": "50",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "edo_operator",
+      "label": "Оператор ЭДО",
+      "type": "string",
+      "group": "terms",
+      "example": "наименование оператора",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "evidence_list",
+      "label": "Подтверждающие доказательства",
+      "type": "text",
+      "group": "terms",
+      "example": "фото, запись в журнале работ",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "executive_docs_list",
+      "label": "Состав исполнительной документации",
+      "type": "text",
+      "group": "object",
+      "example": "АОСР, исполнительные схемы, паспорта, сертификаты",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "extension_days",
+      "label": "Продление сроков, дней",
+      "type": "number",
+      "group": "terms",
+      "example": "10",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "extension_reason",
+      "label": "Причины продления сроков",
+      "type": "text",
+      "group": "terms",
+      "example": "дополнительные работы",
+      "required_in": [
+        "11_dopsoglashenie.md"
+      ]
+    },
+    {
+      "key": "force_majeure_max_days",
+      "label": "Срок действия непреодолимой силы для отказа от договора, дней",
+      "type": "number",
+      "group": "terms",
+      "example": "60",
+      "required_in": [
+        "01_podryad_b2b.md"
+      ]
+    },
+    {
+      "key": "force_majeure_notice_days",
+      "label": "Срок уведомления о непреодолимой силе, рабочих дней",
+      "type": "number",
+      "group": "terms",
+      "example": "5",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "fuel_supply_party",
+      "label": "Кто обеспечивает ГСМ",
+      "type": "string",
+      "group": "machinery",
+      "example": "Арендодатель",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "goods_amount",
+      "label": "Товар: сумма, руб.",
+      "type": "money",
+      "group": "supply",
+      "example": "25 000,00",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "goods_name",
+      "label": "Товар: наименование",
+      "type": "string",
+      "group": "supply",
+      "example": "Смесь сухая",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "goods_price",
+      "label": "Товар: цена за единицу, руб.",
+      "type": "money",
+      "group": "supply",
+      "example": "25,00",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "goods_quantity",
+      "label": "Товар: количество",
+      "type": "number",
+      "group": "supply",
+      "example": "1000",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "goods_spec",
+      "label": "Товар: марка/ГОСТ/ТУ",
+      "type": "string",
+      "group": "supply",
+      "example": "ГОСТ …",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "goods_unit",
+      "label": "Товар: единица измерения",
+      "type": "string",
+      "group": "supply",
+      "example": "кг",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "hidden_defect_notice_days",
+      "label": "Срок уведомления о скрытых недостатках товара, рабочих дней",
+      "type": "number",
+      "group": "supply",
+      "example": "3",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "hidden_works_notice_hours",
+      "label": "Срок уведомления о скрытых работах, часов",
+      "type": "number",
+      "group": "terms",
+      "example": "24",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "hidden_works_objection_days",
+      "label": "Срок возражений на односторонний АОСР, рабочих дней",
+      "type": "number",
+      "group": "terms",
+      "example": "3",
+      "required_in": [
+        "01_podryad_b2b.md"
+      ]
+    },
+    {
+      "key": "injury_contributions_clause",
+      "label": "Взносы на травматизм по ГПХ",
+      "type": "text",
+      "group": "terms",
+      "example": "не начисляются, так как Договор не предусматривает их уплату",
+      "required_in": [
+        "06_gph_fizlico.md"
+      ]
+    },
+    {
+      "key": "inspection_act_date",
+      "label": "Дата акта осмотра недостатков",
+      "type": "date",
+      "group": "claim",
+      "example": "20.04.2027",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "inspection_participants",
+      "label": "Участники осмотра при передаче площадки",
+      "type": "string",
+      "group": "object",
+      "example": "ФИО, должности",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "insurance_clause",
+      "label": "Страхование техники",
+      "type": "text",
+      "group": "machinery",
+      "example": "осуществляется Арендодателем",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "interest_395_amount",
+      "label": "Проценты по ст. 395 ГК РФ, руб.",
+      "type": "money",
+      "group": "claim",
+      "example": "4 800,00",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "ks2_date",
+      "label": "Дата КС-2",
+      "type": "date",
+      "group": "doc",
+      "example": "31.03.2027",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "ks2_number",
+      "label": "Номер КС-2",
+      "type": "string",
+      "group": "doc",
+      "example": "1",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "ks3_date",
+      "label": "Дата КС-3",
+      "type": "date",
+      "group": "doc",
+      "example": "31.03.2027",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "ks3_number",
+      "label": "Номер КС-3",
+      "type": "string",
+      "group": "doc",
+      "example": "1",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "lease_term_description",
+      "label": "Срок аренды",
+      "type": "string",
+      "group": "machinery",
+      "example": "с 10.02.2027 по 10.03.2027",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "liability_cap_percent",
+      "label": "Предел совокупной ответственности, % от цены",
+      "type": "percent",
+      "group": "terms",
+      "example": "20",
+      "required_in": [
+        "01_podryad_b2b.md"
+      ]
+    },
+    {
+      "key": "loading_norm_hours",
+      "label": "Нормативное время погрузки/разгрузки, часов",
+      "type": "number",
+      "group": "supply",
+      "example": "3",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "machine_arrival_datetime",
+      "label": "Дата и время подачи техники",
+      "type": "string",
+      "group": "machinery",
+      "example": "10.02.2027 08:00",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "machine_attachments",
+      "label": "Техника: навесное оборудование",
+      "type": "string",
+      "group": "machinery",
+      "example": "гидромолот",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "machine_model",
+      "label": "Техника: марка, модель",
+      "type": "string",
+      "group": "machinery",
+      "example": "модель",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "machine_name",
+      "label": "Техника: наименование",
+      "type": "string",
+      "group": "machinery",
+      "example": "Экскаватор-погрузчик",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "machine_rate",
+      "label": "Ставка аренды, руб.",
+      "type": "money",
+      "group": "machinery",
+      "example": "2 500,00",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "machine_reg_number",
+      "label": "Техника: государственный регистрационный знак",
+      "type": "string",
+      "group": "machinery",
+      "example": "0000 АА 00",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "materials_requirements",
+      "label": "Требования к материалам (ТЗ)",
+      "type": "text",
+      "group": "object",
+      "example": "текст требований",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "materials_supply_mode",
+      "label": "Кто обеспечивает материалами",
+      "type": "string",
+      "group": "terms",
+      "example": "Подрядчиком",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "minimum_order_hours",
+      "label": "Минимальный оплачиваемый объём",
+      "type": "number",
+      "group": "machinery",
+      "example": "4",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "new_end_date",
+      "label": "Новый срок окончания работ",
+      "type": "date",
+      "group": "terms",
+      "example": "20.05.2027",
+      "required_in": [
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "new_total_price",
+      "label": "Цена договора после изменения, руб.",
+      "type": "money",
+      "group": "finance",
+      "example": "1 650 000,00",
+      "required_in": [
+        "11_dopsoglashenie.md"
+      ]
+    },
+    {
+      "key": "new_total_price_words",
+      "label": "Новая цена прописью",
+      "type": "string",
+      "group": "finance",
+      "example": "Один миллион шестьсот пятьдесят тысяч",
+      "required_in": [
+        "11_dopsoglashenie.md"
+      ]
+    },
+    {
+      "key": "npd_receipt_date",
+      "label": "Дата чека НПД",
+      "type": "date",
+      "group": "doc",
+      "example": "05.04.2027",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "npd_receipt_number",
+      "label": "Номер чека НПД",
+      "type": "string",
+      "group": "doc",
+      "example": "2000abcd",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "object_address",
+      "label": "Адрес объекта",
+      "type": "string",
+      "group": "object",
+      "example": "адрес объекта",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "object_cadastral_number",
+      "label": "Кадастровый номер объекта / участка",
+      "type": "string",
+      "group": "object",
+      "example": "00:00:0000000:000",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "object_name",
+      "label": "Наименование объекта",
+      "type": "string",
+      "group": "object",
+      "example": "Жилой дом",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "obligation_due_date",
+      "label": "Срок исполнения обязанности по договору",
+      "type": "date",
+      "group": "terms",
+      "example": "05.02.2027",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "obstacle_description",
+      "label": "Описание препятствий (ст. 716 ГК РФ)",
+      "type": "text",
+      "group": "terms",
+      "example": "описание",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "old_end_date",
+      "label": "Срок окончания работ до изменения",
+      "type": "date",
+      "group": "terms",
+      "example": "30.04.2027",
+      "required_in": [
+        "11_dopsoglashenie.md"
+      ]
+    },
+    {
+      "key": "old_total_price",
+      "label": "Цена договора до изменения, руб.",
+      "type": "money",
+      "group": "finance",
+      "example": "1 500 000,00",
+      "required_in": [
+        "11_dopsoglashenie.md"
+      ]
+    },
+    {
+      "key": "operator_info",
+      "label": "Машинист и реквизиты удостоверения",
+      "type": "string",
+      "group": "machinery",
+      "example": "ФИО, удостоверение № …",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "order_confirm_hours",
+      "label": "Срок подтверждения заявки, часов",
+      "type": "number",
+      "group": "machinery",
+      "example": "4",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "order_date",
+      "label": "Дата заявки на технику",
+      "type": "date",
+      "group": "machinery",
+      "example": "05.02.2027",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "order_notice_hours",
+      "label": "Срок подачи заявки, часов",
+      "type": "number",
+      "group": "machinery",
+      "example": "24",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "order_number",
+      "label": "Номер заявки на технику",
+      "type": "string",
+      "group": "machinery",
+      "example": "1",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "other_amendments",
+      "label": "Иные изменения договора",
+      "type": "text",
+      "group": "terms",
+      "example": "нет",
+      "required_in": [
+        "11_dopsoglashenie.md"
+      ]
+    },
+    {
+      "key": "other_connection_point",
+      "label": "Точка подключения иного ресурса",
+      "type": "string",
+      "group": "object",
+      "example": "колодец К-1",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "other_connection_specs",
+      "label": "Характеристики иного ресурса",
+      "type": "string",
+      "group": "object",
+      "example": "—",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "other_deductions",
+      "label": "Иные удержания по акту",
+      "type": "text",
+      "group": "finance",
+      "example": "нет",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "other_meter_reading",
+      "label": "Показания прибора учёта иного ресурса",
+      "type": "string",
+      "group": "object",
+      "example": "—",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "other_utility_name",
+      "label": "Иной ресурс",
+      "type": "string",
+      "group": "object",
+      "example": "канализация",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "paid_amount",
+      "label": "Частично оплачено, руб.",
+      "type": "money",
+      "group": "claim",
+      "example": "0,00",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "parent_contract_date",
+      "label": "Дата основного (родительского) договора",
+      "type": "date",
+      "group": "doc",
+      "example": "01.02.2027",
+      "required_in": [
+        "03_subpodryad.md",
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "parent_contract_number",
+      "label": "Номер основного (родительского) договора",
+      "type": "string",
+      "group": "doc",
+      "example": "15/2027",
+      "required_in": [
+        "03_subpodryad.md",
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "parent_contract_requirements",
+      "label": "Требования основного договора, обязательные для субподрядчика",
+      "type": "text",
+      "group": "doc",
+      "example": "требования к качеству, сроки передачи ИД, гарантийный срок",
+      "required_in": [
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "party1_role",
+      "label": "Роль стороны 1 (наша компания) в документе",
+      "type": "string",
+      "group": "doc",
+      "example": "Подрядчик",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md"
+      ]
+    },
+    {
+      "key": "party2_role",
+      "label": "Роль стороны 2 (контрагента) в документе",
+      "type": "string",
+      "group": "doc",
+      "example": "Заказчик",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md"
+      ]
+    },
+    {
+      "key": "payable_amount",
+      "label": "Сумма к оплате по акту, руб.",
+      "type": "money",
+      "group": "finance",
+      "example": "300 000,00",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "payment_days",
+      "label": "Срок оплаты, рабочих дней",
+      "type": "number",
+      "group": "finance",
+      "example": "10",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "penalty_amount",
+      "label": "Сумма неустойки, руб.",
+      "type": "money",
+      "group": "claim",
+      "example": "5 100,00",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "penalty_cap_percent",
+      "label": "Предел неустойки, %",
+      "type": "percent",
+      "group": "terms",
+      "example": "10",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "penalty_clause_number",
+      "label": "Пункт договора о неустойке",
+      "type": "string",
+      "group": "claim",
+      "example": "10.2",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "penalty_period_end",
+      "label": "Конец периода неустойки",
+      "type": "date",
+      "group": "claim",
+      "example": "27.04.2027",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "penalty_period_start",
+      "label": "Начало периода неустойки",
+      "type": "date",
+      "group": "claim",
+      "example": "11.04.2027",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "penalty_rate_percent",
+      "label": "Ставка неустойки, % в день",
+      "type": "percent",
+      "group": "terms",
+      "example": "0,1",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "person_bank_name",
+      "label": "Физлицо: банк",
+      "type": "string",
+      "group": "person",
+      "example": "наименование банка",
+      "required_in": [
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_bik",
+      "label": "Физлицо: БИК банка",
+      "type": "string",
+      "group": "person",
+      "example": "040000000",
+      "required_in": [
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_birth_date",
+      "label": "Физлицо: дата рождения",
+      "type": "date",
+      "group": "person",
+      "example": "01.01.1980",
+      "required_in": [
+        "02_podryad_b2c.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_email",
+      "label": "Физлицо: e-mail",
+      "type": "string",
+      "group": "person",
+      "example": "person@example.ru",
+      "required_in": [
+        "02_podryad_b2c.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_fio",
+      "label": "Физлицо: ФИО",
+      "type": "string",
+      "group": "person",
+      "example": "Иванов Иван Иванович",
+      "required_in": [
+        "02_podryad_b2c.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_inn",
+      "label": "Физлицо: ИНН",
+      "type": "string",
+      "group": "person",
+      "example": "000000000000",
+      "required_in": [
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_ip_status",
+      "label": "Самозанятый: является ли ИП на НПД",
+      "type": "string",
+      "group": "person",
+      "example": "не является индивидуальным предпринимателем",
+      "required_in": [
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_ks",
+      "label": "Физлицо: корреспондентский счёт банка",
+      "type": "string",
+      "group": "person",
+      "example": "30101810000000000000",
+      "required_in": [
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_npd_cert_date",
+      "label": "Самозанятый: дата справки о постановке на учёт как плательщика НПД",
+      "type": "date",
+      "group": "person",
+      "example": "01.02.2027",
+      "required_in": [
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_passport_code",
+      "label": "Физлицо: код подразделения",
+      "type": "string",
+      "group": "person",
+      "example": "000-000",
+      "required_in": [
+        "02_podryad_b2c.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_passport_date",
+      "label": "Физлицо: дата выдачи паспорта",
+      "type": "date",
+      "group": "person",
+      "example": "01.01.2010",
+      "required_in": [
+        "02_podryad_b2c.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_passport_issued_by",
+      "label": "Физлицо: кем выдан паспорт",
+      "type": "string",
+      "group": "person",
+      "example": "наименование органа",
+      "required_in": [
+        "02_podryad_b2c.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_passport_number",
+      "label": "Физлицо: номер паспорта",
+      "type": "string",
+      "group": "person",
+      "example": "000000",
+      "required_in": [
+        "02_podryad_b2c.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_passport_series",
+      "label": "Физлицо: серия паспорта",
+      "type": "string",
+      "group": "person",
+      "example": "0000",
+      "required_in": [
+        "02_podryad_b2c.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_phone",
+      "label": "Физлицо: телефон",
+      "type": "string",
+      "group": "person",
+      "example": "+7 000 000-00-00",
+      "required_in": [
+        "02_podryad_b2c.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_reg_address",
+      "label": "Физлицо: адрес регистрации",
+      "type": "string",
+      "group": "person",
+      "example": "адрес регистрации",
+      "required_in": [
+        "02_podryad_b2c.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_rs",
+      "label": "Физлицо: счёт",
+      "type": "string",
+      "group": "person",
+      "example": "40817810000000000000",
+      "required_in": [
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "person_snils",
+      "label": "Физлицо: СНИЛС",
+      "type": "string",
+      "group": "person",
+      "example": "000-000-000 00",
+      "required_in": [
+        "06_gph_fizlico.md"
+      ]
+    },
+    {
+      "key": "photo_count",
+      "label": "Количество фотографий/видеофайлов",
+      "type": "number",
+      "group": "object",
+      "example": "24",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "photo_fixation_date",
+      "label": "Дата фотофиксации",
+      "type": "date",
+      "group": "object",
+      "example": "08.02.2027",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "pickup_address",
+      "label": "Адрес склада для самовывоза",
+      "type": "string",
+      "group": "supply",
+      "example": "адрес склада поставщика",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "planned_work_volume",
+      "label": "Планируемый объём работы техники",
+      "type": "number",
+      "group": "machinery",
+      "example": "16",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "power_connection_point",
+      "label": "Точка подключения электроснабжения",
+      "type": "string",
+      "group": "object",
+      "example": "ВРУ, щит № 1",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "power_connection_specs",
+      "label": "Характеристики электроснабжения",
+      "type": "string",
+      "group": "object",
+      "example": "380 В, 15 кВт",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "power_meter_reading",
+      "label": "Показания электросчётчика",
+      "type": "string",
+      "group": "object",
+      "example": "012345",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "price_type",
+      "label": "Вид цены/сметы",
+      "type": "string",
+      "group": "finance",
+      "example": "твёрдой",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "project_docs_list",
+      "label": "Перечень проектной/рабочей документации",
+      "type": "text",
+      "group": "object",
+      "example": "рабочая документация, шифр …, листы …",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md",
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "quality_requirements",
+      "label": "Требования к качеству и нормативные документы",
+      "type": "text",
+      "group": "object",
+      "example": "СП …, ГОСТ …",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "rate_includes",
+      "label": "Что включено в ставку",
+      "type": "text",
+      "group": "machinery",
+      "example": "работа экипажа, ГСМ",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "rate_unit",
+      "label": "Единица ставки",
+      "type": "string",
+      "group": "machinery",
+      "example": "машино-час",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "receipt_correction_days",
+      "label": "Срок исправления чека НПД, рабочих дней",
+      "type": "number",
+      "group": "terms",
+      "example": "3",
+      "required_in": [
+        "07_gph_samozanyaty.md"
+      ]
+    },
+    {
+      "key": "refusal_note",
+      "label": "Отметка об отказе от подписания акта",
+      "type": "text",
+      "group": "terms",
+      "example": "Заказчик от подписания отказался, мотивированный отказ не представлен",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "remarks_cure_terms",
+      "label": "Срок устранения замечаний",
+      "type": "string",
+      "group": "terms",
+      "example": "до 20.03.2027",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "replacement_days",
+      "label": "Срок допоставки/замены, рабочих дней",
+      "type": "number",
+      "group": "supply",
+      "example": "5",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "replacement_hours",
+      "label": "Срок ремонта/замены техники, часов",
+      "type": "number",
+      "group": "machinery",
+      "example": "24",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "reporting_period",
+      "label": "Отчётный период расчётов за технику",
+      "type": "string",
+      "group": "machinery",
+      "example": "календарный месяц",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "resume_days",
+      "label": "Срок возобновления работ, рабочих дней",
+      "type": "number",
+      "group": "terms",
+      "example": "3",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "retention_amount",
+      "label": "Гарантийное удержание по акту, руб.",
+      "type": "money",
+      "group": "finance",
+      "example": "15 000,00",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "retention_clause",
+      "label": "Условие о гарантийном удержании (применяется / не применяется)",
+      "type": "text",
+      "group": "finance",
+      "example": "применяется",
+      "required_in": [
+        "01_podryad_b2b.md"
+      ]
+    },
+    {
+      "key": "retention_months",
+      "label": "Срок гарантийного удержания, месяцев",
+      "type": "number",
+      "group": "finance",
+      "example": "12",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "retention_percent",
+      "label": "Гарантийное удержание, %",
+      "type": "percent",
+      "group": "finance",
+      "example": "5",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "retention_return_days",
+      "label": "Срок возврата гарантийного удержания, рабочих дней",
+      "type": "number",
+      "group": "finance",
+      "example": "10",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "row_amount",
+      "label": "Строка таблицы: стоимость, руб.",
+      "type": "money",
+      "group": "object",
+      "example": "78 000,00",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "row_change_type",
+      "label": "Строка таблицы: исключить / добавить",
+      "type": "string",
+      "group": "object",
+      "example": "добавить",
+      "required_in": [
+        "11_dopsoglashenie.md"
+      ]
+    },
+    {
+      "key": "row_condition",
+      "label": "Строка таблицы: состояние/дефекты",
+      "type": "text",
+      "group": "object",
+      "example": "трещины в стяжке",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "row_materials_by",
+      "label": "Строка таблицы: кто предоставляет материалы",
+      "type": "string",
+      "group": "object",
+      "example": "Подрядчик",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "row_name",
+      "label": "Строка таблицы: наименование",
+      "type": "string",
+      "group": "object",
+      "example": "Устройство стяжки",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "row_note",
+      "label": "Строка таблицы: примечание",
+      "type": "string",
+      "group": "object",
+      "example": "фото 3–5",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "row_number",
+      "label": "Строка таблицы: номер",
+      "type": "number",
+      "group": "object",
+      "example": "1",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "row_price",
+      "label": "Строка таблицы: цена за единицу, руб.",
+      "type": "money",
+      "group": "object",
+      "example": "650,00",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "row_quantity",
+      "label": "Строка таблицы: количество/объём",
+      "type": "number",
+      "group": "object",
+      "example": "120",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "row_quantity_contract",
+      "label": "Строка таблицы: объём по договору",
+      "type": "number",
+      "group": "object",
+      "example": "150",
+      "required_in": [
+        "10_akt_priemki_rabot.md"
+      ]
+    },
+    {
+      "key": "row_reason",
+      "label": "Строка таблицы: причина дополнительных работ",
+      "type": "text",
+      "group": "object",
+      "example": "скрытый дефект основания",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "row_unit",
+      "label": "Строка таблицы: единица измерения",
+      "type": "string",
+      "group": "object",
+      "example": "м²",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "schedule_delay_critical_days",
+      "label": "Отставание от графика для отказа от договора, дней",
+      "type": "number",
+      "group": "terms",
+      "example": "15",
+      "required_in": [
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "schedule_delay_days",
+      "label": "Отставание от графика для плана мероприятий, дней",
+      "type": "number",
+      "group": "terms",
+      "example": "5",
+      "required_in": [
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "schedule_table",
+      "label": "Таблица графика (маркер для конструктора)",
+      "type": "table",
+      "group": "object",
+      "example": "таблица",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "section_total",
+      "label": "Итого по разделу сметы, руб.",
+      "type": "money",
+      "group": "finance",
+      "example": "500 000,00",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "setoff_hold_days",
+      "label": "Предельный срок приостановки оплаты спорной суммы, дней",
+      "type": "number",
+      "group": "terms",
+      "example": "30",
+      "required_in": [
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "shelf_life_percent",
+      "label": "Минимальный остаточный срок годности, %",
+      "type": "percent",
+      "group": "supply",
+      "example": "70",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "shift_hours",
+      "label": "Продолжительность смены, часов",
+      "type": "number",
+      "group": "machinery",
+      "example": "8",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "shipment_notice_hours",
+      "label": "Срок уведомления об отгрузке, часов",
+      "type": "number",
+      "group": "supply",
+      "example": "24",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "site_clear_days",
+      "label": "Срок освобождения площадки после окончания работ, рабочих дней",
+      "type": "number",
+      "group": "terms",
+      "example": "5",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "site_transfer_date",
+      "label": "Срок передачи строительной площадки/объекта",
+      "type": "date",
+      "group": "object",
+      "example": "08.02.2027",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "special_conditions",
+      "label": "Особые условия производства работ",
+      "type": "text",
+      "group": "object",
+      "example": "работы в действующем здании",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "specification_date",
+      "label": "Дата спецификации",
+      "type": "date",
+      "group": "supply",
+      "example": "01.02.2027",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "specification_number",
+      "label": "Номер спецификации",
+      "type": "string",
+      "group": "supply",
+      "example": "1",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "specification_total",
+      "label": "Итого по спецификации, руб.",
+      "type": "money",
+      "group": "supply",
+      "example": "250 000,00",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "stage_amount",
+      "label": "График: стоимость этапа, руб.",
+      "type": "money",
+      "group": "object",
+      "example": "200 000,00",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "stage_end_date",
+      "label": "График: окончание этапа",
+      "type": "date",
+      "group": "object",
+      "example": "20.02.2027",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "stage_name",
+      "label": "График: этап",
+      "type": "string",
+      "group": "object",
+      "example": "Демонтаж",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "stage_number",
+      "label": "График: номер этапа",
+      "type": "number",
+      "group": "object",
+      "example": "1",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "stage_result",
+      "label": "График: результат этапа / документ приёмки",
+      "type": "string",
+      "group": "object",
+      "example": "акт КС-2",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "stage_start_date",
+      "label": "График: начало этапа",
+      "type": "date",
+      "group": "object",
+      "example": "10.02.2027",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "storage_places",
+      "label": "Места складирования и размещения",
+      "type": "text",
+      "group": "object",
+      "example": "площадка у въезда",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "subcontracting_allowed",
+      "label": "Привлечение третьих лиц исполнителем по ГПХ",
+      "type": "string",
+      "group": "terms",
+      "example": "допускается / не допускается",
+      "required_in": [
+        "06_gph_fizlico.md"
+      ]
+    },
+    {
+      "key": "supplier_representative_arrival_hours",
+      "label": "Срок явки представителя поставщика, часов",
+      "type": "number",
+      "group": "supply",
+      "example": "24",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "supplier_representative_arrival_hours_remote",
+      "label": "Срок явки иногороднего поставщика, часов",
+      "type": "number",
+      "group": "supply",
+      "example": "72",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "supply_payment_terms",
+      "label": "Порядок оплаты поставки",
+      "type": "text",
+      "group": "supply",
+      "example": "100 % в течение 10 рабочих дней после приёмки",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "suspension_action",
+      "label": "Действие подрядчика: не приступает / приостанавливает",
+      "type": "string",
+      "group": "terms",
+      "example": "приостанавливает начатые работы",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "suspension_response_days",
+      "label": "Срок указаний заказчика при приостановке, рабочих дней",
+      "type": "number",
+      "group": "terms",
+      "example": "5",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "suspension_start_date",
+      "label": "Дата приостановки работ",
+      "type": "date",
+      "group": "terms",
+      "example": "15.03.2027",
+      "required_in": [
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    },
+    {
+      "key": "technical_docs_deadline",
+      "label": "Срок предоставления технической документации",
+      "type": "date",
+      "group": "object",
+      "example": "05.02.2027",
+      "required_in": [
+        "01_podryad_b2b.md"
+      ]
+    },
+    {
+      "key": "technical_docs_provider",
+      "label": "Кто предоставляет техническую документацию",
+      "type": "string",
+      "group": "object",
+      "example": "Заказчик",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "technical_docs_review_days",
+      "label": "Срок проверки технической документации, рабочих дней",
+      "type": "number",
+      "group": "terms",
+      "example": "5",
+      "required_in": [
+        "01_podryad_b2b.md"
+      ]
+    },
+    {
+      "key": "technical_requirements",
+      "label": "Требования к выполнению работ (ТЗ)",
+      "type": "text",
+      "group": "object",
+      "example": "текст требований",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "termination_notice_days",
+      "label": "Срок предупреждения об отказе от договора, дней",
+      "type": "number",
+      "group": "terms",
+      "example": "10",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "termination_reconciliation_days",
+      "label": "Срок сверки при прекращении договора, рабочих дней",
+      "type": "number",
+      "group": "terms",
+      "example": "10",
+      "required_in": [
+        "01_podryad_b2b.md"
+      ]
+    },
+    {
+      "key": "total_price",
+      "label": "Цена договора, руб.",
+      "type": "money",
+      "group": "finance",
+      "example": "1 500 000,00",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "total_price_words",
+      "label": "Цена договора прописью",
+      "type": "string",
+      "group": "finance",
+      "example": "Один миллион пятьсот тысяч",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "transfer_remarks",
+      "label": "Замечания передающей стороны",
+      "type": "text",
+      "group": "terms",
+      "example": "замечаний нет",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "transferred_property_list",
+      "label": "Переданные материалы, ключи, имущество",
+      "type": "text",
+      "group": "object",
+      "example": "ключи — 2 комплекта",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "unloading_party",
+      "label": "Кто разгружает товар",
+      "type": "string",
+      "group": "supply",
+      "example": "Покупателем",
+      "required_in": [
+        "04_postavka_materialov.md"
+      ]
+    },
+    {
+      "key": "utilities_paid_by",
+      "label": "Кто обеспечивает и оплачивает ресурсы",
+      "type": "string",
+      "group": "object",
+      "example": "Заказчик",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "vat_clause",
+      "label": "Оговорка об НДС",
+      "type": "text",
+      "group": "finance",
+      "example": "НДС не облагается в связи с применением УСН / в том числе НДС по ставке … %",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "05_arenda_spectehniki.md",
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md"
+      ]
+    },
+    {
+      "key": "warranty_end_date",
+      "label": "Дата окончания гарантийного срока",
+      "type": "date",
+      "group": "claim",
+      "example": "31.03.2030",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "warranty_months",
+      "label": "Гарантийный срок, месяцев",
+      "type": "number",
+      "group": "terms",
+      "example": "36",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "04_postavka_materialov.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "11_dopsoglashenie.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "water_connection_point",
+      "label": "Точка подключения водоснабжения",
+      "type": "string",
+      "group": "object",
+      "example": "ввод в здание",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "water_connection_specs",
+      "label": "Характеристики водоснабжения",
+      "type": "string",
+      "group": "object",
+      "example": "Ду 25",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "water_meter_reading",
+      "label": "Показания водосчётчика",
+      "type": "string",
+      "group": "object",
+      "example": "00123",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "weather_downtime_clause",
+      "label": "Порядок оплаты простоя по погоде",
+      "type": "text",
+      "group": "machinery",
+      "example": "не оплачивается",
+      "required_in": [
+        "05_arenda_spectehniki.md"
+      ]
+    },
+    {
+      "key": "weekly_report_day",
+      "label": "День еженедельного отчёта субподрядчика",
+      "type": "string",
+      "group": "terms",
+      "example": "понедельника",
+      "required_in": [
+        "03_subpodryad.md"
+      ]
+    },
+    {
+      "key": "work_description",
+      "label": "Описание работ (предмет)",
+      "type": "text",
+      "group": "object",
+      "example": "капитальный ремонт кровли",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "05_arenda_spectehniki.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "09_akt_peredachi_ploshadki.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "work_end_date",
+      "label": "Дата окончания работ",
+      "type": "date",
+      "group": "object",
+      "example": "30.04.2027",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "work_front_description",
+      "label": "Границы передаваемого фронта работ",
+      "type": "text",
+      "group": "object",
+      "example": "кровля в осях 1–5",
+      "required_in": [
+        "09_akt_peredachi_ploshadki.md"
+      ]
+    },
+    {
+      "key": "work_result_description",
+      "label": "Описание результата работ",
+      "type": "text",
+      "group": "object",
+      "example": "кровля площадью 300 м², принятая по акту",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "work_start_date",
+      "label": "Дата начала работ",
+      "type": "date",
+      "group": "object",
+      "example": "10.02.2027",
+      "required_in": [
+        "01_podryad_b2b.md",
+        "02_podryad_b2c.md",
+        "03_subpodryad.md",
+        "06_gph_fizlico.md",
+        "07_gph_samozanyaty.md",
+        "08_prilozhenie_tz_smeta_grafik.md"
+      ]
+    },
+    {
+      "key": "works_status",
+      "label": "Состояние работ при просрочке",
+      "type": "string",
+      "group": "claim",
+      "example": "не завершены",
+      "required_in": [
+        "13_pretenziya.md"
+      ]
+    },
+    {
+      "key": "works_table",
+      "label": "Таблица работ (маркер для конструктора: разворачивается в строки)",
+      "type": "table",
+      "group": "object",
+      "example": "таблица",
+      "required_in": [
+        "08_prilozhenie_tz_smeta_grafik.md",
+        "10_akt_priemki_rabot.md",
+        "11_dopsoglashenie.md",
+        "12_uvedomlenie_priostanovka_dopraboty.md"
+      ]
+    }
+  ]
+}

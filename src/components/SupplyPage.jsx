@@ -10,6 +10,7 @@ import SupplySuppliersPanel from './SupplySuppliersPanel';
 import SupplySupplierInvoicesPanel from './SupplySupplierInvoicesPanel';
 import { supplyRequestSourceBucket } from '../utils/supplyUtils';
 import MyParticipantTickets from '../features/participant-support/MyParticipantTickets';
+import LegalTemplateConstructor from '../features/legal-templates/LegalTemplateConstructor';
 
 export default function SupplyPage({
   onStandaloneReceipt,
@@ -501,6 +502,22 @@ export default function SupplyPage({
           rejectSupplierOffer={rejectSupplierOffer}
           withdrawSupplierOffer={withdrawSupplierOffer}
           onOpenSupplierLink={openSupplierLinkFromDiagnostics}
+        />
+      )}
+      {['директор', 'зам_директора', 'бухгалтер'].includes(role) && (
+        <LegalTemplateConstructor
+          API={API}
+          user={user}
+          projects={projects}
+          C={C}
+          card={card}
+          inp={inp}
+          btnO={btnO}
+          btnG={btnG}
+          btnB={btnB}
+          showPreview={showPreview}
+          uploadPhoto={uploadPhoto}
+          startOpen={false}
         />
       )}
     </div>

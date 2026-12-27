@@ -61,6 +61,7 @@ internal
 inventory
 inventory-items
 invite-codes
+legal-templates
 login
 logout
 marketing-publications

@@ -3259,6 +3259,21 @@ register_contracts_module(app, {
     "require_project_access": require_project_access,
 })
 
+try:
+    from backend.features.legal_templates.routes import register_legal_templates_module
+except ModuleNotFoundError:
+    from features.legal_templates.routes import register_legal_templates_module
+
+register_legal_templates_module(app, {
+    "get_db": get_db,
+    "get_current_user": get_current_user,
+    "resolve_work_company_context": _resolve_work_company_context,
+    "effective_company_actors": effective_company_actors,
+    "read_roles": ("директор", "зам_директора", "бухгалтер", "главный_инженер", "сметчик", "прораб"),
+    "write_roles": ("директор", "зам_директора", "бухгалтер", "главный_инженер", "сметчик", "прораб"),
+    "require_project_access": require_project_access,
+})
+
 
 
 

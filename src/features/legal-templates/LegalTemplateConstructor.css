@@ -1,0 +1,24 @@
+.legal-template-constructor { box-sizing: border-box; }
+.legal-template-constructor__header { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.legal-template-constructor__group { margin-top: 14px; }
+.legal-template-constructor__group h4, .legal-template-constructor__editor h4 { margin: 0 0 8px; }
+.legal-template-constructor__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.legal-template-constructor__card { text-align: left; border: 1px solid; border-radius: 10px; padding: 10px 12px; cursor: pointer; min-height: 72px; background: #fff; color: #111827; }
+.legal-template-constructor__card span { display: block; margin-top: 4px; font-size: 12px; opacity: 0.8; }
+.legal-template-constructor__card b, .legal-template-constructor__card span { color: inherit; }
+.legal-template-constructor__editor { margin-top: 16px; }
+.legal-template-constructor__hint { border: 1px solid; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+.legal-template-constructor__hint p { white-space: pre-wrap; margin: 8px 0 0; font-size: 13px; line-height: 1.45; }
+.legal-template-constructor__modules, .legal-template-constructor__fields { border: 1px solid rgba(148,163,184,.4); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; }
+.legal-template-constructor__modules label { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+.legal-template-constructor__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.legal-template-constructor__grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.legal-template-constructor__actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.legal-template-constructor__preview { border: 1px solid rgba(148,163,184,.4); border-radius: 10px; padding: 12px; overflow-x: auto; background: #fff; color: #111; }
+.legal-template-constructor__preview, .legal-template-constructor__preview * { color: #111; }
+html[data-theme="dark"] .legal-template-constructor__card { background: #1e293b; color: #e5e7eb; }
+html[data-theme="dark"] .legal-template-constructor__preview { background: #fff; color: #111; }
+@media (max-width: 720px) {
+  .legal-template-constructor__grid { grid-template-columns: 1fr; }
+  .legal-template-constructor__cards { grid-template-columns: 1fr; }
+}

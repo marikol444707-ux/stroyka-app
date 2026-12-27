@@ -333,6 +333,7 @@ export default function AccountingPage(props) {
           showPreview={showPreview}
           buildContractContent={buildContractContent}
           deleteContract={deleteContract}
+          user={user}
         />
       )}
 

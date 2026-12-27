@@ -868,6 +868,8 @@ export default function ProjectsPage({ ctx }) {
                       btnR={btnR}
                       createAiTask={createAiTask}
                       navigateTo={navigateTo}
+                      showPreview={showPreview}
+                      doPrint={doPrint}
                     />
                   )}
                   {activeProjectTab==='✉️ Переписка'&&(
