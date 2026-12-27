@@ -47,5 +47,6 @@ export function useCabinetNotices(items, destinations, openSection) {
       </button>
     );
   }
-  return {list, backToNotice, activeTarget};
+  const activeItem = activeTarget ? visible[origin.index] : null;
+  return {list, backToNotice, activeTarget, activeItem};
 }
