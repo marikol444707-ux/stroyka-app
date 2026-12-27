@@ -1,3 +1,4 @@
+import CrmDay from './CrmDay';
 import SubmitButton from '../../components/common/SubmitButton';
 import { checkedWrite } from '../../utils/checkedWrite';
 import React from 'react';
@@ -78,6 +79,7 @@ export default function CrmPage({
   setNewLead,
   setShowForm,
   showForm,
+  managerDay = false,
   isMobile = false,
   appendPhotos,
   uploadPhoto,
@@ -119,11 +121,6 @@ export default function CrmPage({
     return Boolean(value && value < today);
   }, [today]);
 
-  const isDueToday = React.useCallback((dateValue) => {
-    const value = String(dateValue || '').slice(0, 10);
-    return Boolean(value && value === today);
-  }, [today]);
-
   const reloadLeads = React.useCallback(async () => {
     if (!setLeads) return;
     const rows = await fetch(API + '/crm/lead-summaries').then(r => r.json()).catch(() => []);
@@ -155,7 +152,7 @@ export default function CrmPage({
 
   const startNew = () => {
     detailRequest.current += 1;
-    setShowForm(!showForm);
+    setShowForm(managerDay || !showForm);
     setEditingItem(null);
     setNewLead(EMPTY_LEAD);
     setDetails({ documents: [], tasks: [], stageHistory: [] });
@@ -389,6 +386,7 @@ export default function CrmPage({
     const lead = allLeads.find(item => String(item.id) === leadId);
     if (!lead) return undefined;
     takeRememberedCrmLead(storage);
+    setPossibleOrders(false);
     setEditingItem(lead);
     setNewLead({ ...EMPTY_LEAD, ...lead });
     setShowForm(true);
@@ -397,28 +395,46 @@ export default function CrmPage({
     return undefined;
   }, [allLeads, loadDetails, setEditingItem, setInviteResult, setNewLead, setShowForm, showForm]);
   const attentionForLead = React.useCallback((lead) => ({
-    overdue: isPastDue(lead.nextContactAt) || isPastDue(lead.nextTaskDueDate),
-    today: isCrmDueToday(lead, today) || isDueToday(lead.nextContactAt) || isDueToday(lead.nextTaskDueDate),
+    fresh: (lead.stage || 'Новый') === 'Новый',
+    overdue: (!managerDay || lead.stage !== 'Отказ') && (isPastDue(lead.nextContactAt) || isPastDue(lead.nextTaskDueDate)),
+    today: isCrmDueToday(lead, today),
     noResponsible: !String(lead.responsibleName || '').trim(),
     noDocuments: Number(lead.documentsCount || 0) === 0 && !['Отказ', 'Новый'].includes(lead.stage || ''),
     openTasks: Number(lead.openTasksCount || 0) > 0,
-  }), [isDueToday, isPastDue, today]);
+  }), [isPastDue, today, managerDay]);
 
-  const filteredLeads = React.useMemo(() => {
-    const query = filters.search.trim().toLowerCase();
+  React.useEffect(() => {
+    if (!managerDay && filters.attention === 'fresh') {
+      setFilters(current => ({...current, attention:''}));
+    }
+  }, [managerDay, filters.attention]);
+
+  const { search, leadType, source, responsibleName } = filters;
+  const matching = React.useMemo(() => {
+    const query = search.trim().toLowerCase();
     return allLeads.filter(lead => {
-      if (filters.leadType && lead.leadType !== filters.leadType) return false;
-      if (filters.source && (lead.source || '') !== filters.source) return false;
-      if (filters.responsibleName && (lead.responsibleName || '') !== filters.responsibleName) return false;
-      const attention = attentionForLead(lead);
-      if (filters.attention && !attention[filters.attention]) return false;
+      if (leadType && lead.leadType !== leadType) return false;
+      if (source && (lead.source || '') !== source) return false;
+      if (responsibleName && (lead.responsibleName || '') !== responsibleName) return false;
       if (!query) return true;
       return [
         lead.name, lead.phone, lead.email, lead.source, lead.address,
         lead.workType, lead.responsibleName, lead.notes, lead.stage,
       ].some(value => String(value || '').toLowerCase().includes(query));
     });
-  }, [allLeads, attentionForLead, filters]);
+  }, [allLeads, search, leadType, source, responsibleName]);
+
+  const filteredLeads = React.useMemo(() => filters.attention
+    ? matching.filter(lead => attentionForLead(lead)[filters.attention]) : matching,
+  [matching, filters.attention, attentionForLead]);
+  const counts = React.useMemo(() => {
+    const result = {fresh:0, today:0, overdue:0, openTasks:0};
+    if (managerDay) matching.forEach(lead => {
+      const flags = attentionForLead(lead);
+      Object.keys(result).forEach(key => { if (flags[key]) result[key] += 1; });
+    });
+    return result;
+  }, [matching, attentionForLead, managerDay]);
 
   const responsibleOptions = React.useMemo(
     () => [...new Set(allLeads.map(lead => lead.responsibleName).filter(Boolean))].sort(),
@@ -459,8 +475,11 @@ export default function CrmPage({
       if (!map.has(stage)) map.set(stage, []);
       map.get(stage).push(lead);
     });
+    if (managerDay && filters.attention) {
+      map.forEach((items, stage) => { if (!items.length) map.delete(stage); });
+    }
     return map;
-  }, [CRM_STAGES, filteredLeads]);
+  }, [CRM_STAGES, filteredLeads, managerDay, filters.attention]);
 
   const stageColor = (stage) => {
     if (stage === 'Отказ') return [C.danger, C.dangerLight, C.dangerBorder];
@@ -605,6 +624,14 @@ export default function CrmPage({
           </div>
         </div>
       )}
+      {managerDay ? (
+        <CrmDay summary={summary} counts={counts} attention={filters.attention} possibleOrders={possibleOrders}
+          onNew={() => { setPossibleOrders(false); startNew(); }}
+          onQueue={attention => {
+            setPossibleOrders(false);
+            setFilters(current => ({ ...current, attention }));
+          }}/>
+      ) : <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '18px' }}>
         <div>
           <h3 style={{ color: C.text, margin: 0, fontSize: compact ? '15px' : '16px', fontWeight: 800 }}>CRM — входящие заявки</h3>
@@ -616,13 +643,14 @@ export default function CrmPage({
       </div>
 
       <CrmSummary C={C} card={card} compact={compact} summary={summary} />
+      </>}
       <PublicSiteLeadStats C={C} card={card} compact={compact} leads={publicSiteLeads} />
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         <button type="button" aria-pressed={!possibleOrders} onClick={() => setPossibleOrders(false)} style={btnG}>Обращения</button>
         <button type="button" aria-pressed={possibleOrders} onClick={() => setPossibleOrders(true)} style={btnG}>Возможные заказы</button>
-        <button type="button" onClick={() => setFilters(current => ({ ...current, attention: 'today' }))} style={btnG}>
+        {!managerDay && <button type="button" onClick={() => setFilters(current => ({ ...current, attention: 'today' }))} style={btnG}>
           Ждут ответа сегодня: {summary.today}
-        </button>
+        </button>}
       </div>
       {possibleOrders ? (
         <OpportunityCandidatesPanel API={API} C={C} compact={compact} />
@@ -633,6 +661,7 @@ export default function CrmPage({
         inp={inp}
         btnG={btnG}
         compact={compact}
+        managerDay={managerDay}
         filters={filters}
         setFilters={setFilters}
         leadTypes={LEAD_TYPES}
@@ -796,6 +825,7 @@ export default function CrmPage({
       )}
 
       <div role="region" aria-label="Колонки воронки CRM" style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : `repeat(${Math.max(grouped.size, 1)}, minmax(220px, 1fr))`, gap: '12px', overflowX: compact ? 'hidden' : 'auto', alignItems: 'start', paddingRight: compact ? 0 : 16, paddingBottom: 8 }}>
+        {managerDay && !grouped.size && <p style={{color:C.textSec}}>По выбранным условиям заявок нет</p>}
         {Array.from(grouped.entries()).map(([stage, items]) => {
           const [color, bg, border] = stageColor(stage);
           return (
@@ -933,7 +963,7 @@ function CrmSummary({ C, card, compact, summary }) {
   );
 }
 
-function CrmFilters({ C, inp, btnG, compact, filters, setFilters, leadTypes, responsibleOptions, sourceOptions = [] }) {
+function CrmFilters({ managerDay, C, inp, btnG, compact, filters, setFilters, leadTypes, responsibleOptions, sourceOptions = [] }) {
   const update = (patch) => setFilters(current => ({ ...current, ...patch }));
   const reset = () => setFilters({ search: '', leadType: '', responsibleName: '', attention: '', source: '' });
   return (
@@ -961,6 +991,7 @@ function CrmFilters({ C, inp, btnG, compact, filters, setFilters, leadTypes, res
       </select>
       <select value={filters.attention} onChange={event => update({ attention: event.target.value })} style={field(inp)}>
         <option value="">Все состояния</option>
+        {managerDay && <option value="fresh">Новые</option>}
         <option value="overdue">Просрочено</option>
         <option value="today">На сегодня</option>
         <option value="noResponsible">Без ответственного</option>
