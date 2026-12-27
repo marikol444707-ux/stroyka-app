@@ -1,4 +1,5 @@
 import { businessDate, useCompanyZone, companyStamp } from '../utils/moscowTime';
+import './customerDay.css';
 import SubmitButton from './common/SubmitButton';
 import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
@@ -17,24 +18,24 @@ import CustomerWarranty from '../features/customer-cabinet/CustomerWarranty';
 import CustomerHiddenActs from '../features/customer-cabinet/CustomerHiddenActs';
 import PreviewModal from './PreviewModal';
 import ImagePreviewModal from './ImagePreviewModal';
-import { Search, Eye, Check, X, Plus } from 'lucide-react';
+import { Search, Eye, Check, X, Plus, Building2, ChartNoAxesCombined, Camera, ClipboardCheck, ListChecks, Calculator, Files, Folder, Wallet, MessageSquare, ShieldCheck } from 'lucide-react';
 import { formatQuantity, formatRub } from '../utils/formatMoney';
 import { AccountAccessButton } from '../features/account/AccountProfileModal';
 import { API } from '../api';
 import { customerBudgetAmount, roundedContractTotal } from '../features/customer-cabinet/contractTotal';
 
 const CUSTOMER_WORK_LINKS = [
-  ['Объект', 'customer-object'],
-  ['Ход работ', 'customer-progress'],
-  ['Фото и журнал', 'customer-journal'],
-  ['АОСР', 'customer-acts'],
-  ['Согласования', 'customer-approvals'],
-  ['Смета', 'customer-estimate'],
-  ['КС-2 и КС-3', 'customer-statements'],
-  ['Документы', 'customer-documents'],
-  ['Расчёты', 'customer-settlement'],
-  ['Замечания', 'customer-remarks'],
-  ['Гарантия', 'customer-warranty'],
+  ['Объект', 'customer-object', Building2],
+  ['Ход работ', 'customer-progress', ChartNoAxesCombined],
+  ['Фото и журнал', 'customer-journal', Camera],
+  ['АОСР', 'customer-acts', ClipboardCheck],
+  ['Согласования', 'customer-approvals', ListChecks],
+  ['Смета', 'customer-estimate', Calculator],
+  ['КС-2 и КС-3', 'customer-statements', Files],
+  ['Документы', 'customer-documents', Folder],
+  ['Расчёты', 'customer-settlement', Wallet],
+  ['Замечания', 'customer-remarks', MessageSquare],
+  ['Гарантия', 'customer-warranty', ShieldCheck],
 ];
 
 function openWorkSection(id) {
@@ -53,8 +54,8 @@ export default function CustomerCabinetPage(props) {
     C,
     card,
     btnG,
-    btnB,
-    btnO,
+    btnB:secondary,
+    btnO:primary,
     btnGr,
     btnR,
     inp,
@@ -91,6 +92,14 @@ export default function CustomerCabinetPage(props) {
   } = props;
 
   const myProject = customerProject(projects, user);
+  const btnO = {...primary, background:'#006b51', color:'#fff', minHeight:44};
+  const btnB = {...secondary, background:'var(--c-info-light)', color:'var(--c-info)', border:'1px solid var(--c-info-border)', minHeight:44};
+  const stages = myProject ? (projectStages || []).filter(stage => customerProjectRecord(stage, myProject)) : [];
+  const completed = stages.filter(stage => stage.status === 'Завершён').length;
+  const approvalIssue = myProject && recordLoadIssue(customerRecordsLoadState, 'extraWorks', myProject, user);
+  const pending = !myProject || approvalIssue ? [] : (unexpectedWorksList || []).filter(
+    row => customerProjectRecord(row, myProject) && row.status === 'Ожидает согласования' && hasChangePrice(row)
+  );
   const progressData = useProgressData(myProject, user.id, workJournal);
   const confirmedJournal = progressData.journal;
   const progress = progressData.loading || progressData.error
@@ -101,6 +110,12 @@ export default function CustomerCabinetPage(props) {
     progress.source === 'manual' ? null : progress.plan);
   const progressUnavailable = progressData.loading ? 'Загрузка данных…'
     : progressData.error ? 'Данные временно недоступны.' : '';
+  const progressLabel = progress.source === 'loading' ? 'Загрузка данных'
+    : progress.source === 'error' ? 'Данные временно недоступны.'
+    : progress.source === 'conflict' ? 'Требуется уточнить активную смету'
+    : progress.source === 'unlinked' ? 'Есть работы без связи с активной сметой'
+    : !Number.isFinite(progress.percent) ? 'Нет данных для расчёта'
+    : progress.source === 'confirmed' ? 'По подтверждённым объёмам работ сметы' : 'Оценка подрядчика';
   const budgetLabel = budgetShown == null ? progressUnavailable || 'Бюджет не определён' : formatRub(budgetShown);
   let actRows = null;
   let actIssue = progressUnavailable || (myProject ? recordLoadIssue(customerRecordsLoadState, 'extraWorks', myProject, user) : 'Объект не выбран');
@@ -116,11 +131,11 @@ export default function CustomerCabinetPage(props) {
   });
 
   return (
-    <div className="safe-page" style={{ minHeight: '100vh', backgroundColor: C.bg, '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
+    <div className="safe-page customer-cabinet" style={{ minHeight: '100vh', backgroundColor: C.bg, '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
       <div style={{ maxWidth: '800px', margin: '0 auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap:'wrap', gap:10, overflowWrap:'anywhere', marginBottom: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <span style={{ fontSize: '28px' }}>🏠</span>
+            <Building2 aria-hidden="true" size={26}/>
             <div>
               <b style={{ color: C.text, fontSize: '18px', display: 'block' }}>Кабинет заказчика</b>
               <p style={{ color: C.textSec, margin: 0, fontSize: '13px' }}>{user.name}</p>
@@ -133,12 +148,32 @@ export default function CustomerCabinetPage(props) {
             </button>
           </div>
         </div>
-        <nav id="customer-menu" tabIndex={-1} aria-label="Меню" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,132px),1fr))', gap: '8px', marginBottom: '16px' }}>
-          {CUSTOMER_WORK_LINKS.map(([label, id]) => (
-            <button key={id} type="button" disabled={!myProject} aria-controls={myProject ? id : undefined}
-              onClick={() => openWorkSection(id)} style={{ ...btnG, minHeight: 44, minWidth: 0, overflowWrap: 'anywhere', whiteSpace: 'normal' }}>{label}</button>
-          ))}
-        </nav>
+        <section className="customer-day" aria-label="Ход строительства">
+          <h2>Ход строительства</h2>
+          {myProject && <div id="customer-object" tabIndex={-1}>
+            <div>
+              <b>{myProject.name}</b>
+              {myProject.status && <p>Статус: {myProject.status}</p>}
+              <p>{progressUnavailable || progressLabel}</p>
+            </div>
+            {Number.isFinite(progress.percent) && (
+              <div className="customer-meter" style={{'--progress':Math.min(100,Math.max(0,progress.percent)) + '%'}}
+                role="progressbar" aria-label="Готовность объекта" aria-valuenow={progress.percent}>
+                <strong>{progress.percent}%</strong>
+              </div>
+            )}
+          </div>}
+          <nav id="customer-menu" tabIndex={-1} aria-label="Меню">
+            {CUSTOMER_WORK_LINKS.map(([label, id, Icon]) => (
+              <button key={id} type="button" disabled={!myProject} aria-controls={myProject ? id : undefined}
+                style={{minHeight:44}} aria-label={label} onClick={() => openWorkSection(id)}>
+                <Icon size={19} aria-hidden="true"/><span>{label}</span>
+                {id === 'customer-approvals' && pending.length > 0 && <strong>{pending.length}</strong>}
+              </button>
+            ))}
+          </nav>
+          {pending.length > 0 && <p role="status">Изменения к смете на согласовании — {pending.length}</p>}
+        </section>
 
         {commands.error && <p role="alert" style={{ ...card, color: C.danger, padding: '12px' }}>{commands.error}</p>}
         {progressData.error && <p role="alert" style={{ ...card, color: C.danger, padding: '12px' }}>{progressData.error}</p>}
@@ -148,11 +183,6 @@ export default function CustomerCabinetPage(props) {
           </div>
         ) : (
           <div>
-            <div id="customer-object" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px', background: `linear-gradient(135deg,${C.accent},#5b6cf0)` }}>
-              <b style={{ color: 'white', fontSize: '20px', display: 'block' }}>{myProject.name}</b>
-              <p style={{ color: 'rgba(255,255,255,0.8)', margin: '4px 0 0', fontSize: '14px' }}>Статус: {myProject.status}</p>
-            </div>
-
             {(() => {
               const notifs = computeNotifications();
               if (notifs.length === 0) return null;
@@ -276,25 +306,10 @@ export default function CustomerCabinetPage(props) {
 
             <div className="grid-3-mobile-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '12px', marginBottom: '16px' }}>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
-                <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Прогресс</p>
-                <b style={{ color: C.accent, fontSize: '24px' }}>{progress.percent === null ? '—' : `${progress.percent}%`}</b>
-                <p style={{ color: C.textSec, fontSize: '11px' }}>
-                  {progress.source === 'confirmed' ? 'По подтверждённым объёмам работ сметы'
-                    : progress.source === 'unlinked' ? 'Есть работы без связи с активной сметой'
-                      : progress.source === 'loading' ? 'Загрузка данных'
-                        : progress.source === 'conflict' ? 'Требуется уточнить активную смету'
-                      : progress.percent === null ? 'Нет данных для расчёта' : 'Оценка подрядчика'}
-                </p>
-                <div style={{ backgroundColor: C.bgGray, borderRadius: '6px', height: '6px', marginTop: '8px' }}>
-                  <div
-                    style={{
-                      backgroundColor: C.accent,
-                      width: `${progress.percent ?? 0}%`,
-                      height: '100%',
-                      borderRadius: '6px',
-                    }}
-                  />
-                </div>
+                <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Прогресс по этапам</p>
+                <b style={{ color: C.accent, fontSize: '16px' }}>
+                  {stages.length ? 'Завершено ' + completed + ' из ' + stages.length : '—'}
+                </b>
               </div>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Бюджет</p>
@@ -308,8 +323,7 @@ export default function CustomerCabinetPage(props) {
 
             <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>📋 Этапы</b>
-              {projectStages
-                .filter((stage) => customerProjectRecord(stage, myProject))
+              {stages
                 .map((stage) => (
                   <div
                     key={stage.id}
@@ -324,7 +338,7 @@ export default function CustomerCabinetPage(props) {
                     <div>
                       <b style={{ fontSize: '13px', color: C.text }}>{stage.name}</b>
                       <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>
-                        {stage.startDate + ' — ' + stage.endDate}
+                        {[stage.startDate,stage.endDate].filter(Boolean).join(' — ') || 'Срок не указан'}
                       </p>
                     </div>
                     <span
@@ -350,7 +364,7 @@ export default function CustomerCabinetPage(props) {
                     </span>
                   </div>
                 ))}
-              {projectStages.filter((stage) => customerProjectRecord(stage, myProject)).length === 0 && (
+              {stages.length === 0 && (
                 <p style={{ color: C.textMuted, fontSize: '12px' }}>Этапы не добавлены</p>
               )}
             </div>
@@ -365,12 +379,7 @@ export default function CustomerCabinetPage(props) {
             <div id="customer-approvals" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>🆕 Изменения к смете</b>
               {(() => {
-                const issue = recordLoadIssue(customerRecordsLoadState, 'extraWorks', myProject, user);
-                if (issue) return <p role="status">{issue}</p>;
-                const pending = (unexpectedWorksList || []).filter(
-                  (row) => customerProjectRecord(row, myProject) && row.status === 'Ожидает согласования'
-                    && hasChangePrice(row)
-                );
+                if (approvalIssue) return <p role="status">{approvalIssue}</p>;
                 const approved = (unexpectedWorksList || []).filter(
                   (row) => customerProjectRecord(row, myProject)
                     && (isApprovedEstimateChangeStatus(row.status) || row.status === 'Отклонено')
@@ -410,14 +419,14 @@ export default function CustomerCabinetPage(props) {
                             </span>
                             <b style={{ fontSize: '13px', color: '#78350f' }}>{row.description}</b>
                             <p style={{ color: '#78350f', margin: '4px 0', fontSize: '12px' }}>
-                              {formatQuantity(row.quantity || 0) +
-                                ' ' +
-                                row.unit +
-                                (row.price > 0 ? ' · ' + formatRub(row.price) + '/' + row.unit : '') +
-                                (Number(row.total) !== 0 ? ' · итого ' + formatRub(row.total) : '')}
+                              {[
+                                row.quantity != null && [formatQuantity(row.quantity),row.unit].filter(Boolean).join(' '),
+                                row.price > 0 && formatRub(row.price) + (row.unit ? '/' + row.unit : ''),
+                                Number(row.total) !== 0 && Number.isFinite(Number(row.total)) && 'итого ' + formatRub(row.total),
+                              ].filter(Boolean).join(' · ')}
                             </p>
                             <p style={{ color: '#92400e', margin: '0 0 8px', fontSize: '11px' }}>
-                              {'Запросил: ' + row.addedBy + (row.reason ? ' · Причина: ' + row.reason : '')}
+                              {'Запросил: ' + (row.addedBy || 'не указано') + (row.reason ? ' · Причина: ' + row.reason : '')}
                             </p>
                             <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
                               <button
