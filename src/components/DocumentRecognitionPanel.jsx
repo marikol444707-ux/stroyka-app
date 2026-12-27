@@ -58,45 +58,63 @@ export default function DocumentRecognitionPanel({
 
   const extracted = result?.extracted || {};
   const visibleFields = FIELDS.filter(([key]) => extracted[key]);
-  const hasActions = result && (onApplyLead || onApplyProjectDocument || onCreateCrmDocument || onApplyExtracted || onCreateRecognizedDocument);
+  const hasActions = result && result.source !== 'empty' && !loading && (onApplyLead || onApplyProjectDocument || onCreateCrmDocument || onApplyExtracted || onCreateRecognizedDocument);
 
   const uploadDocument = async (file) => {
-    if (!file || !uploadPhoto) return;
+    if (!file || !uploadPhoto || loading) return;
     setLoading(true);
-    const url = await uploadPhoto(file, {
-      projectId,
-      projectName: projectName || currentFields?.name || 'Документы',
-      context,
-    });
-    setLoading(false);
-    if (url) setFileUrl(url);
+    setResult(null);
+    setFileUrl('');
+    try {
+      const url = await uploadPhoto(file, {
+        projectId, projectName: projectName || currentFields?.name || 'Документы', context,
+      });
+      if (url) setFileUrl(url);
+    } catch {
+      alert('Не удалось загрузить документ. Повторите загрузку.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const analyze = async () => {
+    if (loading) return;
     if (!fileUrl && !text.trim()) {
       alert('Загрузите файл или вставьте текст документа');
       return;
     }
     setLoading(true);
-    const res = await fetch(API + '/document-recognition/analyze', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        context,
-        entityType,
-        projectName,
-        fileUrl,
-        text,
-        currentFields,
-      }),
-    }).catch(() => null);
-    const data = await res?.json().catch(() => null);
-    setLoading(false);
-    if (!res?.ok || !data?.ok) {
-      alert(data?.detail || data?.error || 'Не удалось распознать документ');
-      return;
+    setResult(null);
+    try {
+      const res = await fetch(API + '/document-recognition/analyze', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({context, entityType, projectName, fileUrl, text, currentFields}),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        alert(data?.detail || data?.error || 'Не удалось распознать документ');
+        return;
+      }
+      setResult(data);
+    } catch {
+      alert('Не удалось получить результат распознавания. Повторите попытку.');
+    } finally {
+      setLoading(false);
     }
-    setResult(data);
+  };
+
+  const createOnce = async (handler, patch) => {
+    if (!handler || !Object.keys(patch).length) return;
+    setLoading(true);
+    setResult(null);
+    try {
+      await handler(patch, result);
+    } catch {
+      alert('Не удалось подтвердить создание. Проверьте список документов перед повтором.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const applyLead = () => {
@@ -111,7 +129,7 @@ export default function DocumentRecognitionPanel({
 
   const createCrmDocument = () => {
     const patch = cleanPatch(result?.suggestedCrmDocument);
-    if (Object.keys(patch).length && onCreateCrmDocument) onCreateCrmDocument(patch);
+    return createOnce(onCreateCrmDocument, patch);
   };
 
   const applyExtracted = () => {
@@ -120,7 +138,7 @@ export default function DocumentRecognitionPanel({
 
   const createRecognizedDocument = () => {
     const patch = cleanPatch(result?.suggestedCrmDocument || result?.suggestedProjectDocument);
-    if (Object.keys(patch).length && onCreateRecognizedDocument) onCreateRecognizedDocument(patch, result);
+    return createOnce(onCreateRecognizedDocument, patch);
   };
 
   return (
@@ -142,14 +160,14 @@ export default function DocumentRecognitionPanel({
       <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px', alignItems: 'center'}}>
         <label style={{...btnG, cursor: 'pointer', margin: 0}}>
           <Upload size={14}/>{fileUrl ? 'Файл загружен' : 'Загрузить документ'}
-          <input type="file" accept=".pdf,.doc,.docx,.txt,.rtf,image/*" style={{display: 'none'}} onChange={e => uploadDocument(e.target.files?.[0])}/>
+          <input disabled={loading} type="file" accept=".pdf,.doc,.docx,.txt,.rtf,image/*" style={{display: 'none'}} onChange={e => { uploadDocument(e.target.files?.[0]); e.target.value = ''; }}/>
         </label>
         {fileUrl && fileSrc && (
           <a href={fileSrc(fileUrl)} target="_blank" rel="noreferrer" style={{...btnB, textDecoration: 'none'}}>
             <FileText size={14}/>Открыть
           </a>
         )}
-        <button onClick={analyze} disabled={loading} style={btnO}>
+        <button type="button" onClick={analyze} disabled={loading} style={btnO}>
           <Wand2 size={14}/>{loading ? 'Распознаем...' : 'Распознать'}
         </button>
       </div>
@@ -157,7 +175,8 @@ export default function DocumentRecognitionPanel({
       <textarea
         placeholder="Если файл сканированный, вставьте сюда распознанный текст или текст договора/реквизитов"
         value={text}
-        onChange={e => setText(e.target.value)}
+        disabled={loading}
+        onChange={e => { setResult(null); setText(e.target.value); }}
         style={{...inp, marginTop: '10px', minHeight: '72px', resize: 'vertical'}}
       />
 
@@ -182,11 +201,11 @@ export default function DocumentRecognitionPanel({
 
       {hasActions && (
         <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px'}}>
-          {onApplyLead && <button onClick={applyLead} style={btnG}><Check size={14}/>Заполнить карточку</button>}
-          {onCreateCrmDocument && <button onClick={createCrmDocument} style={btnG}><FileText size={14}/>Добавить в документы CRM</button>}
-          {onApplyProjectDocument && <button onClick={applyProjectDocument} style={btnG}><Check size={14}/>Заполнить документ объекта</button>}
-          {onApplyExtracted && <button onClick={applyExtracted} style={btnG}><Check size={14}/>{applyExtractedLabel}</button>}
-          {onCreateRecognizedDocument && <button onClick={createRecognizedDocument} style={btnG}><FileText size={14}/>{createRecognizedDocumentLabel}</button>}
+          {onApplyLead && <button type="button" onClick={applyLead} style={btnG}><Check size={14}/>Заполнить карточку</button>}
+          {onCreateCrmDocument && <button type="button" onClick={createCrmDocument} style={btnG}><FileText size={14}/>Добавить в документы CRM</button>}
+          {onApplyProjectDocument && <button type="button" onClick={applyProjectDocument} style={btnG}><Check size={14}/>Заполнить документ объекта</button>}
+          {onApplyExtracted && <button type="button" onClick={applyExtracted} style={btnG}><Check size={14}/>{applyExtractedLabel}</button>}
+          {onCreateRecognizedDocument && <button type="button" onClick={createRecognizedDocument} style={btnG}><FileText size={14}/>{createRecognizedDocumentLabel}</button>}
         </div>
       )}
     </div>

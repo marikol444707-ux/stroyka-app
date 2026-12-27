@@ -169,3 +169,20 @@ class TenantFileRecognitionRouteTests(unittest.TestCase):
         client = TestClient(app)
         response = client.post("/company-requisites/parse", json={"text": "ИНН 2632012345"})
         self.assertEqual(response.status_code, 403)
+
+
+class ProjectDocumentTests(unittest.TestCase):
+    def test_suggests_supplier_instead_of_project_default(self):
+        from backend.features.document_recognition.routes import _build_project_document, _heuristic_extract
+        fields = _heuristic_extract("Заказчик: ООО Север\nПоставщик: ООО Восток\nСчёт № 12")
+        suggestion = _build_project_document(fields, "", {"counterparty": "ООО Север"})
+        self.assertEqual(suggestion["counterparty"], "ООО Восток")
+
+    def test_supplier_does_not_inherit_buyers_inn(self):
+        from backend.features.document_recognition.routes import _heuristic_extract
+        buyer = "Покупатель: ООО Север ИНН 2632012345"
+        seller = "Поставщик: ООО Восток ИНН 2632023456"
+        for text in [buyer + "\n" + seller, seller + "\n" + buyer]:
+            fields = _heuristic_extract(text)
+            self.assertEqual(fields["inn"], "2632023456")
+            self.assertEqual(fields["counterpartyName"], "ООО Восток")

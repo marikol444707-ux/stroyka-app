@@ -140,6 +140,7 @@ export default function ProjectDocumentsRegistryPanel({
   showPreview,
   doPrint,
 }) {
+  const [customerDefault, setCustomerDefault] = useState(false);
   const [docError, setDocError] = useState('');
   const [archiveView, setArchiveView] = useState(false);
   const [returnDraft, setReturnDraft] = useState(null);
@@ -362,6 +363,7 @@ export default function ProjectDocumentsRegistryPanel({
   };
 
   const createNextVersion = doc => {
+    setCustomerDefault(false);
     setNewProjectDoc({
       ...createProjectDocumentForm(),
       side: doc.side,
@@ -376,6 +378,7 @@ export default function ProjectDocumentsRegistryPanel({
   const toggleNewDocument = () => {
     const next=!showDocForm;
     if (next) {
+      setCustomerDefault(true);
       setNewProjectDoc({
         ...createProjectDocumentForm(),
         counterparty:projectCustomerName,
@@ -453,7 +456,7 @@ export default function ProjectDocumentsRegistryPanel({
             </select>
             <input placeholder="Номер" value={newProjectDoc.number} onChange={e => setNewProjectDoc({...newProjectDoc, number: e.target.value})} style={{...inp, marginBottom: 0}}/>
             <input type="date" value={newProjectDoc.docDate} onChange={e => setNewProjectDoc({...newProjectDoc, docDate: e.target.value})} style={{...inp, marginBottom: 0}}/>
-            <input placeholder="Контрагент (ФИО / организация)" value={newProjectDoc.counterparty} onChange={e => setNewProjectDoc({...newProjectDoc, counterparty: e.target.value})} style={{...inp, marginBottom: 0}}/>
+            <input placeholder="Контрагент (ФИО / организация)" value={newProjectDoc.counterparty} onChange={e => { setCustomerDefault(false); setNewProjectDoc({...newProjectDoc, counterparty: e.target.value}); }} style={{...inp, marginBottom: 0}}/>
             <select value={newProjectDoc.signStatus} onChange={e => setNewProjectDoc({...newProjectDoc, signStatus: e.target.value})} style={{...inp, marginBottom: 0}}>
               {SIGN_STATUSES.filter(t => t !== 'Подписан' || !isCustomerKsAct(newProjectDoc)).map(t => <option key={t}>{t}</option>)}
             </select>
@@ -518,6 +521,7 @@ export default function ProjectDocumentsRegistryPanel({
             {newProjectDoc.scanUrl && <a href={fileSrc(newProjectDoc.scanUrl)} target="_blank" rel="noreferrer" style={{fontSize: '12px', color: C.accent}}>посмотреть</a>}
           </div>
           <DocumentRecognitionPanel
+            key={[companyId, projectId, newProjectDoc.revisesDocumentId].join(':')}
             API={API}
             C={C}
             card={card}
@@ -531,11 +535,13 @@ export default function ProjectDocumentsRegistryPanel({
             projectName={projectName}
             context="project-contract-documents"
             entityType="project_document"
-            currentFields={newProjectDoc}
+            currentFields={customerDefault && newProjectDoc.counterparty === projectCustomerName
+              ? {...newProjectDoc, counterparty:''} : newProjectDoc}
             onApplyProjectDocument={patch => setNewProjectDoc(prev => {
               const next = {...prev};
               Object.entries(patch || {}).forEach(([key, value]) => {
-                if (next[key] === undefined || next[key] === null || next[key] === '') next[key] = value;
+                if (key === 'counterparty' && customerDefault && next[key] === projectCustomerName) next[key] = value;
+                else if (next[key] === undefined || next[key] === null || next[key] === '') next[key] = value;
               });
               return next;
             })}
