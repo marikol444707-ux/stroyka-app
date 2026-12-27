@@ -118,30 +118,36 @@ function StockCheckBlock({
       {supplyStockCheck && supplyStockCheck.error && <p style={{ color: C.danger, fontSize: '12px' }}>Ошибка: {supplyStockCheck.error}</p>}
       {supplyStockCheck && !supplyStockCheck.error && (
         <div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '8px', marginBottom: '10px' }}>
-            <div style={{ padding: '10px', backgroundColor: C.bg, borderRadius: '8px', border: '1.5px solid ' + C.border }}>
-              <p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 3px' }}>Нужно</p>
-              <b style={{ color: C.text, fontSize: '14px' }}>{supplyStockCheck.needed + ' ' + supplyStockCheck.unit}</b>
+          {supplyStockCheck.itemChecks?.map((item, index) => (
+            <div key={index} style={{overflowWrap:'anywhere'}}>
+              <b>{item.materialName} · {item.workPackage}</b>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '8px', marginBottom: '10px' }}>
+                <div style={{ padding: '10px', backgroundColor: C.bg, borderRadius: '8px', border: '1.5px solid ' + C.border }}>
+                  <p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 3px' }}>Нужно</p>
+                  <b style={{ color: C.text, fontSize: '14px' }}>{item.needed + ' ' + item.unit}</b>
+                </div>
+                <div style={{ padding: '10px', backgroundColor: item.available > 0 ? C.successLight : C.warningLight, borderRadius: '8px', border: '1.5px solid ' + (item.available > 0 ? C.successBorder : C.warningBorder) }}>
+                  <p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 3px' }}>Доступно</p>
+                  <b style={{ color: item.available > 0 ? C.success : C.warning, fontSize: '14px' }}>{Math.round(item.available * 100) / 100 + ' ' + item.unit}</b>
+                </div>
+                <div style={{ padding: '10px', backgroundColor: item.shortage > 0 ? C.dangerLight : C.successLight, borderRadius: '8px', border: '1.5px solid ' + (item.shortage > 0 ? C.dangerBorder : C.successBorder) }}>
+                  <p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 3px' }}>Дефицит</p>
+                  <b style={{ color: item.shortage > 0 ? C.danger : C.success, fontSize: '14px' }}>{Math.round(item.shortage * 100) / 100 + ' ' + item.unit}</b>
+                </div>
+              </div>
             </div>
-            <div style={{ padding: '10px', backgroundColor: supplyStockCheck.totalAvailable > 0 ? C.successLight : C.warningLight, borderRadius: '8px', border: '1.5px solid ' + (supplyStockCheck.totalAvailable > 0 ? C.successBorder : C.warningBorder) }}>
-              <p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 3px' }}>На складе</p>
-              <b style={{ color: supplyStockCheck.totalAvailable > 0 ? C.success : C.warning, fontSize: '14px' }}>{Math.round(supplyStockCheck.totalAvailable * 100) / 100 + ' ' + supplyStockCheck.unit}</b>
-            </div>
-            <div style={{ padding: '10px', backgroundColor: supplyStockCheck.shortage > 0 ? C.dangerLight : C.successLight, borderRadius: '8px', border: '1.5px solid ' + (supplyStockCheck.shortage > 0 ? C.dangerBorder : C.successBorder) }}>
-              <p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 3px' }}>Закупить</p>
-              <b style={{ color: supplyStockCheck.shortage > 0 ? C.danger : C.success, fontSize: '14px' }}>{Math.round(supplyStockCheck.shortage * 100) / 100 + ' ' + supplyStockCheck.unit}</b>
-            </div>
+          ))}
+          {!supplyStockCheck.itemChecks?.length && <p>Нет данных по позициям. Обновите проверку склада.</p>}
             {supplyStockCheck.projectBudget > 0 && (
               <div style={{ padding: '10px', backgroundColor: (supplyStockCheck.budgetRiskPercent > 80) ? C.dangerLight : C.bg, borderRadius: '8px', border: '1.5px solid ' + ((supplyStockCheck.budgetRiskPercent > 80) ? C.dangerBorder : C.border) }}>
                 <p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 3px' }}>Бюджет занят</p>
                 <b style={{ color: (supplyStockCheck.budgetRiskPercent > 80) ? C.danger : C.text, fontSize: '14px' }}>{Math.round(supplyStockCheck.budgetRiskPercent || 0) + '%'}</b>
               </div>
             )}
-          </div>
 
           {supplyStockCheck.stockMatches && supplyStockCheck.stockMatches.length > 0 && (
             <div style={{ marginBottom: '10px' }}>
-              <b style={{ color: C.text, fontSize: '12px', display: 'block', marginBottom: '6px' }}>📦 Похожие позиции на складе:</b>
+              <b style={{ color: C.text, fontSize: '12px', display: 'block', marginBottom: '6px' }}>📦 Совпадения по названию и единице:</b>
               {supplyStockCheck.stockMatches.map((m, i) => (
                 <div key={i} style={{ padding: '6px 10px', backgroundColor: C.bg, borderRadius: '6px', marginBottom: '4px', fontSize: '12px', color: C.text, border: '1px solid ' + C.border }}>
                   {m.name + ' — ' + m.quantity + ' ' + m.unit + (m.price ? ' · ' + formatRub(m.price) + '/ед' : '')}
@@ -149,14 +155,14 @@ function StockCheckBlock({
               ))}
             </div>
           )}
-          {supplyStockCheck.stockMatches && supplyStockCheck.stockMatches.length === 0 && <p style={{ color: C.warning, fontSize: '12px', marginBottom: '8px' }}>⚠️ Похожих позиций на складе не найдено — нужна закупка</p>}
+          {supplyStockCheck.stockMatches && supplyStockCheck.stockMatches.length === 0 && <p style={{ color: C.warning, fontSize: '12px', marginBottom: '8px' }}>⚠️ Точных совпадений нет. Проверьте аналоги и единицы перед закупкой.</p>}
           {supplyStockCheck.budgetRiskPercent > 80 && (
             <div style={{ padding: '10px 12px', backgroundColor: C.dangerLight, border: '1.5px solid ' + C.dangerBorder, borderRadius: '8px', marginBottom: '10px', fontSize: '12px', color: C.danger }}>
               ⚠️ Внимание: бюджет проекта почти исчерпан ({Math.round(supplyStockCheck.budgetRiskPercent)}%). Подумайте перед утверждением.
             </div>
           )}
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px' }}>
-            <button onClick={() => askSupplyAi(request, supplyStockCheck)} disabled={supplyAiLoading} style={{ ...btnGr, fontSize: '12px', padding: '6px 12px', opacity: supplyAiLoading ? 0.6 : 1 }}>
+            <button onClick={() => askSupplyAi(request, supplyStockCheck)} disabled={supplyAiLoading || !supplyStockCheck.itemChecks?.length} style={{ ...btnGr, fontSize: '12px', padding: '6px 12px', opacity: supplyAiLoading ? 0.6 : 1 }}>
               <Bot size={12} />{supplyAiLoading ? 'AI думает...' : '🤖 Совет AI'}
             </button>
           </div>
