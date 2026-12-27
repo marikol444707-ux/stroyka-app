@@ -2,7 +2,7 @@ import {customerActRows} from '../../features/customer-cabinet/actAmounts';
 import {occupiedJournalSlice, occupiedKs2Quantities} from '../../features/documents/ks2Volumes';
 import {customerProjectRecord} from '../../features/customer-cabinet/projectSelection';
 import {docEsc,normalizeDocDate} from '../documentFormatUtils';
-import {ksHeader,ksTotals,ks3Table,validKsScope} from './ksForms';
+import {confirmedKs3,ksHeader,ksTotals,ks3Table,validKsScope} from './ksForms';
 import {formatRub} from '../formatMoney';
 import {paymentKopecks} from '../paymentMoney';
 import {actQuantity,actUnit} from './actAmounts';
@@ -20,6 +20,11 @@ const sections=[
 export function customerStatement(kind,project,context,settings,selection) {
   const {workJournal,customerEstimates,offers,projectDocuments}=context;
   const {acts,allActs,start,end,workIds}=selection;
+  // A direct preview may have signed customer KS-2s without any contractor acts.
+  if(kind==='КС-3') {
+    const certificate=confirmedKs3(project,context,settings,start,end,selection.today);
+    if(certificate) return certificate;
+  }
   const selected=new Set(acts);
   const links=new Map();
   const journal=new Map();
