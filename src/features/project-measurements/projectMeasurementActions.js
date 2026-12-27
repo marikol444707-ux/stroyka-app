@@ -73,7 +73,13 @@ export function createProjectMeasurementActions({
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok || data.detail) alertMessage('Не удалось разобрать источник: ' + (data.detail || 'ошибка'));
-      else if (!data.created) alertMessage('ИИ не нашёл помещений. Добавьте текст в комментарий или загрузите более читаемый скан.');
+      else if (data.source === 'fallback') {
+        alertMessage(data.created
+          ? 'Обмер разобран без ИИ. Создано черновиков: ' + data.created + '. Сверьте помещения, площади и высоты с оригиналом.'
+          : 'ИИ не вернул полный разбор. В тексте нет однозначных площадей. Старые черновики сохранены.');
+      } else if (!data.created) alertMessage('ИИ не нашёл помещений. Добавьте текст в комментарий или загрузите более читаемый скан.');
+    } catch {
+      alertMessage('Не удалось получить результат разбора. Обновите список черновиков перед повтором.');
     } finally {
       setMeasurementDraftLoadingId(null);
       await refreshData();
