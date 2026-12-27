@@ -1,0 +1,31 @@
+.estimator-day { align-items: start; margin-bottom: 18px; }
+.estimator-title, .estimator-links, .estimator-versions li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.estimator-day .day-project { padding-bottom: 6px; }
+.estimator-day .day-caption, .estimator-versions {
+  color: var(--day-muted);
+  font-size: 14px;
+}
+.estimator-day .estimator-versions summary { cursor: pointer; min-height: 44px; color: var(--day-green); }
+.estimator-versions ul { list-style: none; margin: 0; padding: 0; }
+.estimator-versions li { padding: 8px 0; border-top: 1px solid var(--day-line); }
+.estimator-day .estimator-links button, .estimator-title button, .estimator-day .estimator-open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--day-line);
+  border-radius: 10px;
+  color: var(--day-green);
+  font-size: 14px;
+  font-weight: 600;
+}
+.estimator-day .estimator-links button { flex: 1 1 116px; }
+.estimator-day .estimator-title button { background: var(--day-hover); }
+.estimator-day .estimator-open { border: none; width: 100%; }
