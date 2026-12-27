@@ -169,3 +169,36 @@ class TenantFileRecognitionRouteTests(unittest.TestCase):
         client = TestClient(app)
         response = client.post("/company-requisites/parse", json={"text": "ИНН 2632012345"})
         self.assertEqual(response.status_code, 403)
+
+
+class ProjectDocumentTests(unittest.TestCase):
+    def test_suggests_supplier_instead_of_project_default(self):
+        from backend.features.document_recognition.routes import _build_project_document, _heuristic_extract
+        fields = _heuristic_extract("Заказчик: ООО Север\nПоставщик: ООО Восток\nСчёт № 12")
+        suggestion = _build_project_document(fields, "", {"counterparty": "ООО Север", "counterpartyDefault": True})
+        self.assertEqual(suggestion["counterparty"], "ООО Восток")
+
+    def test_supplier_does_not_inherit_buyers_inn(self):
+        from backend.features.document_recognition.routes import _heuristic_extract
+        buyer = "Покупатель: ООО Север ИНН 2632012345"
+        seller = "Поставщик: ООО Восток ИНН 2632023456"
+        for text in [buyer + "\n" + seller, seller + "\n" + buyer]:
+            fields = _heuristic_extract(text)
+            self.assertEqual(fields["inn"], "2632023456")
+            self.assertEqual(fields["counterpartyName"], "ООО Восток")
+
+    def test_account_header_and_multiline_name(self):
+        from backend.features.document_recognition.routes import _heuristic_extract
+        fields = _heuristic_extract("Банк получателя: Банк Тест\nБИК 012345678\nр/с 12345678901234567890\nПоставщик:\nНаименование: ООО Восток\nИНН: 2632023456")
+        self.assertEqual(fields["counterpartyName"], "ООО Восток")
+        self.assertEqual(fields["bik"], "012345678")
+        self.assertEqual(fields["bankAccount"], "12345678901234567890")
+
+    def test_customer_contract_and_manual_counterparty(self):
+        from backend.features.document_recognition.routes import _build_project_document
+        fields = {"docType":"Договор","counterpartyName":"Наше ООО"}
+        current = {"side":"customer","counterparty":"Заказчик","counterpartyDefault":True}
+        self.assertEqual(_build_project_document(fields, "", current)["counterparty"], "Заказчик")
+        current.pop("counterpartyDefault")
+        fields["docType"] = "Счёт"
+        self.assertEqual(_build_project_document(fields, "", current)["counterparty"], "Заказчик")

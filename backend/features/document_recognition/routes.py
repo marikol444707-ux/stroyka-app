@@ -190,7 +190,8 @@ def _extract_contract_subject(text):
 
 def _extract_counterparty(text):
     patterns = [
-        r"(?:исполнитель|подрядчик|поставщик|заказчик|покупатель|контрагент)\s*[:\-]\s*([^\n]{3,180})",
+        r"(?:исполнитель|подрядчик|поставщик|контрагент)[ \t]*[:\-][ \t]*([^\n]{3,180})",
+        r"(?:заказчик|покупатель)[ \t]*[:\-][ \t]*([^\n]{3,180})",
         r"((?:ООО|АО|ПАО|ЗАО)\s+[\"«][^\"»\n]{2,140}[\"»])",
         r"((?:ООО|АО|ПАО|ЗАО|ИП)\s+[А-ЯЁA-Z][^,\n;]{2,160})",
     ]
@@ -210,28 +211,38 @@ def _heuristic_extract(text):
     fields["documentTitle"] = _first_match(r"^\s*([^\n]{0,40}(?:договор|контракт|счет|счёт|акт|приложение|соглашение)[^\n]{0,120})", raw)
     fields["number"] = _first_match(r"(?:№\s*|N\s*|Nº\s*)([A-Za-zА-Яа-я0-9_./-]{1,50})", raw)
     fields["docDate"] = extract_document_date(raw)
-    requisites = parse_requisites(raw)
-    fields["counterpartyName"] = requisites.get("counterpartyName") or _extract_counterparty(raw)
-    fields["inn"] = requisites.get("inn") or _digits(_first_match(r"\bИНН\b[^\d]{0,20}(\d{10,12})", raw))[:12]
-    fields["kpp"] = requisites.get("kpp") or _digits(_first_match(r"\bКПП\b[^\d]{0,20}(\d{9})", raw))[:9]
-    fields["ogrn"] = requisites.get("ogrn") or _digits(_first_match(r"\bОГРН(?:ИП)?\b[^\d]{0,20}(\d{13,15})", raw))[:15]
-    fields["bik"] = requisites.get("bik") or _digits(_first_match(r"\bБИК\b[^\d]{0,20}(\d{9})", raw))[:9]
-    fields["bankAccount"] = requisites.get("bankAccount") or _digits(_first_match(r"(?:р/с|расчетн(?:ый|ого|ом)?\s+счет|расч[её]тный\s+сч[её]т)[^\d]{0,30}(\d{20})", raw))[:20]
-    fields["corrAccount"] = requisites.get("corrAccount") or _digits(_first_match(r"(?:к/с|корр(?:еспондентский)?\.?\s+счет|корр\.?\s*сч[её]т)[^\d]{0,30}(\d{20})", raw))[:20]
-    fields["bank"] = requisites.get("bank") or _first_match(r"(?:банк|наименование банка)\s*[:\-]?\s*([^\n]{3,180})", raw)
-    fields["legalAddress"] = requisites.get("legalAddress") or _first_match(r"(?:юридический адрес|юр\.?\s*адрес|адрес регистрации|адрес)\s*[:\-]?\s*([^\n]{8,220})", raw)
+    party = raw
+    supplier = re.search(r"(?im)^[ \t]*(?:поставщик|подрядчик|исполнитель|контрагент)[ \t]*[:\-]", raw)
+    if supplier:
+        # Keep the supplier's name and requisites from the same party block.
+        party = re.split(r"(?im)^[ \t]*(?:заказчик|покупатель)[ \t]*[:\-]", raw[supplier.start():], maxsplit=1)[0]
+        header = raw[:supplier.start()]
+        if not re.search(r"(?im)^[ \t]*(?:заказчик|покупатель)[ \t]*[:\-]", header):
+            payment = re.search(r"(?im)^[ \t]*(?:банк получателя|получатель|бик|р/с)\b", header)
+            if payment:
+                party += "\n" + header[payment.start():]
+    requisites = parse_requisites(party)
+    fields["counterpartyName"] = (_extract_counterparty(party) if supplier else "") or requisites.get("counterpartyName") or _extract_counterparty(party)
+    fields["inn"] = requisites.get("inn") or _digits(_first_match(r"\bИНН\b[^\d]{0,20}(\d{10,12})", party))[:12]
+    fields["kpp"] = requisites.get("kpp") or _digits(_first_match(r"\bКПП\b[^\d]{0,20}(\d{9})", party))[:9]
+    fields["ogrn"] = requisites.get("ogrn") or _digits(_first_match(r"\bОГРН(?:ИП)?\b[^\d]{0,20}(\d{13,15})", party))[:15]
+    fields["bik"] = requisites.get("bik") or _digits(_first_match(r"\bБИК\b[^\d]{0,20}(\d{9})", party))[:9]
+    fields["bankAccount"] = requisites.get("bankAccount") or _digits(_first_match(r"(?:р/с|расчетн(?:ый|ого|ом)?\s+счет|расч[её]тный\s+сч[её]т)[^\d]{0,30}(\d{20})", party))[:20]
+    fields["corrAccount"] = requisites.get("corrAccount") or _digits(_first_match(r"(?:к/с|корр(?:еспондентский)?\.?\s+счет|корр\.?\s*сч[её]т)[^\d]{0,30}(\d{20})", party))[:20]
+    fields["bank"] = requisites.get("bank") or _first_match(r"(?:банк|наименование банка)\s*[:\-]?\s*([^\n]{3,180})", party)
+    fields["legalAddress"] = requisites.get("legalAddress") or _first_match(r"(?:юридический адрес|юр\.?\s*адрес|адрес регистрации|адрес)\s*[:\-]?\s*([^\n]{8,220})", party)
     fields["postalAddress"] = requisites.get("postalAddress") or ""
     fields["phone"] = requisites.get("phone") or ""
     fields["email"] = requisites.get("email") or ""
     fields["signerPosition"] = requisites.get("signerPosition") or ""
-    passport = _first_match(r"(паспорт[^\n]{10,220})", raw)
+    passport = _first_match(r"(паспорт[^\n]{10,220})", party)
     if not passport:
-        passport = _first_match(r"(\b\d{4}\s+\d{6}\b[^\n]{0,160})", raw)
+        passport = _first_match(r"(\b\d{4}\s+\d{6}\b[^\n]{0,160})", party)
     fields["passportData"] = passport
-    fields["signerName"] = requisites.get("signerName") or _first_match(r"(?:в лице|директор[а]?|генеральн(?:ый|ого)\s+директор[а]?)\s+([А-ЯЁ][А-ЯЁа-яё-]+(?:\s+[А-ЯЁ][А-ЯЁа-яё.-]+){1,3})", raw)
+    fields["signerName"] = requisites.get("signerName") or _first_match(r"(?:в лице|директор[а]?|генеральн(?:ый|ого)\s+директор[а]?)\s+([А-ЯЁ][А-ЯЁа-яё-]+(?:\s+[А-ЯЁ][А-ЯЁа-яё.-]+){1,3})", party)
     fields["signerBasis"] = normalize_authority_basis(
         requisites.get("signerBasis")
-        or _first_match(r"действующ\w*\s+на\s+основании\s+([^,\n;.]{3,120})", raw)
+        or _first_match(r"действующ\w*\s+на\s+основании\s+([^,\n;.]{3,120})", party)
     )
     fields["amount"] = _normalize_money(_first_match(r"(?:сумма|стоимость|цена|итого|всего\s+к\s+оплате)[^\d]{0,60}(\d[\d\s]*(?:[,.]\d{1,2})?)\s*(?:руб|₽)?", compact))
     fields["contractSubject"] = _extract_contract_subject(raw)
@@ -357,11 +368,17 @@ def _build_project_document(fields, file_url, current_fields):
         notes = _append_note(notes, "Предмет договора: " + fields["contractSubject"])
     if fields.get("notes"):
         notes = _append_note(notes, fields["notes"])
+    counterparty = current_fields.get("counterparty")
+    customer_contract = current_fields.get("side") == "customer" and fields.get("docType") in (
+        "Договор", "Доп.соглашение", "Приложение", "Акт КС-2", "Акт КС-3", "Акт",
+    )
+    if current_fields.get("counterpartyDefault") is True and not customer_contract:
+        counterparty = fields.get("counterpartyName") or counterparty
     patch = {
         "docType": current_fields.get("docType") or fields.get("docType") or "Другое",
         "number": current_fields.get("number") or fields.get("number") or "",
         "docDate": current_fields.get("docDate") or fields.get("docDate") or "",
-        "counterparty": current_fields.get("counterparty") or fields.get("counterpartyName") or "",
+        "counterparty": counterparty or fields.get("counterpartyName") or "",
         "amount": current_fields.get("amount") or fields.get("amount") or "",
         "notes": notes,
     }
@@ -511,11 +528,6 @@ def register_document_recognition_module(app, deps):
             if warning:
                 warnings.append(warning)
         elif file_url:
-            file_text, file_warning = _extract_file_text(file_url, upload_dir)
-            if file_warning:
-                warnings.append(file_warning)
-            if file_text:
-                return file_text, warnings
             content, filename, content_type, warning = load_legacy_upload_bytes(file_url, upload_dir)
             if warning:
                 warnings.append(warning)
@@ -560,7 +572,7 @@ def register_document_recognition_module(app, deps):
             warnings.extend(file_warnings)
             source_text = "\n\n".join(part for part in (pasted_text, file_text) if part).strip()
 
-            if not source_text and file_url:
+            if not source_text and file_url and not warnings:
                 warnings.append("Файл прикреплен, но текст не извлечен. Для точного заполнения добавьте OCR/текст документа.")
             if not source_text:
                 fields = {key: "" for key in FIELD_KEYS}
