@@ -428,22 +428,27 @@ export const createSupplyActions = ({
     setSupplyAiLoading(true);
     setSupplyAiText('');
     try {
-      const prompt = 'Заявка на материал: "' + req.materialName + '" — нужно ' + req.quantity + ' ' + req.unit +
-        '. На складе найдено похожих позиций: ' + (stock.stockMatches || []).map(m => m.name + ' (' + m.quantity + ' ' + m.unit + ')').join(', ') +
-        '. Дефицит: ' + stock.shortage + ' ' + req.unit +
-        (stock.projectBudget > 0 ? '. Бюджет проекта «' + req.project + '» использован на ' + Math.round(stock.budgetRiskPercent || 0) + '%' : '') +
-        '. Дай короткий совет директору: стоит ли закупать и сколько, или взять со склада. 2-3 предложения, по-русски.';
+      if (String(req.id) !== String(stock.requestId) || !stock.itemChecks?.length) {
+        setSupplyAiText('Обновите проверку склада для этой заявки.');
+        return;
+      }
+      const prompt = 'Проверка по строкам заявки. ' + stock.itemChecks.map(item =>
+        item.materialName + ' (' + item.workPackage + '), единица ' + item.unit +
+        ', нужно ' + item.needed + ', доступно ' + item.available + ', дефицит ' + item.shortage
+      ).join('; ') + '. Не суммируй разные строки. Укажи, что можно взять со склада и что нужно докупить.'
+        + (stock.projectBudget > 0 ? ' Оценка использования бюджета ' + Math.round(stock.budgetRiskPercent || 0) + '%.' : '');
       const r = await fetch(API + '/ai-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: [{ role: 'user', content: prompt }], skipContext: true }),
       });
       const data = await r.json();
-      setSupplyAiText((data && data.response) || 'AI не ответил');
+      setSupplyAiText(r.ok && data?.response ? data.response : 'Совет недоступен. Проверьте остатки по строкам.');
     } catch (_) {
       setSupplyAiText('Ошибка вызова AI');
+    } finally {
+      setSupplyAiLoading(false);
     }
-    setSupplyAiLoading(false);
   };
 
   const openRequestKpModal = async (requestId, source) => {

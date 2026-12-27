@@ -2,6 +2,7 @@
 
 from ..company_context.service import effective_company_actors
 from ..warehouse_history.clock import movement_timestamp
+from .stock_check import stock_checks, unit_key
 from .decisions import APPROVED, cancel_approved, check_lines
 import json
 from typing import Optional
@@ -859,63 +860,11 @@ def register_supply_request_stock_module(app, deps):
             project = (req['project'] or '').strip()
             if project:
                 require_project_access(current_user, project)
-            needed = sum(_float_or_zero(it.get("quantity")) for it in request_items) if request_items else float(req['quantity'] or 0)
-            # Поиск похожих материалов на основном складе (ILIKE по части имени)
-            stock_matches = []
-            total_available = 0.0
-            item_checks = []
-            for req_item in request_items:
-                name = req_item["materialName"]
-                item_package = _supply_work_package(req_item.get("workPackage"))
-                item_available = 0.0
-                # Берём первое значащее слово (>=4 символа) для гибкого поиска
-                tokens = [t for t in name.split() if len(t) >= 4]
-                search = tokens[0] if tokens else name
-                cur.execute(
-                    """SELECT id, name, quantity, unit, price, category FROM warehouse_main
-                       WHERE company_id=%s AND name ILIKE %s ORDER BY quantity DESC LIMIT 10""",
-                    (company_id, '%' + search + '%'))
-                for row in cur.fetchall():
-                    stock_matches.append({
-                        "id": row['id'], "name": row['name'],
-                        "quantity": float(row['quantity'] or 0),
-                        "unit": row['unit'], "price": 0 if hide_costs else float(row['price'] or 0),
-                        "category": row['category'],
-                        "workPackage": "",
-                        "requestItem": name,
-                    })
-                    item_available += float(row['quantity'] or 0)
-                # Также ищем на складе объекта (materials)
-                if project:
-                    try:
-                        cur.execute(
-                            """SELECT id, name, quantity, unit, price, category, COALESCE(work_package,'') AS work_package
-                               FROM materials
-                               WHERE company_id=%s AND project=%s AND name ILIKE %s
-                                 AND COALESCE(NULLIF(work_package,''),'Основная')=%s
-                               LIMIT 10""",
-                            (company_id, project, '%' + search + '%', item_package))
-                        for row in cur.fetchall():
-                            stock_matches.append({
-                                "id": row['id'], "name": '[На объекте] ' + (row['name'] or ''),
-                                "quantity": float(row['quantity'] or 0),
-                                "unit": row['unit'], "price": 0 if hide_costs else float(row['price'] or 0),
-                                "category": row['category'],
-                                "workPackage": _supply_work_package(row.get("work_package")),
-                                "requestItem": name,
-                            })
-                            item_available += float(row['quantity'] or 0)
-                    except Exception:
-                        pass
-                item_checks.append({
-                    "materialName": name,
-                    "needed": req_item["quantity"],
-                    "unit": req_item["unit"],
-                    "workPackage": item_package,
-                    "available": item_available,
-                    "shortage": max(0.0, req_item["quantity"] - item_available),
-                })
-                total_available += item_available
+            if not request_items:
+                return {"error": "В заявке нет позиций для проверки"}
+            item_checks, stock_matches = stock_checks(cur, company_id, project, request_items, hide_costs)
+            # A total in pieces for a request with bags, metres and pieces is meaningless.
+            single = item_checks[0] if len(item_checks) == 1 else {}
             # Бюджет проекта
             project_budget = 0.0
             project_approved_cost = 0.0
@@ -952,16 +901,14 @@ def register_supply_request_stock_module(app, deps):
                             qty = _float_or_zero(item.get("quantity"))
                             if not mname or qty <= 0:
                                 continue
-                            first_word = mname.split()[0]
-                            try:
-                                cur.execute(
-                                    """SELECT AVG(price) AS avg_price FROM warehouse_main
-                                       WHERE company_id=%s AND name ILIKE %s""",
-                                    (company_id, '%' + first_word + '%'))
-                                avg_row = cur.fetchone()
-                                avg_price = float(avg_row['avg_price'] or 0) if avg_row else 0.0
-                            except Exception:
-                                avg_price = 0.0
+                            cur.execute("""SELECT unit, price FROM warehouse_main
+                                           WHERE company_id=%s AND price>0 AND
+                                           lower(trim(regexp_replace(name, '[[:space:]]+', ' ', 'g')))=%s""",
+                                        (company_id, " ".join(mname.lower().split())))
+                            unit = unit_key(item.get("unit") or row.get("unit"))
+                            prices = [float(entry["price"]) for entry in cur.fetchall()
+                                      if unit and unit_key(entry["unit"]) == unit]
+                            avg_price = sum(prices) / len(prices) if prices else 0
                             est_cost = qty * avg_price
                             if row['status'] == 'Утверждена':
                                 project_approved_cost += est_cost
@@ -969,20 +916,19 @@ def register_supply_request_stock_module(app, deps):
                                 project_pending_cost += est_cost
                 except Exception:
                     pass
-            shortage = sum(item["shortage"] for item in item_checks) if item_checks else max(0.0, needed - total_available)
             budget_risk = 0.0
             if project_budget > 0:
                 budget_risk = (project_approved_cost + project_pending_cost) / project_budget * 100
             return {
                 "requestId": id,
                 "materialName": display_name,
-                "needed": needed,
-                "unit": req['unit'],
+                "needed": single.get("needed"),
+                "unit": single.get("unit", ""),
                 "workPackage": req.get("work_package") or "",
                 "items": request_items,
                 "itemChecks": item_checks,
-                "totalAvailable": total_available,
-                "shortage": shortage,
+                "totalAvailable": single.get("available"),
+                "shortage": single.get("shortage"),
                 "stockMatches": stock_matches,
                 "project": project,
                 **({} if not show_budget else {

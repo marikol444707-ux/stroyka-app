@@ -45,7 +45,10 @@ def register_ai_chat_module(app, deps):
         if json_only:
             context = "Ты отвечаешь СТРОГО валидным JSON. Никакого markdown, никаких ```, никакого текста до или после JSON. Только сам JSON."
         elif skip_context:
-            context = ""
+            context = (
+                "Ты помощник строительной компании. Ответь кратко по-русски только по переданным данным. "
+                "Не выдумывай остатки и цены. Учитывай единицы и дефицит каждой позиции отдельно."
+            )
         else:
             conn = get_db()
             scope_cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
