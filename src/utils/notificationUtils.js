@@ -1,4 +1,6 @@
 import { accountableBalance, formatRub } from './formatMoney';
+import { customerRemark } from '../features/customer-cabinet/projectSelection';
+
 const NOTIFICATION_PAGE_BY_TYPE = {
   maxReview: 'settings',
   work: 'projects',
@@ -77,6 +79,7 @@ export const buildComputedNotifications = ({
   unexpectedWorksList = [],
   hiddenActs = [],
   prescriptionsList = [],
+  cabinetProject,
   projects = [],
   accountablePayments = [],
   today = new Date().toISOString().split('T')[0],
@@ -175,6 +178,10 @@ export const buildComputedNotifications = ({
         projectName && String(item?.name || '').trim() === projectName
       ));
       if (prescription.companyId && user.companyId && Number(prescription.companyId) !== Number(user.companyId)) return false;
+      // Customer remarks have an author, but the API leaves responsible empty.
+      if (user.role === 'заказчик' && cabinetProject && prescription.status === 'На проверке') {
+        return customerRemark(prescription, cabinetProject, user);
+      }
       if (user.role === 'директор' && prescription.issuedByRole === 'Заказчик') return true;
       const named = Boolean(user.name) && (sameName(prescription.responsible, user.name) || sameName(project?.responsible || project?.foreman, user.name));
       const onObject = !names.size || names.has(projectName);

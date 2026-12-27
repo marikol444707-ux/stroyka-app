@@ -282,16 +282,18 @@ test('из уведомления заказчика можно открыть �
 test('переход по уведомлению показывает замечание за пределами первых десяти строк', () => {
   useProgressData.mockReturnValue({loading:false,estimates:[],journal:[]});
   const user = {...props.user,role:'заказчик'};
-  const row = {companyId:2,projectId:3,createdByUserId:user.id,responsible:user.name};
+  // GET /prescriptions returns newest IDs first, without an assignee for customer remarks.
+  const row = {companyId:2,projectId:3,createdByUserId:user.id,issuedByRole:'Заказчик',responsible:''};
   const prescriptionsList = [
-    ...Array.from({length:10}, (_,i) => ({...row,id:i+1,status:'Закрыто',violation:'Архив ' + i})),
-    {...row,id:11,status:'На проверке',violation:'Проверить откос'},
-    {...row,id:12,createdByUserId:8,status:'Открыто',violation:'Замечание другого автора'},
+    {...row,id:12,createdByUserId:8,status:'На проверке',violation:'Замечание другого автора'},
+    ...Array.from({length:10}, (_,i) => ({...row,id:11-i,status:'Закрыто',violation:'Архив ' + i})),
+    {...row,id:1,status:'На проверке',violation:'Проверить откос'},
   ];
   const {computeNotifications} = createProjectDashboardRuntime({user,prescriptionsList});
   render(<CustomerCabinetPage {...props} user={user} prescriptionsList={prescriptionsList}
     computeNotifications={computeNotifications}/>);
   const section = within(document.getElementById('customer-remarks'));
+  const calls = global.fetch.mock.calls.length;
   const notice = screen.getByRole('button',{name:/Проверить откос/});
   expect(section.queryByText('Проверить откос')).toBeNull();
   fireEvent.click(notice);
@@ -300,4 +302,5 @@ test('переход по уведомлению показывает замеч
   fireEvent.click(section.getByRole('button',{name:'К уведомлению'}));
   expect(notice).toHaveFocus();
   expect(section.queryByText('Проверить откос')).toBeNull();
+  expect(global.fetch).toHaveBeenCalledTimes(calls);
 });
