@@ -218,3 +218,27 @@ test('уведомления технадзора ведут к назначен
   expect(data.setEditingAct).not.toHaveBeenCalled();
   expect(refreshData).not.toHaveBeenCalled();
 });
+
+test('технадзор может открыть шестое уведомление и вернуться без подписи акта', () => {
+  const user = {id:21, name:'Инспектор', role:'технадзор', companyId:3, projectId:41};
+  const hiddenActs = Array.from({length:6}, (_, i) => ({
+    id:i+1, companyId:3, projectId:41, actNumber:'А'+(i+1), workName:'Опора '+(i+1),
+  }));
+  const setEditingAct = jest.fn();
+  const {computeNotifications} = createProjectDashboardRuntime({user});
+  const {refreshData} = renderCabinet({user, hiddenActs, computeNotifications, setEditingAct, prescriptionsList:[]});
+  const notes = within(screen.getByRole('region',{name:'Уведомления по объекту'}));
+  const previous = () => notes.getByRole('button',{name:'Предыдущие уведомления'});
+  expect(previous()).toBeDisabled();
+  fireEvent.click(notes.getByRole('button',{name:'Следующие уведомления'}));
+  const last = notes.getByRole('button',{name:/Опора 6/});
+  fireEvent.click(last);
+  expect(last).toHaveAttribute('aria-controls','supervisor-acts');
+  fireEvent.click(screen.getByRole('button',{name:'К уведомлению'}));
+  expect(last).toHaveFocus();
+  fireEvent.click(previous());
+  expect(notes.getByRole('button',{name:/Опора 1/})).toHaveFocus();
+  expect(notes.queryByText(/Опора 6/)).toBeNull();
+  expect(setEditingAct).not.toHaveBeenCalled();
+  expect(refreshData).not.toHaveBeenCalled();
+});

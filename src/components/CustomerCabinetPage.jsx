@@ -150,8 +150,9 @@ export default function CustomerCabinetPage(props) {
     catch (error) { actIssue = error.message; }
   }
   const hasActRows = actRows && Object.values(actRows).some(rows => rows.length);
+  const projectScope = String(user.id) + ':' + (myProject?.companyId ?? myProject?.company_id) + ':' + myProject?.id;
   const commands = useCustomerCommands({
-    scope: String(user.id) + ':' + (myProject?.companyId ?? myProject?.company_id) + ':' + myProject?.id,
+    scope: projectScope,
     companyId: myProject?.companyId ?? myProject?.company_id,
     refresh: refreshData,
   });
@@ -163,7 +164,7 @@ export default function CustomerCabinetPage(props) {
     prescriptionsList: ownRemarks,
     hiddenActs: recordLoadIssue(customerRecordsLoadState, 'hiddenActs', myProject, user)
       ? [] : (hiddenActs || []).filter(row => customerProjectRecord(row, myProject)),
-  }) : [], { unx: 'customer-approvals', aosr: 'customer-acts', prescription: 'customer-remarks' }, openWorkSection);
+  }) : [], { unx: 'customer-approvals', aosr: 'customer-acts', prescription: 'customer-remarks' }, openWorkSection, projectScope);
   // Keep the selected remark above the form even when it is older than the first ten.
   const selectedId = notices.activeTarget === 'customer-remarks' ? notices.activeItem?.prescriptionId : null;
   const selectedRemark = selectedId != null ? ownRemarks.find(row => row.id === selectedId) : null;
