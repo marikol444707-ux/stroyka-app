@@ -89,7 +89,8 @@ class _DirectorAgentReadToolset:
         for row in visible.values():
             summary = row.pop('estimateSummary', None)
             if summary:
-                row['budget'] = summary['budget']
+                # summary.budget may be the manual budget. Only plan is the estimate total.
+                row['estimateBudget'] = summary.get('plan')
                 row['progress'] = summary['percent']
 
     def projects(self, args, company_ids=None):
@@ -116,6 +117,7 @@ class _DirectorAgentReadToolset:
                 "client": row.get("client") or "",
                 "status": row.get("status") or "",
                 "budget": round(_number(row.get("budget")), 2),
+                "estimateBudget": row.get("estimateBudget"),
                 "progress": int(_number(row["progress"])) if row.get("progress") is not None else None,
                 "deadline": row.get("deadline") or "",
             }

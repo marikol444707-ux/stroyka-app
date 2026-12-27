@@ -20,7 +20,7 @@ import {
   DashboardSupplyPanel,
 } from '../../app/lazyComponents';
 import AccountantDay from './AccountantDay';
-import { isOpenAiStatus } from '../../utils/statusMetaUtils';
+import { controlSummary } from '../ai-control/controlSummary';
 import {useLatestDirectorDailyBrief} from './useLatestDirectorDailyBrief';
 import {useDirectorSummary} from './useDirectorSummary';
 import EstimatorDay from './EstimatorDay';
@@ -473,9 +473,9 @@ export default function DashboardPage({
     const sum = pendingExp.reduce((s,e)=>s+Number(e.amount||0),0);
     risks.push({icon:'💸',text:'К возмещению сотрудникам: '+formatRub(sum) + ' ('+pendingExp.length+' трат)',severity:'warn',action:'reimburse'});
   }
-  const openAiControl = aiFindingsList.filter(f=>isOpenAiStatus(f.status));
-  const criticalAiControl = openAiControl.filter(f=>f.severity==='Критично'||f.severity==='Не хватает данных');
-  if (openAiControl.length > 0) risks.push({icon:'🤖',text:'ИИ-контроль: '+openAiControl.length+' замечаний, из них важных '+criticalAiControl.length,severity:criticalAiControl.length?'danger':'warn',page:'projects'});
+  const {count:controlCount, importantCount} = controlSummary(aiFindingsList, aiTasks,
+    companyContext?.mode === 'all_companies' ? null : companyContext?.selectedCompanyId || user?.companyId);
+  if (controlCount > 0) risks.push({icon:'🤖',text:'ИИ-контроль: '+controlCount+' замечаний, из них важных '+importantCount,severity:importantCount?'danger':'warn',page:'projects'});
   const readings = dashboardProjects.map(p => projectProgressReading(p, projectPlanDone));
   const complete = readings.length > 0 && readings.every(row => row.percent !== null);
   const avgProg = complete ? Math.round(readings.reduce((sum, row) => sum + row.percent, 0) / readings.length) : null;
@@ -532,7 +532,7 @@ export default function DashboardPage({
     : 0;
   const directorSkillCards = showDashboardExtra ? [
     {label:'Сводка директору',sub:'риски, деньги, задачи',icon:<Bot size={18}/>,color:'#fdba74',bg:'rgba(234,88,12,.14)',border:'rgba(234,88,12,.32)',metric:risks.length+' рисков',onClick:()=>previewDocument(buildDirectorBriefReport(directorSkillDate),'Сводка директора — '+new Date(directorSkillDate+'T00:00:00').toLocaleDateString('ru-RU'))},
-    {label:'ИИ-контроль',sub:'обмеры и поручения',icon:<Bot size={18}/>,color:'#fca5a5',bg:'rgba(239,68,68,.12)',border:'rgba(239,68,68,.28)',metric:openAiControl.length+' замеч.',onClick:()=>safeNavigateTo('projects')},
+    {label:'ИИ-контроль',sub:'обмеры и поручения',icon:<Bot size={18}/>,color:'#fca5a5',bg:'rgba(239,68,68,.12)',border:'rgba(239,68,68,.28)',metric:controlCount+' замеч.',onClick:()=>safeNavigateTo('projects')},
     {label:'Ежедневный отчёт',sub:'работы по объектам',icon:<FileText size={18}/>,color:'#86efac',bg:'rgba(34,197,94,.12)',border:'rgba(34,197,94,.28)',metric:directorSkillDailyWorks.length+' работ',onClick:()=>previewDocument(buildDailyObjectReport(directorSkillDate),'Ежедневный отчет — '+new Date(directorSkillDate+'T00:00:00').toLocaleDateString('ru-RU'))},
     {label:'Проверка смет',sub:'нули, дубли, бюджет',icon:<Calculator size={18}/>,color:'#93c5fd',bg:'rgba(59,130,246,.12)',border:'rgba(59,130,246,.28)',metric:directorSkillEstimateIssues+' замеч.',onClick:openEstimateControl},
     {label:'Склад и снабжение',sub:'остатки, заявки, счета',icon:<Package size={18}/>,color:'#c4b5fd',bg:'rgba(139,92,246,.12)',border:'rgba(139,92,246,.28)',metric:directorSkillSupplyIssues+' задач',onClick:()=>previewDocument(buildSupplyControlReport(),'Контроль снабжения и склада')},

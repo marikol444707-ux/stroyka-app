@@ -3,7 +3,9 @@ import { materialLookupText } from './materialMatchUtils';
 
 export const parseAiTaskPayload = (task) => {
   try {
-    return JSON.parse(task?.actionPayload || '{}');
+    const raw = task?.actionPayload;
+    const value = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return value && typeof value === 'object' ? value : {};
   } catch {
     return {};
   }

@@ -1,3 +1,4 @@
+import { controlSummary, controlText, taskDescription } from '../ai-control/controlSummary';
 import SubmitButton from '../../components/common/SubmitButton';
 import React from 'react';
 import { AssignmentLink } from '../notifications/AssignmentLink';
@@ -6,6 +7,7 @@ import { openOrCreateSourceAssignment, sourceAssignmentPayload } from '../assign
 const AI_TASK_GROUP_ORDER = ['materials', 'rooms', 'estimate', 'changes', 'other'];
 const MATERIAL_TASK_TYPES = [
   'material_purchase_review',
+  'warehouse_movement_estimate_review',
   'material_outside_estimate_review',
   'material_writeoff_review',
   'material_norm_over_review',
@@ -56,18 +58,14 @@ export default function ProjectAiControlTab({
   createAiTask,
   navigateTo,
 }) {
-  const projectFindings = aiFindingsForProject(project.name);
-  const projectTasks = aiTasksForProject(project.name);
-  const standaloneTasks = projectTasks.filter(t => !t.findingId);
+  const { findings:projectFindings, tasks:projectTasks, standalone:standaloneTasks, related, count, importantCount } =
+    controlSummary(aiFindingsForProject(project.name), aiTasksForProject(project.name), project.companyId);
   const byCategory = projectFindings.reduce((acc, finding) => {
     const key = finding.category || 'Общее';
     if (!acc[key]) acc[key] = [];
     acc[key].push(finding);
     return acc;
   }, {});
-  const importantCount = projectFindings.filter(
-    finding => finding.severity === 'Критично' || finding.severity === 'Не хватает данных'
-  ).length;
   const canRunAiControl =
     user && ['директор', 'зам_директора', 'прораб', 'главный_инженер', 'сметчик', 'технадзор', 'стройконтроль'].includes(user.role);
 
@@ -111,7 +109,7 @@ export default function ProjectAiControlTab({
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4,1fr)', gap: '10px', marginBottom: '14px' }}>
         <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: C.bgWhite, border: '1.5px solid ' + C.border }}>
           <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Открыто</p>
-          <b style={{ color: C.text, fontSize: '20px' }}>{projectFindings.length}</b>
+          <b style={{ color: C.text, fontSize: '20px' }}>{count}</b>
         </div>
         <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: importantCount ? C.warningLight : C.successLight, border: '1.5px solid ' + (importantCount ? C.warningBorder : C.successBorder) }}>
           <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Важные</p>
@@ -123,7 +121,7 @@ export default function ProjectAiControlTab({
         </div>
         <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: C.bgWhite, border: '1.5px solid ' + C.border }}>
           <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Категорий</p>
-          <b style={{ color: C.text, fontSize: '20px' }}>{Object.keys(byCategory).length}</b>
+          <b style={{ color: C.text, fontSize: '20px' }}>{new Set([...Object.keys(byCategory), ...standaloneTaskGroups.map(group=>group.meta.label)]).size}</b>
         </div>
       </div>
 
@@ -150,7 +148,9 @@ export default function ProjectAiControlTab({
                 <b style={{ color: group.meta.color, fontSize: '12px' }}>{group.meta.label}</b>
                 <span style={badge(group.meta.color, group.meta.bg, group.meta.border)}>{group.tasks.length}</span>
               </div>
-              {group.tasks.map(task => (
+              {group.tasks.map(owner => {
+                const renderTask = task => (
+
                 <StandaloneAiTaskCard
                   key={task.id}
                   C={C}
@@ -181,7 +181,16 @@ export default function ProjectAiControlTab({
                   updateAiTask={updateAiTask}
                   uploadPhoto={uploadPhoto}
                 />
-              ))}
+                );
+                const movements = related.get(owner) || [];
+                return <div key={owner.id}>
+                  {renderTask(owner)}
+                  {!!movements.length && <details style={{marginBottom:12}}>
+                    <summary>Связанные перемещения ({movements.length})</summary>
+                    {movements.map(renderTask)}
+                  </details>}
+                </div>;
+              })}
             </div>
           ))}
         </div>
@@ -272,7 +281,7 @@ function StandaloneAiTaskCard({
           <b style={{ display: 'block', color: C.text, fontSize: '13px', lineHeight: 1.35 }}>{task.title}</b>
           {payload.type === 'estimate_change_reconcile'
             ? renderEstimateChangeReconcileTask(task)
-            : task.description && <p style={{ color: C.textSec, fontSize: '12px', margin: '6px 0 0', lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>{task.description}</p>}
+            : task.description && <p style={{ color: C.textSec, fontSize: '12px', margin: '6px 0 0', lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>{taskDescription(task, payload, pack => materialReconciliationRows(project, pack))}</p>}
         </div>
         <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           {aliasCandidate?.aliasName && aliasCandidate?.canonicalName && (
@@ -411,8 +420,8 @@ function AiFindingCard({
             <span style={{ fontSize: '11px', color: C.textSec }}>{finding.assignedRole ? 'кому: ' + finding.assignedRole : 'без роли'}{task && task.status ? ' · ' + task.status : ''}</span>
           </div>
           <b style={{ display: 'block', color: C.text, fontSize: '13px', lineHeight: 1.35 }}>{finding.title}</b>
-          {finding.description && <p style={{ color: C.textSec, fontSize: '12px', margin: '6px 0 0', lineHeight: 1.45 }}>{finding.description}</p>}
-          {finding.suggestedAction && <p style={{ color: C.text, fontSize: '12px', margin: '6px 0 0' }}><b>Что сделать:</b> {finding.suggestedAction}</p>}
+          {finding.description && <p style={{ color: C.textSec, fontSize: '12px', margin: '6px 0 0', lineHeight: 1.45 }}>{controlText(finding.description)}</p>}
+          {finding.suggestedAction && <p style={{ color: C.text, fontSize: '12px', margin: '6px 0 0' }}><b>Что сделать:</b> {controlText(finding.suggestedAction)}</p>}
         </div>
         <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           {typeof createAiTask === 'function' && (

@@ -64,6 +64,38 @@ def model_payload(tool, result):
     } for row in result]
 
 
+def _supply_question(question):
+    return bool(re.fullmatch(r'(?:где (?:есть )?|какие (?:есть )?)?риски (?:по снабжению|снабжения|в снабжении)[?!. ]*',
+                             ' '.join(question.casefold().split())))
+
+
+def _supply_reply(report):
+    def item(row):
+        return f"{row.get('project') or 'Без объекта'} — {row.get('material') or 'материал не указан'}"
+
+    lines = []
+    for row in report.get('openClaims', [])[:5]:
+        shortage = row.get('shortage') or 0
+        detail = f", недопоставка по претензии {shortage:g}" if shortage > 0 else ""
+        lines.append(f"• {item(row)}. Открытая претензия «{row.get('type') or 'уточнить причину'}»{detail}. Проверьте ответ поставщика.")
+    for row in report.get('recentDeliveries', []):
+        if len(lines) >= 9:
+            break
+        if str(row.get('status') or '').lower().startswith(('отмен', 'отклон')):
+            continue
+        planned, received = row.get('planned') or 0, row.get('received') or 0
+        if planned > received:
+            lines.append(f"• {item(row)}. Принято {received:g} из {planned:g} {row.get('unit') or ''}. Уточните срок остатка поставки.")
+    for row in report.get('recentRequests', []):
+        if len(lines) >= 12:
+            break
+        if row.get('status') in ('Новая', 'Подтверждена прорабом', 'Утверждена', 'КП запрошены') and str(row.get('urgency')).lower() in ('срочно', 'высокая', 'срочная'):
+            lines.append(f"• {item(row)}. Срочная заявка «{row['status']}». Проверьте срок закупки.")
+    if not lines:
+        lines.append("В последних записях нет открытых претензий, незавершённых объёмов поставки и срочных заявок на согласовании.")
+    return "Снабжение по последним записям\n" + "\n".join(lines) + "\nДля оценки дефицита на объекте сверьте остаток с потребностью и списаниями."
+
+
 def _act_question(question):
     text = question.casefold()
     return bool(re.search(r'\bакт(?:ов|ы|а|ам|у|ами)?\b', text)
@@ -194,6 +226,14 @@ def register_director_agent_module(app, deps):
                       entity_type="director_agent", description="Вопрос директорскому агенту: " + question[:180])
             return {"answer": readable_answer(text), "steps": steps, "model": model}
 
+        if _supply_question(question):
+            reader = DIRECTOR_AGENT_TOOLS["supply"]["fn"]
+            try:
+                report = reader({}, request_company_ids)
+            except Exception:
+                return finish("Не удалось прочитать данные снабжения. Повторите запрос позже.", [])
+            return finish(_supply_reply(report), [{"tool":"supply", "args":{}}], "report")
+
         if _act_question(question):
             args = {"view":"signed_acts"}
             reader = DIRECTOR_AGENT_TOOLS["finances"]["fn"]
@@ -211,6 +251,9 @@ def register_director_agent_module(app, deps):
             "Когда данных достаточно, ответь строго JSON:\n"
             '{"tool":"answer","text":"ответ директору"}\n'
             "Для актов читай finances с view signed_acts, для ЖПР — finances с view journal. "
+            "Бюджет объекта бери только из budget отчёта projects. При нуле укажи, что бюджет не задан. "
+            "estimateBudget — сумма активных смет заказчика, при null она неизвестна. paymentsNet — сумма платежей. "
+            "Остаток objectMaterials.qty сам по себе не доказывает нехватку. Для вывода нужна сопоставимая потребность. "
             "Уточни период и объект, если выборка не позволяет ответить. "
             "Не показывай ключи, идентификаторы и служебные слова. Различай тип и раздел сметы. "
             "Не выдумывай суммы, объёмы, людей и сроки."
