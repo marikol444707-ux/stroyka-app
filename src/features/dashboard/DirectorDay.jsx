@@ -44,9 +44,16 @@ function Balance({summary, onDetails}) {
   );
 }
 
+function spentBreakdownTitle(spent) {
+  return 'Работы: ' + formatRub(spent.works)
+    + '\nМатериалы: ' + formatRub(spent.materials)
+    + (Number(spent.unexpected) > 0 ? '\nДоп.соглашения: ' + formatRub(spent.unexpected) : '');
+}
+
 export function DayProject({project, reading, budget, spent, profit, onOpen}) {
   const zone = useCompanyZone();
   const {percent, label} = reading;
+  const spentTitle = spentBreakdownTitle(spent);
   return (
     <div className="day-project">
       <button type="button" onClick={onOpen}>
@@ -64,11 +71,11 @@ export function DayProject({project, reading, budget, spent, profit, onOpen}) {
         <summary>Экономика объекта</summary>
         <div className="day-amounts">
           <span>Бюджет <b>{formatRub(budget)}</b></span>
-          <span>Расходы <b>{formatRub(spent.total)}</b></span>
-          {profit !== null && <span>Прибыль <b>{formatRub(profit)}</b></span>}
-          <span>Работы <b>{formatRub(spent.works)}</b></span>
-          <span>Материалы <b>{formatRub(spent.materials)}</b></span>
-          {spent.unexpected > 0 && <span>Допсоглашения <b>{formatRub(spent.unexpected)}</b></span>}
+          <span title={spentTitle}>Расходы <b>{formatRub(spent.total)}</b></span>
+          {profit !== null && <span>Прибыль · {formatRub(profit)}</span>}
+          <span>Работы: {formatRub(spent.works)}</span>
+          <span>Материалы: {formatRub(spent.materials)}</span>
+          {spent.unexpected > 0 && <span>Доп.соглашения: {formatRub(spent.unexpected)}</span>}
         </div>
       </details>
     </div>
