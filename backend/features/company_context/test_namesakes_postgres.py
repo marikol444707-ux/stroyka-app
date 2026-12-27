@@ -265,13 +265,15 @@ class NamesakeProjects(unittest.TestCase):
         tools = build_director_agent_tools(lambda sql, params=(): execute_director_agent_read_query(
             sql, params, connection_factory=self.main.get_db))
         projects = tools['projects']['fn']({'search': name}, [2])
-        self.assertEqual([r['budget'] for r in projects], [2581705.23])
+        self.assertEqual([(r['budget'], r['estimateBudget']) for r in projects], [(0, 2581705.23)])
         self.assertEqual(tools['finances']['fn']({'view':'signed_acts','project':name}, [2])[0]['count'], 2)
         self.assertEqual(tools['finances']['fn']({'view':'signed_acts'}, [2,3]), [])
         self.assertEqual(tools['finances']['fn']({'view':'journal','project':name}, [2]), [])
         self.assertTrue(all('signedActSummary' not in r for r in self.api('foreman', 'GET', '/projects')))
         self.sql("UPDATE projects SET budget=100000 WHERE id=%s", (pk,))
         self.assertEqual(project('director')['estimateSummary']['budget'], 100000)
+        updated = tools['projects']['fn']({'search': name}, [2])
+        self.assertEqual([(r['budget'], r['estimateBudget']) for r in updated], [(100000, 2581705.23)])
         self.sql("INSERT INTO projects(name,company_id) VALUES(%s,2)", (' '+name+' ',))
         self.assertIsNone(project('director').get('signedActSummary'))
 
