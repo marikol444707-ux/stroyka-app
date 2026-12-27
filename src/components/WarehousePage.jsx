@@ -361,6 +361,7 @@ export default function WarehousePage(props) {
 
       {features && ((warehouseTab === 'tools' && !features?.toolCustody) || (warehouseTab === 'inventory' && !features?.inventoryReconciliation) || (warehouseTab === 'move' && !useTwoStageMovements)) && (
         <WarehouseOperationsPanel
+          companyContext={companyContext}
           isMobile={isMobile}
           warehouseTab={warehouseTab}
           C={C}

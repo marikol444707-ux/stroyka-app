@@ -1,3 +1,4 @@
+import InventoryFormButtons from '../features/inventory-reconciliation/InventoryFormButtons';
 import { checkedWrite } from '../utils/checkedWrite';
 import SubmitButton from './common/SubmitButton';
 import { warehouseStamp, useCompanyZone } from '../utils/moscowTime';
@@ -13,6 +14,7 @@ import FormErrorNotice from './common/FormErrorNotice';
 
 export default function WarehouseOperationsPanel({
   warehouseTab,
+  companyContext,
   C,
   card,
   inp,
@@ -65,6 +67,7 @@ export default function WarehouseOperationsPanel({
   const zone=useCompanyZone();
   const [inventoryError,setInventoryError]=React.useState('');
   const [inventoryBusy,setInventoryBusy]=React.useState(false);
+  const [inventoryWrites,setInventoryWrites]=React.useState(0);
   const [movementSearch, setMovementSearch] = React.useState('');
   const [selectedOnly, setSelectedOnly] = React.useState(false);
   const [movementBusy, setMovementBusy] = React.useState(false);
@@ -615,7 +618,7 @@ export default function WarehouseOperationsPanel({
   if (warehouseTab === 'inventory') {
     return (
       <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: '15px' }}>
           <b style={{ color: C.text, fontSize: '15px', fontWeight: '700' }}>Инвентаризация</b>
           <button onClick={() => setShowForm(!showForm)} style={btnO}>
             <Plus size={14} />
@@ -686,9 +689,10 @@ export default function WarehouseOperationsPanel({
         )}
 
         {inventoryError && <p role="alert">{inventoryError}</p>}
+        {inventoryWrites > 0 && <p role="status">Сохраняем пересчёт перед печатью…</p>}
         {selectedInventory?.id && selectedInventory.project && (
           <div style={{ ...card, padding: '20px', marginBottom: '15px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: '15px' }}>
               <b style={{ color: C.text }}>{'Инвентаризация: ' + selectedInventory.project}</b>
               <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
                 <button
@@ -701,6 +705,8 @@ export default function WarehouseOperationsPanel({
                   <Eye size={14} />
                   Акт
                 </button>
+                <InventoryFormButtons API={API} companyContext={companyContext} inventoryId={selectedInventory.id}
+                  legacy={selectedInventory} disabled={inventoryWrites > 0} showPreview={showPreview} style={btnB} />
                 <button onClick={() => setSelectedInventory(null)} style={btnG}>
                   <X size={14} />
                   Закрыть
@@ -734,19 +740,25 @@ export default function WarehouseOperationsPanel({
                     inputMode="decimal"
                     defaultValue={material.quantity}
                     onBlur={async e => {
+                      if (e.target.value === '') return;
                       const actual = Number(e.target.value);
-                      if (!await checkedWrite(API + '/inventory/' + selectedInventory.id + '/items', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          materialName: material.name,
-                          unit: material.unit,
-                          expected: material.quantity,
-                          actual,
-                          difference: actual - material.quantity,
-                          price: material.price,
-                        }),
-                      })) return false;
+                      setInventoryWrites(count => count + 1);
+                      try {
+                        await checkedWrite(API + '/inventory/' + selectedInventory.id + '/items', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            materialName: material.name,
+                            unit: material.unit,
+                            expected: material.quantity,
+                            actual,
+                            difference: actual - material.quantity,
+                            price: material.price,
+                          }),
+                        });
+                      } finally {
+                        setInventoryWrites(count => count - 1);
+                      }
                     }}
                     style={{ ...inp, marginBottom: 0, fontSize: '12px' }}
                   />
@@ -758,13 +770,15 @@ export default function WarehouseOperationsPanel({
         {inventory.map(inv => (
           <div
             key={inv.id}
-            style={{ ...card, padding: '14px', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+            style={{ ...card, padding: '14px', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
           >
             <div>
               <b style={{ color: C.text, fontSize: '13px' }}>{'Инвентаризация: ' + inv.project}</b>
               <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{formatRuDate(inv.date)}</p>
             </div>
             <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
+              <InventoryFormButtons API={API} companyContext={companyContext} inventoryId={inv.id}
+                legacy={inv} disabled={inventoryWrites > 0} showPreview={showPreview} style={btnB} />
               <button onClick={() => setSelectedInventory(inv)} style={btnG}>
                 <Edit2 size={13} />
                 Открыть
