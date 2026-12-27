@@ -99,6 +99,16 @@ class LegalConsentRecordingTests(unittest.TestCase):
         self.assertEqual(insert[1][0], None)
         self.assertEqual(insert[1][-1], 501)
 
+    def test_site_consent_version_does_not_invent_the_current_document(self):
+        from backend.features.legal_consent.recording import site_consent_version
+
+        self.assertEqual(site_consent_version({}), "unspecified")
+        self.assertEqual(site_consent_version({"consentVersion": "old-site-v0"}), "old-site-v0")
+        self.assertEqual(
+            site_consent_version({"consentVersion": LEGACY_REGISTRATION_CONSENT_VERSION}),
+            LEGACY_REGISTRATION_CONSENT_VERSION,
+        )
+
     def test_consent_metadata_uses_proxy_appended_ip_and_header_user_agent(self):
         from types import SimpleNamespace
         from backend.features.legal_consent.recording import request_ip, request_user_agent

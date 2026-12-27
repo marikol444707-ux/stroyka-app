@@ -53,10 +53,11 @@ def accepted_erp_consent_version(data) -> str:
 
 
 def site_consent_version(data) -> str:
+    """Keep the version the caller named. Do not invent the current document."""
     version = str((data or {}).get("consentVersion") or "").strip()
     if version in ACCEPTED_SITE_CONSENT_VERSIONS:
         return version
-    return SOGLASIE_SITE_VERSION
+    return version[:120] if version else "unspecified"
 
 
 def request_ip(request) -> str:
