@@ -102,7 +102,7 @@ export default function ProjectTeamPanel({
   if (!staffAvailable) return null;
 
   const writeAssignment = async (row, payload) => {
-    if (!row?.id || !API) return;
+    if (!row?.id) return;
     setBusy(true);
     setError('');
     try {

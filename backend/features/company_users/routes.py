@@ -149,7 +149,7 @@ def register_company_users(app,deps):
             require_user_capacity(cur,company,user_id)
         source=dict(values,role=role)
         if only_assignments:source.update(projectName='',projectId='')
-        project_id,project_name,names,packages=assignments(cur,company,source)
+        project_id,project_name,names,packages=assignments(cur,company,source,require_projects=False)
         name=str(values.get('name',row['name']) or '').strip();email=str(values.get('email',row['email']) or '').strip().lower()
         password=str(values.get('password') or '').strip()
         if shared and (name!=row['name'] or email!=row['email'] or password):
@@ -168,8 +168,14 @@ def register_company_users(app,deps):
                 (name,email,role,project_id,project_name,json.dumps(names),json.dumps(packages),active,password,
                  hash_password(password) if password else '',requires_2fa(role),user_id))
             if password or not active or role!=membership['role']:revoke(cur,user_id)
-        elif requires_2fa(role):
-            cur.execute('UPDATE users SET two_factor_required=TRUE WHERE id=%s',(user_id,))
+        else:
+            if row.get('company_id')==company:
+                cur.execute('''UPDATE users SET project_id=%s,project_name=%s,
+                    assigned_projects=%s::jsonb,assigned_packages=%s::jsonb,
+                    two_factor_required=two_factor_required OR %s WHERE id=%s''',
+                    (project_id,project_name,json.dumps(names),json.dumps(packages),requires_2fa(role),user_id))
+            elif requires_2fa(role):
+                cur.execute('UPDATE users SET two_factor_required=TRUE WHERE id=%s',(user_id,))
         staff_id = membership.get('staff_id')
         previous_assignments = []
         if staff_id:

@@ -358,8 +358,6 @@ def register_staff_module(app, deps):
         if project_name and project_name not in assigned_projects:
             assigned_projects.append(project_name)
         assigned_projects = list(dict.fromkeys(assigned_projects))
-        if role in ("снабженец", "кладовщик") and not assigned_projects:
-            raise HTTPException(status_code=400, detail="Назначьте хотя бы один объект")
         if assigned_projects:
             cur.execute(
                 """SELECT name
@@ -397,6 +395,8 @@ def register_staff_module(app, deps):
             )
         existing = identity_rows[0] if identity_rows else None
         user_id = _positive_int(_row_value(existing, "id", 0))
+        if not user_id and role in ("снабженец", "кладовщик") and not assigned_projects:
+            raise HTTPException(status_code=400, detail="Назначьте хотя бы один объект")
         require_user_capacity(cur, company_id, user_id)
         full_name = (s.name or "Сотрудник").strip()
         if user_id:
@@ -418,6 +418,12 @@ def register_staff_module(app, deps):
                 if password: action = 'password_updated'
             elif password or email != existing.get('email', email):
                 raise HTTPException(409, 'Аккаунт используется в другой компании. Здесь можно менять только доступ; email и пароль меняет владелец аккаунта')
+            elif existing.get('company_id') == company_id:
+                cur.execute('''UPDATE public.users
+                    SET project_id=%s,project_name=%s,assigned_projects=%s::jsonb,assigned_packages=%s::jsonb
+                    WHERE id=%s''',
+                    (project_id, project_name, json.dumps(assigned_projects),
+                     json.dumps(assigned_packages), user_id))
         else:
             if not password:
                 raise HTTPException(status_code=400, detail="Для нового доступа сотрудника нужен пароль")
