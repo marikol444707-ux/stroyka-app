@@ -87,6 +87,9 @@ export default function AccountingDocumentsPanel({
     return ()=>{currentScope.current=null;};
   },[scope]);
   const fields = statement.scope===scope ? statement : {scope, date:statementToday()};
+  const [reportMonth, setReportMonth] = useState({});
+  const month = reportMonth.scope === scope ? reportMonth.value : statementToday().slice(0,7);
+  const validMonth = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month);
   const handleDocAction = async (doc, project) => {
     if (doc === 'Паспорт') showPreview(buildPassportContent(project), 'Паспорт объекта');
     if (doc === 'КС-2') showStatement('КС-2',project,fields);
@@ -100,9 +103,10 @@ export default function AccountingDocumentsPanel({
       }
     }
     if (doc === 'М-29') {
-      const today = new Date();
-      const monthAgo = new Date(today.getTime() - 30 * 24 * 3600 * 1000);
-      showPreview(buildM29Content(project, monthAgo.toISOString().split('T')[0], today.toISOString().split('T')[0]), 'М-29 — ' + project.name);
+      if (!validMonth) return;
+      const [year, monthNumber] = month.split('-').map(Number);
+      const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+      showPreview(buildM29Content(project, month + '-01', month + '-' + lastDay), 'М-29 — ' + project.name + ' · ' + month);
     }
     if (doc === 'АОСК') showPreview(buildAOSKContent(project.name), 'АОСК — ' + project.name);
     if (doc === 'КС-11') showPreview(buildKS11Content(project), 'КС-11 — ' + project.name);
@@ -251,9 +255,16 @@ export default function AccountingDocumentsPanel({
         </details>}
         {DOC_GROUPS.map(([category,docs])=><details key={category} style={{...card,marginBottom:8,padding:12}}>
           <summary style={{cursor:'pointer',fontWeight:600}}>{category}</summary>
+          {category === 'Материалы и учёт' && <label style={{display:'block',marginTop:10,fontSize:13}}>
+            Месяц отчёта М-29
+            <input type="month" value={month} required placeholder="ГГГГ-ММ"
+              onChange={event=>setReportMonth({scope,value:event.target.value})}
+              style={{display:'block',maxWidth:'100%',boxSizing:'border-box',marginTop:4,padding:8,borderRadius:6,border:'1px solid #94a3b8'}}/>
+            {!validMonth && <span role="alert">Укажите месяц в формате ГГГГ-ММ</span>}
+          </label>}
           <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:8,marginTop:10}}>
             {docs.filter(([doc])=>canSeeProfit || !['КС-2','КС-3'].includes(doc)).map(([doc,label])=>
-              <button key={doc} onClick={()=>handleDocAction(doc,selectedProject)} style={{...btnB,fontSize:12}}>
+              <button key={doc} disabled={doc === 'М-29' && !validMonth} onClick={()=>handleDocAction(doc,selectedProject)} style={{...btnB,fontSize:12}}>
                 <FileText size={13}/><span>{doc}</span> · {label}
               </button>)}
           </div>
