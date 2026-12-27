@@ -378,14 +378,34 @@ test('changing company clears the open reconciliation and loads only the new com
     return response(listView());
   });
   const baseProps = props();
-  const rendered = render(<InventoryWorkspace {...baseProps} />);
+  const view = render(<InventoryWorkspace {...baseProps} />);
   const actual = await openInventory();
   fireEvent.change(actual, { target: { value: '8' } });
 
-  rendered.rerender(<InventoryWorkspace {...baseProps} companyContext={{ mode: 'company', selectedCompanyId: 3 }} />);
+  view.rerender(<InventoryWorkspace {...baseProps} companyContext={{ mode: 'company', selectedCompanyId: 3 }} />);
 
   expect(await screen.findByText('Школа')).toBeInTheDocument();
   expect(screen.queryByLabelText('Факт: Цемент М500')).not.toBeInTheDocument();
   expect(screen.queryByText('Лицей')).not.toBeInTheDocument();
   expect(requests).toContainEqual({ url: '/api/inventory/reconciliation', companyId: '3' });
+});
+
+test('ИНВ-3 и ИНВ-19 печатают только сохранённый пересчёт без новых запросов', async () => {
+  const preview=jest.fn();
+  global.fetch=jest.fn(async url => response(url.endsWith('/inventory/41/reconciliation') ? detailView() : listView()));
+  render(<InventoryWorkspace {...props({showPreview:preview})} />);
+  const input=await openInventory();
+  const calls=global.fetch.mock.calls.length;
+  const list=screen.getByRole('button',{name:'ИНВ-3 · Опись'});
+  const comparison=screen.getByRole('button',{name:'ИНВ-19 · Расхождения'});
+  fireEvent.click(list);
+  fireEvent.click(comparison);
+  fireEvent.click(list);
+  expect(preview).toHaveBeenCalledTimes(3);
+  expect(preview.mock.calls[0][0]).toBe(preview.mock.calls[2][0]);
+  expect(preview.mock.calls[1][0]).toContain('3,25');
+  expect(global.fetch).toHaveBeenCalledTimes(calls);
+  fireEvent.change(input,{target:{value:'4'}});
+  expect(list).toBeDisabled();
+  expect(comparison).toBeDisabled();
 });

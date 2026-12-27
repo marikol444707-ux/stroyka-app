@@ -1,3 +1,4 @@
+import InventoryFormButtons from './InventoryFormButtons';
 import React, { useEffect, useState } from 'react';
 import { useLedger } from '../work-material-accounting/ledgerUi';
 import WorkSubmissionRecovery from '../work-material-accounting/WorkSubmissionRecovery';
@@ -94,6 +95,8 @@ function InventoryDetail({ inventoryId, onClose, ...props }) {
       <div className="ledger-actions">
         {data.canCount && <><button disabled={busy} className="primary" onClick={() => command('save')}>Сохранить пересчёт</button><button disabled={busy || dirty} onClick={() => command('submit')}>Передать директору</button></>}
         {props.showPreview && <button disabled={busy || dirty} onClick={() => props.showPreview(buildInventoryReport(data), 'Ведомость инвентаризации')}>Печатная ведомость</button>}
+        <InventoryFormButtons companyContext={props.companyContext} inventoryId={inventoryId} data={data}
+          showPreview={props.showPreview} disabled={busy || dirty || Boolean(error)} />
       </div>
       {dirty && <p>Есть несохранённые изменения. Сохраните пересчёт перед передачей директору или печатью.</p>}
       {data.canDecide && <section className="inventory-decision"><h4>Решение о корректировке остатка</h4><fieldset disabled={busy} className="inventory-fields">
