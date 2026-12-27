@@ -10,6 +10,7 @@ import { buildAppMenuItems } from '../../components/AppMenuItems';
 import DashboardStatsGrid from '../../components/DashboardStatsGrid';
 import DashboardRisksPanel from '../../components/DashboardRisksPanel';
 import { projectTabGroupsForRole } from '../../components/ProjectTabsNav';
+import SiteDay, {siteScope} from './SiteDay';
 import DashboardAssignmentsPanel from './DashboardAssignmentsPanel';
 import DashboardDocumentReviewPanel from './DashboardDocumentReviewPanel';
 import {
@@ -541,6 +542,63 @@ export default function DashboardPage({
   const warnings = <DashboardRisksPanel emerald={emerald} isMobile={isMobile} risks={risks} setShowReimburseModal={safeSetShowReimburseModal} setActivePage={safeSetActivePage} setWarehouseTab={safeSetWarehouseTab} openProject={({projectId, tab, tabGroup}) => { safeSetExpandedProject(projectId); if (typeof setActiveProjectTab === 'function') setActiveProjectTab(tab); if (typeof setActiveTabGroup === 'function') setActiveTabGroup(tabGroup); }}/>;
   const shortcuts = !companyContext?.loading && <DirectorSectionLinks emerald={emerald} isMobile={isMobile} role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>;
   const summaryPanel = <DirectorSummaryPanel summaryRef={emerald ? summaryRef : undefined} recordsRef={emerald ? recordsRef : undefined} isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')} projectStats={unifiedDirectorSummary ? projectStats : null} includeArchived={directorSummary.includeArchived} onChangeArchive={directorSummary.setIncludeArchived}/>;
+  const siteCompanyId = Number(companyContext?.selectedCompanyId);
+  if (isSiteWorkRole && canOpenWorkProject && subscriptionRole === currentUserRole
+    && hasConfirmedWorkContext && companyContext?.mode === 'company' && siteCompanyId > 0
+    && Number(subscriptionCompany?.companyId) === siteCompanyId
+    && subscriptionCompany.active !== false && subscriptionCompany.companyActive !== false) {
+    const {active, works} = siteScope(dashboardProjects, workJournalList, user, siteCompanyId);
+    const byProject = new Map(dashboardProjects.map((p, index) => [p, readings[index]]));
+    const siteReadings = active.map(p => byProject.get(p));
+    const siteProgress = siteReadings.length && siteReadings.every(r => r.percent !== null)
+      ? Math.round(siteReadings.reduce((sum, r) => sum + r.percent, 0) / siteReadings.length) : null;
+    const openSiteProject = id => {
+      if (!actions.canAccess('projects')) return;
+      safeNavigateTo('projects');
+      if (id != null) safeSetExpandedProject(id);
+    };
+    // The cards already show the deadline and pending work per assigned project.
+    const siteRisks = risks.filter(r => !r.projectTab && r.icon !== '⏰' && r.page && actions.canAccess(r.page));
+    return (
+      <div className="director-day" data-tone={darkMode ? 'dark' : 'light'}>
+        <DashboardTopBar {...topBarProps} emerald/>
+        <SiteDay role={subscriptionRole} projects={active} readings={siteReadings} works={works}
+          limit={dashboardProjectPreviewLimit} links={projectWorkLinks} onProject={openSiteProject}
+          onTab={openWorkProjectTab} onSupply={canOpenSiteSupply ? openWorkSupplyTab : null}>
+          <DashboardAssignmentsPanel tasks={aiTasks} user={user} companyContext={companyContext}
+            role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>
+          <DashboardDocumentReviewPanel documents={projectDocuments} projects={active} user={user}
+            companyContext={companyContext} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>
+          <DashboardRisksPanel emerald risks={siteRisks} setActivePage={page => {
+            if (actions.canAccess(page)) safeNavigateTo(page);
+          }} setWarehouseTab={safeSetWarehouseTab}/>
+        </SiteDay>
+        <PlacementPortal API={API} user={user} companyContext={companyContext}
+          requests={supplyRequestsList} openKp={actions.openRequestKpModal}/>
+        <PilotOffer API={API} user={user} companyContext={companyContext}/>
+        <div className="day-secondary">
+          <DashboardStatsGrid isMobile={isMobile} showMoney={false} dashboardProjects={active}
+            avgProg={siteProgress} progressLabel={siteProgress === null ? 'Нет полной оценки' : 'По активным объектам'}
+            navigateTo={() => openSiteProject()}/>
+          {!showDashboardExtra ? (
+            <button type="button" style={workShortcutStyle}
+              onClick={() => safeSetMobileExpandedRenderLists(prev => ({...prev,[dashboardExtraKey]:true}))}>
+              Показать ещё
+            </button>
+          ) : (
+            <>
+              <DashboardProductionSummaryPanel workJournal={works} workDocDate={getWorkDocDate}
+                normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate}
+                user={user} showMoney={false} canOpenActs={actions.canAccess('accounting')}
+                setActivePage={page => {if (actions.canAccess(page)) safeNavigateTo(page);}}
+                setAccountingTab={tab => {if (actions.canAccess('accounting')) safeSetAccountingTab(tab);}}/>
+              <DashboardActivityPanel auditLog={auditLogList}/>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
   const projectList = (
         <div className={emerald ? 'day-projects' : undefined} style={emerald ? undefined : {background:'rgba(17,24,39,.88)',border:'1px solid rgba(148,163,184,.18)',borderRadius:isMobile?'14px':'22px',padding:isMobile?'12px':'20px',minWidth:0,backdropFilter:isMobile?'none':'blur(24px)'}}>
           <h2 style={emerald ? undefined : {margin:isMobile?'0 0 10px':'0 0 16px',fontSize:isMobile?'16px':'18px',color:'#f8fafc'}}>{emerald ? 'Проекты в работе' : 'Ключевые объекты'}</h2>

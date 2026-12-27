@@ -179,6 +179,72 @@ test('dashboard contains the real assignments entry only for permitted pages',()
   expect(screen.queryByRole('region',{name:'Поручения на главной'})).not.toBeInTheDocument();
 });
 
+test.each(['главный_инженер','прораб'])('площадка %s — сроки, приёмка по ID и переходы без экономики', role => {
+  const selectedCompany = {companyId:12,role};
+  const user = {id:8,companyId:12,role,assignedProjects:[3,4,5,6,7]};
+  const companyContext = {mode:'company',selectedCompanyId:12,selectedCompany};
+  const projects = [
+    {id:3,companyId:12,name:'Корпус',client:'А',deadline:'2027-02-03',budget:9876543},
+    {id:4,company_id:12,name:'Корпус',client:'Б',deadline:'2027-03-07',progress:45},
+    {id:5,companyId:13,name:'Чужая компания',deadline:'2020-01-01'},
+    {id:6,companyId:12,name:'Завершённый',status:'Закрыт'},
+    {id:7,companyId:12,name:'Без срока'},
+    {id:8,companyId:12,name:'Не назначен'},
+  ];
+  const workJournal = [
+    {projectId:4,status:'На проверке'}, {project_id:4,status:'Автоматически из сметы'},
+    {projectId:4,status:'Подтверждено'}, {projectId:4,companyId:13,status:'На проверке'},
+    {projectName:'Корпус',status:'На проверке'},
+  ];
+  let allowed=true;
+  const navigateTo=jest.fn(), setExpandedProject=jest.fn(), setActiveTabGroup=jest.fn(), setActiveProjectTab=jest.fn(), setSupplyTab=jest.fn();
+  const actions={canAccess:p=>allowed && ['supply','projects'].includes(p), setExpandedProject,
+    setActiveTabGroup, setActiveProjectTab, navigateTo, setSupplyTab};
+  const view=(changes={})=><DashboardPage data={{initialDataLoaded:true,projects,user,workJournal,
+    companyContext:{...companyContext,...changes}}} ui={{C:{},isMobile:role==='прораб'}} actions={actions}/>;
+  const {container,rerender}=render(view());
+  const site=screen.getByRole('region',{name:'Работа на площадке'});
+  const chief=role==='главный_инженер';
+  expect(within(site).getByRole('heading',{name:chief?'Готовность к работам':'Сегодня на площадке'})).toBeInTheDocument();
+  expect(container.textContent).not.toMatch(/Чужая компания|Не назначен|Завершённый|Экономика объекта|Бюджет|Прибыль|₽/);
+  expect(within(site).getByText('Срок не указан')).toBeInTheDocument();
+  expect(within(site).getByText('Работы к приёмке · 2')).toBeInTheDocument();
+  const groups=within(site).getAllByRole('group',{name:'Работа на объекте: Корпус'});
+  expect(groups).toHaveLength(2);
+  const first=within(groups[0]).getAllByRole('button')[0];
+  expect(first.textContent).toMatch(chief?/График|Карта руководителя/:/Журнал работ/);
+  fireEvent.click(first);
+  expect(setExpandedProject).toHaveBeenCalledWith(chief?3:4);
+  expect(setActiveTabGroup).toHaveBeenCalledWith(chief?'object':'work');
+  expect(setActiveProjectTab).toHaveBeenCalledWith(chief?first.textContent:'Производство работ');
+  fireEvent.click(within(groups[1]).getByRole('button',{name:'Входной контроль'}));
+  expect(setExpandedProject).toHaveBeenLastCalledWith(chief?4:3);
+  expect(setActiveTabGroup).toHaveBeenLastCalledWith('materials');
+  fireEvent.click(screen.getByRole('button',{name:'Поставки'}));
+  const supply = within(screen.getByRole('navigation',{name:'Снабжение по объектам'}));
+  expect(supply.queryByRole('button',{name:'Счета поставщиков'})).toBeNull();
+  expect(supply.getAllByRole('button').map(b=>b.textContent)).toEqual(chief
+    ? ['Заявки','Поставки'] : ['Заявки','Поставки','На подтверждение','Поставщики']);
+  if (!chief) {
+    fireEvent.click(supply.getByRole('button',{name:'На подтверждение'}));
+    expect(setSupplyTab).toHaveBeenLastCalledWith('inbox');
+    fireEvent.click(supply.getByRole('button',{name:'Поставщики'}));
+    expect(setSupplyTab).toHaveBeenLastCalledWith('suppliers');
+  }
+  expect(setSupplyTab).toHaveBeenCalledWith('deliveries');
+  allowed=false;
+  fireEvent.click(first);
+  fireEvent.click(screen.getByRole('button',{name:'Заявки'}));
+  fireEvent.click(screen.getByRole('button',{name:'Все объекты (3)'}));
+  expect(navigateTo).toHaveBeenCalledTimes(chief ? 3 : 5);
+  allowed=true;
+  for (const change of [{loading:true},{error:true},{mode:'all_companies'},{selectedCompanyId:13},
+    {selectedCompany:{...selectedCompany,active:false}},{selectedCompany:{companyId:12,role:'сметчик'}}]) {
+    rerender(view(change));
+    expect(screen.queryByRole('region',{name:'Работа на площадке'})).toBeNull();
+  }
+});
+
 test.each([['главный_инженер', false], ['прораб', true]])('site role %s opens the work and inspection tabs of the exact object', (role, isMobile) => {
   const setExpandedProject = jest.fn();
   const setActiveProjectTab = jest.fn();
