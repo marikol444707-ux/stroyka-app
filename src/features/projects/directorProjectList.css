@@ -119,3 +119,22 @@
   .object-row .project-card-summary > svg { margin-top:4px; }
   .object-finance span { width:100%; display:flex; flex-wrap:wrap; justify-content:space-between; }
 }
+
+.object-dates .object-stage {
+  min-width:0;
+  display:grid;
+  gap:5px;
+  padding:9px 11px;
+  border-inline-start:3px solid var(--obj-green);
+  border-radius:0 10px 10px 0;
+  background:var(--obj-base);
+}
+.object-stage-title { font-weight:600; color:var(--obj-ink); }
+.object-stage-owner, .object-stage .object-warning {
+  display:flex;
+  align-items:flex-start;
+  gap:6px;
+  font-size:13px;
+}
+.object-stage svg { margin-block-start:1px; }
+.object-stage-owner span { min-width:0; }
