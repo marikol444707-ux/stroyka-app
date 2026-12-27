@@ -47,3 +47,32 @@ it('orders refresh uses the same authorized snapshot as the approved count', () 
  fireEvent.click(screen.getByText('Обновить заказы'));
  expect(reload).toHaveBeenCalledTimes(1);
 });
+
+it('переходы поставщика используют тот же список и обновляют входящие ровно один раз', () => {
+  const setSupplierTab = jest.fn();
+  const reload = jest.fn();
+  const offers = [{id:1,requestId:10,companyId:2,status:'Ожидает ответа'}, {id:2,requestId:20,companyId:5,status:'Утверждено'}];
+  render(<SupplierCabinetPage {...props} supplierOffers={offers} setSupplierTab={setSupplierTab}
+    teamContext={{status:'ready',suppliers:[{role:'manager',name:'Команда А'}]}} inboxState={{status:'ready',reload}}/>);
+  expect(screen.queryByText(/карточку нужно связать/)).toBeNull();
+  for (const [label,tab] of [['Новых заявок 1','requests'],['Моих предложений 2','offers'],['Утверждено 1','orders'],['К списку компаний','customers']]) {
+    fireEvent.click(screen.getByRole('button',{name:label}));
+    expect(setSupplierTab).toHaveBeenLastCalledWith(tab);
+  }
+  expect(reload).toHaveBeenCalledTimes(4);
+  expect(screen.queryByRole('button',{name:/Мой каталог|Профиль|Команда/})).toBeNull();
+});
+
+it.each(['loading','error'])('при обновлении предложений не видна предыдущая сводка и карточки, %s', status => {
+  const reload = jest.fn();
+  render(<SupplierCabinetPage {...props} supplierTab="offers" inboxState={{status,reload}}
+    supplierOffers={[{id:1,requestId:1,companyId:2,supplierName:'Старое название',status:'Ожидает ответа'}]}/>);
+  expect(screen.queryByText(/Старое название|Предложений нет/)).toBeNull();
+  expect(screen.getAllByText('—')).toHaveLength(3);
+  const retry = screen.getByRole('button',{name:'Обновить предложения'});
+  if (status==='loading') expect(retry).toBeDisabled();
+  else {
+    fireEvent.click(retry);
+    expect(reload).toHaveBeenCalledTimes(1);
+  }
+});

@@ -1,0 +1,51 @@
+.supplier-cabinet-day {
+  --c-bg:#f1f7f5; --c-accent:#006b51; --c-accent-light:#d9f2e9; --c-accent-border:#b4d6ca; --c-text-muted:#526962;
+  color:var(--c-text);
+}
+html[data-theme="dark"] .supplier-cabinet-day {
+  --c-bg:#0b1c1a; --c-bg-white:#132a26; --c-accent:#75e3bd; --c-accent-light:#234b3f; --c-accent-border:#41685e; --c-text-muted:#bfd6cd;
+}
+.supplier-cabinet-day .supplier-workspace-nav {background:#0b3931; border-radius:18px; gap:4px; min-height:0}
+.supplier-cabinet-day .supplier-workspace-nav button {
+  display:flex; align-items:center; min-height:44px; gap:10px; color:#e4f4ef;
+}
+.supplier-cabinet-day .supplier-workspace-nav button:is([aria-current=page],:hover) {background:#18584b; box-shadow:inset 3px 0 #8fe9c4}
+.supplier-cabinet-day .supplier-workspace-nav button:focus-visible {outline:2px solid white}
+.supplier-cabinet-day :is(.supplier-workspace-nav,.supplier-day) svg {flex:none}
+.supplier-day {
+  background:linear-gradient(110deg,#e3f0ea,rgba(237,245,243,.6)),url('../dashboard/directorHeader.webp') center / cover;
+  border-radius:22px; padding:clamp(14px,2vw,28px); margin-bottom:18px; container-type:inline-size; overflow-wrap:anywhere;
+}
+html[data-theme="dark"] .supplier-day {background:linear-gradient(110deg,#0e2723,#18483a)}
+.supplier-day-heading {display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px}
+.supplier-day h2 {font-size:clamp(23px,3vw,32px); letter-spacing:-.035em; color:var(--c-text); margin:0}
+.supplier-day button {
+  display:flex; align-items:center; gap:8px; text-align:left; background:var(--c-bg-white); color:var(--c-text);
+  min-height:44px; border:1px solid var(--c-accent-border); border-radius:14px; cursor:pointer;
+  padding:12px; font:inherit; font-size:14px; font-weight:600;
+}
+.supplier-day-heading button {background:#006b51; color:white; border-color:#006b51; justify-content:center}
+.supplier-day-counts {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px}
+.supplier-day-counts button {flex-wrap:wrap}
+.supplier-day-counts :is(svg,b) {color:var(--c-accent)}
+.supplier-day-counts b {font-size:26px; margin-left:auto}
+.supplier-day-counts button:is([aria-current=page],:hover) {background:var(--c-accent-light); border-color:var(--c-accent)}
+.supplier-day button:focus-visible {outline:3px solid var(--c-accent); outline-offset:2px}
+@container (max-width:720px) {
+  .supplier-day-counts {grid-template-columns:1fr; gap:7px}
+  .supplier-day button {padding:8px 10px; font-size:13px}
+  .supplier-day-counts b {font-size:19px}
+  .supplier-day-heading button {width:100%}
+}
+@media(max-width:800px) {
+  .supplier-cabinet-day .supplier-workspace-nav {grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px; margin-bottom:12px}
+  .supplier-cabinet-day .supplier-workspace-nav button {gap:6px}
+}
+.supplier-cabinet-day .supplier-registry {background:var(--c-bg-white)}
+.supplier-cabinet-day .supplier-registry button {min-height:44px}
+@media(max-width:480px) {
+  .supplier-cabinet-day .supplier-attention {grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; padding:0 12px 12px}
+  .supplier-cabinet-day .supplier-attention button {padding:8px; white-space:normal; overflow-wrap:anywhere}
+  .supplier-cabinet-day .supplier-attention button:last-child:nth-child(odd) {grid-column:span 2}
+  .supplier-cabinet-day .supplier-registry-filters button {white-space:normal}
+}

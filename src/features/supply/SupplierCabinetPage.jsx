@@ -21,7 +21,8 @@ import SupplyClaims from './SupplyClaims';
 import SupplierCatalogImport from './SupplierCatalogImport';
 import useSupplierCatalogActions from './useSupplierCatalogActions';
 import useSupplierQuoteResponse from './useSupplierQuoteResponse';
-import { Check, Edit2, Plus, Trash2, X } from 'lucide-react';
+import './supplierDay.css';
+import { Check, Edit2, Plus, Trash2, X, Store, Inbox, Package, Users, BookOpen, FileText, Truck, Files, MessageSquareWarning, Settings, UserCog } from 'lucide-react';
 import { AccountAccessButton } from '../account/AccountProfileModal';
 import {requestForOffer, singleLineQuotePrices} from './offerItemScopes';
 import { groupSuppliers, normalizeSupplierPayload, supplierIdentityKeys } from '../../utils/supplierUtils';
@@ -145,7 +146,8 @@ export default function SupplierCabinetPage({
     const currentUserEmail = String(user?.email || '').toLowerCase();
     const currentUserName = normalizeSupplierIdentity(user?.name);
     const isSupplierRole = (user?.role || '') === 'поставщик';
-    const supplierOffersList = Array.isArray(supplierOffers) ? supplierOffers : [];
+    const inboxReady = !inboxState || inboxState.status === 'ready';
+    const supplierOffersList = inboxReady && Array.isArray(supplierOffers) ? supplierOffers : [];
     const supplierOfferFallback = supplierOffersList.find(offer => (
       offer?.supplierName || offer?.supplier_name || offer?.supplier || offer?.supplierId || offer?.supplier_id
     )) || null;
@@ -256,7 +258,7 @@ export default function SupplierCabinetPage({
     const supplierHeaderMeta = [
       user?.name && user.name !== supplierDisplayName ? user.name : '',
       mySupplier?._duplicateCount > 1 ? 'связанных карточек: ' + mySupplier._duplicateCount : '',
-      !mySupplier && supplierOffersList.length > 0 ? 'КП получены, карточку нужно связать' : '',
+      supplierAccountUnlinked && supplierOffersList.length > 0 ? 'КП получены, карточку нужно связать' : '',
     ].filter(Boolean).join(' · ');
     const buyerLabel = row => {
       if (!row.companyId) return null;
@@ -312,7 +314,22 @@ export default function SupplierCabinetPage({
       return linked;
     };
     const openClaims = myClaims.filter(c => ['Открыта','В работе'].includes(c.status)).length;
-    const SUPPLIER_TABS = [{id:'requests',label:'📋 Заявки'},{id:'orders',label:'📦 Заказы'},{id:'customers',label:'🏢 Заказчики'},{id:'catalog',label:'📦 Мой каталог'},{id:'offers',label:'💰 Предложения'},{id:'deliveries',label:'🚚 Отгрузки'},{id:'documents',label:'📄 Документы'},{id:'claims',label:'⚠️ Претензии'},{id:'profile',label:'⚙️ Профиль'}, ...(teamLeader ? [{id:'team',label:'👥 Команда'}] : [])].filter(t => !managerOnly || !['profile','catalog'].includes(t.id));
+    const tabs = [
+      ['requests','Заявки',Inbox], ['orders','Заказы',Package], ['customers','Заказчики',Users],
+      ['catalog','Мой каталог',BookOpen], ['offers','Предложения',FileText], ['deliveries','Отгрузки',Truck],
+      ['documents','Документы',Files], ['claims','Претензии',MessageSquareWarning], ['profile','Профиль',Settings],
+      ...(teamLeader ? [['team','Команда',UserCog]] : []),
+    ].filter(([id]) => !managerOnly || !['profile','catalog'].includes(id));
+    const openTab = id => {
+      if (!tabs.some(([key]) => key === id) || typeof setSupplierTab !== 'function') return;
+      setSupplierTab(id);
+      if (['orders','customers','documents','deliveries','offers','requests'].includes(id)) inboxState?.reload?.();
+    };
+    const tiles = [
+      ['requests','Новых заявок',pendingOfferCount,Inbox],
+      ['offers','Моих предложений',myOffers.length,FileText],
+      ['orders','Утверждено',approvedOfferCount,Package],
+    ];
     const supplierOfferStatusStyle = (status) => {
       if (status === 'Утверждено') return {label:'Утверждено', color:C.success, bg:C.successLight};
       if (status === 'Получено') return {label:'Отправлено', color:C.info, bg:C.infoLight};
@@ -336,19 +353,21 @@ export default function SupplierCabinetPage({
       await refreshData();
     };
     return (
-      <div className="safe-page" style={{minHeight:'100vh',backgroundColor:C.bg,'--safe-pad-top':'20px','--safe-pad-x':'20px','--safe-pad-bottom':'20px'}}>
+      <div className="safe-page supplier-cabinet-day" style={{minHeight:'100vh',backgroundColor:C.bg,'--safe-pad-top':'20px','--safe-pad-x':'20px','--safe-pad-bottom':'20px'}}>
         <div className="supplier-workspace">
           <nav className="supplier-workspace-nav" aria-label="Кабинет поставщика">
             <img className="supplier-brand" src="/site-assets/brand/logo-c2-dark.svg" alt="СтройКа" width="130" height="36" />
-            {SUPPLIER_TABS.map(t=><button key={t.id} type="button" aria-current={supplierTab===t.id?'page':undefined} onClick={()=>{
-              setSupplierTab(t.id);
-              if (['orders','customers','documents','deliveries','offers','requests'].includes(t.id)) inboxState?.reload?.();
-            }}>{t.label}{t.id==='claims' && openClaims > 0 ? ' (' + openClaims + ')' : ''}</button>)}
+            {tabs.map(([id,label,Icon])=>(
+              <button key={id} type="button" aria-current={supplierTab===id?'page':undefined} onClick={()=>openTab(id)}>
+                <Icon size={18} aria-hidden="true"/>
+                <span>{label}{id==='claims' && openClaims > 0 ? ' (' + openClaims + ')' : ''}</span>
+              </button>
+            ))}
           </nav>
           <main className="supplier-workspace-main">
-          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'16px'}}>
-            <div style={{display:'flex',alignItems:'center',gap:'12px'}}>
-              <span style={{fontSize:'28px'}}>🏭</span>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'16px',flexWrap:'wrap',gap:12}}>
+            <div style={{display:'flex',alignItems:'center',gap:'12px',minWidth:0,overflowWrap:'anywhere'}}>
+              <Store size={25} aria-hidden="true"/>
               <div>
                 <b style={{color:C.text,fontSize:'18px',display:'block'}}>Кабинет поставщика</b>
                 <p style={{color:C.textSec,margin:0,fontSize:'13px'}}>{supplierDisplayName}</p>
@@ -373,20 +392,20 @@ export default function SupplierCabinetPage({
               </p>
             </div>
           )}
-          <div className="supplier-workspace-summary grid-3-mobile-1" style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:'12px',marginBottom:'16px'}}>
-            <div style={{...card,padding:'16px',textAlign:'center'}}>
-              <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 4px'}}>Новых заявок</p>
-              <b style={{color:C.danger,fontSize:'24px'}}>{inboxState && inboxState.status!=='ready' ? '—' : pendingOfferCount}</b>
+          <section className="supplier-day" aria-label="Рабочие разделы поставщика">
+            <div className="supplier-day-heading">
+              <h2>Мои заказчики</h2>
+              <button type="button" onClick={()=>openTab('customers')}><Users size={18} aria-hidden="true"/>К списку компаний</button>
             </div>
-            <div style={{...card,padding:'16px',textAlign:'center'}}>
-              <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 4px'}}>Моих предложений</p>
-              <b style={{color:C.accent,fontSize:'24px'}}>{inboxState && inboxState.status!=='ready' ? '—' : myOffers.length}</b>
+            <div className="supplier-day-counts">
+              {tiles.map(([id,label,count,Icon])=>(
+                <button type="button" key={id} onClick={()=>openTab(id)} aria-current={supplierTab===id?'page':undefined}>
+                  <Icon size={19} aria-hidden="true"/><span>{label}</span>
+                  <b>{inboxReady ? count : '—'}</b>
+                </button>
+              ))}
             </div>
-            <div style={{...card,padding:'16px',textAlign:'center'}}>
-              <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 4px'}}>Утверждено</p>
-              <b style={{color:C.success,fontSize:'24px'}}>{inboxState && inboxState.status!=='ready' ? '—' : approvedOfferCount}</b>
-            </div>
-          </div>
+          </section>
 
           {supplierTab==='team' && teamLeader && <SupplierTeam API={API} C={C} context={teamContext} onChanged={inboxState?.reload}/>}
           {supplierTab==='customers' && process.env.REACT_APP_PARTICIPANT_CONNECTIONS_ENABLED==='1'&&<SupplierBuyerConnectionRequests
@@ -764,7 +783,14 @@ export default function SupplierCabinetPage({
             {myCatalog.length===0&&<p style={{color:C.textMuted,fontSize:'12px',textAlign:'center',padding:'20px'}}>Каталог пуст — добавьте материалы</p>}
           </div>)}
 
-          {supplierTab==='offers'&&(<div>
+          {supplierTab==='offers' && !inboxReady && (
+            <div>
+              {inboxState.status==='error' ? <p role="alert">Не удалось загрузить предложения. {inboxState.error}</p>
+                : <p role="status">Загружаем предложения…</p>}
+              <button type="button" style={btnG} disabled={inboxState.status==='loading'} onClick={inboxState.reload}>Обновить предложения</button>
+            </div>
+          )}
+          {supplierTab==='offers'&&inboxReady&&(<div>
             <b style={{color:C.text,fontSize:'14px',display:'block',marginBottom:'12px'}}>Мои предложения</b>
             {myOffers.map(o=>(<div key={o.id} style={{...card,padding:'12px',marginBottom:'8px'}}>
               <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:'8px'}}>
