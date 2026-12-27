@@ -862,7 +862,23 @@ def register_supply_request_stock_module(app, deps):
                 require_project_access(current_user, project)
             if not request_items:
                 return {"error": "В заявке нет позиций для проверки"}
-            item_checks, stock_matches = stock_checks(cur, company_id, project, request_items, hide_costs)
+            names = sorted({" ".join(line["materialName"].lower().split()) for line in request_items})
+            packages = sorted({line["workPackage"] for line in request_items})
+            cur.execute("""SELECT id, name, quantity, unit, price, category FROM warehouse_main
+                           WHERE company_id=%s AND quantity>0
+                           AND lower(trim(regexp_replace(name, '[[:space:]]+', ' ', 'g'))) = ANY(%s)
+                           ORDER BY id""", (company_id, names))
+            main_rows = cur.fetchall()
+            project_rows = []
+            if project:
+                cur.execute("""SELECT id, name, quantity, unit, price, category,
+                                      COALESCE(NULLIF(work_package,''),'Основная') AS work_package
+                               FROM materials WHERE company_id=%s AND project=%s AND quantity>0
+                               AND COALESCE(NULLIF(work_package,''),'Основная') = ANY(%s)
+                               AND lower(trim(regexp_replace(name, '[[:space:]]+', ' ', 'g'))) = ANY(%s)
+                               ORDER BY id""", (company_id, project, packages, names))
+                project_rows = cur.fetchall()
+            item_checks, stock_matches = stock_checks(main_rows, project_rows, request_items, hide_costs)
             # A total in pieces for a request with bags, metres and pieces is meaningless.
             single = item_checks[0] if len(item_checks) == 1 else {}
             # Бюджет проекта

@@ -14,9 +14,7 @@ def _name(value):
     return " ".join((value or "").lower().split())
 
 
-def stock_checks(cur, company_id, project, items, hide_costs):
-    names = sorted({_name(line["materialName"]) for line in items})
-    packages = sorted({line["workPackage"] for line in items})
+def stock_checks(main_rows, project_rows, items, hide_costs):
     buckets = defaultdict(Decimal)
     matches = []
     keys = {(_name(line["materialName"]), unit_key(line["unit"]), line["workPackage"]) for line in items}
@@ -41,19 +39,8 @@ def stock_checks(cur, company_id, project, items, hide_costs):
                 "requestItem": row["name"],
             })
 
-    cur.execute("""SELECT id, name, quantity, unit, price, category FROM warehouse_main
-                   WHERE company_id=%s AND quantity>0
-                   AND lower(trim(regexp_replace(name, '[[:space:]]+', ' ', 'g'))) = ANY(%s)
-                   ORDER BY id""", (company_id, names))
-    collect(cur.fetchall(), False)
-    if project:
-        cur.execute("""SELECT id, name, quantity, unit, price, category,
-                              COALESCE(NULLIF(work_package,''),'Основная') AS work_package
-                       FROM materials WHERE company_id=%s AND project=%s AND quantity>0
-                       AND COALESCE(NULLIF(work_package,''),'Основная') = ANY(%s)
-                       AND lower(trim(regexp_replace(name, '[[:space:]]+', ' ', 'g'))) = ANY(%s)
-                       ORDER BY id""", (company_id, project, packages, names))
-        collect(cur.fetchall(), True)
+    collect(main_rows, False)
+    collect(project_rows, True)
 
     checks = []
     for line in items:
