@@ -676,6 +676,40 @@ test.each([false,true])('accountant opens the existing accounting registers from
   expect(nav.queryByText(/₽|Оплатить|Создать/)).not.toBeInTheDocument();
 });
 
+test('бухгалтерия показывает свои реестры, не выполняет платежей и не дублирует предупреждения',()=>{
+  const user={id:40,role:'бухгалтер',companyId:12};
+  const companyContext={mode:'company',selectedCompanyId:12,selectedCompany:{companyId:12,role:user.role}};
+  let access=['accounting','supply','warehouse'];
+  const actions={canAccess:page=>access.includes(page),navigateTo:jest.fn(),setAccountingTab:jest.fn(),
+    setSupplyTab:jest.fn(),setShowForm:jest.fn(),setShowSupplyForm:jest.fn(),setSelectedCompanyId:jest.fn()};
+  const view=(change={})=><DashboardPage ui={{C:{},darkMode:true,isMobile:true}} actions={actions}
+    data={{user,companyContext:{...companyContext,...change},initialDataLoaded:true,
+      lowMainStock:[{name:'Краска'}],ownExpenses:[{status:'Ожидает',amount:34567}]}}/>;
+  const {rerender}=render(view());
+  const heading=screen.getByRole('heading',{name:'Платежи и сверки'});
+  expect(heading.closest('.director-day')).toHaveAttribute('data-tone','dark');
+  expect(mockTopBar.mock.calls.at(-1)[0].dayTitle).toBe('Бухгалтерия');
+  expect(screen.getAllByText(/Мало на складе/)).toHaveLength(1);
+  const control=screen.getByRole('region',{name:'Контроль бухгалтера'});
+  expect(control.textContent).toContain('К возмещению');
+  const payments=screen.getByRole('button',{name:'Платежи'});
+  fireEvent.click(payments);
+  expect(actions.setAccountingTab.mock.calls).toEqual([['payments']]);
+  expect(actions.setShowForm.mock.calls).toEqual([[false]]);
+  access=['supply'];
+  fireEvent.click(payments);
+  expect(actions.navigateTo.mock.calls).toEqual([['accounting']]);
+  rerender(view());
+  expect(screen.queryByText(/К возмещению|Мало на складе/)).toBeNull();
+  expect(screen.queryByRole('button',{name:'Платежи'})).toBeNull();
+  expect(screen.getByRole('button',{name:'Счета поставщиков'})).toBeInTheDocument();
+  for (const change of [{active:false},{companyActive:false}]) {
+    rerender(view({selectedCompany:{...companyContext.selectedCompany,...change}}));
+    expect(screen.queryByRole('heading',{name:'Платежи и сверки'})).toBeNull();
+  }
+  expect(actions.setSelectedCompanyId).not.toHaveBeenCalled();
+});
+
 test('accountant links require independent page access and a resolved company; do not change it', () => {
   const actions = {navigateTo:jest.fn(),setAccountingTab:jest.fn(),setSupplyTab:jest.fn(),
     setShowForm:jest.fn(),setSelectedCompanyId:jest.fn(),canAccess:jest.fn(()=>true)};
