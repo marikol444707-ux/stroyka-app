@@ -57,7 +57,6 @@ export const createAppPrintBuilders = ({
   materialReconciliationRows,
   estimateWorkNormRequirementRows,
   materialNormControlSummaryForProject,
-  workJournal,
 }) => ({
   buildM15Content: (transfer) => buildM15DocContent(transfer, printDocContext()),
   buildAOSKContent: (projectName) => buildAOSKDocContent(projectName, printDocContext()),
@@ -89,7 +88,7 @@ export const createAppPrintBuilders = ({
   buildVATBookContent: (periodFrom, periodTo) => buildVATBookDocContent(periodFrom, periodTo, printDocContext()),
   buildSupplementaryAgreementContent: (unx, project) => buildSupplementaryAgreementDocContent(unx, project, printDocContext()),
   buildExecPackageContent: (project) => buildExecPackageDocContent(project, printDocContext()),
-  buildM29Content: (project, periodFrom, periodTo) => buildM29ReportContent({
+  buildM29Content: (project, periodFrom, periodTo, workJournal) => buildM29ReportContent({
     project,
     periodFrom,
     periodTo,

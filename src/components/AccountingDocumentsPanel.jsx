@@ -1,4 +1,5 @@
 import { promptAction } from '../utils/actionDialogs';
+import { API } from '../api';
 import React, { useState } from 'react';
 import {statementToday} from '../utils/print/signedStatements';
 import {journalRowMatchesProject} from '../features/work-journal/journalProjectMatch';
@@ -80,7 +81,7 @@ export default function AccountingDocumentsPanel({
   }, [pendingEstimateKey, loadEstimateDetails]);
 
   const [statement, setStatement] = useState({});
-  const scope = selectedProject && [selectedProject.companyId,selectedProject.id].join('/');
+  const scope = selectedProject && [selectedProject.companyId ?? selectedProject.company_id,selectedProject.id].join('/');
   const currentScope = React.useRef(null);
   React.useLayoutEffect(()=>{
     currentScope.current=scope;
@@ -90,6 +91,17 @@ export default function AccountingDocumentsPanel({
   const [reportMonth, setReportMonth] = useState({});
   const month = reportMonth.scope === scope ? reportMonth.value : statementToday().slice(0,7);
   const validMonth = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month);
+  const reportRequest = React.useRef(null);
+  const [loadingReport, setLoadingReport] = useState(false);
+  const [reportError, setReportError] = useState(false);
+  React.useLayoutEffect(() => {
+    setLoadingReport(false);
+    setReportError(false);
+    return () => {
+      reportRequest.current?.abort();
+      reportRequest.current = null;
+    };
+  }, [scope, month]);
   const handleDocAction = async (doc, project) => {
     if (doc === 'Паспорт') showPreview(buildPassportContent(project), 'Паспорт объекта');
     if (doc === 'КС-2') showStatement('КС-2',project,fields);
@@ -103,10 +115,43 @@ export default function AccountingDocumentsPanel({
       }
     }
     if (doc === 'М-29') {
-      if (!validMonth) return;
+      if (!validMonth || reportRequest.current) return;
       const [year, monthNumber] = month.split('-').map(Number);
-      const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-      showPreview(buildM29Content(project, month + '-01', month + '-' + lastDay), 'М-29 — ' + project.name + ' · ' + month);
+      const from = month + '-01';
+      const to = month + '-' + new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+      const companyId = Number(project.companyId ?? project.company_id);
+      const projectId = Number(project.id);
+      if (![projectId, companyId].every(id => Number.isSafeInteger(id) && id > 0)) {
+        setReportError(true);
+        return;
+      }
+      const request = new AbortController();
+      reportRequest.current = request;
+      setLoadingReport(true);
+      setReportError(false);
+      try {
+        // With no limit the API returns the entire filtered interval in one query.
+        const query = new URLSearchParams({project_id:projectId, date_from:from, date_to:to});
+        const response = await fetch(API + '/work-journal?' + query, {
+          headers:{'X-Company-Mode':'company', 'X-Company-Id':String(companyId)},
+          signal:request.signal, cache:'no-store',
+        });
+        if (!response.ok) throw new Error('journal unavailable');
+        const rows = await response.json();
+        if (request.signal.aborted) return;
+        if (!Array.isArray(rows) || rows.some(row =>
+          Number(row?.companyId) !== companyId || Number(row?.projectId) !== projectId)) {
+          throw new Error('journal scope mismatch');
+        }
+        showPreview(buildM29Content(project, from, to, rows), 'М-29 — ' + project.name + ' · ' + month);
+      } catch {
+        if (!request.signal.aborted) setReportError(true);
+      } finally {
+        if (reportRequest.current === request) {
+          reportRequest.current = null;
+          setLoadingReport(false);
+        }
+      }
     }
     if (doc === 'АОСК') showPreview(buildAOSKContent(project.name), 'АОСК — ' + project.name);
     if (doc === 'КС-11') showPreview(buildKS11Content(project), 'КС-11 — ' + project.name);
@@ -264,10 +309,14 @@ export default function AccountingDocumentsPanel({
           </label>}
           <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:8,marginTop:10}}>
             {docs.filter(([doc])=>canSeeProfit || !['КС-2','КС-3'].includes(doc)).map(([doc,label])=>
-              <button key={doc} disabled={doc === 'М-29' && !validMonth} onClick={()=>handleDocAction(doc,selectedProject)} style={{...btnB,fontSize:12}}>
+              <button key={doc} disabled={doc === 'М-29' && (!validMonth || loadingReport)} onClick={()=>handleDocAction(doc,selectedProject)} style={{...btnB,fontSize:12}}>
                 <FileText size={13}/><span>{doc}</span> · {label}
               </button>)}
           </div>
+          {category === 'Материалы и учёт' && loadingReport && <p role="status">Загружаем журнал за месяц…</p>}
+          {category === 'Материалы и учёт' && reportError && <p role="alert">
+            Не удалось проверить журнал за выбранный месяц. Печать М-29 недоступна. Повторите запрос.
+          </p>}
         </details>)}
         {journalError?.project === selectedProject && <p role="alert" style={{ color: C.warning }}>{journalError.message}</p>}
 

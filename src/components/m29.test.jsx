@@ -1,5 +1,6 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { createAppPrintBuilders } from '../utils/appPrintBuilders';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AccountingDocumentsPanel from './AccountingDocumentsPanel';
 import { buildM29Rows, buildM29ReportContent } from '../utils/materialDocumentUtils';
 import { sanitizeDocumentHtml } from '../utils/safeHtml';
@@ -48,7 +49,10 @@ test('М-29 не показывает ложный итог при повреж�
   }
 });
 
-test('в бухгалтерии можно выбрать полный календарный месяц, включая високосный февраль', () => {
+const originalFetch = global.fetch;
+afterEach(() => { global.fetch = originalFetch; });
+
+function openReport() {
   const showPreview=jest.fn(), buildM29Content=jest.fn(()=>'<p>Отчёт</p>');
   render(<AccountingDocumentsPanel C={{}} card={{}} btnO={{}} btnG={{}} btnB={{}}
     accountingDocProject={project.name} projects={[project]} showPreview={showPreview} buildM29Content={buildM29Content}
@@ -58,8 +62,40 @@ test('в бухгалтерии можно выбрать полный кале�
   const month=screen.getByLabelText('Месяц отчёта М-29');
   fireEvent.change(month,{target:{value:'2024-02'}});
   fireEvent.click(screen.getByText('М-29'));
-  expect(buildM29Content).toHaveBeenCalledWith(project,'2024-02-01','2024-02-29');
-  expect(showPreview).toHaveBeenCalledTimes(1);
+  return {month, showPreview, buildM29Content};
+}
+
+test('М-29 запрашивает весь високосный февраль одной компании и объекта без лимита списка', async () => {
+  const rows = Array.from({length:201}, (_,i) => ({...work,id:i+1,materialsUsed:i===200 ? [material] : []}));
+  global.fetch = jest.fn().mockResolvedValue({ok:true,json:async()=>rows});
+  const {month,showPreview,buildM29Content}=openReport();
+  await waitFor(()=>expect(showPreview).toHaveBeenCalledTimes(1));
+  expect(global.fetch).toHaveBeenCalledWith(
+    expect.stringMatching(/[/]work-journal[?]project_id=7&date_from=2024-02-01&date_to=2024-02-29$/),
+    expect.objectContaining({headers:{'X-Company-Mode':'company','X-Company-Id':'3'}}));
+  expect(buildM29Content).toHaveBeenCalledWith(project,'2024-02-01','2024-02-29',rows);
+  const builders=createAppPrintBuilders({projects:[project],printDocContext:()=>({}),workJournal:rows.slice(0,200)});
+  expect(builders.buildM29Content(...buildM29Content.mock.calls[0])).toContain('Грунт &lt;тест&gt;');
   fireEvent.change(month,{target:{value:''}});
   expect(screen.getByRole('button',{name:/М-29/})).toBeDisabled();
+});
+
+test.each([{ok:false},{ok:true,json:async()=>null},{ok:true,json:async()=>[{...work,companyId:9}]},
+  {ok:true,json:async()=>[{...work,projectId:9}]}])('М-29 не печатает неподтверждённый журнал %#',async response=>{
+  global.fetch=jest.fn().mockResolvedValue(response);
+  const {showPreview}=openReport();
+  expect(await screen.findByText(/Не удалось проверить журнал/)).toBeVisible();
+  expect(showPreview).not.toHaveBeenCalled();
+  expect(screen.getByRole('button',{name:/М-29/})).toBeEnabled();
+});
+
+test('смена месяца отменяет старую печать, даже если ответ пришёл позже',async()=>{
+  let finish;
+  global.fetch=jest.fn(()=>new Promise(resolve=>{finish=resolve;}));
+  const {month,showPreview}=openReport();
+  expect(screen.getByRole('button',{name:/М-29/})).toBeDisabled();
+  fireEvent.change(month,{target:{value:'2024-03'}});
+  expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
+  await act(async()=>finish({ok:true,json:async()=>[work]}));
+  expect(showPreview).not.toHaveBeenCalled();
 });
