@@ -75,7 +75,7 @@ export default function ProjectSafetyJournalPanel({
       const res = await fetch(API + '/tb-journal/ai-generate', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({instructionType: newTbEntry.type, projectId: project.id, projectName, workContext: ''}),
+        body: JSON.stringify({instructionType: newTbEntry.type, projectId: project.id, projectName, workContext: (newTbEntry.program || '').trim()}),
       });
       if (!res.ok) {
         const error = await res.json().catch(() => ({}));
