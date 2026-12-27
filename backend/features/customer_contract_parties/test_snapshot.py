@@ -73,3 +73,15 @@ class CustomerContractSnapshotTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KsCompanySnapshotTests(unittest.TestCase):
+    def test_new_fields_are_frozen_only_for_executor(self):
+        company = dict(COMPANY, okpo='00123456', chief_accountant='Петрова А.')
+        snap = build_customer_contract_snapshot(DOCUMENT, PROJECT, company, CUSTOMER, {'id': 5})
+        digest = contract_snapshot_digest(snap)
+        company.update(okpo='12345678', chief_accountant='Другое ФИО')
+        self.assertEqual(snap['executor']['okpo'], '00123456')
+        self.assertEqual(snap['executor']['chiefAccountant'], 'Петрова А.')
+        self.assertNotIn('chiefAccountant', snap['customer'])
+        self.assertEqual(contract_snapshot_digest(snap), digest)

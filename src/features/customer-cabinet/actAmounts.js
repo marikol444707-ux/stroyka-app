@@ -19,6 +19,8 @@ export function customerActRows(project, estimates = [], journal = [], offers = 
         const amount = Number(estimateItemTotal(item));
         const lineKey = links.add(estimate.id, sectionIndex, itemIndex, item);
         lines.set(lineKey, { description: item.name,
+          estimatePosition: item.rowNumber || item.number || item.sourceRow,
+          rateCode: item.sourceCode || item.obosn || item.code,
           section: section.name, unit: item.unit, planned: Number(item.quantity), amount, kind: 'sourceItems' });
       }
     }
@@ -65,7 +67,9 @@ export function customerActRows(project, estimates = [], journal = [], offers = 
     // A period receives the change in the cumulative rounded line amount.
     // Three equal periods of a 100 ₽ line settle to 33.33 + 33.34 + 33.33.
     const through = qty => roundKopecks(qty / row.planned * row.amount);
-    result[row.kind].push({ description: row.description, section: row.section, unit: row.unit,
+    result[row.kind].push({ ...(options.printReferences ? {
+        estimatePosition: row.estimatePosition, rateCode: row.rateCode,
+      } : {}), description: row.description, section: row.section, unit: row.unit,
       quantity: row.quantity - row.previous, pricePerUnit: row.amount / row.planned,
       total: roundKopecks(through(row.quantity) - through(row.previous)) });
   }

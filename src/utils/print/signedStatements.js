@@ -1,3 +1,4 @@
+import {confirmedKs3} from './ksForms';
 import {customerStatement} from './customerStatement';
 import {isSettlementAct} from '../actSettlement';
 import {signedAct} from '../signedPiecework';
@@ -55,6 +56,10 @@ export function signedStatement(kind, project, context, settings={}) {
   const from=day(settings.from), to=day(settings.to);
   if ((from && to && from>to) || (settings.from && !from) || (settings.to && !to)) {
     return error('Проверьте границы отчётного периода.');
+  }
+  if (kind==='КС-3' && context.basis==='customer') {
+    const certificate=confirmedKs3(project,context,settings,from,to,statementToday());
+    if(certificate) return certificate;
   }
   const belongs = row=>company(row)===owner && journalRowMatchesProject(row,project,projects);
   const allActs=(interimActs || []).filter(a=>isSettlementAct(a) && signedAct(a) && belongs(a));

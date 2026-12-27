@@ -225,13 +225,24 @@ export default function AccountingDocumentsPanel({
               ['date','Дата документа','date'],['number','Номер документа'],
               ['contract','Договор', 'text',selectedProject.contractNumber],
               ['customer','Заказчик','text',selectedProject.client],
+              ['contractDate','Дата договора','date'],['customerOkpo','ОКПО заказчика'],
+              ['investor','Инвестор'],['investorOkpo','ОКПО инвестора'],
               ['sender','Сдал'],['receiver','Принял'],
             ].map(([key,label,type='text',placeholder])=><label key={key} style={{fontSize:13}}>
               {label}<input type={type} maxLength={160} placeholder={placeholder || ''} value={fields[key] || ''}
                 style={{display:'block',marginTop:5,padding:9,border:'1px solid #94a3b8',borderRadius:7,width:'100%',boxSizing:'border-box'}}
                 onChange={e=>setStatement({...fields,[key]:e.target.value})}/>
             </label>)}
+            <label style={{fontSize:13}}>НДС в сумме по договору
+              <select value={fields.vatRate || ''} onChange={e=>setStatement({...fields,vatRate:e.target.value})}
+                style={{display:'block',marginTop:5,padding:9,border:'1px solid #94a3b8',borderRadius:7,width:'100%'}}>
+                <option value="">Не указан</option>
+                <option value="none">Без НДС</option>
+                {['0','5','7','10','20','22'].map(rate=><option key={rate} value={rate}>{rate}%</option>)}
+              </select>
+            </label>
           </div>
+          <p>Ставка выделяет НДС из суммы и не увеличивает её. Для разных ставок подготовьте отдельные расчёты.</p>
           <p>Для внутренней сверки по ставкам исполнителей за тот же период</p>
           <div style={{alignItems:'center',display:'flex',gap:8,flexWrap:'wrap'}}>
             <button style={btnO} onClick={()=>showStatement('КС-2',selectedProject,fields,'performer')}>Детализация по исполнителям</button>

@@ -140,6 +140,10 @@ export default function SettingsPage({
             <input placeholder="ИНН" value={companyReqForm.inn} onChange={e=>setCompanyReqForm({...companyReqForm,inn:e.target.value})} style={{...inp,marginBottom:0}}/>
             <input placeholder="КПП" value={companyReqForm.kpp} onChange={e=>setCompanyReqForm({...companyReqForm,kpp:e.target.value})} style={{...inp,marginBottom:0}}/>
             <input placeholder="ОГРН" value={companyReqForm.ogrn} onChange={e=>setCompanyReqForm({...companyReqForm,ogrn:e.target.value})} style={{...inp,marginBottom:0}}/>
+            <label style={{gridColumn:'1 / -1'}}>ОКПО
+              <input inputMode="numeric" placeholder="8 или 10 цифр" maxLength={10} value={companyReqForm.okpo || ''}
+                onChange={e=>setCompanyReqForm({...companyReqForm,okpo:e.target.value})} style={{...inp,marginBottom:0}}/>
+            </label>
             <input placeholder="Юридический адрес" value={companyReqForm.legalAddress} onChange={e=>setCompanyReqForm({...companyReqForm,legalAddress:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}/>
             <input placeholder="Фактический адрес" value={companyReqForm.actualAddress} onChange={e=>setCompanyReqForm({...companyReqForm,actualAddress:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}/>
             <input placeholder="Телефон" value={companyReqForm.phone} onChange={e=>setCompanyReqForm({...companyReqForm,phone:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -150,6 +154,10 @@ export default function SettingsPage({
             <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'12px'}}>
               <input placeholder="ФИО директора" value={companyReqForm.directorName} onChange={e=>setCompanyReqForm({...companyReqForm,directorName:e.target.value})} style={{...inp,marginBottom:0}}/>
               <input placeholder="Должность" value={companyReqForm.directorPosition} onChange={e=>setCompanyReqForm({...companyReqForm,directorPosition:e.target.value})} style={{...inp,marginBottom:0}}/>
+              <label style={{gridColumn:'1 / -1'}}>Главный бухгалтер
+                <input placeholder="ФИО главного бухгалтера" maxLength={255} value={companyReqForm.chiefAccountant || ''}
+                  onChange={e=>setCompanyReqForm({...companyReqForm,chiefAccountant:e.target.value})} style={{...inp,marginBottom:0}}/>
+              </label>
               <input placeholder="Действует на основании" value={companyReqForm.basis} onChange={e=>setCompanyReqForm({...companyReqForm,basis:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}/>
             </div>
           </div>
@@ -162,7 +170,9 @@ export default function SettingsPage({
               <input placeholder="Корр. счёт" value={companyReqForm.ks} onChange={e=>setCompanyReqForm({...companyReqForm,ks:e.target.value})} style={{...inp,marginBottom:0}}/>
             </div>
           </div>
-          <button onClick={async()=>{const saved=await saveCompanyRequisites();if(saved){setCompanyRequisites(saved);setCompanyReqForm(saved);}}} style={{...btnO,marginTop:'20px',padding:'12px 30px',fontSize:'15px'}}><Check size={16}/>Сохранить реквизиты</button>
+          {companyReqForm.okpo && !/^[0-9]{8}(?:[0-9]{2})?$/.test(companyReqForm.okpo) &&
+            <p role="alert" style={{color:C.danger}}>ОКПО должен содержать 8 или 10 цифр.</p>}
+          <button disabled={Boolean(companyReqForm.okpo && !/^[0-9]{8}(?:[0-9]{2})?$/.test(companyReqForm.okpo))} onClick={async()=>{const saved=await saveCompanyRequisites();if(saved){setCompanyRequisites(saved);setCompanyReqForm(saved);}}} style={{...btnO,marginTop:'20px',padding:'12px 30px',fontSize:'15px'}}><Check size={16}/>Сохранить реквизиты</button>
         </div>
         <CompanyAiSettings API={API} C={C} btnO={btnO} btnG={btnG} card={card} companyId={companyId} user={user}/>
         {missing.length > 0 && <p role="note">Не заполнены следующие реквизиты — {missing.join(', ')}. Проверьте их перед печатью.</p>}

@@ -31,7 +31,8 @@ class CustomerActPartiesPostgresTest(unittest.TestCase):
                     ADD COLUMN IF NOT EXISTS project_id INTEGER,
                     ADD COLUMN IF NOT EXISTS created_by_user_id INTEGER;
                     ALTER TABLE file_ownership ADD COLUMN IF NOT EXISTS retained_at TIMESTAMPTZ""")
-            for filename in ("0075_customer_contract_parties.py", "0077_customer_act_contract_basis.py"):
+            for filename in ("0075_customer_contract_parties.py", "0077_customer_act_contract_basis.py",
+                             "0184_ks_requisites.py"):
                 path = Path(__file__).resolve().parents[3] / "migrations" / "versions" / filename
                 spec = importlib.util.spec_from_file_location("customer_act_" + filename[:-3], path)
                 migration = importlib.util.module_from_spec(spec)
@@ -97,7 +98,9 @@ class CustomerActPartiesPostgresTest(unittest.TestCase):
         })["id"]
 
     def test_signed_ks_keeps_exact_contract_parties_after_profiles_change(self):
+        self.sql("UPDATE company_requisites SET okpo='00123456', chief_accountant='Орлова О.' WHERE company_id=2")
         contract_id = self.signed_contract()
+        self.sql("UPDATE company_requisites SET okpo='99887766', chief_accountant='' WHERE company_id=2")
         act_file = self.file("ks-2")
         act_id = self.post_document({
             "side": "customer", "docType": "Акт КС-2", "number": "2",
@@ -109,6 +112,8 @@ class CustomerActPartiesPostgresTest(unittest.TestCase):
         before = self.sql("""SELECT party_snapshot_json,party_snapshot_hash,basis_contract_document_id
             FROM project_documents WHERE id=%s""", (act_id,))[0]
         self.assertEqual(before[0]["customer"]["fullName"], "ООО Заказчик")
+        self.assertEqual(before[0]["executor"]["okpo"], "00123456")
+        self.assertEqual(before[0]["executor"]["chiefAccountant"], "Орлова О.")
         self.assertEqual(before[0]["contractBasis"]["documentId"], contract_id)
         self.assertEqual(before[2], contract_id)
         self.assertTrue(self.sql("SELECT retained_at IS NOT NULL FROM file_ownership WHERE id=%s", (act_file,))[0][0])
