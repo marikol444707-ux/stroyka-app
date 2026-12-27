@@ -33,6 +33,7 @@ export default function DashboardTopBar({
   API,
   setShowQuickActions,
   emerald = false,
+  dayTitle = 'Ваш рабочий день',
   isMobile = false,
 }) {
   const zone = useCompanyZone();
@@ -82,7 +83,7 @@ export default function DashboardTopBar({
     <div className={phoneLike ? 'safe-sticky-header' : undefined} style={{...(phoneLike ? {'--safe-pad-top':'12px','--safe-pad-x':'0px','--safe-sticky-bg':'#0b1120',marginLeft:'-16px',marginRight:'-16px',paddingLeft:'16px',paddingRight:'16px'} : null),display:'flex',justifyContent:'space-between',alignItems:phoneLike?'flex-start':'center',marginBottom:phoneLike?'12px':'28px',flexWrap:'wrap',gap:phoneLike?'8px':'12px',width:phoneLike?'auto':'100%',minWidth:0,boxSizing:'border-box',overflow:phoneLike?'hidden':'visible'}}>
       <div style={{width:phoneLike?'100%':'auto',minWidth:0}}>
         {emerald ? <div className="day-title">
-          <h1>Ваш рабочий день</h1>
+          <h1>{dayTitle}</h1>
           <span>{new Date().toLocaleDateString('ru-RU', {timeZone:zone, dateStyle:'long'})}</span>
         </div> : <>
         <h1 style={{fontSize:phoneLike?'23px':'28px',lineHeight:1.08,fontWeight:'800',letterSpacing:0,margin:0,color:'#f8fafc',overflowWrap:'anywhere'}}>Центр управления стройкой</h1>

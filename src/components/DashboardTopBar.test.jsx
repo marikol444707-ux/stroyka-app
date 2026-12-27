@@ -61,3 +61,8 @@ test('director day keeps quick actions and theme toggle on phones', () => {
   getByRole('button', {name:'Быстрые действия'}).click();
   expect(setShowQuickActions).toHaveBeenCalledWith(true);
 });
+
+test('emerald header shows the title of the active cabinet', () => {
+  const {getByRole} = render(<DashboardTopBar {...props} emerald dayTitle="Кабинет заместителя"/>);
+  expect(getByRole('heading',{name:'Кабинет заместителя'})).toBeVisible();
+});

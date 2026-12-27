@@ -731,3 +731,74 @@ describe('director working day', () => {
     expect(actions.navigateTo).toHaveBeenCalledWith('warehouse');
   });
 });
+
+describe('deputy working day', () => {
+  const role = 'зам_директора';
+  const user = {id:7, companyId:12, role};
+  const context = {mode:'company', selectedCompanyId:12, selectedCompany:{companyId:12, role}};
+  const projects = [
+    {id:2, companyId:12, name:'Корпус', deadline:'2027-01-02T19:30:00Z', estimateSummary:{source:'confirmed',done:400}},
+    {id:1, company_id:12, name:'Корпус', deadline:'2027-01-02'},
+    {id:3, companyId:12, name:'Архив', archived:true, deadline:'2026-01-01'},
+    {id:4, companyId:12, name:'Закрытый', status:'Завершён', deadline:'2026-01-01'},
+    {id:5, companyId:15, name:'Другая компания', deadline:'2026-01-01'},
+  ];
+  const view = (overrides={}, actions={}, rows=projects) => (
+    <CompanyTimeZone.Provider value="Asia/Yekaterinburg">
+      <DashboardPage ui={{C:{},isMobile:true,darkMode:true}}
+        data={{user,companyContext:{...context,...overrides},initialDataLoaded:true,projects:rows}}
+        actions={{canAccess:page=>['projects','assignments','supply'].includes(page),
+          navigateTo:jest.fn(),setExpandedProject:jest.fn(),projectBudgetSpent:()=>({total:100}),...actions}}/>
+    </CompanyTimeZone.Provider>
+  );
+  beforeEach(()=>{jest.useFakeTimers(); jest.setSystemTime(new Date('2027-01-02T20:00:00Z'));});
+  afterEach(()=>jest.useRealTimers());
+
+  test('orders local deadlines, preserves the exact project ID and keeps director profit out', () => {
+    const setExpandedProject=jest.fn();
+    const navigateTo=jest.fn(()=>setExpandedProject(null));
+    const {container}=render(view({}, {navigateTo,setExpandedProject}));
+    expect(container.firstChild).toHaveAttribute('data-tone','dark');
+    const deadlines=within(screen.getByRole('region',{name:'Сроки объектов'}));
+    const buttons=deadlines.getAllByRole('button');
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0]).toHaveAccessibleName(/Корпус.*Срок истёк.*02.01.2027/);
+    expect(buttons[1]).toHaveAccessibleName(/Корпус.*Сегодня.*03.01.2027 00:30/);
+    fireEvent.click(buttons[1]);
+    expect(navigateTo).toHaveBeenCalledWith('projects');
+    expect(setExpandedProject.mock.calls).toEqual([[null],[2]]);
+    expect(screen.queryByText('Другая компания')).toBeNull();
+    expect(screen.queryByText(/Прибыль/)).toBeNull();
+    expect(screen.queryByRole('region',{name:'Финансовый баланс'})).toBeNull();
+    expect(screen.getByRole('region',{name:'Поручения на главной'})).toBeVisible();
+    expect(within(screen.getByRole('navigation',{name:'Разделы компании'})).getAllByRole('button')).toHaveLength(1);
+  });
+
+  test('no shortcuts to projects without an active matching company and page permission', () => {
+    const {rerender}=render(view({}, {}, []));
+    expect(screen.getByText(/нет указанных сроков/)).toBeVisible();
+    for (const ctx of [{loading:true},{error:'Ошибка'},{mode:'all_companies'},{selectedCompanyId:18},
+      {selectedCompany:{companyId:12,role,active:false}},{selectedCompany:{companyId:12,role:'бухгалтер'}}]) {
+      rerender(view(ctx));
+      expect(screen.queryByRole('region',{name:'Сроки объектов'})).toBeNull();
+    }
+    rerender(view({}, {canAccess:()=>false}));
+    expect(screen.queryByRole('region',{name:'Сроки объектов'})).toBeNull();
+  });
+
+  test('rechecks projects access on click', () => {
+    const canAccess=jest.fn(()=>true), navigateTo=jest.fn(), setExpandedProject=jest.fn();
+    render(view({}, {canAccess,navigateTo,setExpandedProject}));
+    canAccess.mockReturnValue(false);
+    fireEvent.click(screen.getByRole('button',{name:'Все объекты'}));
+    expect(navigateTo).not.toHaveBeenCalled();
+    expect(setExpandedProject).not.toHaveBeenCalled();
+  });
+
+  test('director warning agrees with the card after midnight in the company zone', () => {
+    render(view({selectedCompany:{companyId:12,role:'директор'}},{},projects.slice(0,2)));
+    expect(screen.getByText('Срок истёк: Корпус (до 02.01.2027)')).toBeVisible();
+    expect(screen.getByText('Срок · 02.01.2027')).toBeVisible();
+    expect(screen.getAllByText(/Срок истёк:/)).toHaveLength(1);
+  });
+});
