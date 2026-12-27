@@ -130,7 +130,7 @@ class ReleaseRevisionGraphTests(unittest.TestCase):
         # A database stamped with main's previous head receives the server chain.
         from_main = upgrade_ids('0102_platform_company_features')
         self.assertEqual(from_main[0], '0101_manual_brigade_origins')
-        self.assertEqual(from_main[-66:], [
+        self.assertEqual(from_main[from_main.index('0118_main_server_heads'):], [
             '0118_main_server_heads',
             '0119_room_measurement_owners',
             '0120_crm_lead_utm',
