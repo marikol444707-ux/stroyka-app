@@ -134,6 +134,16 @@
 .director-day .day-secondary { background:#0e2020; padding:clamp(10px,1.4cqw,20px); border-radius:20px; }
 .director-day .day-secondary:empty { display:none; }
 .director-day .day-secondary :focus-visible { outline-color:#8befcf; }
+/* Both report panels stay dark even when the rest of the dashboard is light. */
+.director-day .day-secondary input[type="date"] {
+  color-scheme: dark;
+  min-height: 44px;
+  max-width: 100%;
+}
+.director-day .day-secondary input[type="date"]:focus-within {
+  outline: 3px solid #8befcf;
+  outline-offset: 2px;
+}
 .director-day .day-secondary > div { min-width:0; }
 .day-deadlines button {
   display:flex; align-items:center; gap:12px; padding:10px 6px;
