@@ -68,7 +68,7 @@ const bag = {materialName:'Смесь', quantity:1, unit:'мешок', workPacka
 const source = {id:25, companyId:2, projectId:11, project:'Объект', number:'П-25', date:'2026-12-16',
   status:'Принята', sourceType:'supply_delivery', supplyDeliveryId:32,
   items:[{...bag, invoiceLineIndex:0, outsideEstimate:true}]};
-function setupIssue(invoices) {
+function setupIssue(invoices,extra={}) {
   const updates = jest.fn();
   const materials = [{...bag,name:bag.materialName,companyId:2,projectId:11,project:'Объект'},
     {...bag,name:bag.materialName,companyId:3,projectId:11,project:'Объект'},
@@ -76,7 +76,7 @@ function setupIssue(invoices) {
     {...bag,name:bag.materialName,unit:'кг',companyId:2,projectId:11,project:'Объект'}];
   renderPanel({showTransferForm:true, companyId:2, projectId:11, invoices, materials,
     newTransfer:{...bag,toPerson:'Иван Петров',toUserId:41,toPersonRole:'мастер',notes:'',transferDate:'2026-12-16'},
-    setMaterials:updates,setMaterialTransfers:jest.fn(),setShowTransferForm:jest.fn()});
+    setMaterials:updates,setMaterialTransfers:jest.fn(),setShowTransferForm:jest.fn(),...extra});
   return {updates,materials};
 }
 
@@ -93,7 +93,7 @@ test('outside issue sends the source of this exact project and changes just one 
     await waitFor(()=>expect(updates).toHaveBeenCalledTimes(1));
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({
-      invoiceId:25,invoiceLineIndex:0,projectId:11,companyId:2,quantity:1,unit:'мешок'});
+      issueForm:'M11',invoiceId:25,invoiceLineIndex:0,projectId:11,companyId:2,quantity:1,unit:'мешок'});
     expect(updates.mock.calls[0][0](materials).map(m=>m.quantity)).toEqual([0,1,1,1]);
   } finally {global.fetch=prior;}
 });
@@ -175,4 +175,54 @@ test('an incomplete issue response blocks a second POST until the journal has be
   expect(global.fetch).toHaveBeenCalledTimes(1);
   fireEvent.click(check);
   expect(send).toBeEnabled();
+});
+
+test('вид выдачи можно изменить, при смене получателя предлагается новый вид',()=>{
+  const setNewTransfer=jest.fn();
+  const contractor={name:'Подрядчик',id:900,accessUserId:45,role:'субподрядчик'};
+  const props={showTransferForm:true,setNewTransfer,staff:[...staff,contractor]};
+  const {unmount}=renderPanel(props);
+  const select=screen.getByLabelText('Вид выдачи');
+  expect(select).toHaveValue('M11');
+  fireEvent.change(select,{target:{value:'M15'}});
+  const changed=setNewTransfer.mock.calls.at(-1)[0]({});
+  expect(changed.issueForm).toBe('M15');
+  fireEvent.change(screen.getByRole('combobox',{name:'Кому передать'}),{target:{value:'user:45'}});
+  const selected=setNewTransfer.mock.calls.at(-1)[0]({...changed,issueForm:'M11'});
+  expect(selected.issueForm).toBeUndefined();
+  unmount();
+  renderPanel({...props,newTransfer:{...bag,...selected,notes:'',transferDate:'2026-12-01'}});
+  expect(screen.getByLabelText('Вид выдачи')).toHaveValue('M15');
+});
+
+test('кнопка печати и заголовок соответствуют сохранённому виду выдачи',()=>{
+  const showPreview=jest.fn();
+  renderPanel({showPreview,buildM15Content:t=>'doc'+t.id,materialTransfers:[
+    {...transfers[0],issuePartySnapshot:{documentKind:'materialIssueM11'}},
+    {...transfers[1],issuePartySnapshot:{documentKind:'materialIssueM15'}},
+  ]});
+  fireEvent.click(screen.getByRole('button',{name:/Печать М-11/}));
+  fireEvent.click(screen.getByRole('button',{name:/Печать М-15/}));
+  expect(showPreview.mock.calls).toEqual([['doc1','М-11 № 1'],['doc2','М-15 № 2']]);
+});
+
+test('явный выбор М-15 передаётся серверу, печать доступна по возвращённому снимку',async()=>{
+  const prior=global.fetch;
+  const snapshot={documentKind:'materialIssueM15',document:{transferId:77}};
+  const setMaterialTransfers=jest.fn();
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>({ok:true,id:77,issuePartySnapshot:snapshot})}));
+  try {
+    setupIssue([source],{setMaterialTransfers,newTransfer:{...bag,toPerson:'Иван Петров',toUserId:41,
+      toPersonRole:'мастер',issueForm:'M15',notes:'',transferDate:'2026-12-16'}});
+    fireEvent.click(screen.getByRole('button',{name:'Передать'}));
+    await waitFor(()=>expect(setMaterialTransfers).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body).issueForm).toBe('M15');
+    expect(setMaterialTransfers.mock.calls[0][0]([])[0]).toMatchObject({id:77,issuePartySnapshot:snapshot});
+  } finally {global.fetch=prior;}
+});
+
+test('если сервер не вернул снимок новой выдачи, печать ждёт обновления журнала',()=>{
+  renderPanel({materialTransfers:[{...transfers[0],issueForm:'M11',signed:false}]});
+  expect(screen.getByText('Обновите журнал для печати')).toBeVisible();
+  expect(screen.queryByRole('button',{name:/Печать/})).not.toBeInTheDocument();
 });

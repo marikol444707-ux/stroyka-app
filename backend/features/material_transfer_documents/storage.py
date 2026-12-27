@@ -1,4 +1,4 @@
-"""Freeze M-15 issue and receipt parties without consulting later profile state."""
+"""Freeze M-11/M-15 issue and receipt parties without consulting later profile state."""
 
 import hashlib
 import json
@@ -12,7 +12,7 @@ TRANSFER_SELECT = """SELECT mt.id,mt.company_id,mt.project_id,mt.project_name,mt
     mt.invoice_line_index,mt.invoice_number,mt.signed,mt.issue_party_snapshot_json,
     mt.issue_party_snapshot_hash,mt.receipt_party_snapshot_json,mt.receipt_party_snapshot_hash,
     c.name AS company_name,r.full_name,r.short_name,r.inn,r.kpp,r.ogrn,r.legal_address,
-    r.actual_address,r.phone,r.email
+    r.actual_address,r.phone,r.email,to_jsonb(r)->>'okpo' AS okpo
     FROM material_transfers mt
     JOIN companies c ON c.id=mt.company_id
     LEFT JOIN company_requisites r ON r.company_id=mt.company_id
@@ -68,6 +68,7 @@ def _company(row):
     return {
         "companyId": _positive(row.get("company_id")),
         "fullName": _text(row.get("full_name") or row.get("company_name")),
+        "okpo": _text(row.get("okpo")),
         "shortName": _text(row.get("short_name")),
         "inn": _text(row.get("inn")),
         "kpp": _text(row.get("kpp")),
@@ -110,7 +111,9 @@ def _validated_issue(row):
     return saved
 
 
-def freeze_material_transfer_issue(cur, transfer_id, actor):
+def freeze_material_transfer_issue(cur, transfer_id, actor, issue_form="M15"):
+    if issue_form not in ("M11", "M15"):
+        raise HTTPException(400, "Выберите внутреннюю выдачу или отпуск на сторону")
     row = _load(cur, transfer_id)
     existing = _validated_issue(row)
     if existing:
@@ -122,7 +125,7 @@ def freeze_material_transfer_issue(cur, transfer_id, actor):
         raise HTTPException(409, "Заполните название компании перед выдачей материала")
     snapshot = {
         "schemaVersion": 1,
-        "documentKind": "materialIssueM15",
+        "documentKind": "materialIssue" + issue_form,
         "company": company,
         "project": {"id": row["project_id"], "name": _text(row.get("project_name"))},
         "sender": _actor(actor),

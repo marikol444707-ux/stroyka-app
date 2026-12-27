@@ -135,6 +135,10 @@ def register_material_transfers_module(app, deps):
         project_name = (data.get("projectName") or "").strip()
         work_package = (data.get("workPackage") or data.get("work_package") or "").strip()
         to_person_role = (data.get("toPersonRole") or data.get("to_person_role") or "").strip().lower()
+        # Older clients only support the original M-15 flow.
+        issue_form = data.get("issueForm", "M15")
+        if issue_form not in ("M11", "M15"):
+            raise HTTPException(400, "Выберите внутреннюю выдачу или отпуск на сторону")
         transfer_receiver_roles = ("мастер", "субподрядчик", "бригадир")
         if not material_name or not math.isfinite(qty) or qty <= 0:
             raise HTTPException(status_code=400, detail="Укажите материал и количество больше 0")
@@ -358,7 +362,7 @@ def register_material_transfers_module(app, deps):
                 from backend.features.material_transfer_documents.storage import freeze_material_transfer_issue
             except ModuleNotFoundError:
                 from features.material_transfer_documents.storage import freeze_material_transfer_issue
-            freeze_material_transfer_issue(cur, new_id, actor)
+            issue = freeze_material_transfer_issue(cur, new_id, actor, issue_form)
 
             insert_movement(cur,
                 company_id=company_id, project_id=project_id, material=material_name, movement_type="расход",
@@ -369,7 +373,7 @@ def register_material_transfers_module(app, deps):
 
             conn.commit()
             _run_project_ai_control_safely(project_name, "material_transfer:create", company_id, project_id)
-            return {"id": new_id, "ok": True}
+            return {"id": new_id, "ok": True, "issuePartySnapshot": issue}
         except HTTPException:
             conn.rollback()
             raise
@@ -416,6 +420,7 @@ def register_material_transfers_module(app, deps):
             )
             if not is_target_receiver:
                 raise HTTPException(status_code=403, detail="Подписать передачу материала может только получатель")
+            receipt = None
             if not transfer["signed"]:
                 cur.execute("SELECT issue_party_snapshot_json FROM material_transfers WHERE id=%s AND company_id=%s",
                             (id, transfer["companyId"]))
@@ -425,7 +430,7 @@ def register_material_transfers_module(app, deps):
                         from backend.features.material_transfer_documents.storage import freeze_material_transfer_receipt
                     except ModuleNotFoundError:
                         from features.material_transfer_documents.storage import freeze_material_transfer_receipt
-                    freeze_material_transfer_receipt(cur, id, actor)
+                    receipt = freeze_material_transfer_receipt(cur, id, actor)
                 else:
                     cur.execute("""UPDATE material_transfers SET signed=TRUE,signed_at=NOW()
                                 WHERE id=%s AND company_id=%s""", (id, transfer["companyId"]))
@@ -433,7 +438,7 @@ def register_material_transfers_module(app, deps):
             else:
                 conn.rollback()
             _run_project_ai_control_safely(transfer["projectName"], "material_transfer:sign", transfer["companyId"], transfer.get("projectId"))
-            return {"ok": True}
+            return {"ok": True, "receiptPartySnapshot": receipt} if receipt else {"ok": True}
         except HTTPException:
             conn.rollback()
             raise

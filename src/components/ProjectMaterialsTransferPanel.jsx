@@ -1,3 +1,4 @@
+import { proposedIssueForm } from '../utils/materialIssueForm';
 import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
 import { API } from '../api';
@@ -335,6 +336,7 @@ export default function ProjectMaterialsTransferPanel({
         const data = {
           ...newTransfer,
           items: undefined,
+          issueForm: proposedIssueForm(newTransfer),
           companyId, projectId,
           invoiceId: receipt?.id,
           invoiceLineIndex: receipt ? 0 : undefined,
@@ -360,7 +362,7 @@ export default function ProjectMaterialsTransferPanel({
             (typeof saved?.detail === 'string' ? saved.detail : 'Проверьте журнал выдачи.'));
           return;
         }
-        savedTransfers.push({id: saved.id, data});
+        savedTransfers.push({id: saved.id, data:{...data, issuePartySnapshot:saved.issuePartySnapshot}});
       }
       setNewTransfer(emptyProjectTransfer(projectName));
       setShowTransferForm(false);
@@ -410,7 +412,9 @@ export default function ProjectMaterialsTransferPanel({
       const matches = t => t.id === transfer.id && actionable(t);
       if (signing) {
         const signedAt = new Date().toISOString();
-        setMaterialTransfers(prev => prev.map(t => matches(t) ? {...t, signed:true, signedAt} : t));
+        setMaterialTransfers(prev => prev.map(t => matches(t) ? {
+          ...t, signed:true, signedAt, receiptPartySnapshot:result.receiptPartySnapshot || t.receiptPartySnapshot,
+        } : t));
       } else {
         setMaterialTransfers(prev => prev.filter(t => !matches(t)));
         // A repeated cancellation also returns ok. Only the server knows whether stock changed.
