@@ -11,6 +11,7 @@ export default function RoleAppShell({
   onLogout,
   user,
   API,
+  navigation,
   children,
 }) {
   const menu = Array.isArray(items) && items.length ? items : menuForRole();
@@ -20,17 +21,17 @@ export default function RoleAppShell({
   return (
     <div className="safe-page role-app-shell" style={{ minHeight: '100vh', backgroundColor: 'var(--c-bg)', '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
       <div style={{ maxWidth: '800px', margin: '0 auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', overflowWrap:'anywhere', gap: '12px', marginBottom: '16px' }}>
           <div>
             <b style={{ display: 'block', fontSize: '18px' }}>{title || 'Кабинет'}</b>
             {subtitle ? <p style={{ margin: 0, fontSize: '13px' }}>{subtitle}</p> : null}
           </div>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-            <AccountAccessButton API={API} user={user} onDeleted={logout} />
+            <AccountAccessButton API={API} user={user} onDeleted={logout} btnG={{minHeight:44, padding:'8px 12px', borderRadius:10, border:'1px solid var(--c-border)', background:'var(--c-bg-white)', color:'var(--c-text)', cursor:'pointer'}} />
             <button className="role-app-logout" type="button" onClick={() => logout()}>Выйти</button>
           </div>
         </div>
-        <nav aria-label="Меню" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
+        {navigation ?? <nav aria-label="Меню" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
           {menu.map((item) => (
             <button
               key={item.id}
@@ -41,7 +42,7 @@ export default function RoleAppShell({
               {item.label}
             </button>
           ))}
-        </nav>
+        </nav>}
         {children}
       </div>
     </div>

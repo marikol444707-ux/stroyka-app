@@ -2,7 +2,7 @@ import ControlOriginals from './ControlOriginals';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { API } from '../api';
 import { C as themeColors } from '../constants/uiTheme';
-import { CONSTRUCTION_CONTROL_MENU } from '../features/app-shell/roleMenus';
+import ControlDay from './ControlDay';
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 import { visibleProjectsForUser } from '../utils/accessUtils';
 import RoleAppShell from './RoleAppShell';
@@ -31,7 +31,34 @@ const measureText = (fmtMeasure, quantity, unit) => (
     : [quantity, unit].filter((part) => part !== undefined && part !== null && String(part) !== '').join(' ')
 );
 
-export default function ConstructionControlCabinetPage({
+export default function ConstructionControlCabinetPage(props) {
+  const {projects, user, refreshData} = props;
+  const objects = useMemo(
+    () => visibleProjectsForUser(projects || [], user),
+    [projects, user],
+  );
+  const [projectKey, setProjectKey] = useState('');
+  const selected = objects.find((project) => String(project.id) === projectKey) || objects[0] || null;
+  const [section, setSection] = useState('works');
+  const refreshRef = useRef(refreshData);
+  refreshRef.current = refreshData;
+
+  useEffect(() => {
+    const run = refreshRef.current;
+    if (typeof run !== 'function') return undefined;
+    Promise.resolve(run('project-prescriptions')).catch(() => {});
+    return undefined;
+    // Remarks are loaded once; issuing a new one refreshes explicitly.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const scope = [user?.id, selected?.companyId ?? selected?.company_id, selected?.id].join(':');
+  return <ObjectControl key={scope} {...props} objects={objects} selected={selected}
+    section={section} setSection={setSection} setProjectKey={setProjectKey}/>;
+}
+
+function ObjectControl({
+  objects, selected, section, setSection, setProjectKey,
   user,
   handleLogout,
   C,
@@ -39,7 +66,6 @@ export default function ConstructionControlCabinetPage({
   btnO = {},
   btnG = {},
   inp = {},
-  projects,
   workJournal,
   hiddenActs,
   supervisorActs,
@@ -53,13 +79,6 @@ export default function ConstructionControlCabinetPage({
   doPrint,
 }) {
   const colors = { ...themeColors, ...(C || {}) };
-  const objects = useMemo(
-    () => visibleProjectsForUser(projects || [], user),
-    [projects, user],
-  );
-  const [projectKey, setProjectKey] = useState('');
-  const selected = objects.find((project) => String(project.id) === projectKey) || objects[0] || null;
-  const [section, setSection] = useState('works');
   const [violation, setViolation] = useState('');
   const [priority, setPriority] = useState('Замечание');
   const [deadline, setDeadline] = useState('');
@@ -69,18 +88,6 @@ export default function ConstructionControlCabinetPage({
   const [formError, setFormError] = useState('');
   const [formNotice, setFormNotice] = useState('');
   const [saving, setSaving] = useState(false);
-  const refreshRef = useRef(refreshData);
-  refreshRef.current = refreshData;
-
-  useEffect(() => {
-    const run = refreshRef.current;
-    if (typeof run !== 'function') return undefined;
-    Promise.resolve(run('project-prescriptions')).catch(() => {});
-    return undefined;
-    // Remarks are loaded once; issuing a new one refreshes explicitly.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const works = selected
     ? (workJournal || []).filter((row) => journalRowMatchesProject(row, selected, objects))
     : [];
@@ -112,7 +119,7 @@ export default function ConstructionControlCabinetPage({
     try {
       const res=await fetch(API+'/prescriptions/'+id,{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({status,comment})});
       if(!res.ok) throw new Error((await res.json()).detail||'Не удалось сохранить решение');
-      await refreshRef.current?.('project-prescriptions');
+      await refreshData?.('project-prescriptions');
       setComments(prev=>({...prev,[id]:''}));
     } catch(e){setFormError(e.message);}
     finally{setSaving(false);}
@@ -157,7 +164,7 @@ export default function ConstructionControlCabinetPage({
       setResponsible('');
       setWorkJournalId('');
       setFormNotice('Предписание выдано');
-      if (typeof refreshRef.current === 'function') await refreshRef.current('project-prescriptions');
+      if (typeof refreshData === 'function') await refreshData('project-prescriptions');
     } catch (error) {
       setFormError(error.message || 'Не удалось выдать предписание');
     } finally {
@@ -169,39 +176,19 @@ export default function ConstructionControlCabinetPage({
     <RoleAppShell
       title="Стройконтроль"
       subtitle={user?.name || ''}
-      items={CONSTRUCTION_CONTROL_MENU}
-      activeId={section}
-      onSelect={setSection}
+      navigation={<ControlDay objects={objects} selected={selected} onProject={setProjectKey}
+        section={section} onSection={setSection} pending={pending} saving={saving}
+        draft={Boolean(violation || photoUrl || responsible || deadline || workJournalId || priority !== 'Замечание')}
+        counts={{works:works.length + acts.length + inspections.length, photos:photos.length,
+          remarks:remarks.length, documents:documents.length}}/>}
       onLogout={handleLogout}
       user={user}
       API={API}
     >
-      {pending>0 && <button style={btnO} onClick={()=>setSection('remarks')}>🔔 На проверке · {pending}</button>}
-      {objects.length > 1 && (
-        <label style={{ display: 'block', marginBottom: '12px' }}>
-          Объект
-          <select
-            aria-label="Объект"
-            value={selected ? String(selected.id) : ''}
-            onChange={(event) => setProjectKey(event.target.value)}
-            style={{ ...inp, display: 'block', width: '100%', marginTop: '6px' }}
-          >
-            {objects.map((project) => (
-              <option key={project.id} value={project.id}>{project.name}</option>
-            ))}
-          </select>
-        </label>
-      )}
       {!selected ? (
         <p role="status" style={{ ...card, padding: '16px' }}>Объекты не назначены. Обратитесь к руководителю компании.</p>
       ) : (
         <div>
-          {objects.length === 1 && (
-            <p style={{ ...card, padding: '12px 16px', marginTop: 0 }}>
-              <b>{selected.name}</b>
-              {selected.status ? <span>{' · ' + selected.status}</span> : null}
-            </p>
-          )}
           {section === 'photos' && <section aria-label="Фото объекта" style={{...card,padding:16}}>
             <h3>Фото объекта</h3>
             {!photos.length && <p>По этому объекту пока нет фотографий.</p>}
