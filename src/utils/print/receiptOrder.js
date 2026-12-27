@@ -1,0 +1,99 @@
+import { isFinanceUser } from '../accessUtils';
+import { docEsc } from '../documentFormatUtils';
+import { formatMoney, formatQuantity } from '../formatMoney';
+import { paymentKopecks } from '../paymentMoney';
+import { formatRuDate } from '../ruDate';
+import { identifiedInvoiceLines } from '../warehouseInvoiceSource';
+
+const field = value => docEsc(String(value ?? '').trim() || '____________');
+const positiveId = id => /^[1-9]\d*$/.test(String(id)) && Number.isSafeInteger(Number(id));
+const quantity = value => {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const n = Number(String(value).trim().replace(',', '.'));
+  return String(value).trim() && Number.isFinite(n) && n >= 0 && n < 1e8
+    && Number(n.toFixed(6)) === n ? n : null;
+};
+
+// A physical-only projection or a package-filtered list is not a full receipt.
+export function canPrintReceiptOrder(inv, context) {
+  const company = context?.selectedCompany;
+  const id = context?.selectedCompanyId;
+  if (context?.mode !== 'company' || !positiveId(id) || !positiveId(inv?.id)
+    || String(id) !== String(inv.companyId) || (company?.id != null && String(company.id) !== String(id))
+    || !isFinanceUser(company)
+    || inv.status !== 'Принята' || inv.receiptAccepted === false || inv.accountingRequired === false
+    || inv.documentParties?.reviewRequired || !Array.isArray(inv.items) || !inv.items.length
+    || identifiedInvoiceLines(inv.items).length !== inv.items.length) return false;
+
+  return inv.items.every((row, i) => row.invoiceLineIndex === i
+    && (row.companyId == null || String(row.companyId) === String(id))
+    && (row.invoiceId == null || String(row.invoiceId) === String(inv.id))
+    && String(row.name || row.materialName || '').trim() && String(row.unit || '').trim()
+    && quantity(row.quantity) != null && row.conversionStatus !== 'needs_review'
+    && (row.documentQuantity == null || quantity(row.documentQuantity) != null)
+    && (row.conversionStatus !== 'confirmed' || (row.documentUnit && quantity(row.documentQuantity) > 0
+      && quantity(row.packageContentQuantity) > 0)))
+    && inv.items.some(row => quantity(row.quantity) > 0);
+}
+
+const headers = ['Материал, марка, размер','Ном. №','Код ОКЕИ','Ед. изм.','По док-ту','Принято',
+  'Цена, руб.','Без НДС, руб.','НДС, руб.','С НДС, руб.','Паспорт №','№ карт.'];
+const border = 'border:1px solid #555;padding:3px 1px;overflow-wrap:anywhere';
+const cells = values => values.map(value => '<td style="' + border + '">' + docEsc(value) + '</td>').join('');
+const rubles = cents => formatMoney(cents / 100);
+
+function receiptLine(row) {
+  const packed = row.conversionStatus === 'confirmed';
+  const difference = Number(row.shortage || 0) !== 0 || Number(row.defective || 0) !== 0;
+  // The backend already deducted shortages and defects and converted packs to stock units.
+  const accepted = quantity(row.quantity);
+  const original = quantity(row.documentQuantity) ?? (difference || packed ? null : accepted);
+  const factor = packed ? quantity(row.packageContentQuantity) : 1;
+  const full = (packed || !row.documentUnit || row.documentUnit === row.unit) && !difference && original > 0 && Number((original * factor).toFixed(6)) === accepted;
+  const documentUnit = row.documentUnit || row.unit;
+  const documented = original == null ? '' : formatQuantity(original)
+    + (documentUnit !== row.unit ? ' ' + documentUnit : '');
+  return { row, full, documented, accepted, price: paymentKopecks(row.price), total: paymentKopecks(row.lineTotal ?? row.total) };
+}
+
+export function buildReceiptOrder(inv, context) {
+  if (!canPrintReceiptOrder(inv, context)) throw new Error('Проверьте компанию и исходную накладную.');
+  const parties = inv.documentParties;
+  const okpo = String(parties?.buyer?.okpo || '');
+  const lines = inv.items.map(receiptLine);
+  // Invoice amounts cover the original delivery. Never allocate them across a partial receipt.
+  const totals = [inv.totalBase, inv.totalVat, inv.totalWithVat].map(paymentKopecks);
+  const [base, vat, gross] = totals;
+  const reconciled = lines.every(line => line.full) && totals.every(value => value != null)
+    && gross > 0 && base + vat === gross && (inv.vat !== 'Без НДС' || vat === 0)
+    && lines.every(line => line.total != null) && lines.reduce((sum, line) => sum + line.total, 0) === gross;
+  const noVat = reconciled && inv.vat === 'Без НДС';
+  const body = lines.map(({row, documented, accepted, price, total}) => {
+    const priced = noVat && price != null && row.conversionStatus !== 'confirmed'
+      && Math.round(price * accepted) === total;
+    return '<tr style="break-inside:avoid">' + cells([row.name || row.materialName, row.itemCode, row.okei,
+      row.unit, documented, formatQuantity(accepted), priced ? rubles(price) : '', noVat ? rubles(total) : '',
+      noVat ? '0,00' : '', reconciled ? rubles(total) : '', row.passportNumber, row.stockCardNumber]) + '</tr>';
+  }).join('');
+  const warehouse = inv.location === 'Основной склад' ? inv.location : inv.project || inv.location;
+  return '<section style="color:#172332;overflow-wrap:anywhere;font:12px Arial,sans-serif">'
+    + '<p style="text-align:right">Типовая межотраслевая форма № М-4 · ОКУД 0315003</p>'
+    + '<h2 style="text-align:center;font-size:17px">ПРИХОДНЫЙ ОРДЕР № __________</h2>'
+    + '<p>Организация — ' + field(parties?.buyer?.fullName || parties?.consignee?.companyName)
+    + '　 ОКПО ' + field(/^\d{8}(?:\d{2})?$/.test(okpo) ? okpo : '') + '</p>'
+    + '<p>Структурное подразделение ____________________　 Склад — ' + field(warehouse) + '</p>'
+    + '<p>Дата составления __________　 Код вида операции ______　 Счёт, субсчёт ______　 Код аналитики ______</p>'
+    + '<p>Поставщик — ' + field(parties?.supplier?.fullName || inv.supplierName) + '　 Код ______　 Страховая компания __________</p>'
+    + '<p>Сопроводительный документ № ' + field(inv.number) + ' от ' + field(formatRuDate(inv.date))
+    + '　 Платёжный документ № __________</p>'
+    + '<div style="max-width:100%;overflow-x:auto"><table style="width:100%;min-width:625px;table-layout:fixed;border-collapse:collapse;font-size:10px">'
+    + '<colgroup><col style="width:17%"/>' + '<col/>'.repeat(11) + '</colgroup><thead><tr>'
+    + headers.map((label,i) => '<th style="' + border + '">' + label + '<br/>' + (i + 1) + '</th>').join('')
+    + '</tr></thead><tbody>' + body + '<tr><td colspan="7" style="' + border + '">Итого по ордеру</td>'
+    + cells(reconciled ? totals.map(rubles) : ['','','']) + cells(['','']) + '</tr></tbody></table></div>'
+    + '<p>Позиций — ' + lines.length + '. Пустые графы заполнить по первичным документам.</p>'
+    + (reconciled ? '' : '<p>Суммы требуют сверки по фактически принятому количеству.</p>')
+    + '<div style="break-inside:avoid"><p>Принял　 ____________　 ____________　 ' + field(inv.acceptedBy) + '</p>'
+    + '<p>Сдал　　 ____________　 ____________　 ________________________</p>'
+    + '<p>Должность, подпись, расшифровка подписи</p></div></section>';
+}
