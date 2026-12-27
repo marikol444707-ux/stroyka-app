@@ -1,0 +1,26 @@
+.project-stages { container-type:inline-size; min-width:0; overflow-wrap:anywhere; font-size:14px; }
+.project-stages :is(.stage-toolbar,.stage-title,.stage-details,.stage-details span,.stage-controls,.stage-completion) {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+}
+.project-stages .stage-toolbar { margin-bottom:16px; gap:10px 14px; }
+.project-stages .stage-toolbar strong { font-size:17px; }
+.project-stages .stage-toolbar button { margin-inline-start:auto; }
+.project-stages :is(.stage-editor,.stage-record) { padding:clamp(12px,2.4cqw,20px); margin-bottom:12px; }
+.project-stages .stage-record { display:grid; grid-template-columns:minmax(0,1fr) minmax(190px,24%); align-items:center; gap:16px; }
+.project-stages .stage-info:only-child { grid-column:1/-1; }
+.project-stages .stage-title strong { font-size:16px; line-height:1.35; }
+.project-stages .stage-details { margin:9px 0 11px; gap:8px 18px; }
+.project-stages .stage-details span { min-width:0; flex-wrap:nowrap; align-items:flex-start; line-height:1.35; }
+.project-stages svg { flex:none; }
+.project-stages .stage-completion { font-variant-numeric:tabular-nums; }
+.project-stages progress { flex:1; min-width:0; height:10px; }
+.project-stages .stage-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 16px; margin:16px 0; }
+.project-stages .stage-fields label { display:grid; grid-template-columns:minmax(0,1fr); gap:5px; }
+.project-stages :is(input,select) { box-sizing:border-box; min-width:0; max-width:100%; min-height:44px; margin:0; }
+.project-stages .stage-controls select { flex:1; }
+.project-stages button { min-width:44px; min-height:44px; justify-content:center; }
+@container (max-width:620px) {
+  .project-stages :is(.stage-fields,.stage-record) { grid-template-columns:minmax(0,1fr); }
+  .project-stages .stage-toolbar button, .project-stages .stage-editor button { flex:1 1 auto; }
+}
+.project-stages .stage-editor { min-inline-size:0; margin-inline:0; }
