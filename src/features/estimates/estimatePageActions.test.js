@@ -271,6 +271,13 @@ describe('анализ сметы', () => {
     expect(text).not.toMatch(/999|\{|\x60/);
   });
 
+  test('повторяет запрос после пустого ответа шлюза с HTTP 200', async () => {
+    const {text, fetchFn} = await analyze('Ошибка: ИИ вернул пустой ответ.', '{"risks":[],"actions":[]}');
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(text).toContain('ИИ не отметил рисков');
+    expect(text).not.toContain('Ошибка');
+  });
+
   test('не выдаёт обрыв ответа за отсутствие рисков', async () => {
     const {text, fetchFn} = await analyze('{"risks":[]}', '{"actions":[null],"risks":[]}');
     expect(fetchFn).toHaveBeenCalledTimes(2);

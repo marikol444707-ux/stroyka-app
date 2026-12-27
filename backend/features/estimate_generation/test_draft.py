@@ -45,6 +45,12 @@ class EstimateDraftTests(unittest.TestCase):
         self.cursor.execute.assert_called_once()
         self.db.commit.assert_called_once()
 
+    def test_missing_unit_rejected_without_guessing_pieces(self):
+        data = json.loads(sample())
+        del data["sections"][0]["items"][0]["unit"]
+        with self.assertRaises(ValueError):
+            parse_draft(json.dumps(data), "План")
+
     def test_invalid_is_never_saved(self):
         self.generate.side_effect = ['{"sections":[]}', sample(priceWork="NaN")]
         with self.assertRaises(HTTPException) as error:

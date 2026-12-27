@@ -123,7 +123,7 @@ async function requestEstimateReview(fetchFn, API, prompt) {
     });
     if (res.ok === false) break;
     const {response} = await res.json();
-    if (typeof response !== 'string' || response.startsWith('Ошибка:')) break;
+    if (typeof response !== 'string' || response.startsWith('Ошибка:')) continue;
     try {
       const report = JSON.parse(response.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, ''));
       if (validRows(report?.risks, ['where', 'problem']) && validRows(report?.actions, ['do', 'target'])) return report;
