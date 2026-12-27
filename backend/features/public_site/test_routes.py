@@ -2,6 +2,7 @@ import asyncio
 import io
 import os
 import unittest
+import unittest.mock
 from types import SimpleNamespace
 
 from fastapi import HTTPException
@@ -419,6 +420,26 @@ class PublicLeadNotesTests(unittest.TestCase):
 
         self.assertEqual(raised.exception.status_code, 503)
         self.assertEqual(database_calls, [])
+
+    def test_public_lead_rejects_explicit_privacy_refusal(self):
+        app = _FakeApp()
+        register_public_site_routes(app, {
+            "get_db": lambda: (_ for _ in ()).throw(AssertionError("database should not be used")),
+            "require_roles": lambda *_roles: lambda: {},
+            "leadership_roles": ("директор",),
+            "require_project_access": lambda *_args: None,
+            "project_public_select": "",
+            "system_project_name": "Система",
+            "public_site_company_id": 1,
+        })
+        request = SimpleNamespace(headers={}, client=SimpleNamespace(host="127.0.0.1"))
+        with self.assertRaises(HTTPException) as raised:
+            app.routes[("POST", "/site/leads")](
+                {"phone": "+70000000000", "consentAccepted": True, "privacyAccepted": False},
+                request,
+            )
+        self.assertEqual(raised.exception.status_code, 422)
+        self.assertIn("политик", raised.exception.detail)
 
 
 def _inserted_values(sql, params):

@@ -1,23 +1,44 @@
 import React from 'react';
+import LegalConsentCheckboxes from '../legal-consent/LegalConsentCheckboxes';
 
-export default function PublicLeadConsent({ checked, onChange }) {
+export default function PublicLeadConsent({
+  checked,
+  onChange,
+  privacyChecked,
+  onPrivacyChange,
+  termsChecked,
+  onTermsChange,
+}) {
   return (
-    <>
-      <label className="public-consent">
-        <input
-          type="checkbox"
-          checked={checked}
-          onChange={(event) => onChange(event.target.checked)}
-          required
-        />
-        <span>
-          Даю согласие на обработку персональных данных на условиях{' '}
-          <a className="public-consent-link" href="/soglasie.html" target="_blank" rel="noopener noreferrer">Согласия</a>
-        </span>
-      </label>
-      <p className="public-consent-policy">
-        <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Политика обработки персональных данных</a>
-      </p>
-    </>
+    <PublicLeadConsentFields
+      consentChecked={checked}
+      onConsentChange={onChange}
+      privacyChecked={privacyChecked}
+      onPrivacyChange={onPrivacyChange}
+      termsChecked={termsChecked}
+      onTermsChange={onTermsChange}
+    />
+  );
+}
+
+function PublicLeadConsentFields({
+  consentChecked,
+  onConsentChange,
+  privacyChecked,
+  onPrivacyChange,
+  termsChecked,
+  onTermsChange,
+}) {
+  return (
+    <LegalConsentCheckboxes
+      variant="public"
+      consentHref="/soglasie.html"
+      consentChecked={consentChecked}
+      privacyChecked={privacyChecked}
+      termsChecked={termsChecked}
+      onConsentChange={onConsentChange}
+      onPrivacyChange={onPrivacyChange}
+      onTermsChange={onTermsChange}
+    />
   );
 }

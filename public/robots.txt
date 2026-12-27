@@ -7,6 +7,7 @@ Allow: /project-catalog.json
 Allow: /contacts.html
 Allow: /privacy.html
 Allow: /soglasie.html
+Allow: /soglasie-erp.html
 Allow: /terms.html
 Allow: /our-objects.html
 Allow: /our-objects/avtomoyka-kafe.html

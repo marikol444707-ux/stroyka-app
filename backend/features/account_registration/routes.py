@@ -164,6 +164,20 @@ def register_account_registration_module(app, deps):
                 from backend.features.invite_codes.supplier_relationship import link_registered_supplier
                 link_registered_supplier(cur, invite, supplier_id, user, supplier_payload)
             cur.execute("UPDATE invite_codes SET used=TRUE WHERE code=%s", (code,))
+            from backend.features.legal_consent.recording import (
+                record_user_consents,
+                registration_documents,
+                request_ip,
+                request_user_agent,
+            )
+            record_user_consents(
+                cur,
+                user_id=user["id"],
+                company_id=company_id,
+                documents=registration_documents(data, consent_version),
+                ip_address=request_ip(request),
+                user_agent=request_user_agent(request),
+            )
             cur.execute(
                 """INSERT INTO audit_log(user_id,user_name,user_role,action,entity_type,entity_id,description,owner_scope,company_id)
                    VALUES(%s,%s,%s,'pd_consent_accepted','user',%s,%s,%s,%s)""",

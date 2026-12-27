@@ -19,7 +19,7 @@ from ..crm.lead_notifications import enqueue_lead_owner_notification
 from ..crm.writer_ownership import resolve_public_lead_owner
 
 
-from ..account_registration.password_policy import REGISTRATION_CONSENT_VERSION as CURRENT_PUBLIC_CONSENT_VERSION
+from ..legal_consent.versions import SOGLASIE_SITE_VERSION as CURRENT_PUBLIC_CONSENT_VERSION
 
 SITE_PRICE_GROUP_LABELS = {
     "house_wall": "Дом: материал стен",
@@ -643,6 +643,15 @@ def register_public_site_routes(app, deps):
 
         if data.get("consentAccepted") is not True:
             raise HTTPException(status_code=422, detail="Нужно согласие на обработку персональных данных")
+        from backend.features.legal_consent.recording import (
+            reject_explicit_consent_refusal,
+            require_privacy_and_terms_if_sent,
+        )
+        try:
+            reject_explicit_consent_refusal(data)
+            require_privacy_and_terms_if_sent(data)
+        except HTTPException as consent_error:
+            raise HTTPException(status_code=422, detail=consent_error.detail)
 
         phone = _public_text(data.get("phone"), 80)
         if not phone:
@@ -724,6 +733,25 @@ def register_public_site_routes(app, deps):
                 ),
             )
             new_id = cur.fetchone()[0]
+            from backend.features.legal_consent.recording import (
+                record_user_consents,
+                registration_documents,
+                site_consent_version,
+            )
+            from backend.features.legal_consent.recording import request_ip, request_user_agent
+            record_user_consents(
+                cur,
+                user_id=None,
+                company_id=lead_owner["companyId"],
+                documents=registration_documents(
+                    {**data, "consentAccepted": True},
+                    site_consent_version(data),
+                    site=True,
+                ),
+                ip_address=request_ip(request),
+                user_agent=request_user_agent(request),
+                lead_id=new_id,
+            )
             cur.execute(
                 """INSERT INTO crm_lead_stage_history
                        (company_id, lead_id, from_stage, to_stage, changed_by)

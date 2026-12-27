@@ -5,6 +5,11 @@ import {
   formatMoney,
   partnerTypes,
 } from './publicSiteContent';
+import {
+  missingConsentMessage,
+  PRIVACY_VERSION,
+  TERMS_VERSION,
+} from '../legal-consent/consentVersions';
 import { browserStorage, captureFirstTouchUtm } from './firstTouchUtm';
 import { mergePublicLeadFiles, uploadPublicLeadFiles } from './publicLeadFiles';
 
@@ -29,6 +34,8 @@ const submissionErrorMessage = (error) => {
 export const usePublicSiteLeadForms = ({ result, selectedLeadProject, onLeadFilesChanged }) => {
   const [lead, setLead] = useState({ name: '', phone: '', comment: '' });
   const [leadConsent, setLeadConsent] = useState(false);
+  const [leadPrivacy, setLeadPrivacy] = useState(false);
+  const [leadTerms, setLeadTerms] = useState(false);
   const [leadWebsite, setLeadWebsite] = useState('');
   const [sent, setSent] = useState(false);
   const [leadSending, setLeadSending] = useState(false);
@@ -46,6 +53,8 @@ export const usePublicSiteLeadForms = ({ result, selectedLeadProject, onLeadFile
     comment: '',
   });
   const [partnerConsent, setPartnerConsent] = useState(false);
+  const [partnerPrivacy, setPartnerPrivacy] = useState(false);
+  const [partnerTerms, setPartnerTerms] = useState(false);
   const [partnerWebsite, setPartnerWebsite] = useState('');
   const [partnerSending, setPartnerSending] = useState(false);
   const [partnerSent, setPartnerSent] = useState(false);
@@ -78,8 +87,13 @@ export const usePublicSiteLeadForms = ({ result, selectedLeadProject, onLeadFile
     event.preventDefault();
     if (leadSending) return;
     setLeadError('');
-    if (!leadConsent) {
-      setLeadError('Подтвердите согласие на обработку персональных данных.');
+    const leadConsentError = missingConsentMessage({
+      consent: leadConsent,
+      privacy: leadPrivacy,
+      terms: leadTerms,
+    });
+    if (leadConsentError) {
+      setLeadError(leadConsentError);
       return;
     }
     setLeadSending(true);
@@ -102,6 +116,10 @@ export const usePublicSiteLeadForms = ({ result, selectedLeadProject, onLeadFile
           utm: utmForSubmit(),
           consentAccepted: leadConsent,
           consentVersion: PUBLIC_CONSENT_VERSION,
+          privacyAccepted: leadPrivacy,
+          privacyVersion: PRIVACY_VERSION,
+          termsAccepted: leadTerms,
+          termsVersion: TERMS_VERSION,
           website: leadWebsite,
           calculation: {
             typeLabel: result.typeLabel,
@@ -119,6 +137,8 @@ export const usePublicSiteLeadForms = ({ result, selectedLeadProject, onLeadFile
       setSent(true);
       setLead({ name: '', phone: '', comment: '' });
       setLeadConsent(false);
+      setLeadPrivacy(false);
+      setLeadTerms(false);
       setLeadWebsite('');
       setLeadFiles([]);
       setLeadFileError('');
@@ -135,8 +155,13 @@ export const usePublicSiteLeadForms = ({ result, selectedLeadProject, onLeadFile
     if (partnerSending) return;
     setPartnerError('');
     setPartnerSent(false);
-    if (!partnerConsent) {
-      setPartnerError('Подтвердите согласие на обработку персональных данных.');
+    const partnerConsentError = missingConsentMessage({
+      consent: partnerConsent,
+      privacy: partnerPrivacy,
+      terms: partnerTerms,
+    });
+    if (partnerConsentError) {
+      setPartnerError(partnerConsentError);
       return;
     }
     setPartnerSending(true);
@@ -168,6 +193,10 @@ export const usePublicSiteLeadForms = ({ result, selectedLeadProject, onLeadFile
           utm: utmForSubmit(),
           consentAccepted: partnerConsent,
           consentVersion: PUBLIC_CONSENT_VERSION,
+          privacyAccepted: partnerPrivacy,
+          privacyVersion: PRIVACY_VERSION,
+          termsAccepted: partnerTerms,
+          termsVersion: TERMS_VERSION,
           website: partnerWebsite,
           partnerType: partnerLead.type,
         }),
@@ -188,6 +217,8 @@ export const usePublicSiteLeadForms = ({ result, selectedLeadProject, onLeadFile
         comment: '',
       });
       setPartnerConsent(false);
+      setPartnerPrivacy(false);
+      setPartnerTerms(false);
       setPartnerWebsite('');
     } catch (error) {
       setPartnerError(submissionErrorMessage(error));
@@ -201,6 +232,10 @@ export const usePublicSiteLeadForms = ({ result, selectedLeadProject, onLeadFile
     setLead,
     leadConsent,
     setLeadConsent,
+    leadPrivacy,
+    setLeadPrivacy,
+    leadTerms,
+    setLeadTerms,
     leadWebsite,
     setLeadWebsite,
     sent,
@@ -214,6 +249,10 @@ export const usePublicSiteLeadForms = ({ result, selectedLeadProject, onLeadFile
     setPartnerLead,
     partnerConsent,
     setPartnerConsent,
+    partnerPrivacy,
+    setPartnerPrivacy,
+    partnerTerms,
+    setPartnerTerms,
     partnerWebsite,
     setPartnerWebsite,
     partnerSending,

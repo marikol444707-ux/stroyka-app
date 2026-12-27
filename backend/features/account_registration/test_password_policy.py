@@ -68,6 +68,8 @@ class PasswordPolicyTests(unittest.TestCase):
         consent = (root / "public/soglasie.html").read_text(encoding="utf-8")
         self.assertIn(f"'{CURRENT_PUBLIC_CONSENT_VERSION}'", page)
         self.assertIn(CURRENT_PUBLIC_CONSENT_VERSION, consent)
+        erp = (root / "public/soglasie-erp.html").read_text(encoding="utf-8")
+        self.assertIn(REGISTRATION_CONSENT_VERSION, erp)
 
 
 if __name__ == "__main__":

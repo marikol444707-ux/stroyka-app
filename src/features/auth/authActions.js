@@ -103,7 +103,7 @@ export const createAuthActions = ({
     return {ok: true, data};
   };
 
-  const handleRegister = async () => {
+  const handleRegister = async (consent = {}) => {
     if (!regName || !regEmail || !regPassword || !regCode) {
       setLoginError('Заполните все поля');
       return;
@@ -113,16 +113,25 @@ export const createAuthActions = ({
       return;
     }
     try {
-      const companyEmployeeInvite = Boolean(regInviteInfo?.role && regInviteInfo.role !== 'поставщик' && !regInviteInfo?.supplierTeam);
       const body = {
         name: regName,
         email: regEmail,
         password: regPassword,
         code: regCode,
       };
-      if (!companyEmployeeInvite) {
+      if (consent && typeof consent === 'object' && consent.consentAccepted === true) {
         body.consentAccepted = true;
-        body.consentVersion = REGISTRATION_CONSENT_VERSION;
+        body.consentVersion = consent.consentVersion || REGISTRATION_CONSENT_VERSION;
+        body.privacyAccepted = consent.privacyAccepted === true;
+        body.privacyVersion = consent.privacyVersion;
+        body.termsAccepted = consent.termsAccepted === true;
+        body.termsVersion = consent.termsVersion;
+      } else {
+        const companyEmployeeInvite = Boolean(regInviteInfo?.role && regInviteInfo.role !== 'поставщик' && !regInviteInfo?.supplierTeam);
+        if (!companyEmployeeInvite) {
+          body.consentAccepted = true;
+          body.consentVersion = REGISTRATION_CONSENT_VERSION;
+        }
       }
       if (regInviteInfo?.role === 'поставщик' && !regInviteInfo?.supplierTeam) {
         Object.assign(body, regSupplierData);

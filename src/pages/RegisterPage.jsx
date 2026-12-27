@@ -1,5 +1,12 @@
 import React from 'react';
 import { passwordTooShort, SHORT_PASSWORD_MESSAGE } from '../features/auth/passwordPolicy';
+import LegalConsentCheckboxes from '../features/legal-consent/LegalConsentCheckboxes';
+import {
+  missingConsentMessage,
+  PRIVACY_VERSION,
+  SOGLASIE_ERP_VERSION,
+  TERMS_VERSION,
+} from '../features/legal-consent/consentVersions';
 
 export default function RegisterPage({
   C,
@@ -30,11 +37,19 @@ export default function RegisterPage({
   const isCompanyEmployeeInvite = Boolean(regInviteInfo?.role && regInviteInfo.role !== 'поставщик' && !isTeamInvite);
   const [repeatPassword, setRepeatPassword] = React.useState('');
   const [pdConsent, setPdConsent] = React.useState(false);
+  const [privacyAccepted, setPrivacyAccepted] = React.useState(false);
+  const [termsAccepted, setTermsAccepted] = React.useState(false);
+  const consentsReady = pdConsent && privacyAccepted && termsAccepted;
   const submitRegistration = () => {
     if (invalidInvite || checkingInvite) return;
     if (typeof setLoginError === 'function') setLoginError('');
-    if (!isCompanyEmployeeInvite && !pdConsent) {
-      setLoginError('Подтвердите согласие на обработку персональных данных.');
+    const consentError = missingConsentMessage({
+      consent: pdConsent,
+      privacy: privacyAccepted,
+      terms: termsAccepted,
+    });
+    if (consentError) {
+      setLoginError(consentError);
       return;
     }
     if (passwordTooShort(regPassword)) {
@@ -45,7 +60,14 @@ export default function RegisterPage({
       setLoginError('Пароли не совпадают. Повторите пароль.');
       return;
     }
-    handleRegister();
+    handleRegister({
+      consentAccepted: true,
+      consentVersion: SOGLASIE_ERP_VERSION,
+      privacyAccepted: true,
+      privacyVersion: PRIVACY_VERSION,
+      termsAccepted: true,
+      termsVersion: TERMS_VERSION,
+    });
   };
 
   return (
@@ -110,36 +132,29 @@ export default function RegisterPage({
           </div>
         )}
 
-        {isCompanyEmployeeInvite ? (
+        {isCompanyEmployeeInvite && (
           <p style={{ marginTop: '12px', color: C.textSec, fontSize: '13px', lineHeight: 1.45 }}>
             Оператор ваших данных — <b>{regInviteInfo.companyName || 'компания, которая отправила приглашение'}</b>.
             Платформу предоставляет ИП Буцыкин Н. С. по поручению оператора.
-            Политика:{' '}
-            <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Политика обработки персональных данных</a>.
           </p>
-        ) : (
-          <label style={{ display: 'grid', gridTemplateColumns: '20px minmax(0, 1fr)', gap: '10px', alignItems: 'start', marginTop: '12px', color: C.textSec, fontSize: '13px', lineHeight: 1.45 }}>
-            <input
-              type="checkbox"
-              checked={pdConsent}
-              onChange={(event) => setPdConsent(event.target.checked)}
-              required
-              aria-label="Согласие на обработку персональных данных"
-              style={{ width: '18px', height: '18px', marginTop: '2px' }}
-            />
-            <span>
-              Даю согласие на обработку персональных данных на условиях{' '}
-              <a href="/soglasie.html" target="_blank" rel="noopener noreferrer">Согласия</a>.{' '}
-              <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Политика обработки персональных данных</a>.{' '}
-              <a href="/terms.html" target="_blank" rel="noopener noreferrer">Условия использования</a>.
-            </span>
-          </label>
         )}
+
+        <div style={{ color: C.textSec }}>
+          <LegalConsentCheckboxes
+            consentHref="/soglasie-erp.html"
+            consentChecked={pdConsent}
+            privacyChecked={privacyAccepted}
+            termsChecked={termsAccepted}
+            onConsentChange={setPdConsent}
+            onPrivacyChange={setPrivacyAccepted}
+            onTermsChange={setTermsAccepted}
+          />
+        </div>
 
         {loginError && <p style={{ color: C.danger, fontSize: '13px', marginTop: '12px', marginBottom: 0 }}>{loginError}</p>}
 
-        <button onClick={submitRegistration} disabled={checkingInvite || invalidInvite}
-          style={{ ...btnO, ...((checkingInvite || invalidInvite) ? {opacity: 0.6, cursor: 'not-allowed'} : {}), width: '100%', padding: '13px', justifyContent: 'center', fontSize: '15px', marginTop: '12px', marginBottom: '10px' }}>
+        <button onClick={submitRegistration} disabled={checkingInvite || invalidInvite || !consentsReady}
+          style={{ ...btnO, ...((checkingInvite || invalidInvite || !consentsReady) ? {opacity: 0.6, cursor: 'not-allowed'} : {}), width: '100%', padding: '13px', justifyContent: 'center', fontSize: '15px', marginTop: '12px', marginBottom: '10px' }}>
           {checkingInvite ? 'Проверяем приглашение…' : 'Зарегистрироваться'}
         </button>
 

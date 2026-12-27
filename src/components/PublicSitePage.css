@@ -4225,6 +4225,12 @@
   display: none !important;
 }
 
+.public-consent-group {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+
 .public-consent {
   display: grid !important;
   grid-template-columns: 20px minmax(0, 1fr);
