@@ -30,3 +30,27 @@
   overflow-x: hidden;
   overflow-y: hidden;
 }
+
+.notification-entry {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  text-align: start;
+  font: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+[data-notification-panel] button:focus-visible {
+  outline: 3px solid #006b51;
+  outline-offset: -3px;
+}
+
+html[data-theme="dark"] [data-notification-panel] button:focus-visible {
+  outline-color: #75e3bd;
+}
