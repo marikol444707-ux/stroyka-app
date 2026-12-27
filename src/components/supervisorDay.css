@@ -1,0 +1,40 @@
+.supervisor-day {
+  --ink:#112521; --green:#006b51; --line:#bfd7cf; --tile:rgba(255,255,255,.92); --hover:#d9f2e9;
+  background:linear-gradient(105deg,#edf5f3,rgba(237,245,243,.54)),url('../features/dashboard/directorHeader.webp') center / cover;
+  padding:clamp(12px,2.5vw,24px); border-radius:22px; margin-bottom:16px; container-type:inline-size;
+  color:var(--ink); overflow-wrap:anywhere;
+}
+html[data-theme="dark"] .supervisor-day {
+  --ink:#edf8f5; --green:#75e3bd; --line:#416159; --tile:#16302a; --hover:#25473e;
+  background:linear-gradient(115deg,#0b1c1a,#12372e);
+}
+.supervisor-day h2 {color:inherit; font-size:clamp(19px,4vw,32px); margin:0; letter-spacing:-.04em}
+.supervisor-day p {font-size:14px; margin:8px 0 0}
+.supervisor-day nav {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; margin-top:16px}
+.supervisor-day button {
+  font:inherit; font-weight:600; font-size:14px; min-width:0; min-height:48px; display:grid;
+  grid-template-columns:auto 1fr; align-items:center; gap:6px; text-align:left; cursor:pointer;
+  color:var(--green); background:var(--tile); border:1px solid var(--line); border-radius:14px; padding:12px;
+}
+.supervisor-day button:first-child {background:var(--green); color:var(--tile)}
+.supervisor-day button:not(:first-child) span {color:var(--ink)}
+.supervisor-day button:hover:enabled {border-color:var(--green); box-shadow:0 0 0 2px var(--green)}
+.supervisor-day button:disabled {opacity:.6; cursor:default}
+.supervisor-day button span {grid-column:1/-1; overflow-wrap:anywhere}
+.supervisor-day button strong {font-size:21px; text-align:right}
+.supervisor-day button:last-child {grid-column:span 2}
+.supervisor-day :focus-visible {outline:3px solid var(--green); outline-offset:2px}
+.supervisor-cabinet [id^="supervisor-"] {scroll-margin-top:18px; min-width:0; overflow-wrap:anywhere}
+@container (max-width:620px) {
+  .supervisor-day nav {grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+  .supervisor-day button {font-size:13px; padding:10px 7px}
+}
+.supervisor-cabinet {
+  --c-bg:#f2f7f5; --c-accent-light:#e3f4ed; --c-accent-border:#afdbcc; --c-text-muted:#536b66;
+  --c-info:#126855; --c-info-light:#e9f5f0; --c-info-border:#badbce;
+}
+html[data-theme="dark"] .supervisor-cabinet {
+  --c-bg:#0b1c1a; --c-bg-white:#132a26; --c-accent-light:#183b32; --c-accent-border:#326652;
+  --c-text-muted:#aec8c1; --c-info:#83e9c7; --c-info-light:#173e32; --c-info-border:#376454;
+}
+.supervisor-cabinet :is(input,textarea,select) {max-width:100%; min-width:0; box-sizing:border-box}
