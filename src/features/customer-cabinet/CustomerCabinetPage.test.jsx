@@ -334,3 +334,45 @@ test('выбор замечания с одинаковым текстом сл�
   expect(section.queryByRole('button',{name:'К уведомлению'})).toBeNull();
   expect(section.getByText(/На проверке · до/)).toHaveTextContent(second.deadline);
 });
+
+test('заказчик листает уведомления, возвращается к одиннадцатому и не переносит выбор на другой объект', () => {
+  useProgressData.mockReturnValue({loading:false, estimates:[], journal:[]});
+  const page = (count, projectId = 3) => {
+    const user = {...props.user, role:'заказчик', projectId};
+    const projects = [{...props.projects[0], id:projectId}];
+    const prescriptionsList = Array.from({length:count}, (_, index) => ({
+      id:20-index, projectId, companyId:2, createdByUserId:user.id,
+      status:'На проверке', violation:'Осмотр ' + (index+1),
+    }));
+    const {computeNotifications} = createProjectDashboardRuntime({user});
+    return <CustomerCabinetPage {...props} {...{user, projects, prescriptionsList, computeNotifications}} />;
+  };
+  const {rerender} = render(page(11));
+  const notes = within(screen.getByRole('region',{name:'Уведомления по объекту'}));
+  const next = () => notes.getByRole('button',{name:'Следующие уведомления'});
+  const calls = global.fetch.mock.calls.length;
+  expect(notes.getByText('1–5 из 11')).toBeVisible();
+  expect(notes.queryByText(/Осмотр 6$/)).toBeNull();
+  fireEvent.click(next());
+  expect(notes.getByRole('button',{name:/Осмотр 6$/})).toHaveFocus();
+  fireEvent.click(next());
+  expect(next()).toBeDisabled();
+  expect(notes.getByText('11 из 11')).toBeVisible();
+  const last = notes.getByRole('button',{name:/Осмотр 11$/});
+  expect(last).toHaveFocus();
+  fireEvent.click(last);
+  expect(screen.getByRole('group',{name:'Замечание из уведомления'})).toHaveTextContent('Осмотр 11');
+  fireEvent.click(screen.getByRole('button',{name:'К уведомлению'}));
+  expect(last).toHaveFocus();
+  expect(screen.queryByText('Осмотр 11')).toBeNull();
+  expect(global.fetch).toHaveBeenCalledTimes(calls);
+  fireEvent.click(last);
+  rerender(page(11, 4));
+  expect(notes.getByText('1–5 из 11')).toBeVisible();
+  expect(screen.queryByRole('group',{name:'Замечание из уведомления'})).toBeNull();
+  fireEvent.click(next());
+  rerender(page(5, 4));
+  expect(notes.getAllByRole('button')).toHaveLength(5);
+  rerender(page(11, 4));
+  expect(notes.getByText('1–5 из 11')).toBeVisible();
+});

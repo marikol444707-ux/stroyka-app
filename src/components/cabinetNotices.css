@@ -43,3 +43,17 @@ button.cabinet-notice:focus-visible,
   outline: 3px solid var(--cabinet-focus);
   outline-offset: -3px;
 }
+.cabinet-notice-pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--c-text-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.cabinet-notice-pages button:disabled {
+  opacity: .5;
+  cursor: default;
+  border-color: var(--c-accent-border);
+}

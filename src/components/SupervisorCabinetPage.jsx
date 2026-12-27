@@ -136,11 +136,12 @@ export default function SupervisorCabinetPage(props) {
   };
   const progress = myProject && projectProgressReading(myProject, projectPlanDone);
 
+  const projectScope = [user.id, selectedCompanyId, assignedProjectId].join(':');
   const notices = useCabinetNotices(myProject ? computeNotifications({
     project: myProject,
     hiddenActs: assignedActs,
     prescriptionsList: assignedRemarks,
-  }) : [], { aosr: 'supervisor-acts', prescription: 'supervisor-remarks-list' }, openWorkSection);
+  }) : [], { aosr: 'supervisor-acts', prescription: 'supervisor-remarks-list' }, openWorkSection, projectScope);
 
   return (
     <div className="safe-page supervisor-cabinet cabinet-field-focus" style={{ minHeight: '100vh', backgroundColor: C.bg, '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>

@@ -1,12 +1,41 @@
-import React, { useId, useState } from 'react';
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import React, { useId, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import './cabinetNotices.css';
 
-export function useCabinetNotices(items, destinations, openSection) {
+const PAGE_SIZE = 5;
+
+export function useCabinetNotices(items, destinations, openSection, scope) {
   const prefix = useId();
+  const [page, setPage] = useState({ scope, start: 0 });
   const [origin, setOrigin] = useState(null);
-  const visible = items.slice(0, 5);
+  const focusPage = useRef(false);
+  const start = page.start;
+  const visible = items.slice(start, start + PAGE_SIZE);
+  const range = visible.length === 1 ? start + 1 : (start + 1) + '–' + (start + visible.length);
   const keyFor = (item, index) => item.id ?? [item.type, item.text, index].join(':');
+  const activeItem = origin && visible[origin.index];
+  const activeTarget = activeItem && keyFor(activeItem, origin.index) === origin.key ? origin.target : null;
+
+  // Discard stale navigation even if a later refresh restores the same rows.
+  if (page.scope !== scope || (start > 0 && start >= items.length)) {
+    setPage({ scope, start: 0 });
+    setOrigin(null);
+  } else if (origin && !activeTarget) {
+    setOrigin(null);
+  }
+
+  function changePage(nextStart) {
+    focusPage.current = true;
+    setOrigin(null);
+    setPage({ scope, start: nextStart });
+  }
+  useLayoutEffect(() => {
+    if (focusPage.current) {
+      focusPage.current = false;
+      openSection(prefix + '0');
+    }
+  }, [start, prefix, openSection]);
+
   const list = visible.length > 0 && (
     <section className="cabinet-notices" aria-label="Уведомления по объекту">
       {visible.map((item, index) => {
@@ -18,7 +47,7 @@ export function useCabinetNotices(items, destinations, openSection) {
             <span><strong>{item.title}</strong>{item.text}</span>
           </>
         );
-        if (!target) return <div className="cabinet-notice" key={key}>{content}</div>;
+        if (!target) return <div className="cabinet-notice" key={key} id={prefix + index} tabIndex={-1}>{content}</div>;
         return (
           <button key={key} type="button" id={prefix + index} className="cabinet-notice" aria-controls={target}
             onClick={() => {
@@ -30,11 +59,21 @@ export function useCabinetNotices(items, destinations, openSection) {
           </button>
         );
       })}
+      {items.length > PAGE_SIZE && (
+        <div className="cabinet-notice-pages">
+          <button type="button" className="cabinet-notice" aria-label="Предыдущие уведомления"
+            disabled={start === 0} onClick={() => changePage(start - PAGE_SIZE)}>
+            <ChevronLeft size={18} aria-hidden="true" />
+          </button>
+          <span role="status">{range} из {items.length}</span>
+          <button type="button" className="cabinet-notice" aria-label="Следующие уведомления"
+            disabled={start + visible.length >= items.length} onClick={() => changePage(start + PAGE_SIZE)}>
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </section>
   );
-
-  const activeTarget = origin && visible[origin.index]
-    && keyFor(visible[origin.index], origin.index) === origin.key ? origin.target : null;
 
   function backToNotice(target) {
     if (activeTarget !== target) return null;
@@ -47,6 +86,5 @@ export function useCabinetNotices(items, destinations, openSection) {
       </button>
     );
   }
-  const activeItem = activeTarget ? visible[origin.index] : null;
-  return {list, backToNotice, activeTarget, activeItem};
+  return {list, backToNotice, activeTarget, activeItem: activeTarget ? activeItem : null};
 }
