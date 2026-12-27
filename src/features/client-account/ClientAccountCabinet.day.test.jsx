@@ -1,3 +1,5 @@
+import {readFileSync} from 'fs';
+import path from 'path';
 import React from 'react';
 import {render, screen, within, fireEvent} from '@testing-library/react';
 import ClientAccountCabinet from './ClientAccountCabinet';
@@ -56,4 +58,13 @@ test('отказ при обновлении скрывает предыдущи
   fireEvent.click(screen.getByText('Обновить'));
   expect(await screen.findByText('Сотрудник А')).toBeVisible();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+test('отступы экрана аккаунта остаются под управлением safe-page', async()=>{
+  const {container}=render(<ClientAccountCabinet {...props} user={{id:1,role:'account_owner'}}/>);
+  await screen.findByText('Компании группы');
+  expect(container.firstChild).toHaveClass('safe-page');
+  const css = readFileSync(path.join(__dirname,'accountDay.css'),'utf8');
+  const rootRules = css.match(/\.account-cabinet\s*\{[^}]*\}/g);
+  expect(rootRules).toBeTruthy();
+  expect(rootRules.join(' ')).not.toMatch(/\bpadding(?:-\w+)?\s*:/i);
 });

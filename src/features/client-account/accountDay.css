@@ -1,5 +1,4 @@
 .account-cabinet {
-  padding:var(--safe-pad-top) var(--safe-pad-x) var(--safe-pad-bottom); box-sizing:border-box;
   --c-bg:#f2f7f5; --c-accent:#006b51; --c-accent-light:#d9f2e9; --c-accent-border:#b4d6ca; --c-text-muted:#526962;
   overflow-wrap:anywhere; color:var(--c-text);
 }
