@@ -52,3 +52,18 @@ test('чужая компания, другой номер, испорченны
   expect(() => print(legacy,{...item,company_id:7})).toThrow();
   expect(() => print(legacy,{...item,company_id:null})).toThrow();
 });
+
+test('архивная опись и сличение сохраняют точность дробных количеств, включая экспоненциальную запись', () => {
+  const data = {inventory:{id:41,company_id:5,legacy:true}, rows:[
+    {inventory_id:41,company_id:5,material_name:'А',expected:1.2345677,actual:1.2345678},
+    {inventory_id:41,company_id:5,material_name:'Б',expected:3e-8,actual:1e-8},
+    {inventory_id:41,company_id:5,material_name:'В',expected:1.23,actual:'1,2300000'},
+  ]};
+  const print = id => cells(buildInventoryForm(id,data,5,41));
+  expect(print('ИНВ-3')[0].slice(9,12)).toEqual(['1,2345678','','1,2345677']);
+  expect(print('ИНВ-19').slice(0,2).map(row => row.slice(7,10))).toEqual([
+    ['0,0000001','',''], ['','','0,00000002'],
+  ]);
+  expect(print('ИНВ-19').some(row => row[1] === 'В')).toBe(false);
+  expect(() => printedForm('ИНВ-3',[{...material,actual:'1.2345678'}])).toThrow();
+});

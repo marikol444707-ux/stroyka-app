@@ -1,5 +1,5 @@
+/* global BigInt */
 import { docEsc } from '../../utils/documentFormatUtils';
-import { formatQuantity } from '../../utils/formatMoney';
 import { formatRuDate } from '../../utils/ruDate';
 
 export const inventoryForms = [
@@ -28,18 +28,35 @@ function checkScope(inventory, rows, companyId, inventoryId) {
   }
 }
 
-// Stock quantities have six decimal places. Compare in millionths so that
-// e.g. 0.3 minus 0.2 is printed as 0.1 and never creates a spurious difference.
-function units(value) {
+// Legacy counts are floats (including scientific notation). Align each pair
+// to its own decimal scale, so a small difference never rounds to a false zero.
+function decimal(value, legacy) {
   if (value == null || String(value).trim() === '') return null;
-  const match = /^(-?)(\d+)(?:[.,](\d{1,6}))?$/.exec(String(value).trim());
-  if (!match) throw new Error('Проверьте количества материалов в ведомости.');
-  const result = Number(match[2] + (match[3] || '').padEnd(6, '0'));
-  if (!Number.isSafeInteger(result)) throw new Error('Количество выходит за пределы точного расчёта.');
-  return match[1] ? -result : result;
+  const raw = String(value).trim().replace(',', '.');
+  const match = /^(-?\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(raw);
+  if (!match || raw.length > 350 || !Number.isFinite(Number(raw))
+    || Math.abs(Number(match[3] || 0)) > 324
+    || (!legacy && (match[3] || (match[2] || '').length > 6))) {
+    throw new Error('Проверьте количества материалов в ведомости.');
+  }
+  return { digits: match[1] + (match[2] || ''), scale: (match[2] || '').length - Number(match[3] || 0) };
 }
 
-const qty = value => value == null ? '' : formatQuantity(value / 1e6);
+function quantities(row, legacy) {
+  const count = decimal(row.actual, legacy), expected = decimal(row.expected, legacy);
+  const scale = Math.max(0, count?.scale || 0, expected?.scale || 0);
+  const units = part => part && BigInt(part.digits + '0'.repeat(scale - part.scale));
+  const actual = units(count), book = units(expected);
+  const delta = actual == null || book == null ? null : actual - book;
+  return { row, actual, book, delta, scale };
+}
+
+function qty(value, scale) {
+  if (value == null) return '';
+  const digits = String(value < 0 ? -value : value).padStart(scale + 1, '0');
+  const fraction = scale ? digits.slice(-scale).replace(/0+$/, '') : '';
+  return (value < 0 ? '-' : '') + digits.slice(0, digits.length - scale) + (fraction ? ',' + fraction : '');
+}
 const border = 'border:1px solid #555;padding:3px;overflow-wrap:anywhere';
 const blankRows = count => Array.from({length: count}, () => []);
 function table(headers, rows, start = 1) {
@@ -60,9 +77,9 @@ function description(row) {
 }
 
 function inventoryList(materials) {
-  const entries = materials.map(({row, book, actual}, i) => [
+  const entries = materials.map(({row, book, actual, scale}, i) => [
     i + 1, '', description(row), row.itemCode, row.okei, row.unit, '', row.inventoryNumber, row.passportNumber,
-    qty(actual), '', qty(book), '',
+    qty(actual, scale), '', qty(book, scale), '',
   ]);
   return '<p style="margin:7px 0"><b>Расписка.</b> Все приходные и расходные документы переданы в бухгалтерию, поступившие ценности оприходованы, выбывшие списаны.</p>'
     + '<p style="margin:7px 0">Материально ответственное лицо ____________________ / ____________________</p>'
@@ -76,10 +93,10 @@ function inventoryList(materials) {
 }
 
 function comparison(materials, incomplete) {
-  const differences = materials.filter(item => item.delta != null && item.delta !== 0);
-  const entries = differences.map(({row, delta}, i) => [
+  const differences = materials.filter(item => item.delta != null && item.delta !== 0n);
+  const entries = differences.map(({row, delta, scale}, i) => [
     i + 1, description(row), row.itemCode, row.okei, row.unit, row.inventoryNumber, row.passportNumber,
-    delta > 0 ? qty(delta) : '', '', delta < 0 ? qty(-delta) : '', '',
+    delta > 0 ? qty(delta, scale) : '', '', delta < 0 ? qty(-delta, scale) : '', '',
   ]);
   const continuation = entries.length ? entries.map(([number]) => [number]) : blankRows(3);
   const complete = materials.length > 0 && !incomplete;
@@ -111,12 +128,8 @@ export function buildInventoryForm(formId, data, companyId, inventoryId) {
   checkScope(inventory, rows, companyId, inventoryId);
   const company = inventory.company || {};
   const ordered = inventory.legacy ? [...rows].sort((a,b) => Number(a.id) - Number(b.id)) : rows;
-  const materials = ordered.filter(row => row.kind === 'material' || (inventory.legacy && !row.kind)).map(row => {
-    const actual = units(row.actual), book = units(row.expected);
-    const delta = actual == null || book == null ? null : actual - book;
-    if (delta != null && !Number.isSafeInteger(delta)) throw new Error('Проверьте величину расхождения.');
-    return { row, actual, book, delta };
-  });
+  const materials = ordered.filter(row => row.kind === 'material' || (inventory.legacy && !row.kind))
+    .map(row => quantities(row, inventory.legacy));
   const incomplete = materials.filter(item => item.delta == null).length;
   const okpo = String(company.okpo || '');
   // The stored inventory snapshot contains no accounting prices or approved
