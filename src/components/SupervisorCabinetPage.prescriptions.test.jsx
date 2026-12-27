@@ -1,3 +1,4 @@
+import { createProjectDashboardRuntime } from '../features/dashboard/projectDashboardRuntime';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import SupervisorCabinetPage from './SupervisorCabinetPage';
 
@@ -185,4 +186,35 @@ test('навигация и списки относятся к назначен�
 test('старые акты доступны по единственному совпадению', () => {
   renderCabinet({hiddenActs:[{id:9,projectName:'Объект',workName:'Подготовка',actNumber:'А9'}]});
   expect(screen.getByText('А9 · Подготовка')).toBeVisible();
+});
+
+test('уведомления технадзора ведут к назначенным актам и предписаниям без открытия подписи', () => {
+  const user = { id:21, name:'Инспектор', role:'технадзор', companyId:3, projectId:41, projectName:'Объект' };
+  const row = {companyId:3,projectId:41,projectName:'Объект'};
+  const data = {
+    user, projects:[project,{...project,id:42}], setEditingAct:jest.fn(),
+    hiddenActs:[
+      {...row,id:1,projectName:'До переименования',actNumber:'А1',workName:'Сваи'},
+      {...row,id:2,projectId:42,workName:'Другой объект'},
+      {...row,id:3,signedSupervisor:'Подписано',workName:'Готовый акт'},
+    ],
+    prescriptionsList:[
+      {...row,id:4,responsible:'Инспектор',status:'На проверке',violation:'Шов'},
+      {...row,id:5,responsible:'Инспектор',companyId:4,status:'Открыто',violation:'Чужое предписание'},
+    ],
+  };
+  const {computeNotifications} = createProjectDashboardRuntime(data);
+  const {refreshData} = renderCabinet({...data,computeNotifications});
+  const notes = within(screen.getByRole('region',{name:'Уведомления по объекту'}));
+  expect(notes.getAllByRole('button')).toHaveLength(2);
+  expect(notes.queryByText(/Другой объект|Чужое предписание|Готовый акт/)).toBeNull();
+  for (const [name,id] of [[/Сваи/,'supervisor-acts'],[/Шов/,'supervisor-remarks-list']]) {
+    const trigger = notes.getByRole('button',{name});
+    fireEvent.click(trigger);
+    expect(document.getElementById(id)).toHaveFocus();
+    fireEvent.click(screen.getByRole('button',{name:'К уведомлению'}));
+    expect(trigger).toHaveFocus();
+  }
+  expect(data.setEditingAct).not.toHaveBeenCalled();
+  expect(refreshData).not.toHaveBeenCalled();
 });

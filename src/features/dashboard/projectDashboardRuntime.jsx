@@ -167,16 +167,22 @@ export function createProjectDashboardRuntime({
     projectProgress: projectRealProgress(project),
   });
 
-  const computeNotifications = () => buildComputedNotifications({
-    user,
-    expenseReports,
-    ownExpenses,
-    supplierInvoices,
-    unexpectedWorksList,
-    hiddenActs,
-    prescriptionsList,
-    accountablePayments,
-  });
+  // Standalone cabinets pass only records already selected for their sections.
+  // Resolve display names after selection so a renamed project keeps its notices.
+  const computeNotifications = (cabinet) => {
+    const project = cabinet?.project;
+    const forProject = rows => (rows || []).map(row => ({...row, projectName: project.name}));
+    return buildComputedNotifications({
+      user: project ? {...user, project_name: project.name} : user,
+      expenseReports,
+      ownExpenses,
+      supplierInvoices,
+      unexpectedWorksList: project ? forProject(cabinet.unexpectedWorksList) : unexpectedWorksList,
+      hiddenActs: project ? forProject(cabinet.hiddenActs) : hiddenActs,
+      prescriptionsList: project ? forProject(cabinet.prescriptionsList) : prescriptionsList,
+      accountablePayments,
+    });
+  };
 
   const renderMaterialReconciliationPanel = (project, options = {}) => (
     <MaterialReconciliationPanel
