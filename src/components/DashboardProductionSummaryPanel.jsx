@@ -14,6 +14,7 @@ export default function DashboardProductionSummaryPanel({
   setActivePage,
   setAccountingTab,
   showMoney = true,
+  canOpenActs = true,
 }) {
   const safeWorkJournal = Array.isArray(workJournal) ? workJournal : [];
   const getWorkDocDate = typeof workDocDate === 'function' ? workDocDate : () => '';
@@ -30,10 +31,10 @@ export default function DashboardProductionSummaryPanel({
   const yestWorks = wj.filter(w=>getWorkDocDate(w)===yest);
   const reportDate = normalizeDate(dailyReportDate)||today;
   const reportWorks = safeWorkJournal.filter(w=>getWorkDocDate(w)===reportDate);
-  const reportProjects = new Set(reportWorks.map(w=>w.project).filter(Boolean)).size;
+  const reportProjects = new Set(reportWorks.map(w=>w.projectId ?? w.project_id ?? w.project).filter(Boolean)).size;
   const sumToday = todayWorks.reduce((s,w)=>s+Number(w.total||0),0);
   const sumYest = yestWorks.reduce((s,w)=>s+Number(w.total||0),0);
-  const byMaster = {};
+  const byMaster = Object.create(null);
   todayWorks.forEach(w=>{
     const n=w.masterName||w.master_name||'—';
     const row = byMaster[n] || {sum: 0, count: 0};
@@ -41,13 +42,13 @@ export default function DashboardProductionSummaryPanel({
     row.count += 1;
     byMaster[n] = row;
   });
-  const masters = Object.entries(byMaster).sort((a,b)=>b[1].sum-a[1].sum).slice(0,5);
+  const masters = Object.entries(byMaster).sort((a,b)=>showMoney ? b[1].sum-a[1].sum : b[1].count-a[1].count).slice(0,5);
 
   return (
-    <div onClick={()=>{goToPage('accounting');changeAccountingTab('acts');}} style={{background:'rgba(17,24,39,.88)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'22px',padding:'20px',backdropFilter:'blur(24px)',cursor:'pointer'}}>
+    <div onClick={canOpenActs ? ()=>{goToPage('accounting');changeAccountingTab('acts');} : undefined} style={{background:'rgba(17,24,39,.88)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'22px',padding:'20px',backdropFilter:'blur(24px)',cursor:canOpenActs?'pointer':'default'}}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'12px',marginBottom:'12px',flexWrap:'wrap'}}>
         <div>
-          <h2 style={{margin:'0 0 4px',fontSize:'17px',color:'#f8fafc'}}>👷 Производство работ <span style={{fontSize:'12px',color:'#94a3b8',fontWeight:'400'}}>→ Акты</span></h2>
+          <h2 style={{margin:'0 0 4px',fontSize:'17px',color:'#f8fafc'}}>👷 Производство работ {canOpenActs && <span style={{fontSize:'12px',color:'#94a3b8',fontWeight:'400'}}>→ Акты</span>}</h2>
           <p style={{margin:0,color:'#94a3b8',fontSize:'11px'}}>{'Отчёт за день: '+reportWorks.length+' работ · '+reportProjects+' объектов'}</p>
         </div>
         {user&&['директор','зам_директора'].includes(user.role)&&(<div onClick={e=>e.stopPropagation()} style={{display:'flex',gap:'6px',alignItems:'center',flexWrap:'wrap',justifyContent:'flex-end'}}>
@@ -61,12 +62,12 @@ export default function DashboardProductionSummaryPanel({
         <div style={{padding:'12px',borderRadius:'14px',background:'rgba(34,197,94,.12)',border:'1px solid rgba(34,197,94,.28)'}}>
           <p style={{color:'#86efac',fontSize:'11px',margin:'0 0 4px'}}>Сегодня</p>
           <b style={{color:'#86efac',fontSize:'17px',display:'block'}}>{showMoney ? (sumToday>=1000000?(sumToday/1000000).toFixed(1)+' млн':Math.round(sumToday/1000)+' тыс') + ' ₽' : todayWorks.length + ' работ'}</b>
-          <span style={{color:'#94a3b8',fontSize:'10px'}}>{todayWorks.length+' работ'}</span>
+          {showMoney && <span style={{color:'#94a3b8',fontSize:'10px'}}>{todayWorks.length+' работ'}</span>}
         </div>
         <div style={{padding:'12px',borderRadius:'14px',background:'rgba(59,130,246,.12)',border:'1px solid rgba(59,130,246,.28)'}}>
           <p style={{color:'#93c5fd',fontSize:'11px',margin:'0 0 4px'}}>Вчера</p>
           <b style={{color:'#93c5fd',fontSize:'17px',display:'block'}}>{showMoney ? (sumYest>=1000000?(sumYest/1000000).toFixed(1)+' млн':Math.round(sumYest/1000)+' тыс') + ' ₽' : yestWorks.length + ' работ'}</b>
-          <span style={{color:'#94a3b8',fontSize:'10px'}}>{yestWorks.length+' работ'}</span>
+          {showMoney && <span style={{color:'#94a3b8',fontSize:'10px'}}>{yestWorks.length+' работ'}</span>}
         </div>
       </div>
       {masters.length>0?(<div>

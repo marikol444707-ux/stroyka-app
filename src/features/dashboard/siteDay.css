@@ -1,0 +1,23 @@
+.site-day { margin-bottom: 18px; align-items: start; }
+.site-day .day-project { padding-bottom: 4px; }
+.site-day .day-project p { margin: 9px 0 0; font-weight: 600; color: var(--day-green); }
+.site-day .day-caption { color: var(--day-muted); font-size: 13px; margin-bottom: 10px; }
+.site-day [data-late="true"] { color: var(--day-danger); }
+.site-day .site-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.site-day .site-actions button, .site-day .site-all {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 130px;
+  gap: 6px;
+  padding: 8px;
+  min-height: 44px;
+  border: 1px solid var(--day-line);
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--day-green);
+}
+.site-day .site-all { flex: none; }
+.site-day .day-project .site-actions button:first-child { background: var(--day-hover); }
+.site-day nav.site-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
