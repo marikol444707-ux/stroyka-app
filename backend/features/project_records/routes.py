@@ -68,32 +68,33 @@ def _clean_ai_json(text: str):
     return None
 
 
+_AREA = re.compile(r"(\d+(?:[,.]\d+)?)\s*(?:м[2²]|кв\.?\s*м\.?)", re.I)
+_HEIGHT = re.compile(r"(?:высота|выс\.?|[hн])\s*[:=]?\s*(\d+(?:[,.]\d+)?)\s*м?\b", re.I)
+_ROOM_BREAK = re.compile(
+    r"[;\n]+|(?:,(?!\d)|[.]\s+|\s+и\s+)(?=\s*(?!(?:высота|выс\b|[hн]\b|стены|потолок|пол\b))"
+    r"[а-яёa-z][^,;\n]{0,80}?\d+(?:[.,]\d+)?\s*(?:м[2²]|кв\.?\s*м))", re.I,
+)
+
+
 def _fallback_room_drafts_from_text(text: str):
     rooms = []
-    for line in (text or "").splitlines():
-        src = line.strip()
-        if len(src) < 4:
+    for line in _ROOM_BREAK.split(text or ""):
+        areas = list(_AREA.finditer(line))
+        if len(areas) != 1:
+            continue  # Never take a linear measurement or a second floor area for height.
+        name = line[:areas[0].start()].strip(" -:;,.")
+        name = re.sub(r"(?:площадь(?: пола)?|\bS)\s*[:=]?\s*$", "", name, flags=re.I).strip(" -:;,.")
+        if not name or re.match(r"^(?:стены|потолок|высота)\b", name, re.I):
             continue
-        nums = [float(x.replace(",", ".")) for x in re.findall(r"(\d+(?:[,.]\d+)?)\s*(?:м2|м²|кв\.?\s*м|м\b)", src.lower())]
-        if not nums:
+        area = float(areas[0][1].replace(",", "."))
+        height_match = _HEIGHT.search(line)
+        height = float(height_match[1].replace(",", ".")) if height_match else 0
+        if not 0 < area < float("inf") or not 0 <= height < float("inf"):
             continue
-        name = re.sub(r"\d+(?:[,.]\d+)?\s*(?:м2|м²|кв\.?\s*м|м\b)", "", src, flags=re.I).strip(" -:;,.")
-        if not name:
-            name = "Помещение " + str(len(rooms) + 1)
-        floor_area = nums[0]
-        height = nums[1] if len(nums) > 1 and nums[1] < 6 else 0
         rooms.append({
-            "name": name[:120],
-            "floor": 1,
-            "liter": "",
-            "roomType": "Комната",
-            "floorArea": floor_area,
-            "wallArea": 0,
-            "ceilingArea": floor_area,
-            "height": height,
-            "windows": 0,
-            "doors": 0,
-            "notes": "Черновик из строки обмера: " + src[:300],
+            "name": name[:120], "floor": 1, "liter": "", "roomType": "Комната",
+            "floorArea": area, "wallArea": 0, "ceilingArea": area, "height": height,
+            "windows": 0, "doors": 0, "notes": "Без ИИ. Проверьте обмер: " + line.strip()[:300],
         })
     return rooms[:80]
 
@@ -107,6 +108,7 @@ def _room_draft_prompt(measurement: dict) -> str:
         "Извлеки помещения из строительного проекта или обмера. Верни только JSON без markdown. "
         "Формат: {\"rooms\":[{\"name\":\"\",\"floor\":1,\"liter\":\"\",\"roomType\":\"Комната\","
         "\"floorArea\":0,\"wallArea\":0,\"ceilingArea\":0,\"height\":0,\"windows\":0,\"doors\":0,\"notes\":\"\"}]}. "
+        "Каждое помещение отдельной записью, даже на одной строке. Не объединяй площади разных помещений. "
         "Если точного значения нет — ставь 0 или пустую строку. Не выдумывай площади. "
         "Оконные и дверные проёмы отдельно не считай в wallArea, только количество если явно есть.\n\n"
         "Тип источника: " + source_type + "\n"
@@ -142,8 +144,22 @@ def _room_draft_image_data_url(measurement: dict) -> str:
 def _room_draft_ai_result(output_text: str):
     parsed = _clean_ai_json(output_text or "")
     rooms = parsed.get("rooms", []) if isinstance(parsed, dict) else []
-    if isinstance(rooms, list) and rooms:
-        return rooms[:100], "ai"
+    if isinstance(rooms, list) and 0 < len(rooms) <= 100:
+        for room in rooms:
+            if not isinstance(room, dict) or not isinstance(room.get("name"), str) or not room["name"].strip():
+                return None
+            for key in ("floorArea", "floor_area", "ceilingArea", "ceiling_area", "wallArea", "wall_area",
+                        "height", "windows", "doors", "floor"):
+                if room.get(key) in (None, ""):
+                    continue
+                try:
+                    value = float(str(room[key]).replace(",", "."))
+                except ValueError:
+                    return None
+                if not 0 <= value < float("inf") or (key in ("floor", "windows", "doors") and not value.is_integer()):
+                    return None
+                room[key] = value
+        return rooms, "ai"
     return None
 
 
@@ -185,6 +201,9 @@ def _draft_rooms_with_ai(
         response = gateway.generate(request)
         result = _room_draft_ai_result(response.output_text)
         if result is not None:
+            fallback = _room_draft_fallback(measurement)
+            if len(fallback[0]) > len(result[0]):
+                return fallback
             return result
     except ModelGatewayError as error:
         print("MEASUREMENT AI DRAFT ERROR:", error.code)
@@ -381,7 +400,7 @@ def register_project_records_module(app, deps):
             if not measurement:
                 raise HTTPException(status_code=404, detail="Источник обмера не найден")
             rooms, source = _draft_rooms_with_ai(dict(measurement), yandex_api_key, yandex_folder_id)
-            if data.get("replaceExisting"):
+            if rooms and data.get("replaceExisting"):
                 cur.execute("DELETE FROM measurement_room_drafts WHERE measurement_id=%s AND status='Черновик ИИ' AND company_id=%s", (id, owner["companyId"]))
             created = 0
             for room in rooms:

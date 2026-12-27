@@ -110,7 +110,7 @@ export default function ProjectMeasurementSourcesTab({ ctx, project }) {
           <b style={{ color: reviewDocs ? C.warning : C.text, fontSize: '20px' }}>{reviewDocs}</b>
         </div>
         <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: pendingDrafts ? C.infoLight : C.bgWhite, border: '1.5px solid ' + (pendingDrafts ? C.infoBorder : C.border) }}>
-          <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Черновики ИИ</p>
+          <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Черновики помещений</p>
           <b style={{ color: pendingDrafts ? C.info : C.text, fontSize: '20px' }}>{pendingDrafts}</b>
           <span style={{ color: C.textMuted, fontSize: '11px', marginLeft: '6px' }}>принято {acceptedDrafts}</span>
         </div>
@@ -238,7 +238,7 @@ export default function ProjectMeasurementSourcesTab({ ctx, project }) {
                       <div key={draft.id} style={{ padding: '10px', borderRadius: '8px', backgroundColor: dBg, border: '1.5px solid ' + dBorder }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', flexWrap: 'wrap' }}>
                           <div style={{ flex: 1, minWidth: '210px' }}>
-                            <span style={badge(dColor, dBg, dBorder)}>{draft.status || 'Черновик ИИ'}</span>
+                            <span style={badge(dColor, dBg, dBorder)}>{!accepted && !rejected && draft.notes?.startsWith('Без ИИ.') ? 'Черновик без ИИ' : draft.status || 'Черновик ИИ'}</span>
                             <b style={{ display: 'block', color: C.text, fontSize: '13px', marginTop: '5px' }}>{draft.name}</b>
                             <p style={{ color: C.textSec, fontSize: '12px', margin: '4px 0 0' }}>
                               {'Этаж ' + (draft.floor || 1) + (draft.roomType ? ' · ' + draft.roomType : '') +

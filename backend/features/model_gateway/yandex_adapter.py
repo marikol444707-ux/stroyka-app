@@ -96,7 +96,7 @@ YANDEX_CAPABILITY_MODELS = MappingProxyType({
         "qwen3.6-35b-a3b/latest",
         "yandexgpt-5.1/latest",
     ),
-    "project_room_draft": ("qwen3.6-35b-a3b/latest",),
+    "project_room_draft": ("yandexgpt-5.1/latest", "qwen3.6-35b-a3b/latest"),
     "supply_delivery_check": ("yandexgpt-5.1/latest",),
     "supply_kp_comparison": ("yandexgpt-5.1/latest",),
     "tb_instruction": (
@@ -414,6 +414,8 @@ class YandexModelAdapter:
         saw_timeout = False
         try:
             for model_id in YANDEX_CAPABILITY_MODELS[request.capability]:
+                if request.capability == "project_room_draft" and request.input_parts and model_id == "yandexgpt-5.1/latest":
+                    continue  # Image documents must go to the vision model.
                 elapsed = self._clock() - started_at
                 remaining = request.deadline_seconds - elapsed
                 if not math.isfinite(remaining) or remaining <= 0:

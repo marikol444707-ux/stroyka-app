@@ -202,7 +202,7 @@ class YandexModelAdapterTest(unittest.TestCase):
                     "qwen3.6-35b-a3b/latest",
                     "yandexgpt-5.1/latest",
                 ),
-                "project_room_draft": ("qwen3.6-35b-a3b/latest",),
+                "project_room_draft": ("yandexgpt-5.1/latest", "qwen3.6-35b-a3b/latest"),
                 "supply_delivery_check": ("yandexgpt-5.1/latest",),
                 "supply_kp_comparison": ("yandexgpt-5.1/latest",),
                 "tb_instruction": (
@@ -218,6 +218,22 @@ class YandexModelAdapterTest(unittest.TestCase):
         self.assertEqual(set(YANDEX_CAPABILITY_MODELS), set(MODEL_CAPABILITIES))
         with self.assertRaises(TypeError):
             YANDEX_CAPABILITY_MODELS["estimate_chat"] = ("other/latest",)
+
+    def test_room_text_uses_yandex_and_images_use_vision(self):
+        for inputs, model in [
+            ({"input_text": "Кухня 12 м²"}, "yandexgpt-5.1/latest"),
+            ({"input_parts": (ModelInputPart("image_data_url", "data:image/jpeg;base64,YWJj"),
+                              ModelInputPart("text", "План"))}, "qwen3.6-35b-a3b/latest"),
+        ]:
+            client = FakeClient(["{}"])
+            adapter = build_yandex_model_adapter(
+                api_key="key", folder_id="folder-1", client_factory=lambda **kwargs: client,
+            )
+            adapter.generate(build_model_request(
+                capability="project_room_draft", instructions="json only", temperature=0.1,
+                max_output_tokens=2500, deadline_seconds=120, **inputs,
+            ))
+            self.assertEqual(client.responses.calls[0]["model"], "gpt://folder-1/" + model)
 
     def test_text_request_preserves_current_responses_arguments(self):
         client = FakeClient(["answer"])

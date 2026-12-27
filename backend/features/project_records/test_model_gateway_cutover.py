@@ -170,3 +170,29 @@ class ProjectRoomDraftGatewayCutoverTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RoomDraftSeparationTests(unittest.TestCase):
+    def test_one_line_mixed_decimal_and_height(self):
+        for separator in ("; ", ", ", " и ", "\n"):
+            source = "Кухня 12,5 м², высота 2,7 м" + separator + "Зал 23 м2, h=3 м"
+            rows, mode = routes._draft_rooms_with_ai(_measurement(notes=source), "", "")
+            self.assertEqual(mode, "fallback")
+            self.assertEqual([(r["name"], r["floorArea"], r["height"]) for r in rows],
+                             [("Кухня", 12.5, 2.7), ("Зал", 23, 3)])
+
+    def test_no_fake_area_or_merged_room(self):
+        self.assertEqual(routes._fallback_room_drafts_from_text("Длина 6 м"), [])
+        self.assertEqual(routes._fallback_room_drafts_from_text("Кухня 18 м² Зал 22 м²"), [])
+
+    def test_fewer_rooms_than_explicit_measurements_triggers_warning(self):
+        gateway = FakeGateway(output_text='{"rooms":[{"name":"Зал и холл", "floorArea":20}]}')
+        with patch.object(routes, "build_yandex_model_adapter", return_value=gateway):
+            rows, source = routes._draft_rooms_with_ai(_measurement(notes="Зал 15 м²; Холл 5 м²"), "key", "folder")
+        self.assertEqual(source, "fallback")
+        self.assertEqual([room["floorArea"] for room in rows], [15, 5])
+
+    def test_invalid_area_and_decimal_comma(self):
+        self.assertIsNone(routes._room_draft_ai_result('{"rooms":[{"name":"Зал","floorArea":"NaN"}]}'))
+        rows, _ = routes._room_draft_ai_result('{"rooms":[{"name":"Зал","floorArea":"12,5"}]}')
+        self.assertEqual(rows[0]["floorArea"], 12.5)
