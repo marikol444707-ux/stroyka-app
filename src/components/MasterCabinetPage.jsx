@@ -21,6 +21,7 @@ import { AccountAccessButton } from '../features/account/AccountProfileModal';
 import WorkMaterialAccountingPanel from '../features/work-material-accounting/WorkMaterialAccountingPanel';
 import ContractSettlementPanel from '../features/work-material-accounting/ContractSettlementPanel';
 import React from 'react';
+import ExecutorDay from '../features/master-cabinet/ExecutorDay';
 import { useCompanyPdContext } from '../features/pd-consent/useCompanyPdContext';
 import {
   Briefcase,
@@ -1148,7 +1149,7 @@ export default function MasterCabinetPage(props) {
   };
 
   return (
-    <div className="worker-cabinet" style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', backgroundColor: C.bg }}>
+    <div className="worker-cabinet executor-day" data-tone={props.darkMode ? 'dark' : 'light'} style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', backgroundColor: C.bg }}>
       <WorkSubmissionRecovery API={API} companyContext={props.companyContext} user={user} C={C}
         onRecovered={async batch => {
           await refreshData();
@@ -1263,28 +1264,29 @@ export default function MasterCabinetPage(props) {
         </div>
       )}
 
-      <div style={{ flex: 1, overflowY: 'auto', minWidth: 0, paddingBottom: 'calc(144px + var(--safe-bottom))' }}>
-        <div className="safe-sticky-header" style={{ '--safe-pad-top': '15px', '--safe-pad-x': '15px', '--safe-sticky-bg': C.bg || '#f9fafb', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', gap: '8px' }}>
+      <div className="executor-scroll" style={{ flex: 1, overflowY: 'auto', minWidth: 0, paddingBottom: 'calc(144px + var(--safe-bottom))' }}>
+        <div className="safe-sticky-header" style={{ '--safe-pad-top': '15px', '--safe-pad-x': '15px', '--safe-sticky-bg': 'var(--ex-card)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', gap: '8px' }}>
           <div>
             <h2 style={{ margin: 0 }}><img src="/site-assets/brand/logo-c2.svg" alt="СтройКа" width="130" height="36" style={{ display: 'block', height: '36px', width: 'auto' }} /></h2>
             <p style={{ margin: 0, color: C.textSec, fontSize: '12px' }}>{user.name + ' — ' + (ROLE_LABELS[user.role] || user.role)}</p>
           </div>
           <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-            <details style={{position:'relative'}}>
+            <details className="executor-profile" onKeyDown={event => {
+              if (event.key !== 'Escape' || !event.currentTarget.open || event.target.closest('[role="dialog"]')) return;
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector('summary').focus();
+            }}>
               <summary style={{cursor:'pointer',padding:'10px 4px'}}>Профиль</summary>
-              <div style={{...card,position:'absolute',right:0,minWidth:160,padding:8,zIndex:110}}>
+              <div className="executor-profile-actions" style={{...card,overflowY:'auto'}}>
                 {[['history','История'],['documents','Документы'],['companychat','Чат']].map(([id,label])=>
-                  <button style={{...btnG,width:'100%',marginBottom:4}} key={id} onClick={e=>{
+                  <button type="button" style={btnG} key={id} onClick={e=>{
                     e.currentTarget.closest('details').open=false;
                     setActivePage(id);
                   }}>{label}</button>)}
-                <div style={{marginBottom:4}}>
-                  <AccountAccessButton API={API} user={user} onDeleted={handleLogout} C={C} btnG={{...btnG,width:'100%'}} />
-                </div>
-        <button type="button" onClick={() => handleLogout()} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', minWidth: 0, minHeight: '44px', border: 'none', background: 'transparent', font: 'inherit' }}>
-          <LogOut size={22} color={C.textMuted} />
-          <span style={{ fontSize: '10px', color: C.textMuted, marginTop: '2px', whiteSpace: 'nowrap' }}>Выйти</span>
-        </button>
+                <AccountAccessButton restoreFocusOnClose API={API} user={user} onDeleted={handleLogout} C={C} btnG={btnG} />
+                <button type="button" onClick={() => handleLogout()} style={btnG}>
+                  <LogOut size={17} aria-hidden="true" /> Выйти
+                </button>
               </div>
             </details>
             <NotificationsDropdown
@@ -1307,40 +1309,42 @@ export default function MasterCabinetPage(props) {
               API={API}
               isMobile={isMobile}
               dropdownWidth="300px"
-              bellSize={16}
+              buttonStyle={{backgroundColor: 'var(--ex-tint)', color: 'var(--ex-green)', minWidth: 44, minHeight: 44}}
+              bellSize={18}
               markAllText="Все прочитано"
               emptyStyle={{ fontSize: '12px' }}
             />
-            <SubmitButton pendingLabel="Определяем координаты…" onClick={checkinGeo} style={{ ...btnGr, padding: '8px 14px', fontSize: '12px' }}>
+            <SubmitButton pendingLabel="Определяем координаты…" onClick={checkinGeo} style={{ ...btnGr, padding: '8px 14px', fontSize: '12px', minHeight: 44 }}>
               <MapPin size={14} />
               Отметиться
             </SubmitButton>
           </div>
         </div>
-        <div style={{ paddingTop: 0, paddingRight: 'calc(15px + var(--safe-right))', paddingBottom: 0, paddingLeft: 'calc(15px + var(--safe-left))' }}>
+        <div className="executor-content" style={{ paddingTop: 0, paddingRight: 'calc(15px + var(--safe-right))', paddingBottom: 0, paddingLeft: 'calc(15px + var(--safe-left))' }}>
 
         {activePage === 'works' && (
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', gap: '10px', flexWrap: 'wrap' }}>
-              <h3 style={{ color: C.text, margin: 0, fontSize: '18px', fontWeight: '700' }}>Мои работы</h3>
+          <div className="executor-work">
+            <ExecutorDay role={user.role} onOpen={setActivePage}>
               {masterEarnedAmount(myTotal, sumConfirmed) > 0 ? (
-                <div style={{ background: 'linear-gradient(135deg,#f97316,#ea580c)', padding: '8px 18px', borderRadius: '10px', fontWeight: '700', fontSize: '14px', color: 'white' }} title="Сумма по принятым сдельным работам за всё время">
-                  💰 Заработано: {formatRub(masterEarnedAmount(myTotal, sumConfirmed))}
+                <div title="Сумма по принятым сдельным работам за всё время">
+                  Заработано: {formatRub(masterEarnedAmount(myTotal, sumConfirmed))}
                 </div>
               ) : (
-                <div style={{ padding: '8px 14px', borderRadius: '10px', fontSize: '12px', color: C.textSec, backgroundColor: C.bg, border: '1.5px dashed ' + C.border }}>
+                <div>
                   {(brigadeContracts || []).some(contract => contract.settlementVersion === 2 && Number(contract.contractorId) === Number(user.id))
                     ? 'Расчёты по договорам — в разделе «История»' : 'Сдельных начислений пока нет'}
                 </div>
               )}
-            </div>
+            </ExecutorDay>
 
-            <section aria-labelledby="executor-work-entry-title" style={{ ...card, padding: '20px', marginBottom: '15px' }}>
-              <h4 id="executor-work-entry-title" style={{ marginBottom: '15px', color: C.text, fontSize: '14px', fontWeight: '600' }}>Добавить работы</h4>
+            <section className="executor-entry" aria-labelledby="executor-work-entry-title">
+              <h4 id="executor-work-entry-title">Добавить работы</h4>
               {props.initialDataLoaded !== false && masterProjectOptions.length === 0 && <div style={{ padding: '12px', backgroundColor: C.warningLight, border: '1.5px solid ' + C.warningBorder, borderRadius: '10px', color: C.text, fontSize: '12px', marginBottom: '10px' }}>Нет доступных объектов. Назначьте мастера на объект или привяжите его к договору бригады.</div>}
               <div style={{ marginBottom: '10px' }}>
                 <button
                   type="button"
+                  className="executor-picker"
+                  aria-expanded={showProjectPicker && masterProjectOptions.length > 0}
                   onClick={() => masterProjectOptions.length > 0 && setShowProjectPicker(value => !value)}
                   disabled={masterProjectOptions.length === 0}
                   style={{
@@ -1410,10 +1414,10 @@ export default function MasterCabinetPage(props) {
 	                const visibleMyItems = myItems.slice(0, visibleLimit);
 	                const hiddenMyItemsCount = Math.max(0, myItems.length - visibleMyItems.length);
 	                return (
-	                  <div style={{ ...card, padding: '14px', marginBottom: '15px', backgroundColor: C.accentLight, border: '1.5px solid ' + C.accentBorder }}>
+	                  <div className="executor-estimate">
 	                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '10px' }}>
 	                      <div>
-	                        <b style={{ color: C.accent, fontSize: '13px', display: 'block' }}>🎯 Мои работы по смете ({myItems.length})</b>
+	                        <b style={{ color: 'var(--ex-green)', fontSize: '13px', display: 'block' }}>Мои работы по смете ({myItems.length})</b>
 	                        {myItems.length > visibleMyItems.length && (
 	                          <span style={{ color: C.textSec, fontSize: '11px' }}>Показано {visibleMyItems.length} из {myItems.length}. Остальные строки не рисуются, чтобы ввод не подвисал.</span>
 	                        )}
@@ -1461,14 +1465,14 @@ export default function MasterCabinetPage(props) {
                       const deltaEarning = Math.round(delta * executionUnitPrice * 100) / 100;
                       const missingExecutionPrice = executionUnitPrice <= 0;
                       return (
-                        <div key={workKey} style={{ padding: '10px', marginBottom: '6px', backgroundColor: C.bgWhite, borderRadius: '8px', border: '1px solid ' + C.border, contentVisibility: 'auto', containIntrinsicSize: '118px' }}>
+                        <div className="executor-row" key={workKey}>
                           {Boolean(item.hiddenWork || item.hidden_work) && (
                             <div style={{ marginBottom: '8px', padding: '8px 10px', borderRadius: '8px', border: '1px solid ' + C.warningBorder, backgroundColor: C.warningLight, color: C.warning, fontSize: '11px', fontWeight: 700 }}>
                               🔒 Скрытая работа: перед отправкой обязательно приложите фото. Без фото работа не будет подтверждена.
                             </div>
                           )}
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            <div style={{ flex: '1 1 260px', minWidth: '220px' }}>
+                            <div style={{ flex: '1 1 260px', minWidth: 0 }}>
                               <b style={{ fontSize: '12px', color: C.text }}>{item.name}</b>
                               {item.orderLabel ? <span style={{ display: 'block', color: C.accent, fontSize: '11px', fontWeight: 700 }}>{item.orderLabel}</span> : null}
                               <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>{item.section + ' · план ' + safeFmtMeasure(quantity, item.unit) + ' · сделано ' + safeFmtMeasure(done, item.unit) + ' · осталось ' + safeFmtMeasure(remain, item.unit)}</p>
@@ -1682,7 +1686,7 @@ export default function MasterCabinetPage(props) {
 	                        <span style={{ color: C.textSec, fontSize: '11px' }}>Скрыто: {hiddenMyItemsCount}</span>
 	                      </div>
 	                    )}
-	                    <button onClick={() => openDailyEstimateWorkReview(myItems)} style={{ ...btnO, width: '100%', padding: '12px', justifyContent: 'center', marginTop: '10px' }}>
+	                    <button className="executor-primary" onClick={() => openDailyEstimateWorkReview(myItems)} style={{ ...btnO, width: '100%', padding: '12px', justifyContent: 'center', marginTop: '10px' }}>
 	                      Сформировать работы в один акт
                     </button>
                   </div>
@@ -1898,7 +1902,7 @@ export default function MasterCabinetPage(props) {
                       })}
                     </div>
                   ))}
-                  <button onClick={addMasterWorks} disabled={workPhotoUploads > 0} style={{ ...btnO, width: '100%', padding: '12px', justifyContent: 'center', opacity: workPhotoUploads > 0 ? 0.7 : 1 }}>{workPhotoUploads > 0 ? 'Ждём фото…' : 'Отправить работы'}</button>
+                  <button className="executor-primary" onClick={addMasterWorks} disabled={workPhotoUploads > 0} style={{ ...btnO, width: '100%', padding: '12px', justifyContent: 'center', opacity: workPhotoUploads > 0 ? 0.7 : 1 }}>{workPhotoUploads > 0 ? 'Ждём фото…' : 'Отправить работы'}</button>
                 </>
               )}
             </section>
@@ -2384,16 +2388,16 @@ export default function MasterCabinetPage(props) {
         </div>
       </div>
 
-      <nav aria-label="Меню" className="safe-bottom-bar master-cabinet-nav" style={{ '--safe-pad-top': '10px', '--safe-pad-x': '8px', '--safe-pad-bottom': '14px', position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: 'white', borderTop: '1.5px solid ' + C.border, display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: '2px', zIndex: 100, boxShadow: '0 -4px 20px rgba(0,0,0,0.06)', overflowX: 'visible' }}>
+      <nav aria-label="Меню" className="safe-bottom-bar master-cabinet-nav" style={{ '--safe-pad-top': '10px', '--safe-pad-x': '8px', '--safe-pad-bottom': '14px', position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: 'var(--ex-card)', borderTop: '1px solid var(--ex-line)', display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: '2px', zIndex: 100, boxShadow: '0 -4px 20px rgba(0,0,0,0.06)', overflowX: 'visible' }}>
         {[
           { id: 'works', icon: <Briefcase size={22} />, label: 'Работы' },
           { id: 'assignments', icon: <ClipboardList size={22} />, label: 'Поруч.', badge: myOpenAssignmentsCount },
           { id: 'materials', icon: <Package size={22} />, label: 'Склад', badge: myPendingMaterialTransfers.length },
           { id: 'supply', icon: <ShoppingCart size={22} />, label: 'Снабжение', badge: (supplyRequests || []).filter(request => (request.createdBy === user.name || request.requestedById === user.id) && request.status === 'Отклонена').length },
         ].map(item => (
-          <button type="button" key={item.id} onClick={() => setActivePage(item.id)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', borderRadius: '10px', backgroundColor: activePage === item.id ? C.accentLight : 'transparent', position: 'relative', minWidth: 0, minHeight: '44px', border: 'none', font: 'inherit' }}>
-            <span style={{ color: activePage === item.id ? C.accent : C.textMuted }}>{item.icon}</span>
-            <span style={{ fontSize: '10px', color: activePage === item.id ? C.accent : C.textMuted, fontWeight: activePage === item.id ? '600' : '400', marginTop: '2px', whiteSpace: 'nowrap' }}>{item.label}</span>
+          <button type="button" key={item.id} aria-current={activePage === item.id ? 'page' : undefined} onClick={() => setActivePage(item.id)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', borderRadius: '10px', backgroundColor: activePage === item.id ? 'var(--ex-tint)' : 'transparent', position: 'relative', minWidth: 0, minHeight: '44px', border: 'none', font: 'inherit' }}>
+            <span style={{ color: activePage === item.id ? 'var(--ex-green)' : 'var(--ex-muted)' }}>{item.icon}</span>
+            <span style={{ fontSize: '10px', color: activePage === item.id ? 'var(--ex-green)' : 'var(--ex-muted)', fontWeight: activePage === item.id ? '600' : '400', marginTop: '2px', whiteSpace: 'nowrap' }}>{item.label}</span>
             {item.badge > 0 && <span style={{ position: 'absolute', top: 0, right: 3, backgroundColor: C.danger, color: 'white', borderRadius: '50%', width: '16px', height: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px' }}>{item.badge}</span>}
           </button>
         ))}

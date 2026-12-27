@@ -22,6 +22,7 @@ export function renderAppEarlyRoleRoute({
     btnO,
     btnR,
     card,
+    darkMode,
     inp,
     isMobile,
     tbl,
@@ -55,7 +56,7 @@ export function renderAppEarlyRoleRoute({
       <AppMasterCabinetRoute
         pageFallback={pageFallback}
         constants={{ EXPENSE_CATEGORIES, PD_CONSENT_TEXT, ROLE_LABELS, SURFACES, UNITS }}
-        ui={{ API, C, badge, btnB, btnG, btnGr, btnO, btnR, card, inp, isMobile }}
+        ui={{ API, C, badge, btnB, btnG, btnGr, btnO, btnR, card, darkMode, inp, isMobile }}
         data={{
           companyContext,
           qualityJournalLoadState: appMainState.qualityJournalLoadState,

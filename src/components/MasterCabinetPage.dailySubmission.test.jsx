@@ -378,3 +378,72 @@ test('the first working section preserves the existing picker and opens only its
   expect(setMasterProjectId.mock.calls).toEqual([['12']]);
   expect(setSelectedWorks.mock.calls).toEqual([[{}]]);
 });
+
+test.each([
+  ['мастер', 'Мои наряды', 'История работ', 'history', 'Мои материалы', 'materials'],
+  ['бригадир', 'Смена бригады', 'Мои поручения', 'assignments', 'Чат объекта', 'companychat'],
+  ['субподрядчик', 'Мои договоры', 'Договор и акты', 'documents', 'История работ', 'history'],
+])('рабочий экран %s открывает только существующие разделы без сдачи работы', (role, title, a, first, b, second) => {
+  const setActivePage = jest.fn();
+  const submit = jest.fn();
+  renderCabinet([estimate], [contractItem], {
+    user: {id: 9, name: 'Исполнитель', role}, setActivePage,
+    addMasterWorks: submit, submitEstimateWorkDone: submit, darkMode: true,
+  });
+  const heading = screen.getByRole('heading', {name: title});
+  expect(heading.closest('.worker-cabinet')).toHaveAttribute('data-tone', 'dark');
+  expect(screen.getByRole('button', {name: 'Работы'})).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('navigation', {name: 'Быстрые переходы исполнителя'}).querySelectorAll('button')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', {name: a}));
+  fireEvent.click(screen.getByRole('button', {name: b}));
+  expect(setActivePage.mock.calls).toEqual([[first], [second]]);
+  expect(submit).not.toHaveBeenCalled();
+});
+
+test('вторичные разделы не дублируют шапку наряда и не меняют выбор объекта', () => {
+  const setMasterProjectId = jest.fn();
+  renderCabinet([], [], {activePage: 'materials', setMasterProjectId});
+  expect(screen.queryByRole('navigation', {name: 'Быстрые переходы исполнителя'})).toBeNull();
+  expect(screen.getByRole('button', {name: 'Склад'})).toHaveAttribute('aria-current', 'page');
+  expect(setMasterProjectId).not.toHaveBeenCalled();
+});
+
+test.each(['мастер','бригадир','субподрядчик'])('профиль %s сохраняет пять действий и закрывается с клавиатуры', role => {
+  const setActivePage = jest.fn();
+  const handleLogout = jest.fn();
+  renderCabinet([estimate], [contractItem], {user:{id:9,name:'Исполнитель',role}, setActivePage, handleLogout});
+  const toggle = screen.getByText('Профиль');
+  const profile = toggle.closest('details');
+  profile.open = true;
+  expect(Array.from(profile.querySelectorAll('button'), button => button.textContent.trim()))
+    .toEqual(['История','Документы','Чат','Аккаунт','Выйти']);
+  const last = screen.getByText('Выйти').closest('button');
+  last.focus();
+  fireEvent.keyDown(last, {key:'Escape'});
+  expect(profile.open).toBe(false);
+  expect(toggle).toHaveFocus();
+  expect(handleLogout).not.toHaveBeenCalled();
+  profile.open = true;
+  fireEvent.click(screen.getByText('Документы'));
+  expect(profile.open).toBe(false);
+  expect(setActivePage).toHaveBeenCalledWith('documents');
+});
+
+test('закрытие окна аккаунта возвращает фокус в меню, Escape закрывает меню', () => {
+  renderCabinet();
+  const toggle = screen.getByText('Профиль');
+  const profile = toggle.closest('details');
+  profile.open = true;
+  const account = screen.getByRole('button', {name:'Аккаунт'});
+  fireEvent.click(account);
+  const close = screen.getByRole('button', {name:'Закрыть'});
+  close.focus();
+  fireEvent.keyDown(close, {key:'Escape'});
+  expect(profile.open).toBe(true);
+  fireEvent.click(close);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(account).toHaveFocus();
+  fireEvent.keyDown(account, {key:'Escape'});
+  expect(profile.open).toBe(false);
+  expect(toggle).toHaveFocus();
+});
