@@ -1,0 +1,31 @@
+.crm-day {
+  --ink:#112521; --muted:#38564f; --accent:#006b51; --line:#bfd6cf;
+  --tile:rgba(255,255,255,.92); --hover:#d9f2e9;
+  color:var(--ink); padding:clamp(14px,2vw,30px); margin-bottom:16px;
+  background:linear-gradient(90deg,#edf5f3,rgba(237,245,243,.68)),url('../dashboard/directorHeader.webp') center / cover;
+  border-radius:22px; container-type:inline-size;
+}
+html[data-theme="dark"] .crm-day {
+  --ink:#f2faf8; --muted:#c2dfd6; --accent:#75e3bd; --line:#41645b;
+  --tile:#132e29; --hover:#21493e;
+  background:linear-gradient(90deg,#0b1c1a,rgba(11,28,26,.88)),url('../dashboard/directorHeader.webp') center / cover;
+}
+.crm-day .crm-day-title {display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap}
+.crm-day h2 {font-size:clamp(22px,3vw,36px); margin:0; letter-spacing:-.035em; line-height:1.12; color:var(--ink)}
+.crm-day p,.crm-day [role="status"] {font-size:13px; line-height:1.5; color:var(--muted); overflow-wrap:anywhere}
+.crm-day [role="status"] {margin-top:12px}
+.crm-day button {font:inherit; font-weight:600; border:1px solid var(--line); cursor:pointer; border-radius:14px; min-height:44px}
+.crm-day .crm-day-title button {display:flex; align-items:center; justify-content:center; gap:6px; background:#006b51; border-color:#006b51; color:white; padding:10px 16px}
+.crm-day-queues {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px}
+.crm-day-queues button {display:grid; grid-template-columns:auto 1fr; align-items:center; padding:14px; text-align:left; background:var(--tile); color:var(--accent); gap:6px}
+.crm-day-queues button:is(:hover,[aria-pressed="true"]) {background:var(--hover); border-color:var(--accent)}
+.crm-day-queues button[aria-pressed="true"] {box-shadow:inset 0 0 0 1px var(--accent)}
+.crm-day-queues strong {font-size:24px; text-align:right; overflow-wrap:anywhere}
+.crm-day-queues span {grid-column:1/-1; font-size:14px; color:var(--ink); overflow-wrap:anywhere}
+.crm-day button:focus-visible {outline:3px solid var(--accent); outline-offset:2px}
+@container (max-width:610px) {
+  .crm-day-queues {grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+  .crm-day-queues button {padding:10px 8px}
+  .crm-day-queues span {font-size:13px}
+  .crm-day .crm-day-title button {width:100%}
+}

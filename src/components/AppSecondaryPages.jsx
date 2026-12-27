@@ -211,6 +211,12 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
 
       {activePage === 'crm' && (
         <CrmPage
+          managerDay={user?.role === 'менеджер_crm' && !companyContext?.loading
+            && companyContext?.mode === 'company' && Number(companyContext.selectedCompanyId) > 0
+            && Number(companyContext.selectedCompany?.companyId) === Number(companyContext.selectedCompanyId)
+            && companyContext.selectedCompany?.role === 'менеджер_crm'
+            && companyContext.selectedCompany.active !== false && companyContext.selectedCompany.companyActive !== false
+            && typeof canAccess === 'function' && canAccess('crm')}
           API={API}
           C={C}
           CRM_STAGES={CRM_STAGES}

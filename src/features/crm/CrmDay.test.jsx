@@ -1,0 +1,93 @@
+import React from 'react';
+import {fireEvent, render, screen, within, waitFor} from '@testing-library/react';
+import AppSecondaryPages from '../../components/AppSecondaryPages';
+import * as ui from '../../constants/uiTheme';
+import {CRM_STAGES} from '../../constants/catalogs';
+
+jest.mock('../../app/lazyComponents', () => ({CrmPage: require('./CrmPage').default}));
+const today = new Date().toISOString().slice(0,10);
+const manager = 'менеджер_crm';
+const companyContext = {mode:'company', selectedCompanyId:7, selectedCompany:{companyId:7,role:manager}};
+const leads = [
+  {id:1, name:'Офис А', stage:'Новый', nextContactAt:today},
+  {id:2, name:'Офис Б', stage:'Договор', nextTaskDueDate:'2001-01-03', openTasksCount:2},
+  {id:3, name:'Дом', nextTaskDueDate:today},
+  {id:4, name:'Архив', stage:'Отказ', nextContactAt:today},
+];
+const props = (state={}, actions={}, isMobile=true) => ({
+  activePage:'crm', ui:{...ui,API:'',isMobile}, constants:{CRM_STAGES},
+  state:{user:{role:manager},companyContext,leads,newLead:{},...state},
+  actions:{canAccess:key=>key==='crm',setNewLead:jest.fn(),setShowForm:jest.fn(),setEditingItem:jest.fn(),...actions},
+});
+const button = name => screen.getByRole('button',{name});
+const queue = () => within(screen.getByRole('region',{name:'Колонки воронки CRM'}));
+
+test.each([false,true])('переключает очереди с сохранением поиска, mobile=%s', mobile => {
+  render(<AppSecondaryPages {...props({}, {}, mobile)}/>);
+  expect(screen.queryByRole('tab',{name:'Заказчики'})).toBeNull();
+  fireEvent.click(button('2 На сегодня'));
+  expect(queue().queryByText('Архив')).toBeNull();
+  expect(queue().getByText('Дом')).toBeVisible();
+  fireEvent.change(screen.getByPlaceholderText(/^Поиск: клиент/),{target:{value:'Офис'}});
+  expect(button('1 На сегодня')).toHaveAttribute('aria-pressed','true');
+  fireEvent.click(button('1 Просрочено'));
+  expect(queue().getByText('Офис Б')).toBeVisible();
+  expect(queue().queryByText('Офис А')).toBeNull();
+  fireEvent.click(button('1 С задачами'));
+  expect(queue().getByText('Офис Б')).toBeVisible();
+  fireEvent.click(button('1 Новые'));
+  expect(queue().getByText('Офис А')).toBeVisible();
+  fireEvent.click(button('1 Новые'));
+  expect(queue().getByText('Офис Б')).toBeVisible();
+  expect(queue().queryByText('Дом')).toBeNull();
+  fireEvent.click(button('Сброс'));
+  expect(queue().getByText('Дом')).toBeVisible();
+});
+test('при смене компании или прав не оставляет рабочий блок менеджера', () => {
+  const {rerender} = render(<AppSecondaryPages {...props()}/>);
+  expect(screen.getByText('Обращения клиентов')).toBeVisible();
+  for (const patch of [{loading:true},{mode:'all'},{selectedCompanyId:8},
+    {selectedCompany:{companyId:7,role:'директор'}},{selectedCompany:{companyId:7,role:manager,active:false}}]) {
+    rerender(<AppSecondaryPages {...props({companyContext:{...companyContext,...patch}})}/>);
+    expect(screen.queryByText('Обращения клиентов')).toBeNull();
+  }
+  rerender(<AppSecondaryPages {...props({}, {canAccess:()=>false})}/>);
+  expect(screen.queryByText('Обращения клиентов')).toBeNull();
+});
+test('возвращает из возможных заказов к очереди и открывает заявку по уведомлению', async () => {
+  const previous = global.fetch;
+  global.fetch = jest.fn(async () => ({ok:true,json:async()=>({allowed:false})}));
+  try {
+    const p = props();
+    const {rerender} = render(<AppSecondaryPages {...p}/>);
+    fireEvent.click(button('Возможные заказы'));
+    fireEvent.click(button('2 На сегодня'));
+    expect(queue().getByText('Офис А')).toBeVisible();
+    fireEvent.click(button('Возможные заказы'));
+    window.sessionStorage.setItem('stroykaOpenCrmLead','2');
+    rerender(<AppSecondaryPages {...p} state={{...p.state,leads:[...leads]}}/>);
+    await waitFor(()=>expect(p.actions.setEditingItem).toHaveBeenCalledWith(leads[1]));
+    expect(p.actions.setShowForm).toHaveBeenCalledWith(true);
+    expect(button('Обращения')).toHaveAttribute('aria-pressed','true');
+  } finally {
+    global.fetch = previous;
+    window.sessionStorage.removeItem('stroykaOpenCrmLead');
+  }
+});
+
+test('открывает форму новой заявки из возможных заказов, не отправляя данные', () => {
+  const previous = global.fetch;
+  global.fetch = jest.fn(async () => ({ok:true,json:async()=>({allowed:false})}));
+  try {
+    const p = props();
+    render(<AppSecondaryPages {...p}/>);
+    fireEvent.click(button('Возможные заказы'));
+    fireEvent.click(button('Новая заявка'));
+    expect(p.actions.setShowForm).toHaveBeenCalledWith(true);
+    expect(p.actions.setEditingItem).toHaveBeenCalledWith(null);
+    expect(button('Обращения')).toHaveAttribute('aria-pressed','true');
+    expect(global.fetch.mock.calls.every(([,opts]) => !opts?.method || opts.method === 'GET')).toBe(true);
+  } finally {
+    global.fetch = previous;
+  }
+});
