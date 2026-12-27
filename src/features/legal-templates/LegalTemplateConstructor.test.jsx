@@ -68,9 +68,8 @@ test('lets the user keep only selected claim modules in preview', async () => {
   expect(screen.queryByText('<!--')).not.toBeInTheDocument();
 });
 
-test('hides save for a read-only supply role', async () => {
-  render(<LegalTemplateConstructor user={{role: 'снабженец'}} projectId={17} C={{}} startOpen />);
-  fireEvent.click(await screen.findByText('Договор строительного подряда'));
-  await screen.findByDisplayValue('ООО Подрядчик');
-  expect(screen.queryByText('Сохранить в реестр')).not.toBeInTheDocument();
+test('hides the constructor for a customer role', () => {
+  const {container} = render(<LegalTemplateConstructor user={{role: 'заказчик'}} projectId={17} C={{}} startOpen />);
+  expect(container).toBeEmptyDOMElement();
+  expect(global.fetch).not.toHaveBeenCalled();
 });

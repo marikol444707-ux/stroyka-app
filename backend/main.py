@@ -3269,8 +3269,9 @@ register_legal_templates_module(app, {
     "get_current_user": get_current_user,
     "resolve_work_company_context": _resolve_work_company_context,
     "effective_company_actors": effective_company_actors,
-    "read_roles": PROJECT_DOCUMENT_ROLES,
-    "write_roles": tuple(role for role in PROJECT_DOCUMENT_WRITE_ROLES if role != "стройконтроль"),
+    "read_roles": ("директор", "зам_директора", "бухгалтер", "главный_инженер", "сметчик", "прораб"),
+    "write_roles": ("директор", "зам_директора", "бухгалтер", "главный_инженер", "сметчик", "прораб"),
+    "require_project_access": require_project_access,
 })
 
 

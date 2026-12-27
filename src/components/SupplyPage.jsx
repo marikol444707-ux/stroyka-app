@@ -504,7 +504,7 @@ export default function SupplyPage({
           onOpenSupplierLink={openSupplierLinkFromDiagnostics}
         />
       )}
-      {['снабженец', 'кладовщик', 'директор', 'зам_директора', 'бухгалтер'].includes(role) && (
+      {['директор', 'зам_директора', 'бухгалтер'].includes(role) && (
         <LegalTemplateConstructor
           API={API}
           user={user}

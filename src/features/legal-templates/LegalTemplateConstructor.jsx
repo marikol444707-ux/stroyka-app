@@ -3,7 +3,8 @@ import {API} from '../../api';
 import {sanitizeDocumentHtml} from '../../utils/safeHtml';
 import './LegalTemplateConstructor.css';
 
-const WRITE_ROLES = ['директор', 'зам_директора', 'бухгалтер', 'прораб', 'главный_инженер', 'сметчик', 'технадзор'];
+const CONSTRUCTOR_ROLES = ['директор', 'зам_директора', 'бухгалтер', 'прораб', 'главный_инженер', 'сметчик'];
+const WRITE_ROLES = CONSTRUCTOR_ROLES;
 const TABLE_KEYS = new Set(['works_table', 'schedule_table', 'row_number', 'row_name', 'row_unit', 'row_quantity', 'row_price', 'row_amount', 'row_materials_by', 'row_reason', 'stage_number', 'stage_name', 'stage_start_date', 'stage_end_date', 'stage_amount', 'stage_result']);
 
 const emptyWork = () => ({row_name: '', row_unit: '', row_quantity: '', row_price: '', row_amount: '', row_materials_by: '', row_reason: ''});
@@ -36,6 +37,7 @@ export default function LegalTemplateConstructor({
   startOpen = true,
 }) {
   const [open, setOpen] = useState(startOpen);
+  const canUse = CONSTRUCTOR_ROLES.includes(user?.role);
   const canWrite = WRITE_ROLES.includes(user?.role);
   const [catalog, setCatalog] = useState(null);
   const [error, setError] = useState('');
@@ -59,14 +61,14 @@ export default function LegalTemplateConstructor({
   }, [catalog, selectedId]);
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open || !canUse) return undefined;
     let cancelled = false;
     fetch(apiBase + '/legal-templates')
       .then(readJson)
       .then(payload => { if (!cancelled) setCatalog(payload); })
       .catch(err => { if (!cancelled) setError(err.message); });
     return () => { cancelled = true; };
-  }, [apiBase, open]);
+  }, [apiBase, open, canUse]);
 
   const groupedFields = useMemo(() => {
     const groups = [];
@@ -202,6 +204,8 @@ export default function LegalTemplateConstructor({
       setBusy(false);
     }
   };
+
+  if (!canUse) return null;
 
   return (
     <section className="legal-template-constructor" style={{...card, padding: 16, marginBottom: 12, color: C.text, background: C.card, border: '1px solid ' + (C.border || '#e5e7eb')}}>

@@ -22,14 +22,10 @@ from .render import render_document
 
 
 READ_ROLES = (
-    "директор", "зам_директора", "бухгалтер", "прораб", "главный_инженер", "сметчик",
-    "мастер", "субподрядчик", "бригадир", "кладовщик", "снабженец", "технадзор",
-    "заказчик", "стройконтроль",
+    "директор", "зам_директора", "бухгалтер", "главный_инженер", "сметчик", "прораб",
 )
-WRITE_ROLES = (
-    "директор", "зам_директора", "бухгалтер", "прораб", "главный_инженер", "сметчик",
-    "технадзор",
-)
+WRITE_ROLES = READ_ROLES
+PARTY_AUTOFILL_ROLES = READ_ROLES
 
 
 def register_legal_templates_module(app, deps):
@@ -39,6 +35,7 @@ def register_legal_templates_module(app, deps):
     effective_company_actors = deps["effective_company_actors"]
     read_roles = tuple(deps.get("read_roles") or READ_ROLES)
     write_roles = tuple(deps.get("write_roles") or WRITE_ROLES)
+    require_project_access = deps.get("require_project_access")
 
     def actor_scope(cur, user, action, header_id, header_mode, claimed=None):
         context = resolve_work_company_context(
@@ -80,6 +77,14 @@ def register_legal_templates_module(app, deps):
         if not row:
             raise HTTPException(404, "Объект недоступен в выбранной компании")
         return row
+
+    def ensure_project_access(actor, project):
+        if not project:
+            return None
+        if not callable(require_project_access):
+            raise HTTPException(403, "Нет доступа к объекту")
+        require_project_access(actor, project.get("name") or "")
+        return project
 
     def load_client(cur, company_id, client_id):
         if not client_id:
@@ -149,55 +154,61 @@ def register_legal_templates_module(app, deps):
             sections = []
         return estimate_rows(sections)
 
-    def collect_autofill(cur, company_id, payload):
+    def collect_autofill(cur, actor, company_id, payload):
         values = company_values(load_company(cur, company_id))
-        project = load_project(cur, company_id, payload.get("projectId"))
+        project = ensure_project_access(actor, load_project(cur, company_id, payload.get("projectId")))
+        can_fill_parties = actor.get("role") in PARTY_AUTOFILL_ROLES
         if project:
             values = merge_values(project_values(project), values)
-            if project.get("client_id") and not payload.get("clientId"):
+            if can_fill_parties and project.get("client_id") and not payload.get("clientId"):
                 payload = {**payload, "clientId": project.get("client_id")}
-            if project.get("client") and not values.get("counterparty_name"):
+            if can_fill_parties and project.get("client") and not values.get("counterparty_name"):
                 values["counterparty_name"] = project.get("client")
-        client = load_client(cur, company_id, payload.get("clientId"))
-        if not client and project and project.get("client"):
-            cur.execute(
-                """SELECT id,company_id,name,phone,email,inn,kpp,ogrn,legal_address,actual_address,
-                          director_name,director_position,basis,bank_name,bik,rs,ks
-                     FROM clients WHERE company_id=%s AND name=%s
-                     ORDER BY id LIMIT 1""",
-                (company_id, project.get("client")),
-            )
-            client = cur.fetchone()
-        if client:
-            values = merge_values(client_values(client), values)
-        elif project and project.get("client"):
-            client_name = str(project.get("client") or "").strip()
-            values = merge_values({
-                "counterparty_full_name": client_name,
-                "counterparty_short_name": client_name,
-                "counterparty_name": client_name,
-                "party2_role": "Заказчик",
-            }, values)
-        supplier = load_supplier(cur, company_id, payload.get("supplierId"))
-        if supplier:
-            values = merge_values(supplier_values(supplier), values)
-        person = load_person(cur, company_id, payload.get("personUserId") or payload.get("masterUserId"))
-        if person:
-            values = merge_values(person_values(person), values)
-        works, schedule, total = load_estimate(cur, company_id, payload.get("projectId"))
+        if can_fill_parties:
+            client = load_client(cur, company_id, payload.get("clientId"))
+            if not client and project and project.get("client"):
+                cur.execute(
+                    """SELECT id,company_id,name,phone,email,inn,kpp,ogrn,legal_address,actual_address,
+                              director_name,director_position,basis,bank_name,bik,rs,ks
+                         FROM clients WHERE company_id=%s AND name=%s
+                         ORDER BY id LIMIT 1""",
+                    (company_id, project.get("client")),
+                )
+                client = cur.fetchone()
+            if client:
+                values = merge_values(client_values(client), values)
+            elif project and project.get("client"):
+                client_name = str(project.get("client") or "").strip()
+                values = merge_values({
+                    "counterparty_full_name": client_name,
+                    "counterparty_short_name": client_name,
+                    "counterparty_name": client_name,
+                    "party2_role": "Заказчик",
+                }, values)
+            supplier = load_supplier(cur, company_id, payload.get("supplierId"))
+            if supplier:
+                values = merge_values(supplier_values(supplier), values)
+            person = load_person(cur, company_id, payload.get("personUserId") or payload.get("masterUserId"))
+            if person:
+                values = merge_values(person_values(person), values)
+        works, schedule, total = ([], [], "")
+        if project:
+            works, schedule, total = load_estimate(cur, company_id, project.get("id"))
         if total and not values.get("total_price"):
             values["total_price"] = total
         return values, works, schedule
 
-    def render_from_payload(template_key, payload, cur=None, company_id=None):
+    def render_from_payload(template_key, payload, cur=None, company_id=None, actor=None):
         filename = resolve_filename(template_key)
         if not filename:
             raise HTTPException(404, "Шаблон не найден")
         values = dict(payload.get("values") or {})
         works = payload.get("worksRows")
         schedule = payload.get("scheduleRows")
+        if cur is not None and payload.get("projectId"):
+            ensure_project_access(actor, load_project(cur, company_id, payload.get("projectId")))
         if cur is not None and payload.get("autofill", True):
-            filled, estimate_works, estimate_schedule = collect_autofill(cur, company_id, payload)
+            filled, estimate_works, estimate_schedule = collect_autofill(cur, actor or {}, company_id, payload)
             values = merge_values(values, filled)
             if works is None:
                 works = estimate_works
@@ -270,13 +281,13 @@ def register_legal_templates_module(app, deps):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
-            _actor, company_id = actor_scope(
+            actor, company_id = actor_scope(
                 cur, current_user, "read", x_company_id, x_company_mode, data.get("companyId"),
             )
             filename = resolve_filename(template_key)
             if not filename:
                 raise HTTPException(404, "Шаблон не найден")
-            values, works, schedule = collect_autofill(cur, company_id, data or {})
+            values, works, schedule = collect_autofill(cur, actor, company_id, data or {})
             return {
                 "id": template_id(filename),
                 "values": values,
@@ -299,10 +310,10 @@ def register_legal_templates_module(app, deps):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
-            _actor, company_id = actor_scope(
+            actor, company_id = actor_scope(
                 cur, current_user, "read", x_company_id, x_company_mode, data.get("companyId"),
             )
-            rendered = render_from_payload(template_key, data or {}, cur, company_id)
+            rendered = render_from_payload(template_key, data or {}, cur, company_id, actor)
             return {
                 "id": rendered["id"],
                 "html": rendered["html"],
@@ -326,10 +337,10 @@ def register_legal_templates_module(app, deps):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
-            _actor, company_id = actor_scope(
+            actor, company_id = actor_scope(
                 cur, current_user, "read", x_company_id, x_company_mode, data.get("companyId"),
             )
-            rendered = render_from_payload(template_key, data or {}, cur, company_id)
+            rendered = render_from_payload(template_key, data or {}, cur, company_id, actor)
             fmt = str((data or {}).get("format") or "html").lower()
             filename = rendered["id"]
             if fmt == "pdf":
@@ -364,10 +375,10 @@ def register_legal_templates_module(app, deps):
             actor, company_id = actor_scope(
                 cur, current_user, "write", x_company_id, x_company_mode, data.get("companyId"),
             )
-            project = load_project(cur, company_id, data.get("projectId"))
+            project = ensure_project_access(actor, load_project(cur, company_id, data.get("projectId")))
             if not project:
                 raise HTTPException(422, "Выберите объект, чтобы сохранить документ в реестр")
-            rendered = render_from_payload(template_key, data or {}, cur, company_id)
+            rendered = render_from_payload(template_key, data or {}, cur, company_id, actor)
             filename = resolve_filename(template_key)
             from .catalog import TEMPLATE_META
             meta = TEMPLATE_META[filename]
