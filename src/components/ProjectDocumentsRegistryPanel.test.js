@@ -463,7 +463,7 @@ test('site control can read a technical draft without file or deletion actions',
   expect(getByText(/Схема № 42/)).toBeInTheDocument();
   expect(container.querySelector('input,select')).toBeNull();
   expect(container.querySelector('button[aria-label="Удалить запись"]')).toBeNull();
-  expect([...container.querySelectorAll('button')].every(button => ['Активные', 'Архив'].includes(button.textContent))).toBe(true);
+  expect([...container.querySelectorAll('button')].every(button => ['Активные', 'Архив', 'Открыть конструктор'].includes(button.textContent))).toBe(true);
 });
 
 jest.mock('../utils/actionDialogs', () => ({

@@ -6,6 +6,7 @@ import {brigadeBalance, balanceMoney} from './brigadeBalance';
 import React, { useState } from 'react';
 import { Check, Eye, Plus, Search, Trash2, X } from 'lucide-react';
 import { profileForDocument, profileNeedsReveal } from '../utils/personalDataAccess';
+import LegalTemplateConstructor from '../features/legal-templates/LegalTemplateConstructor';
 
 const validId = id => Number.isSafeInteger(id) && id > 0;
 const actKey = act => act.companyId + ':' + act.id;
@@ -70,6 +71,7 @@ export default function AccountingContractsPanel({
   showPreview,
   buildContractContent,
   deleteContract,
+  user,
 }) {
   const [showHistory, setShowHistory] = useState(false);
   const [archiveBusyId, setArchiveBusyId] = useState(null);
@@ -342,6 +344,19 @@ export default function AccountingContractsPanel({
 
   return (
     <div>
+      <LegalTemplateConstructor
+        API={API}
+        user={user}
+        projects={projectRows}
+        C={C}
+        card={card}
+        inp={inp}
+        btnO={btnO}
+        btnG={btnG}
+        btnB={btnB}
+        showPreview={openPreview}
+        startOpen={false}
+      />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
         <b style={{ color: C.text, fontSize: '15px', fontWeight: '700' }}>Договоры</b>
         {canEditFinance() && (

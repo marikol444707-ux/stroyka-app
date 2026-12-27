@@ -13,6 +13,7 @@ import { RecordFocus } from '../features/navigation/RecordFocus';
 import { openOrCreateSourceAssignment, sourceAssignmentPayload } from '../features/assignments/openSourceAssignment';
 import { remainingJournalRows } from '../features/documents/ks2Volumes';
 import CustomerSettlementPanel from '../features/customer-settlement/CustomerSettlementPanel';
+import LegalTemplateConstructor from '../features/legal-templates/LegalTemplateConstructor';
 
 const DOC_TYPES = ['Договор', 'Акт КС-2', 'Акт КС-3', 'АОСР', 'Доп.соглашение', 'Акт выполненных работ', 'Журнал', 'Счёт', 'Письмо', 'Другое'];
 const SIGN_STATUSES = ['Не подписан', 'На подписи', 'Подписан'];
@@ -136,6 +137,8 @@ export default function ProjectDocumentsRegistryPanel({
   btnR,
   createAiTask,
   navigateTo,
+  showPreview,
+  doPrint,
 }) {
   const [docError, setDocError] = useState('');
   const [archiveView, setArchiveView] = useState(false);
@@ -399,6 +402,24 @@ export default function ProjectDocumentsRegistryPanel({
           fileSrc={fileSrc} docs={projectDocuments.filter(belongs)}/>}
       {projectId && showAmounts && ['директор', 'зам_директора', 'бухгалтер'].includes(user?.role) &&
         <CustomerSettlementPanel project={{ id: projectId, companyId }} C={C} card={card} btnG={btnG} compact />}
+      {projectId && !archiveView && (
+        <LegalTemplateConstructor
+          projectId={projectId}
+          projectName={projectName}
+          user={user}
+          C={C}
+          card={card}
+          inp={inp}
+          btnO={btnO}
+          btnG={btnG}
+          btnB={btnB}
+          showPreview={showPreview}
+          doPrint={doPrint}
+          uploadPhoto={uploadPhoto}
+          loadAll={loadAll}
+          startOpen={false}
+        />
+      )}
       <div style={{display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: '12px'}}>
         <div style={{display: 'flex', gap: 8}}>
           <button type="button" style={btnG} aria-pressed={!archiveView} onClick={() => setArchiveView(false)}>Активные</button>
