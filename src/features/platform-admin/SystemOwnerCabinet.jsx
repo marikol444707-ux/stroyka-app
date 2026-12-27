@@ -15,6 +15,7 @@ import CompanyFeaturesPanel from './CompanyFeaturesPanel';
 import { formatPaymentLockDate } from '../billing/paymentAccess';
 import OrganizationParticipants from './OrganizationParticipants';
 import './SystemOwnerCabinet.css';
+import PlatformDay from './PlatformDay';
 import { pendingPayment, preparePayment, finishPayment } from './paymentCommands';
 import { PROJECT_OBJECT_ROLES } from '../../constants/roles';
 import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
@@ -30,7 +31,12 @@ import { ClientUserAccessButton, ClientUserDeleteButton, ClientUserDeleteModal, 
 import { ModuleReceipt } from './ModuleSales';
 import { formatRub } from '../../utils/formatMoney';
 
-function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp, badge, API}) {
+function SystemOwnerCabinet(props) {
+  const {user} = props;
+  return <PlatformWorkspace key={[user.id, user.companyId, user.role].join(':')} {...props} />;
+}
+
+function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp, badge, API}) {
   const [tab, setTab] = useState('dashboard');
   const marketingDirty = useRef(false);
   const [selectedId, setSelectedId] = useState(null);
@@ -982,6 +988,12 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     user.role === 'system_owner' && {id:'pdIncident', label:'Инцидент ПДн'},
     {id:'system', label:'🔧 Система'},
   ].filter(Boolean);
+  const selectTab = async id => {
+    if (!TABS.some(item => item.id === id)) return;
+    if (id !== tab && marketingDirty.current && !(await confirmAction('Выйти без сохранения баннера?'))) return;
+    setSelectedId(null);
+    setTab(id);
+  };
   const portfolio = getPortfolio(companies);
   const commercialActive = companies.filter(company => isCommercial(company) && company.active === true).length;
   const connectedJev = companiesReady && jevReady ? (jevFeatureData.companies || []).filter(item => {
@@ -1017,11 +1029,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           </div>
         </header>
 
-        <OwnerNavigation tabs={TABS} tab={tab} select={async id => {
-          if (id !== tab && marketingDirty.current && !(await confirmAction('Выйти без сохранения баннера?'))) return;
-          setSelectedId(null);
-          setTab(id);
-        }} />
+        <PlatformDay role={user.role} tabs={TABS} tab={tab} select={selectTab}
+          totals={companiesReady ? portfolio.totals : null} dashboard={loadFailed ? null : dashboard} />
+        <OwnerNavigation tabs={TABS} tab={tab} select={selectTab} />
         {loadFailed && <div role="alert" className="owner-finder">Не все данные загрузились. <button onClick={loadAll}>Повторить загрузку</button></div>}
         {tab === 'dashboard' && <CompanyFinder companies={companies} available={companiesReady} selectedId={selectedId}
           choose={setSelectedId} tariffById={tariffById} jev={jevFeatureData.companies} catalog={tariffs}
