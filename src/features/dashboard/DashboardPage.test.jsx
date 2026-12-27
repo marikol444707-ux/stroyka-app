@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import DashboardPage from './DashboardPage';
+import {CompanyTimeZone} from '../../utils/moscowTime';
 import { projectPaymentSignedAmountValue } from '../../utils/projectPaymentUtils';
 import { selectableActiveProjectsForUser } from '../../utils/accessUtils';
 
@@ -108,11 +109,22 @@ test.each([
 });
 
 
-test('dashboard does not confuse missing progress with low progress', () => {
-  const {rerender} = render(<DashboardPage ui={{C:{},isMobile:true}} data={{initialDataLoaded:true,user:{role:'директор'},projects:[{id:1,name:'Не рассчитан',status:'В работе',estimateSummary:{source:'unlinked',percent:null}}]}} actions={{}}/>);
-  expect(screen.queryByText(/AI: низкий темп/)).toBeNull();
-  rerender(<DashboardPage ui={{C:{},isMobile:true}} data={{initialDataLoaded:true,user:{role:'директор'},projects:[{id:1,name:'Рассчитан',status:'В работе',estimateSummary:{source:'confirmed',percent:0}}]}} actions={{}}/>);
-  expect(screen.getByText(/AI: низкий темп/)).toBeInTheDocument();
+test.each([
+  [null, undefined, '—'],
+  [0, '2027-01-02', '02.01.2027'],
+  [50, '2027-01-02T20:00:00Z', '03.01.2027 01:00'],
+  [95, '2027-12-10', '10.12.2027'],
+])('director shows measured progress %s and local deadline without inferring pace', (percent,deadline,formatted) => {
+  const project = {id:1,name:'Корпус',status:'В работе',deadline,
+    estimateSummary:{source:percent === null ? 'unlinked' : 'confirmed',percent}};
+  render(<CompanyTimeZone.Provider value="Asia/Yekaterinburg">
+    <DashboardPage ui={{C:{},isMobile:true}} data={{initialDataLoaded:true,user:{role:'директор'},projects:[project]}} actions={{}}/>
+  </CompanyTimeZone.Provider>);
+  expect(screen.getByText('Срок · '+formatted)).toBeVisible();
+  expect(screen.queryByText(/AI:|низкий темп|темп в норме|близко к сдаче/)).toBeNull();
+  const bar = screen.queryByLabelText('Готовность объекта Корпус');
+  if (percent === null) expect(bar).toBeNull();
+  else expect(bar).toHaveAttribute('value',String(percent));
 });
 
 test('opening one of two identically named sites selects its ID after navigation clears the old card', () => {
@@ -655,4 +667,67 @@ test('dashboard forwards the authenticated shell archive preference to the summa
     directorArchivePreference={directorArchivePreference}/>);
   expect(mockUseDirectorSummary).toHaveBeenLastCalledWith(expect.objectContaining({archivePreference:directorArchivePreference}));
   expect(screen.getByLabelText('Объекты в финансовой сводке')).toHaveValue('active');
+});
+
+describe('director working day', () => {
+  const user = {id:7, role:'директор', companyId:12};
+  const view = (context = {}, darkMode = false, actions = {}) => (
+    <DashboardPage ui={{C:{},darkMode}} actions={actions} data={{initialDataLoaded:true,user,
+      companyContext:{mode:'company',selectedCompanyId:12,...context},
+      projects:[{id:31,name:'Север',status:'В работе',progress:67},{id:32,name:'Старый',archived:true}],
+      lowMainStock:[{name:'Учебный материал'}]}}/>
+  );
+
+  test('only the selected director sees the new home and can switch themes', () => {
+    const {container,rerender} = render(view());
+    expect(container.firstChild).toHaveAttribute('data-tone','light');
+    rerender(view({},true));
+    expect(container.firstChild).toHaveAttribute('data-tone','dark');
+    for (const ctx of [{loading:true},{mode:'all_companies'},{selectedCompany:{role:'бухгалтер'}}]) {
+      rerender(view(ctx));
+      expect(screen.queryByRole('region',{name:'Финансовый баланс'})).toBeNull();
+    }
+  });
+
+  test('authoritative money links open their exact metrics and unknown is not zero', () => {
+    const openMetric = jest.fn();
+    mockUseDirectorSummary.mockReturnValue({
+      state:{status:'ready', data:{metrics:[
+        {key:'moneyTotal', amount:'8420000.11'}, {key:'receivables', amount:0}, {key:'payables', amount:null},
+      ]}}, recordsState:{}, includeArchived:false, openMetric,
+    });
+    render(view());
+    const card = within(screen.getByRole('region',{name:'Финансовый баланс'}));
+    fireEvent.click(card.getByRole('button',{name:/Общий остаток.*8 420 000,11/}));
+    fireEvent.click(card.getByRole('button',{name:/Нам должны.*0,00/}));
+    expect(openMetric.mock.calls).toEqual([['moneyTotal'],['receivables']]);
+    expect(card.getByRole('button',{name:/Мы должны.*—/})).toBeDisabled();
+    expect(card.getByText(/Долги без архивных объектов/)).toBeVisible();
+    expect(card.getByText(/Остаток по всей компании/)).toBeVisible();
+  });
+
+  test.each(['loading','select-company','error'])('no stale snapshot when %s', status => {
+    mockUseDirectorSummary.mockReturnValue({state:{status,data:{metrics:[{key:'moneyTotal',amount:'11111'}]}}, recordsState:{}});
+    render(view());
+    const card = within(screen.getByRole('region',{name:'Финансовый баланс'}));
+    expect(card.queryByRole('button')).toBeNull();
+    expect(card.getByRole('status')).toBeVisible();
+  });
+
+  test('project selection, warehouse warning and filtered shortcuts remain actionable', () => {
+    const actions = {navigateTo:jest.fn(),setActivePage:jest.fn(),setWarehouseTab:jest.fn(),
+      setExpandedProject:jest.fn(),canAccess:id=>['warehouse','projects'].includes(id)};
+    render(view({},false,actions));
+    expect(screen.queryByText('Старый')).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:/Север.*67%/}));
+    expect(actions.setExpandedProject).toHaveBeenCalledWith(31);
+    expect(actions.navigateTo).toHaveBeenCalledWith('projects');
+    fireEvent.click(screen.getByRole('button',{name:/Мало на складе/}));
+    expect(actions.setActivePage).toHaveBeenCalledWith('warehouse');
+    expect(actions.setWarehouseTab).toHaveBeenCalledWith('main');
+    const links=within(screen.getByRole('navigation',{name:'Разделы компании'}));
+    expect(links.getAllByRole('button')).toHaveLength(1);
+    fireEvent.click(links.getByRole('button',{name:'Склад'}));
+    expect(actions.navigateTo).toHaveBeenCalledWith('warehouse');
+  });
 });

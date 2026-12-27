@@ -1,4 +1,5 @@
 import React from 'react';
+import { useCompanyZone } from '../utils/moscowTime';
 import { Zap, Bot, Menu, MessageSquare } from 'lucide-react';
 import { C as DEFAULT_C } from '../constants/uiTheme';
 import { CompanyContextSwitcher } from '../features/company-context';
@@ -31,8 +32,10 @@ export default function DashboardTopBar({
   setUser,
   API,
   setShowQuickActions,
+  emerald = false,
   isMobile = false,
 }) {
+  const zone = useCompanyZone();
   const noop = () => {};
   const safeFn = (fn, fallback = noop) => (typeof fn === 'function' ? fn : fallback);
   const [companyAiEnabled, setCompanyAiEnabled] = React.useState(null);
@@ -78,8 +81,13 @@ export default function DashboardTopBar({
   return (
     <div className={phoneLike ? 'safe-sticky-header' : undefined} style={{...(phoneLike ? {'--safe-pad-top':'12px','--safe-pad-x':'0px','--safe-sticky-bg':'#0b1120',marginLeft:'-16px',marginRight:'-16px',paddingLeft:'16px',paddingRight:'16px'} : null),display:'flex',justifyContent:'space-between',alignItems:phoneLike?'flex-start':'center',marginBottom:phoneLike?'12px':'28px',flexWrap:'wrap',gap:phoneLike?'8px':'12px',width:phoneLike?'auto':'100%',minWidth:0,boxSizing:'border-box',overflow:phoneLike?'hidden':'visible'}}>
       <div style={{width:phoneLike?'100%':'auto',minWidth:0}}>
+        {emerald ? <div className="day-title">
+          <h1>Ваш рабочий день</h1>
+          <span>{new Date().toLocaleDateString('ru-RU', {timeZone:zone, dateStyle:'long'})}</span>
+        </div> : <>
         <h1 style={{fontSize:phoneLike?'23px':'28px',lineHeight:1.08,fontWeight:'800',letterSpacing:0,margin:0,color:'#f8fafc',overflowWrap:'anywhere'}}>Центр управления стройкой</h1>
         <p style={{color:'#94a3b8',margin:'6px 0 0',fontSize:phoneLike?'13px':'14px',lineHeight:1.35,overflowWrap:'anywhere'}}>Контроль объектов, финансов, склада и рисков</p>
+        </>}
       </div>
       <div className={phoneLike ? 'dashboard-tools-mobile' : undefined} style={{display:'flex',gap:phoneLike?'6px':'10px',alignItems:'center',justifyContent:phoneLike?'flex-start':'flex-end',flexWrap:'wrap',width:phoneLike?'100%':'auto',minWidth:0}}>
         <CompanyContextSwitcher C={theme} companyContext={companyContext} dashboard isMobile={phoneLike}/>

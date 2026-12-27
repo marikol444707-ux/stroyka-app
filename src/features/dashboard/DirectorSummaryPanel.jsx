@@ -25,6 +25,7 @@ const formatMetric = (metric) => {
 };
 
 export default function DirectorSummaryPanel({
+  summaryRef, recordsRef,
   summaryState = {},
   recordsState = {},
   onOpenMetric,
@@ -60,6 +61,7 @@ export default function DirectorSummaryPanel({
 
   return (
     <section
+      ref={summaryRef} tabIndex={summaryRef ? -1 : undefined}
       aria-label="Сводка директора"
       style={{
         marginBottom: isMobile ? '12px' : '20px',
@@ -168,7 +170,7 @@ export default function DirectorSummaryPanel({
       )}
 
       {recordsState.metric && (
-        <div style={{marginTop: '8px', padding: '12px', borderRadius: '14px', background: 'rgba(15,23,42,.72)', border: '1px solid rgba(148,163,184,.18)'}}>
+        <div ref={recordsRef} tabIndex={recordsRef ? -1 : undefined} style={{marginTop: '8px', padding: '12px', borderRadius: '14px', background: 'rgba(15,23,42,.72)', border: '1px solid rgba(148,163,184,.18)'}}>
           <div style={{display: 'flex', justifyContent: 'space-between', gap: '8px', marginBottom: '8px'}}>
             <b style={{color: '#f8fafc'}}>Первичные записи</b>
             <button type="button" onClick={closeMetric} style={ghostButton}>Закрыть</button>

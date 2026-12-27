@@ -1,6 +1,7 @@
 import React from 'react';
 import { projectProfit, projectProgressReading } from '../../utils/projectEconomyUtils';
 import { Bot, Calculator, FileText, Package } from 'lucide-react';
+import DirectorDay, {DayProject} from './DirectorDay';
 import DashboardTopBar from '../../components/DashboardTopBar';
 import { buildAppMenuItems } from '../../components/AppMenuItems';
 import DashboardStatsGrid from '../../components/DashboardStatsGrid';
@@ -44,11 +45,23 @@ const workShortcutStyle = {
   cursor:'pointer', overflowWrap:'anywhere',
 };
 
-function DirectorSectionLinks({ isMobile, role, canAccess, navigateTo }) {
+function DirectorSectionLinks({ isMobile, role, canAccess, navigateTo, emerald }) {
   if (!['директор', 'зам_директора'].includes(role) || typeof canAccess !== 'function') return null;
   const menuById = new Map(buildAppMenuItems().map(item => [item.id, item]));
   const sections = DIRECTOR_SECTION_IDS.map(id => menuById.get(id)).filter(item => item && canAccess(item.id));
   if (!sections.length) return null;
+  if (emerald) {
+    return (
+      <nav className="day-tools" aria-label="Разделы компании">
+        {sections.map(item => (
+          <button key={item.id} type="button" onClick={() => navigateTo(item.id)}>
+            <span aria-hidden="true" className={'day-tool day-tool--' + item.id}/>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+    );
+  }
   return (
     <nav aria-label="Разделы компании" style={{display:'grid',gridTemplateColumns:isMobile?'repeat(2,minmax(0,1fr))':'repeat(5,minmax(0,1fr))',gap:8,margin:'0 0 16px'}}>
       {sections.map(item => (
@@ -228,6 +241,8 @@ export default function DashboardPage({
     unreadNotifications,
     user,
   };
+  const summaryRef = React.useRef(null);
+  const recordsRef = React.useRef(null);
   const currentUserRole = user?.role || '';
   const subscriptionCompany = companyContext?.selectedCompany
     || (Array.isArray(companyContext?.companies) && companyContext.companies.length === 1
@@ -306,6 +321,7 @@ export default function DashboardPage({
   // Reuse the existing page permission and the same tab registry as the object
   // card. Do not guess a role while the selected company is changing.
   const hasCompanyWorkContext = !companyContext?.loading && companyContext?.mode !== 'all_companies';
+  const emerald = hasCompanyWorkContext && subscriptionRole === 'директор';
   const isSiteWorkRole = hasCompanyWorkContext && SITE_WORK_ROLES.includes(subscriptionRole);
   const isEstimatorWorkRole = hasCompanyWorkContext && subscriptionRole === 'сметчик';
   const workLinks = isSiteWorkRole ? SITE_PROJECT_LINKS : isEstimatorWorkRole ? ESTIMATOR_PROJECT_LINKS : [];
@@ -478,18 +494,94 @@ export default function DashboardPage({
     totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses}
     setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>;
 
+
+  const showDetails = (records) => {
+    requestAnimationFrame(() => {
+      const target = (records && recordsRef.current) || summaryRef.current;
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView?.({block:'start'});
+    });
+  };
+  const workInbox = (
+    <>
+      <DashboardAssignmentsPanel tasks={aiTasks} user={user} companyContext={companyContext}
+        role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>
+      <DashboardDocumentReviewPanel documents={projectDocuments} projects={dashboardProjects} user={user}
+        companyContext={companyContext} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>
+    </>
+  );
+  const warnings = <DashboardRisksPanel emerald={emerald} isMobile={isMobile} risks={risks} setShowReimburseModal={safeSetShowReimburseModal} setActivePage={safeSetActivePage} setWarehouseTab={safeSetWarehouseTab} openProject={({projectId, tab, tabGroup}) => { safeSetExpandedProject(projectId); if (typeof setActiveProjectTab === 'function') setActiveProjectTab(tab); if (typeof setActiveTabGroup === 'function') setActiveTabGroup(tabGroup); }}/>;
+  const shortcuts = !companyContext?.loading && <DirectorSectionLinks emerald={emerald} isMobile={isMobile} role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>;
+  const summaryPanel = <DirectorSummaryPanel summaryRef={emerald ? summaryRef : undefined} recordsRef={emerald ? recordsRef : undefined} isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')} projectStats={unifiedDirectorSummary ? projectStats : null} includeArchived={directorSummary.includeArchived} onChangeArchive={directorSummary.setIncludeArchived}/>;
+  const projectList = (
+        <div className={emerald ? 'day-projects' : undefined} style={emerald ? undefined : {background:'rgba(17,24,39,.88)',border:'1px solid rgba(148,163,184,.18)',borderRadius:isMobile?'14px':'22px',padding:isMobile?'12px':'20px',minWidth:0,backdropFilter:isMobile?'none':'blur(24px)'}}>
+          <h2 style={emerald ? undefined : {margin:isMobile?'0 0 10px':'0 0 16px',fontSize:isMobile?'16px':'18px',color:'#f8fafc'}}>{emerald ? 'Проекты в работе' : 'Ключевые объекты'}</h2>
+          {emerald && !dashboardProjects.length && <p>Нет активных объектов</p>}
+          {dashboardProjects.slice(0,dashboardProjectPreviewLimit).map((p,index)=>{
+            const bs = dashboardBudgetSpentById.get(String(p.id)) || dashboardBudgetSpentByName.get(p.name) || {works:0,materials:0,unexpected:0,total:0};
+            const profit = typeof projectBudgetSpent === 'function' && ['директор','бухгалтер','сметчик'].includes(subscriptionRole)
+              ? projectProfit(p, bs.total) : null;
+            const { percent: realProg, label } = readings[index];
+            if (emerald) {
+              return <DayProject key={p.id} project={p} reading={readings[index]}
+                budget={displayedProjectBudget(p, estimatesList)} spent={bs} profit={profit}
+                onOpen={() => {safeNavigateTo('projects'); safeSetExpandedProject(p.id);}}/>;
+            }
+            return (
+              <div key={p.id} onClick={()=>{safeNavigateTo('projects');safeSetExpandedProject(p.id);}} className="dashboard-project-preview" style={{padding:isMobile?'10px':'16px',borderRadius:isMobile?'10px':'18px',minWidth:0,background:'rgba(30,41,59,.62)',border:'1px solid rgba(148,163,184,.18)',marginBottom:isMobile?'8px':'10px',cursor:'pointer'}}>
+                <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:isMobile?'8px':'12px'}}>
+                  <div style={{minWidth:0,overflowWrap:'anywhere'}}><div style={{fontWeight:'800',fontSize:isMobile?'14px':'15px',color:'#f8fafc'}}>{p.name}</div><div style={{color:'#94a3b8',fontSize:'12px',marginTop:'3px'}}>{p.client||'Без заказчика'} · {p.status}</div></div>
+                  <span style={{display:'inline-flex',borderRadius:'999px',padding:'4px 10px',fontSize:'11px',fontWeight:'700',background:'rgba(234,88,12,.14)',color:'#fdba74',border:'1px solid rgba(234,88,12,.32)',whiteSpace:'nowrap'}}>{realProg === null ? '—' : realProg + '%'}</span>
+                </div>
+                <div style={{fontSize:12,color:'#cbd5e1',marginTop:6}}>{label}</div>
+                {realProg !== null && <div style={{height:'6px',background:'rgba(148,163,184,.16)',borderRadius:'999px',overflow:'hidden',margin:isMobile?'7px 0':'10px 0'}}>
+                  <div style={{height:'100%',borderRadius:'999px',background:'linear-gradient(90deg,#f97316,#22c55e)',width:`${realProg}%`}}/>
+                </div>}
+                <div className="dashboard-project-metrics" style={{display:'grid',gridTemplateColumns:isMobile?(showMoney?'repeat(2,minmax(0,1fr))':'minmax(0,1fr)'):'repeat(3,minmax(0,1fr))',gap:isMobile?'8px 12px':'8px',marginTop:isMobile?'8px':0}}>
+                  {showMoney && <><div style={{background:isMobile?'none':'rgba(30,41,59,.6)',border:isMobile?'none':'1px solid rgba(148,163,184,.18)',borderRadius:isMobile?0:'12px',padding:isMobile?0:'10px',minWidth:0,overflowWrap:'anywhere'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Бюджет</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{formatRub(displayedProjectBudget(p,estimatesList))}</div></div>
+                  <div style={{background:isMobile?'none':'rgba(30,41,59,.6)',border:isMobile?'none':'1px solid rgba(148,163,184,.18)',borderRadius:isMobile?0:'12px',padding:isMobile?0:'10px',minWidth:0,overflowWrap:'anywhere'}} title={'Работы: '+formatRub(bs.works) + '\nМатериалы: '+formatRub(bs.materials)+(bs.unexpected>0?'\nДоп.соглашения: '+formatRub(bs.unexpected):'')}><div style={{color:'#94a3b8',fontSize:'11px'}}>Расходы</div><div style={{fontWeight:'700',color:'#86efac',fontSize:'13px',marginTop:'3px'}}>{formatRub(bs.total)}</div></div></>}
+                  <div style={{background:isMobile?'none':'rgba(30,41,59,.6)',border:isMobile?'none':'1px solid rgba(148,163,184,.18)',borderRadius:isMobile?0:'12px',padding:isMobile?0:'10px',minWidth:0,overflowWrap:'anywhere'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Срок</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{p.deadline||'—'}</div></div>
+                  {isMobile && profit !== null && <div style={{minWidth:0,overflowWrap:'anywhere'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Прибыль</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{formatRub(profit)}</div></div>}
+                </div>
+                {!isMobile && profit !== null && <div style={{marginTop:8,fontSize:13}}>Прибыль · {formatRub(profit)}</div>}
+                {projectWorkLinks.length > 0 && (
+                  <div role="group" aria-label={(isEstimatorWorkRole ? 'Сметы объекта: ' : 'Работа на объекте: ')+p.name} style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:10}}>
+                    {projectWorkLinks.map(link => (
+                      <button key={link.tab} type="button" style={workShortcutStyle} onClick={event=>openWorkProjectTab(event,p.id,link)}>{link.label}</button>
+                    ))}
+                  </div>
+                )}
+                {realProg !== null && <div style={{marginTop:isMobile?'8px':'10px',padding:isMobile?'5px 8px':'8px 12px',borderRadius:isMobile?'8px':'12px',background:'rgba(234,88,12,.12)',border:'1px solid rgba(234,88,12,.24)',color:'#fed7aa',fontSize:'12px',fontWeight:'700'}}>{realProg<40?'⚠️ AI: низкий темп':realProg>80?'✅ AI: близко к сдаче':'🔵 AI: темп в норме'}</div>}
+              </div>
+            );
+          })}
+          {(emerald || isMobile)&&dashboardProjects.length>dashboardProjectPreviewLimit&&(
+            <button type="button" onClick={()=>safeNavigateTo('projects')} style={{...btnG,width:'100%',justifyContent:'center',marginTop:'8px',borderColor:'rgba(148,163,184,.28)',background:'rgba(30,41,59,.72)',color:'#e2e8f0'}}>
+              Показать все объекты ({dashboardProjects.length})
+            </button>
+          )}
+        </div>
+  );
+
   return (
-    <div style={{minHeight:'100%',padding:isMobile?'0 16px 16px':'28px',background:'radial-gradient(circle at 15% 0%,rgba(249,115,22,.15),transparent 32%),linear-gradient(135deg,#0b1120 0%,#111827 100%)',color:'#f8fafc'}}>
-      <DashboardTopBar {...topBarProps}/>
+    <div className={emerald ? 'director-day' : undefined} data-tone={emerald ? (darkMode ? 'dark' : 'light') : undefined}
+      style={emerald ? undefined : {minHeight:'100%',padding:isMobile?'0 16px 16px':'28px',background:'radial-gradient(circle at 15% 0%,rgba(249,115,22,.15),transparent 32%),linear-gradient(135deg,#0b1120 0%,#111827 100%)',color:'#f8fafc'}}>
+      <DashboardTopBar {...topBarProps} emerald={emerald}/>
       <SubscriptionExpiryNotice
         company={subscriptionCompany}
         role={subscriptionRole}
         onOpenChat={()=>safeSetShowChatPanel(true)}
       />
-      <DashboardAssignmentsPanel tasks={aiTasks} user={user} companyContext={companyContext}
-        role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>
-      <DashboardDocumentReviewPanel documents={projectDocuments} projects={dashboardProjects} user={user}
-        companyContext={companyContext} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>
+      {emerald ? (
+        <>
+          <DirectorDay summary={directorSummary} onDetails={showDetails}>
+            {workInbox}
+            {warnings}
+          </DirectorDay>
+          {shortcuts}
+          {projectList}
+        </>
+      ) : workInbox}
       {canOpenEstimateRegister && (
         <nav aria-label="Рабочие разделы сметчика" style={{display:'flex',gap:8,margin:'0 0 16px'}}>
           <button type="button" style={workShortcutStyle} onClick={openEstimateRegister}>Сметы</button>
@@ -552,8 +644,8 @@ export default function DashboardPage({
         </nav>
       )}
       {!unifiedDirectorSummary && projectStats}
-      {canSeeFinanceSummary && <DirectorSummaryPanel isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')} projectStats={unifiedDirectorSummary ? projectStats : null} includeArchived={directorSummary.includeArchived} onChangeArchive={directorSummary.setIncludeArchived}/>}
-      {!companyContext?.loading && <DirectorSectionLinks isMobile={isMobile} role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>}
+      {canSeeFinanceSummary && summaryPanel}
+      {!emerald && shortcuts}
       {canOpenSiteSupply && (
         <nav aria-label="Снабжение по объектам" style={{display:'flex',flexWrap:'wrap',gap:8,margin:'0 0 16px'}}>
           <button type="button" style={workShortcutStyle} onClick={()=>openWorkSupplyTab('all')}>Заявки</button>
@@ -563,52 +655,13 @@ export default function DashboardPage({
       <PlacementPortal API={API} user={user} companyContext={companyContext}
         requests={supplyRequestsList} openKp={actions.openRequestKpModal}/>
       <PilotOffer API={API} user={user} companyContext={companyContext}/>
+      <div className={emerald ? "day-secondary" : undefined} style={emerald ? undefined : {display:"contents"}}>
       {showDashboardExtra&&<DashboardDirectorAiPanel API={API} sabyCompanyId={sabyCompanyId} projects={projectsList} isLeadership={isLeadershipUser} latestDailyBriefState={latestDailyBriefState} directorSkillCards={directorSkillCards} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} canUseDirectorAgent={canUseDirectorAgent} directorAgentLoading={directorAgentLoading} askDirectorAgent={safeAskDirectorAgent} directorAgentQuestion={directorAgentQuestion} setDirectorAgentQuestion={safeSetDirectorAgentQuestion} isMobile={isMobile} directorAgentAnswer={directorAgentAnswer} directorAgentError={directorAgentError} directorAgentSteps={directorAgentSteps}/>}
       {showSupplyDashboard&&<DashboardSupplyPanel showSupplyDashboard={showSupplyDashboard} user={user} openSupplyDashboard={openSupplyDashboard} supplyPendingRequests={supplyPendingRequests} supplyOffersToReview={supplyOffersToReview} supplyInvoicesToPay={supplyInvoicesToPay} supplyInvoiceDebt={supplyInvoiceDebt}/>}
-      <div style={{display:'grid',gridTemplateColumns:isMobile?'minmax(0,1fr)':'1.3fr 0.7fr',gap:isMobile?'10px':'16px'}}>
-        <div style={{background:'rgba(17,24,39,.88)',border:'1px solid rgba(148,163,184,.18)',borderRadius:isMobile?'14px':'22px',padding:isMobile?'12px':'20px',minWidth:0,backdropFilter:isMobile?'none':'blur(24px)'}}>
-          <h2 style={{margin:isMobile?'0 0 10px':'0 0 16px',fontSize:isMobile?'16px':'18px',color:'#f8fafc'}}>Ключевые объекты</h2>
-          {dashboardProjects.slice(0,dashboardProjectPreviewLimit).map((p,index)=>{
-            const bs = dashboardBudgetSpentById.get(String(p.id)) || dashboardBudgetSpentByName.get(p.name) || {works:0,materials:0,unexpected:0,total:0};
-            const profit = typeof projectBudgetSpent === 'function' && ['директор','бухгалтер','сметчик'].includes(subscriptionRole)
-              ? projectProfit(p, bs.total) : null;
-            const { percent: realProg, label } = readings[index];
-            return (
-              <div key={p.id} onClick={()=>{safeNavigateTo('projects');safeSetExpandedProject(p.id);}} className="dashboard-project-preview" style={{padding:isMobile?'10px':'16px',borderRadius:isMobile?'10px':'18px',minWidth:0,background:'rgba(30,41,59,.62)',border:'1px solid rgba(148,163,184,.18)',marginBottom:isMobile?'8px':'10px',cursor:'pointer'}}>
-                <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:isMobile?'8px':'12px'}}>
-                  <div style={{minWidth:0,overflowWrap:'anywhere'}}><div style={{fontWeight:'800',fontSize:isMobile?'14px':'15px',color:'#f8fafc'}}>{p.name}</div><div style={{color:'#94a3b8',fontSize:'12px',marginTop:'3px'}}>{p.client||'Без заказчика'} · {p.status}</div></div>
-                  <span style={{display:'inline-flex',borderRadius:'999px',padding:'4px 10px',fontSize:'11px',fontWeight:'700',background:'rgba(234,88,12,.14)',color:'#fdba74',border:'1px solid rgba(234,88,12,.32)',whiteSpace:'nowrap'}}>{realProg === null ? '—' : realProg + '%'}</span>
-                </div>
-                <div style={{fontSize:12,color:'#cbd5e1',marginTop:6}}>{label}</div>
-                {realProg !== null && <div style={{height:'6px',background:'rgba(148,163,184,.16)',borderRadius:'999px',overflow:'hidden',margin:isMobile?'7px 0':'10px 0'}}>
-                  <div style={{height:'100%',borderRadius:'999px',background:'linear-gradient(90deg,#f97316,#22c55e)',width:`${realProg}%`}}/>
-                </div>}
-                <div className="dashboard-project-metrics" style={{display:'grid',gridTemplateColumns:isMobile?(showMoney?'repeat(2,minmax(0,1fr))':'minmax(0,1fr)'):'repeat(3,minmax(0,1fr))',gap:isMobile?'8px 12px':'8px',marginTop:isMobile?'8px':0}}>
-                  {showMoney && <><div style={{background:isMobile?'none':'rgba(30,41,59,.6)',border:isMobile?'none':'1px solid rgba(148,163,184,.18)',borderRadius:isMobile?0:'12px',padding:isMobile?0:'10px',minWidth:0,overflowWrap:'anywhere'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Бюджет</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{formatRub(displayedProjectBudget(p,estimatesList))}</div></div>
-                  <div style={{background:isMobile?'none':'rgba(30,41,59,.6)',border:isMobile?'none':'1px solid rgba(148,163,184,.18)',borderRadius:isMobile?0:'12px',padding:isMobile?0:'10px',minWidth:0,overflowWrap:'anywhere'}} title={'Работы: '+formatRub(bs.works) + '\nМатериалы: '+formatRub(bs.materials)+(bs.unexpected>0?'\nДоп.соглашения: '+formatRub(bs.unexpected):'')}><div style={{color:'#94a3b8',fontSize:'11px'}}>Расходы</div><div style={{fontWeight:'700',color:'#86efac',fontSize:'13px',marginTop:'3px'}}>{formatRub(bs.total)}</div></div></>}
-                  <div style={{background:isMobile?'none':'rgba(30,41,59,.6)',border:isMobile?'none':'1px solid rgba(148,163,184,.18)',borderRadius:isMobile?0:'12px',padding:isMobile?0:'10px',minWidth:0,overflowWrap:'anywhere'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Срок</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{p.deadline||'—'}</div></div>
-                  {isMobile && profit !== null && <div style={{minWidth:0,overflowWrap:'anywhere'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Прибыль</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{formatRub(profit)}</div></div>}
-                </div>
-                {!isMobile && profit !== null && <div style={{marginTop:8,fontSize:13}}>Прибыль · {formatRub(profit)}</div>}
-                {projectWorkLinks.length > 0 && (
-                  <div role="group" aria-label={(isEstimatorWorkRole ? 'Сметы объекта: ' : 'Работа на объекте: ')+p.name} style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:10}}>
-                    {projectWorkLinks.map(link => (
-                      <button key={link.tab} type="button" style={workShortcutStyle} onClick={event=>openWorkProjectTab(event,p.id,link)}>{link.label}</button>
-                    ))}
-                  </div>
-                )}
-                {realProg !== null && <div style={{marginTop:isMobile?'8px':'10px',padding:isMobile?'5px 8px':'8px 12px',borderRadius:isMobile?'8px':'12px',background:'rgba(234,88,12,.12)',border:'1px solid rgba(234,88,12,.24)',color:'#fed7aa',fontSize:'12px',fontWeight:'700'}}>{realProg<40?'⚠️ AI: низкий темп':realProg>80?'✅ AI: близко к сдаче':'🔵 AI: темп в норме'}</div>}
-              </div>
-            );
-          })}
-          {isMobile&&dashboardProjects.length>dashboardProjectPreviewLimit&&(
-            <button type="button" onClick={()=>safeNavigateTo('projects')} style={{...btnG,width:'100%',justifyContent:'center',marginTop:'8px',borderColor:'rgba(148,163,184,.28)',background:'rgba(30,41,59,.72)',color:'#e2e8f0'}}>
-              Показать все объекты ({dashboardProjects.length})
-            </button>
-          )}
-        </div>
+      <div style={{display:'grid',gridTemplateColumns:isMobile || emerald?'minmax(0,1fr)':'1.3fr 0.7fr',gap:isMobile?'10px':'16px'}}>
+        {!emerald && projectList}
         <div style={{display:'flex',flexDirection:'column',gap:isMobile?'10px':'16px',minWidth:0}}>
-          <DashboardRisksPanel isMobile={isMobile} risks={risks} setShowReimburseModal={safeSetShowReimburseModal} setActivePage={safeSetActivePage} setWarehouseTab={safeSetWarehouseTab} openProject={({projectId, tab, tabGroup}) => { safeSetExpandedProject(projectId); if (typeof setActiveProjectTab === 'function') setActiveProjectTab(tab); if (typeof setActiveTabGroup === 'function') setActiveTabGroup(tabGroup); }}/>
+          {!emerald && warnings}
           {!showDashboardExtra&&isMobile&&(
             <button type="button" onClick={()=>safeSetMobileExpandedRenderLists(prev=>({...prev,[dashboardExtraKey]:true}))} style={{...btnO,width:'100%',justifyContent:'center',padding:'12px 14px'}}>
               Показать ещё
@@ -617,6 +670,7 @@ export default function DashboardPage({
           {showDashboardExtra&&<DashboardProductionSummaryPanel workJournal={workJournalList} workDocDate={getWorkDocDate} normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} user={user} showMoney={subscriptionRole !== 'главный_инженер'} showPreview={previewDocument} buildDailyObjectReportContent={buildDailyObjectReport} setActivePage={safeSetActivePage} setAccountingTab={safeSetAccountingTab}/>}
           {showDashboardExtra&&<DashboardActivityPanel auditLog={auditLogList}/>}
         </div>
+      </div>
       </div>
       {!isMobile && <div style={{height:'100px'}}/>}
     </div>
