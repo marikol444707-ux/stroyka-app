@@ -196,3 +196,18 @@ class RoomDraftSeparationTests(unittest.TestCase):
         self.assertIsNone(routes._room_draft_ai_result('{"rooms":[{"name":"Зал","floorArea":"NaN"}]}'))
         rows, _ = routes._room_draft_ai_result('{"rooms":[{"name":"Зал","floorArea":"12,5"}]}')
         self.assertEqual(rows[0]["floorArea"], 12.5)
+
+    def test_area_is_not_height_and_basement_is_valid(self):
+        room = routes._fallback_room_drafts_from_text("Балкон 5 м²")[0]
+        self.assertEqual(room["height"], 0)
+        rows, _ = routes._room_draft_ai_result('{"rooms":[{"name":"Подвал","floor":-1}]}')
+        self.assertEqual(rows[0]["floor"], -1)
+
+    def test_same_measurement_in_title_and_notes(self):
+        measurement = _measurement(title="Кухня 12 м²", notes="Кухня 12 м², высота 2,7 м")
+        rows, _ = routes._room_draft_fallback(measurement)
+        self.assertEqual([r["height"] for r in rows], [2.7])
+        gateway = FakeGateway(output_text='{"rooms":[{"name":"Кухня","floorArea":12,"height":2.7}]}')
+        with patch.object(routes, "build_yandex_model_adapter", return_value=gateway):
+            _, mode = routes._draft_rooms_with_ai(measurement, "key", "folder")
+        self.assertEqual(mode, "ai")

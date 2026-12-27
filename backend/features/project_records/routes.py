@@ -69,7 +69,7 @@ def _clean_ai_json(text: str):
 
 
 _AREA = re.compile(r"(\d+(?:[,.]\d+)?)\s*(?:м[2²]|кв\.?\s*м\.?)", re.I)
-_HEIGHT = re.compile(r"(?:высота|выс\.?|[hн])\s*[:=]?\s*(\d+(?:[,.]\d+)?)\s*м?\b", re.I)
+_HEIGHT = re.compile(r"\b(?:высота|выс\.?|[hн])\s*[:=]?\s*(\d+(?:[,.]\d+)?)(?![\d,.]\d|\d|\s*(?:м[2²]|кв\b))\s*м?\b", re.I)
 _ROOM_BREAK = re.compile(
     r"[;\n]+|(?:,(?!\d)|[.]\s+|\s+и\s+)(?=\s*(?!(?:высота|выс\b|[hн]\b|стены|потолок|пол\b))"
     r"[а-яёa-z][^,;\n]{0,80}?\d+(?:[.,]\d+)?\s*(?:м[2²]|кв\.?\s*м))", re.I,
@@ -156,7 +156,9 @@ def _room_draft_ai_result(output_text: str):
                     value = float(str(room[key]).replace(",", "."))
                 except ValueError:
                     return None
-                if not 0 <= value < float("inf") or (key in ("floor", "windows", "doors") and not value.is_integer()):
+                if not (float("-inf") < value < float("inf")) or (key != "floor" and value < 0):
+                    return None
+                if key in ("floor", "windows", "doors") and not value.is_integer():
                     return None
                 room[key] = value
         return rooms, "ai"
@@ -166,7 +168,11 @@ def _room_draft_ai_result(output_text: str):
 def _room_draft_fallback(measurement: dict):
     title = measurement.get("title") or ""
     notes = measurement.get("notes") or ""
-    return _fallback_room_drafts_from_text(title + "\n" + notes), "fallback"
+    rows = _fallback_room_drafts_from_text(notes)
+    seen = {(r["name"].casefold(), r["floorArea"]) for r in rows}
+    extra = [r for r in _fallback_room_drafts_from_text(title)
+             if (r["name"].casefold(), r["floorArea"]) not in seen]
+    return (extra + rows)[:80], "fallback"
 
 
 def _draft_rooms_with_ai(
