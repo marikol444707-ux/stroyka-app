@@ -179,6 +179,7 @@ export function createProjectDashboardRuntime({
       supplierInvoices,
       unexpectedWorksList: project ? forProject(cabinet.unexpectedWorksList) : unexpectedWorksList,
       hiddenActs: project ? forProject(cabinet.hiddenActs) : hiddenActs,
+      cabinetProject: project,
       prescriptionsList: project ? forProject(cabinet.prescriptionsList) : prescriptionsList,
       accountablePayments,
     });
