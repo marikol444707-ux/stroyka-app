@@ -47,6 +47,30 @@ function openWorkSection(id) {
   target.focus({ preventScroll: true });
 }
 
+function RemarkCard({ remark, C, selected = false }) {
+  return (
+    <div
+      role={selected ? 'group' : undefined}
+      aria-label={selected ? 'Замечание из уведомления' : undefined}
+      style={{
+        padding: selected ? '12px' : '8px 10px',
+        backgroundColor: selected ? 'var(--c-accent-light)' : C.bg,
+        borderRadius: selected ? '12px' : '6px',
+        margin: selected ? '0 0 12px' : '4px 0 0',
+        border: selected ? '1px solid var(--c-accent-border)' : `1px solid ${C.border}`,
+        overflowWrap: 'anywhere',
+      }}
+    >
+      <b style={{ fontSize: selected ? '14px' : '12px', color: C.text }}>
+        {remark.violation || remark.description || '(пусто)'}
+      </b>
+      <p style={{ color: C.textSec, margin: '2px 0', fontSize: selected ? '13px' : '11px' }}>
+        {(remark.status || '') + (remark.deadline ? ' · до ' + remark.deadline : '')}
+      </p>
+    </div>
+  );
+}
+
 export default function CustomerCabinetPage(props) {
   const businessZone = useCompanyZone();
   const {
@@ -140,8 +164,10 @@ export default function CustomerCabinetPage(props) {
     hiddenActs: recordLoadIssue(customerRecordsLoadState, 'hiddenActs', myProject, user)
       ? [] : (hiddenActs || []).filter(row => customerProjectRecord(row, myProject)),
   }) : [], { unx: 'customer-approvals', aosr: 'customer-acts', prescription: 'customer-remarks' }, openWorkSection);
-  // A notification may reference a remark beyond the ten most recent rows.
-  const visibleRemarks = notices.activeTarget === 'customer-remarks' ? ownRemarks : ownRemarks.slice(0, 10);
+  // Keep the selected remark above the form even when it is older than the first ten.
+  const selectedId = notices.activeTarget === 'customer-remarks' ? notices.activeItem?.prescriptionId : null;
+  const selectedRemark = selectedId != null ? ownRemarks.find(row => row.id === selectedId) : null;
+  const visibleRemarks = selectedRemark ? ownRemarks.filter(row => row.id !== selectedId) : ownRemarks.slice(0, 10);
 
   return (
     <div className="safe-page customer-cabinet cabinet-field-focus" style={{ minHeight: '100vh', backgroundColor: C.bg, '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
@@ -649,6 +675,7 @@ export default function CustomerCabinetPage(props) {
             <div id="customer-remarks" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               {notices.backToNotice('customer-remarks')}
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>⚠️ Мои замечания подрядчику</b>
+              {selectedRemark && <RemarkCard remark={selectedRemark} C={C} selected />}
               <textarea id="client_remark" placeholder="Опишите замечание..." style={{ ...inp, height: '70px' }} />
               <SubmitButton
                 onClick={async () => {
@@ -678,25 +705,7 @@ export default function CustomerCabinetPage(props) {
                 Отправить
               </SubmitButton>
               <div style={{ marginTop: '12px' }}>
-                {visibleRemarks.map((prescription) => (
-                    <div
-                      key={prescription.id}
-                      style={{
-                        padding: '8px 10px',
-                        backgroundColor: C.bg,
-                        borderRadius: '6px',
-                        marginTop: '4px',
-                        border: `1px solid ${C.border}`,
-                      }}
-                    >
-                      <b style={{ fontSize: '12px', color: C.text }}>
-                        {prescription.violation || prescription.description || '(пусто)'}
-                      </b>
-                      <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>
-                        {(prescription.status || '') + (prescription.deadline ? ' · до ' + prescription.deadline : '')}
-                      </p>
-                    </div>
-                  ))}
+                {visibleRemarks.map(remark => <RemarkCard key={remark.id} remark={remark} C={C} />)}
               </div>
             </div>
 
