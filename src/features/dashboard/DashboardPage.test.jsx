@@ -268,6 +268,52 @@ test('foreman shortcuts are limited to the objects from the existing active-proj
   expect(setExpandedProject.mock.calls).toEqual([[12]]);
 });
 
+test.each([true,false])('сметчик — версии своей компании и реестр по ID, есть черновик %s', dirty => {
+  const user={role:'сметчик',companyId:12,id:9};
+  const companyContext={mode:'company',selectedCompanyId:12,selectedCompany:{companyId:12,role:user.role}};
+  const projects=[{id:4,name:'Корпус',companyId:12},{id:8,name:'Корпус',companyId:12},
+    {id:7,name:'Архив',companyId:12,archived:true},{id:10,name:'Чужой объект',companyId:55,deadline:'2020-01-01'}];
+  const active={id:17,projectId:8,projectName:'Корпус',companyId:12,status:'Активная',version:'v3'};
+  const estimatesList=[active,{...active,id:18,version:'v4',status:'Черновик'},
+    {...active,id:19,version:'v5',companyId:55},{...active,id:20,version:'v6',projectId:undefined},
+    {...active,id:21,version:'v2',status:'Архив'},{...active,id:22,version:'v7',isTemplate:true}];
+  let allowed=true;
+  const actions={navigateTo:jest.fn(),canAccess:page=>allowed && ['estimates','projects'].includes(page),
+    setEstimatesTab:jest.fn(),setExpandedProject:jest.fn(),setActiveProjectTab:jest.fn(),setActiveTabGroup:jest.fn(),
+    setEstimateProjectFilter:jest.fn(),setSelectedEstimate:jest.fn(),setEstimateSearch:jest.fn(),
+    hasUnsavedEstimateChanges:dirty};
+  const view=change=><DashboardPage data={{initialDataLoaded:true,user,projects,estimatesList,
+    companyContext:{...companyContext,...change}}} ui={{C:{},isMobile:true}} actions={actions}/>;
+  const {container,rerender}=render(view({}));
+  expect(screen.getByText('Версии смет · 2')).toBeInTheDocument();
+  expect(screen.getByText('v3 · Активная')).toBeInTheDocument();
+  expect(screen.getByText('v4 · Черновик')).toBeInTheDocument();
+  expect(container.textContent).not.toMatch(/v2|v5|v6|v7|Чужой объект|Архив/);
+  const card=screen.getByRole('group',{name:'Сметы объекта: Корпус · объект №8'});
+  fireEvent.click(within(card).getByRole('button',{name:'Сверка ЖПР'}));
+  expect(actions.setExpandedProject).toHaveBeenCalledWith(8);
+  expect(actions.setActiveProjectTab).toHaveBeenCalledWith('Сверка ЖПР');
+  const open=screen.getAllByRole('button',{name:'Сметы по объекту'})[1];
+  fireEvent.click(open);
+  expect(actions.navigateTo).toHaveBeenLastCalledWith('estimates');
+  expect(actions.setEstimatesTab).toHaveBeenCalledWith('list');
+  if (dirty) {
+    expect(actions.setEstimateProjectFilter).not.toHaveBeenCalled();
+    expect(actions.setSelectedEstimate).not.toHaveBeenCalled();
+    expect(actions.setEstimateSearch).not.toHaveBeenCalled();
+  } else {
+    expect(actions.setEstimateProjectFilter).toHaveBeenCalledWith('project:12:8');
+  }
+  allowed=false;
+  fireEvent.click(open);
+  expect(actions.navigateTo).toHaveBeenCalledTimes(2);
+  allowed=true;
+  for (const change of [{mode:'all_companies'},{loading:true},{error:true},{selectedCompanyId:55}]) {
+    rerender(view(change));
+    expect(screen.queryByRole('region',{name:'Сверка объёмов'})).toBeNull();
+  }
+});
+
 test.each([false,true])('estimator opens the existing estimate workspace and exact project tabs (mobile: %s)', isMobile => {
   const setExpandedProject = jest.fn();
   const setActiveProjectTab = jest.fn();

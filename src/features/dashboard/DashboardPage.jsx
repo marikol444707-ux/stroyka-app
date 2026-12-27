@@ -18,6 +18,8 @@ import {
 import { isOpenAiStatus } from '../../utils/statusMetaUtils';
 import {useLatestDirectorDailyBrief} from './useLatestDirectorDailyBrief';
 import {useDirectorSummary} from './useDirectorSummary';
+import EstimatorDay from './EstimatorDay';
+import {openProjectEstimateRegister} from '../estimates/estimateProjectScope';
 import DirectorSummaryPanel from './DirectorSummaryPanel';
 import SubscriptionExpiryNotice from './SubscriptionExpiryNotice';
 import PilotOffer from './PilotOffer';
@@ -206,7 +208,12 @@ export default function DashboardPage({
   const projectPaymentsList = Array.isArray(projectPayments) ? projectPayments : [];
   const manualExpensesList = Array.isArray(manualExpenses) ? manualExpenses : [];
   const accountablePaymentsList = Array.isArray(accountablePayments) ? accountablePayments : [];
-  const projectsList = Array.isArray(projects) ? projects : [];
+  const estimatorCompany = Number(companyContext?.selectedCompanyId);
+  const scopeEstimates = user?.role === 'сметчик' && companyContext?.mode === 'company'
+    && companyContext?.selectedCompany?.role === user.role && estimatorCompany > 0;
+  const projectRows = Array.isArray(projects) ? projects : [];
+  const projectsList = scopeEstimates ? projectRows.filter(p =>
+    Number(p.companyId ?? p.company_id) === estimatorCompany) : projectRows;
   const supplyRequestsList = Array.isArray(supplyRequests) ? supplyRequests : [];
   const supplierOffersList = Array.isArray(supplierOffers) ? supplierOffers : [];
   const supplierInvoicesList = Array.isArray(supplierInvoices) ? supplierInvoices : [];
@@ -510,6 +517,57 @@ export default function DashboardPage({
         companyContext={companyContext} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>
     </>
   );
+  if (isEstimatorWorkRole && currentUserRole === subscriptionRole && canOpenEstimateRegister && canOpenWorkProject
+    && hasConfirmedWorkContext && companyContext?.mode === 'company' && estimatorCompany > 0
+    && Number(subscriptionCompany?.companyId) === estimatorCompany
+    && subscriptionCompany.active !== false && subscriptionCompany.companyActive !== false) {
+    const estimatorProjects = dashboardProjects.filter(p => p.id);
+    const openObject = id => {
+      if (!actions.canAccess('projects')) return;
+      safeNavigateTo('projects');
+      if (id != null) safeSetExpandedProject(id);
+    };
+    const openRegisterFor = project => {
+      if (!actions.canAccess('estimates') || !actions.canAccess('projects')) return;
+      openProjectEstimateRegister(project, {...actions,navigateTo:safeNavigateTo});
+    };
+    return (
+      <div className="director-day" data-tone={darkMode ? 'dark' : 'light'}>
+        <DashboardTopBar {...topBarProps} emerald/>
+        <EstimatorDay projects={estimatorProjects} estimates={estimatesList} openRegister={openEstimateRegister}
+          openProjectRegister={typeof actions.setEstimateProjectFilter === 'function' ? openRegisterFor : null}
+          links={projectWorkLinks} openTab={openWorkProjectTab} limit={dashboardProjectPreviewLimit}
+          openAll={() => openObject()} renderProject={(p,label) => {
+            const spent = dashboardBudgetSpentById.get(String(p.id));
+            return <DayProject project={{...p,name:label}} reading={readings[dashboardProjects.indexOf(p)]}
+              onOpen={() => openObject(p.id)} spent={spent} budget={displayedProjectBudget(p, estimatesList)}
+              profit={typeof projectBudgetSpent === 'function' ? projectProfit(p, spent.total) : null}/>;
+          }}>
+          {workInbox}
+          <DashboardRisksPanel emerald risks={risks.filter(r => r.action || (r.page && actions.canAccess(r.page)))}
+            setShowReimburseModal={safeSetShowReimburseModal} setActivePage={safeSetActivePage}
+            setWarehouseTab={safeSetWarehouseTab} openProject={({projectId,tab,tabGroup}) => {
+              if (!estimatorProjects.some(p => Number(p.id) === Number(projectId)) || !actions.canAccess('projects')) return;
+              safeSetExpandedProject(projectId);
+              setActiveTabGroup(tabGroup);
+              setActiveProjectTab(tab);
+            }}/>
+        </EstimatorDay>
+        <div className="day-secondary">
+          {projectStats}
+          {!showDashboardExtra ? <button type="button" style={workShortcutStyle}
+            onClick={() => safeSetMobileExpandedRenderLists(prev => ({...prev,[dashboardExtraKey]:true}))}>
+            Показать ещё
+          </button> : <>
+            <DashboardProductionSummaryPanel workJournal={workJournalList} workDocDate={getWorkDocDate}
+              normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate}
+              user={user} setActivePage={safeSetActivePage} setAccountingTab={safeSetAccountingTab}/>
+            <DashboardActivityPanel auditLog={auditLogList}/>
+          </>}
+        </div>
+      </div>
+    );
+  }
   const warnings = <DashboardRisksPanel emerald={emerald} isMobile={isMobile} risks={risks} setShowReimburseModal={safeSetShowReimburseModal} setActivePage={safeSetActivePage} setWarehouseTab={safeSetWarehouseTab} openProject={({projectId, tab, tabGroup}) => { safeSetExpandedProject(projectId); if (typeof setActiveProjectTab === 'function') setActiveProjectTab(tab); if (typeof setActiveTabGroup === 'function') setActiveTabGroup(tabGroup); }}/>;
   const shortcuts = !companyContext?.loading && <DirectorSectionLinks emerald={emerald} isMobile={isMobile} role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>;
   const summaryPanel = <DirectorSummaryPanel summaryRef={emerald ? summaryRef : undefined} recordsRef={emerald ? recordsRef : undefined} isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')} projectStats={unifiedDirectorSummary ? projectStats : null} includeArchived={directorSummary.includeArchived} onChangeArchive={directorSummary.setIncludeArchived}/>;
