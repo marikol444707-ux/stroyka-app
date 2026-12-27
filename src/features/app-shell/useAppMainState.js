@@ -1,3 +1,4 @@
+import { useCrmQueue } from '../crm/useCrmQueue';
 import { useEstimateSelection } from '../estimates/useEstimateSelection';
 import { useCallback, useRef, useState } from 'react';
 import { EMPTY_ESTIMATE_CHANGE } from '../../utils/estimateChangeUtils';
@@ -169,7 +170,7 @@ export function useAppMainState(companyContextKey = '') {
   const [prescriptionsList, setPrescriptionsList] = useState([]);
   const [projectChatMessages, setProjectChatMessages] = useState({});
   const [companyMessages, setCompanyMessages] = useState([]);
-  const [leads, setLeads] = useState([]);
+  const {leads, setLeads, isCrmContextCurrent} = useCrmQueue(companyContextKey);
   const [masterRatings, setMasterRatings] = useState({});
   const [activityLog, setActivityLog] = useState([]);
   const [accessMessage, setAccessMessage] = useState('');
@@ -335,7 +336,7 @@ export function useAppMainState(companyContextKey = '') {
     estimatesTab, expandedActDate, expandedClient, expandedGroup, expandedMaster, expandedMasterProject,
     expandedPieceworkProject, expandedProject, expandedRoom, expandedStaffId, expenseReports, geoCheckins,
     globalSearch, hiddenActs, history, initialDataLoaded, inlineEditPl, inlineEditPlData, inlineEditPrice,
-    inspectionOrders, interimActs, inventory, inviteCodes, invoices, issueToolData, journalFilter, leads,
+    inspectionOrders, interimActs, inventory, inviteCodes, invoices, issueToolData, journalFilter, leads, isCrmContextCurrent,
     listSearch, manualExpenses, masterProfile, masterProfiles, masterProjectId, masterRatings, materialAliases, materialAliasesError,
     materialInspections, qualityJournalLoadState, setQualityJournalLoadState, customerRecordsLoadState, setCustomerRecordsLoadState, materialNormOverrides, materialNorms, materialTransfers, materials, materialsPage,
     measurementDraftLoadingId, measurementRoomDrafts, mobileExpandedRenderLists, newAct, newBrigadeContract,

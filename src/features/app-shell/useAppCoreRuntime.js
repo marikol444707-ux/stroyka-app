@@ -511,6 +511,7 @@ export function useAppCoreRuntime({
     createProjectFromLead,
   } = createCrmActions({
     API,
+    isCurrent: appMainState.isCrmContextCurrent,
     notify,
     setLeads,
     setProjects,
