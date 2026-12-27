@@ -1,3 +1,4 @@
+import { summaryMaterials } from '../ai-control/controlSummary';
 import { checkedWrite } from '../../utils/checkedWrite';
 import React, { useState } from 'react';
 import { journalRowMatchesProject } from '../work-journal/journalProjectMatch';
@@ -297,14 +298,6 @@ export default function ProjectOverviewTab({
 
       {user && ['директор', 'зам_директора', 'бухгалтер', 'прораб'].includes(summaryRole) && (() => {
         const smetaItems = activeEstimatesForProject(p, 'Заказчик').flatMap(est => (_sectionsOfEst(est) || []).flatMap(s => (s.items || []).map(i => ({ ...i, section: s.name, workPackage: estimatePackage(est) }))));
-        const norm = (s) => (s || '').toLowerCase().replace(/[.,;:()«»"'-]/g, ' ').replace(/\s+/g, ' ').trim();
-        const matchScore = (a, b) => {
-          const aw = norm(a).split(' ').filter(w => w.length >= 3);
-          const bw = new Set(norm(b).split(' ').filter(w => w.length >= 3));
-          if (!aw.length || !bw.size) return 0;
-          const common = aw.filter(w => bw.has(w)).length;
-          return common / Math.max(aw.length, 1);
-        };
         const inProject = (row, name) => (!p.companyId || !row.companyId || Number(row.companyId) === Number(p.companyId))
           && (p.id && row.projectId ? Number(row.projectId) === Number(p.id) : name === p.name);
         const projMaterials = materials.filter(m => inProject(m, m.project));
@@ -316,16 +309,17 @@ export default function ProjectOverviewTab({
           const pct = plan > 0 ? Math.min(100, Math.round(done / plan * 100)) : 0;
           return { name: it.name, section: it.section, unit: it.unit, plan, done, left, pct };
         });
-        const matPlan = smetaItems.filter(i => isEstimateMaterialItem(i, i.section) && !estimateMaterialPlanIssue(i, i.section) && toNum(estimateImportedPlanMeasure(i).qty) > 0).map(it => {
+        const matPlan = summaryMaterials(smetaItems.filter(i => isEstimateMaterialItem(i, i.section) && !estimateMaterialPlanIssue(i, i.section) && toNum(estimateImportedPlanMeasure(i).qty) > 0).map(it => {
           const planMeasure = estimateImportedPlanMeasure(it);
           const plan = toNum(planMeasure.qty);
-          const bought = projMaterials.filter(m => norm(m.unit) === norm(planMeasure.unit || it.unit) && matchScore(m.name, it.name) >= 0.4).reduce((s, m) => s + Number(m.quantity || 0), 0);
-          return { name: it.name, unit: planMeasure.unit || it.unit, plan, bought, need: Math.max(0, plan - bought) };
-        });
-        const fmt = (n) => Number(n || 0).toLocaleString('ru-RU');
+          return { name: it.name, workPackage: it.workPackage, unit: planMeasure.unit || it.unit, plan };
+        }), projMaterials);
         const payload = {
           project: p.name,
-          ...(financialSummary ? {total:smetaItems.reduce((s, i) => s + estimateItemTotal(i), 0)} : {}),
+          ...(financialSummary ? {
+            projectBudget: Number(p.budget) > 0 ? Number(p.budget) : null,
+            estimateTotal: smetaItems.length ? smetaItems.reduce((s, i) => s + estimateItemTotal(i), 0) : null,
+          } : {}),
           workProgress: workProgress.filter(w => w.plan > 0),
           materials: matPlan,
           stock: projMaterials.map(m => ({ name: m.name, qty: Number(m.quantity || 0), unit: m.unit })),
@@ -348,7 +342,7 @@ export default function ProjectOverviewTab({
           return Math.floor(h / 24) + ' дн назад';
         };
         const runAiSummary = async () => {
-          const prompt = 'Объект "' + p.name + '". Проанализируй прогресс и материальный учёт. Данные ниже.\n\n' + JSON.stringify(payload, null, 1) + '\n\nОТВЕТЬ СТРОГО JSON (без markdown):\n{\n  "summary":"одна-две фразы общего впечатления",\n  "progress":[{"what":"что","status":"в норме|отставание|опережение","note":"что заметил"}],\n  "materials":[{"what":"материал","problem":"нехватка|избыток|пропажа|норма","action":"что сделать","amount":число_или_0}],\n  "alerts":[{"type":"критично|внимание|совет","text":"что"}]\n}\nИспользуй только данные из payload. Если данных мало — пиши "недостаточно данных".';
+          const prompt = 'Объект "' + p.name + '". Проанализируй прогресс и материальный учёт. Бюджет и сумму сметы покажет программа отдельно, не упоминай денежные показатели. stock — текущий остаток. difference показывает план минус остаток без учёта расхода, выдач и заявок. Не объявляй разницу нехваткой или пропажей без подтверждения. Данные ниже.\n\n' + JSON.stringify({project:payload.project, workProgress, materials:matPlan, stock:payload.stock, transfers:payload.transfers}, null, 1) + '\n\nОТВЕТЬ СТРОГО JSON (без markdown):\n{\n  "summary":"одна-две фразы общего впечатления",\n  "progress":[{"what":"что","status":"в норме|отставание|опережение","note":"что заметил"}],\n  "materials":[{"what":"материал","problem":"нехватка|избыток|пропажа|норма","action":"что сделать"}],\n  "alerts":[{"type":"критично|внимание|совет","text":"что"}]\n}\nИспользуй только данные из payload. Если данных мало — пиши "недостаточно данных".';
           setProjectAiSummaries(prev => ({ ...prev, [summaryKey]: { ...(prev[summaryKey] || {}), loading: true } }));
           try {
             const res = await fetch(API + '/ai-chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: prompt }], jsonOnly: true }) });
@@ -362,8 +356,12 @@ export default function ProjectOverviewTab({
               if (s >= 0 && e > s) parsed = JSON.parse(clean.slice(s, e + 1));
             } catch {}
             let out;
-            if (parsed) {
+            if (res.ok && parsed && typeof parsed.summary === 'string' && parsed.summary.trim()) {
               const ln = [];
+              if (financialSummary) {
+                ln.push('Бюджет объекта · ' + (payload.projectBudget == null ? 'не задан' : formatRub(payload.projectBudget)));
+                ln.push('Сумма сметы · ' + (payload.estimateTotal == null ? 'нет данных' : formatRub(payload.estimateTotal)), '');
+              }
               if (parsed.summary) ln.push('📋 ' + parsed.summary, '');
               if (Array.isArray(parsed.alerts) && parsed.alerts.length) {
                 ln.push('🚨 ВНИМАНИЕ');
@@ -377,11 +375,12 @@ export default function ProjectOverviewTab({
               }
               if (Array.isArray(parsed.materials) && parsed.materials.length) {
                 ln.push('📦 МАТЕРИАЛЫ');
-                parsed.materials.forEach((m, n) => ln.push((n + 1) + '. ' + (m.what || '?') + ' — ' + (m.problem || '?') + (m.action ? ' → ' + m.action : '') + (financialSummary && m.amount ? ' (' + fmt(m.amount) + ')' : '')));
+                parsed.materials.forEach((m, n) => ln.push((n + 1) + '. ' + (m.what || '?') + ' — ' + (m.problem || '?') + (m.action ? ' → ' + m.action : '')));
               }
               out = ln.join('\n');
             } else {
-              out = raw || 'Ошибка ответа ИИ';
+              setProjectAiSummaries(prev => ({ ...prev, [summaryKey]: { ...prev[summaryKey], loading: false, error: 'Сводка не получена. Повторите запрос.' } }));
+              return false;
             }
             try {
               if (financialSummary) { if (!await checkedWrite(API + '/project-ai-summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectName: p.name, payloadHash: currentHash, summary: out }) })) return false; }
@@ -414,7 +413,7 @@ export default function ProjectOverviewTab({
                   <b style={{ fontSize: '12px', color: isFresh ? C.success : C.warning }}>🤖 {isFresh ? 'AI-сводка актуальна' : '⚠️ Данные изменились — нужно обновить'}</b>
                   <span style={{ fontSize: '11px', color: C.textSec }}>{fmtAgo(cached.updatedAt)}</span>
                 </div>
-                <div style={{ fontSize: '12px', color: C.text, whiteSpace: 'pre-wrap', lineHeight: '1.5' }}>{cached.summary}</div>
+                <div style={{ fontSize: '12px', color: C.text, whiteSpace: 'pre-wrap', lineHeight: '1.5' }}>{isFresh ? cached.summary : 'Обновите сводку, чтобы увидеть расчёт по текущим данным.'}</div>
               </div>
             )}
             {(!cached || (!cached.summary && !cached.loading && !cached.error)) && <p style={{ fontSize: '12px', color: C.textMuted, marginBottom: '12px', padding: '8px', backgroundColor: C.bg, borderRadius: '8px' }}>💡 AI-сводка ещё не делалась. Нажмите «AI-сводка» — анализ сохранится в системе.</p>}
@@ -439,7 +438,7 @@ export default function ProjectOverviewTab({
                     <thead><tr><th style={tblH}>Материал</th><th style={tblH}>По смете</th><th style={tblH}>На складе</th><th style={tblH}>План минус остаток</th></tr></thead>
                     <tbody>
                       {matPlan.slice(0, 15).map((m, i) => (
-                        <tr key={i}><td style={{ ...tblC, fontSize: '11px' }}>{m.name}</td><td style={{ ...tblC, fontSize: '11px' }}>{m.plan} {m.unit}</td><td style={{ ...tblC, fontSize: '11px', color: m.bought >= m.plan ? C.success : C.info }}>{m.bought} {m.unit}</td><td style={{ ...tblC, fontSize: '11px', color: m.need > 0 ? C.danger : C.success }}>{m.need > 0 ? m.need + ' ' + m.unit : '✅'}</td></tr>
+                        <tr key={i}><td style={{ ...tblC, fontSize: '11px' }}>{m.name}</td><td style={{ ...tblC, fontSize: '11px' }}>{m.plan} {m.unit}</td><td style={{ ...tblC, fontSize: '11px', color: m.stock >= m.plan ? C.success : C.info }}>{m.stock} {m.unit}</td><td style={{ ...tblC, fontSize: '11px', color: m.difference > 0 ? C.danger : C.success }}>{m.difference > 0 ? m.difference + ' ' + m.unit : '✅'}</td></tr>
                       ))}
                     </tbody>
                   </table>

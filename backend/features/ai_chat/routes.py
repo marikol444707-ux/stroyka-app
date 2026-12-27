@@ -8,6 +8,14 @@ from ..money import cents
 from ..work_material_accounting.runtime import enabled as material_accounting_enabled
 
 
+def _project_line(row, show_budget):
+    label = (row[0] or "Без названия") + " (" + (row[1] or "Статус не указан") + ")"
+    if not show_budget:
+        return label
+    budget = cents(row[2]) if len(row) > 2 and row[2] is not None else 0
+    return label + (" — бюджет объекта " + str(budget).replace(".", ",") + " руб" if budget > 0 else " — бюджет не задан")
+
+
 def _payment_line(row):
     project, amount, note = row
     value = str(cents(amount)).replace(".", ",") + " руб" if amount is not None else "сумма не указана"
@@ -87,10 +95,11 @@ def register_ai_chat_module(app, deps):
             scope_cur.close()
             cur = conn.cursor()
             allowed_projects = visible_project_names(current_user)
+            show_budget = current_user.get("role") in FINANCE_ROLES and current_user.get("role") in ("директор", "зам_директора", "бухгалтер")
             if allowed_projects is None:
-                cur.execute("SELECT name, status FROM projects WHERE company_id=%s", (company_id,))
+                cur.execute("SELECT name, status, CASE WHEN %s THEN budget END FROM projects WHERE company_id=%s", (show_budget, company_id))
             elif allowed_projects:
-                cur.execute("SELECT name, status FROM projects WHERE company_id=%s AND name = ANY(%s)", (company_id, allowed_projects))
+                cur.execute("SELECT name, status, CASE WHEN %s THEN budget END FROM projects WHERE company_id=%s AND name = ANY(%s)", (show_budget, company_id, allowed_projects))
             else:
                 cur.execute("SELECT name, status FROM projects WHERE FALSE")
             projects = cur.fetchall()
@@ -145,7 +154,8 @@ def register_ai_chat_module(app, deps):
             cur2.close()
             conn.close()
             context = "Ты ИИ помощник строительной компании СтройКа. Отвечай кратко на русском.\n"
-            context += "ПРОЕКТЫ ("+str(len(projects))+"): "+", ".join([(p[0] or "Без названия")+" ("+(p[1] or "Статус не указан")+")" for p in projects])+"\n"
+            context += "Бюджет бери только из поля бюджета объекта. Не выводи его из платежей или смет. Если поля нет, поясни, что бюджет недоступен. Остатки без потребности не говорят о дефиците.\n"
+            context += "ПРОЕКТЫ ("+str(len(projects))+"): "+", ".join([_project_line(p, show_budget) for p in projects])+"\n"
             context += "СОТРУДНИКИ: "+", ".join([s[0]+" - "+s[1] for s in staff[:15]])+"\n"
             context += "СКЛАД ОСНОВНОЙ: "+", ".join([(m[0] or "")+": "+str(m[1])+" "+(m[2] or "") for m in materials[:20]])+"\n"
             context += "МАТЕРИАЛЫ НА ОБЪЕКТАХ: "+", ".join([(m[0] or "")+": "+str(m[1])+" "+(m[2] or "")+" ("+str(m[3])+")" for m in obj_materials[:20]])+"\n"

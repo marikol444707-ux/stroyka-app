@@ -705,6 +705,15 @@ def _add_ai_task_candidate(tasks: list[dict], project_name: str, title: str, des
         "_group": group,
     })
 
+def _purchase_risk_text(shortages):
+    prices = [row['riskSum'] for row in shortages if (row.get('riskSum') or 0) > 0]
+    if not prices:
+        return "Не хватает материалов. Для оценки риска в рублях укажите цены в смете."
+    amount = format(sum(prices), ",.2f").replace(",", " ").replace(".", ",")
+    missing = len(shortages) - len(prices)
+    return f"Оценка риска по сметным ценам · {amount} ₽." + (f" Без цены · {missing} поз." if missing else "")
+
+
 def _run_project_ai_control(
     cur,
     project_name: str,
@@ -931,13 +940,13 @@ def _run_project_ai_control(
                     if _estimate_material_plan_issue_backend(item, section_name):
                         continue
                     qty = _estimate_imported_quantity(item)
-                    work_package = _supply_work_package(item.get("workPackage") or item.get("work_package") or est.get("work_package") or section_name or "Основная")
+                    work_package = _supply_work_package(item.get("workPackage") or item.get("work_package") or est.get("work_package") or "Основная")
                     key = (*_material_control_key(name, unit), work_package)
                     if not key[0] or qty <= 0:
                         continue
                     row = planned_materials.setdefault(key, {"name": name, "unit": unit, "workPackage": work_package, "qty": 0.0, "sum": 0.0})
                     row["qty"] += qty
-                    row["sum"] += _estimate_material_sum_backend(item) or _estimate_item_sum_backend(item)
+                    row["sum"] += _estimate_material_sum_backend(item) or _estimate_item_sum_backend(item) or _estimate_import_line_total_backend(item)
                     material_count += 1
                 elif kind == "work":
                     work_count += 1
@@ -1036,7 +1045,7 @@ def _run_project_ai_control(
         top_rows = sorted(purchase_shortages, key=lambda x: _float_or_zero(x.get("riskSum")), reverse=True)
         lines = [
             f"Причина: по активной смете не закрыта потребность по {len(purchase_shortages)} материалам.",
-            f"Риск: ориентировочно {total_risk:,.2f} ₽ и срыв работ из-за недопоставки.",
+            _purchase_risk_text(purchase_shortages),
             "",
             "Крупные позиции:"
         ]
@@ -1048,7 +1057,7 @@ def _run_project_ai_control(
         if len(top_rows) > 12:
             lines.append(f"...и ещё {len(top_rows) - 12} позиций.")
         lines.append("")
-        lines.append("Что сделать: открыть материалы объекта, проверить заявки/поставки и создать закупки по строкам `Докупить`.")
+        lines.append("Что сделать: открыть материалы объекта, проверить заявки/поставки и создать закупки по строкам «Докупить».")
         dedupe = "MATERIAL_RULE:purchase_summary:" + hashlib.sha1(project_name.encode("utf-8")).hexdigest()
         active_task_keys.add(dedupe)
         _add_ai_task_candidate(

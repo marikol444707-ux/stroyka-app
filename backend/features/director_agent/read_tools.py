@@ -89,7 +89,6 @@ class _DirectorAgentReadToolset:
         for row in visible.values():
             summary = row.pop('estimateSummary', None)
             if summary:
-                row['budget'] = summary['budget']
                 row['progress'] = summary['percent']
 
     def projects(self, args, company_ids=None):
