@@ -1,4 +1,5 @@
 import { businessDate, useCompanyZone, companyStamp } from '../utils/moscowTime';
+import './supervisorDay.css';
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { projectProgressReading } from '../utils/projectEconomyUtils';
@@ -10,21 +11,33 @@ import { API } from '../api';
 import ProjectHiddenWorksActSignatureModal from './ProjectHiddenWorksActSignatureModal';
 import PreviewModal from './PreviewModal';
 import ImagePreviewModal from './ImagePreviewModal';
-import { Search, Eye, Check, Plus, Upload, ChevronRight } from 'lucide-react';
+import { Search, Eye, Check, Plus, Upload, ChevronRight, ClipboardCheck, Files, BookOpen, HardHat, Boxes, ListChecks } from 'lucide-react';
 import { createSupervisorActForm } from '../features/documents/projectDocumentInitialForms';
 import { confirmedQualityJournalRows, qualityJournalOwnerId } from '../utils/projectObjectLinksUtils';
 import { qualityJournalScopeKey } from '../utils/qualityJournalScope';
 import { AccountAccessButton } from '../features/account/AccountProfileModal';
 
 const SUPERVISOR_WORK_LINKS = [
-  ['Работы', 'supervisor-works'],
-  ['Журнал работ', 'supervisor-journal'],
-  ['Предписания', 'supervisor-remarks-list'],
-  ['Новое предписание', 'supervisor-remarks'],
-  ['АОСР', 'supervisor-acts'],
-  ['Акты осмотра', 'supervisor-inspections'],
-  ['Входной контроль', 'supervisor-materials'],
+  ['АОСР', 'supervisor-acts', Files],
+  ['Акты осмотра', 'supervisor-inspections', ClipboardCheck],
+  ['Предписания', 'supervisor-remarks-list', ListChecks],
+  ['Новое предписание', 'supervisor-remarks', Plus],
+  ['Работы', 'supervisor-works', HardHat],
+  ['Журнал работ', 'supervisor-journal', BookOpen],
+  ['Входной контроль', 'supervisor-materials', Boxes],
 ];
+
+function belongsToProject(row, project, projects) {
+  if (!project || !row) return false;
+  const companyId = qualityJournalOwnerId(row, 'companyId', 'company_id');
+  if ((row.companyId != null || row.company_id != null)
+      && companyId !== qualityJournalOwnerId(project, 'companyId', 'company_id')) return false;
+  if (row.projectId != null || row.project_id != null) {
+    return qualityJournalOwnerId(row, 'projectId', 'project_id') === qualityJournalOwnerId(project, 'id');
+  }
+  // Legacy records can use a name only when it resolves to one object.
+  return journalRowMatchesProject({...row, project:row.projectName || row.project}, project, projects);
+}
 
 function openWorkSection(id) {
   const target = document.getElementById(id);
@@ -57,8 +70,8 @@ export default function SupervisorCabinetPage(props) {
     C,
     card,
     btnG,
-    btnB,
-    btnO,
+    btnB: secondary,
+    btnO: primary,
     inp,
     listSearch,
     setListSearch,
@@ -98,6 +111,8 @@ export default function SupervisorCabinetPage(props) {
     doPrint,
   } = props;
 
+  const btnO = {...primary, background:'#006b51', color:'#fff', minHeight:44};
+  const btnB = {...secondary, background:'var(--c-info-light)', color:'var(--c-info)', border:'1px solid var(--c-info-border)', minHeight:44};
   const assignedProjectId = qualityJournalOwnerId(user, 'projectId', 'project_id');
   const selectedCompanyId = qualityJournalOwnerId(companyContext, 'selectedCompanyId');
   const assignedProjects = qualityJournalScopeKey(companyContext, user) && assignedProjectId !== null
@@ -106,14 +121,25 @@ export default function SupervisorCabinetPage(props) {
       && qualityJournalOwnerId(project, 'companyId', 'company_id') === selectedCompanyId)
     : [];
   const myProject = assignedProjects.length === 1 ? assignedProjects[0] : null;
+  const matches = row => belongsToProject(row, myProject, projects);
+  const assignedActs = (hiddenActs || []).filter(matches);
+  const assignedRemarks = (prescriptionsList || []).filter(matches);
+  const assignedChecks = (checklists || []).filter(matches);
+  const journal = (workJournal || []).filter(matches);
+  const inspections = selectRegulatoryRecords(supervisorActs, myProject);
+  const counts = {
+    'supervisor-acts':assignedActs.length,
+    'supervisor-inspections':inspections.length,
+    'supervisor-remarks-list':assignedRemarks.length,
+  };
   const progress = myProject && projectProgressReading(myProject, projectPlanDone);
 
   return (
-    <div className="safe-page" style={{ minHeight: '100vh', backgroundColor: C.bg, '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
+    <div className="safe-page supervisor-cabinet" style={{ minHeight: '100vh', backgroundColor: C.bg, '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
       <div style={{ maxWidth: '800px', margin: '0 auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap:'wrap', gap:10, overflowWrap:'anywhere', marginBottom: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <span style={{ fontSize: '28px' }}>🔎</span>
+            <ClipboardCheck size={26} aria-hidden="true"/>
             <div>
               <b style={{ color: C.text, fontSize: '18px', display: 'block' }}>Технический надзор</b>
               <p style={{ color: C.textSec, margin: 0, fontSize: '13px' }}>{user.name}</p>
@@ -126,12 +152,20 @@ export default function SupervisorCabinetPage(props) {
             </button>
           </div>
         </div>
-        <nav id="supervisor-menu" tabIndex={-1} aria-label="Меню" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,132px),1fr))', gap: '8px', marginBottom: '16px' }}>
-          {SUPERVISOR_WORK_LINKS.map(([label,id]) => (
-            <button key={id} type="button" disabled={!myProject} aria-controls={myProject ? id : undefined}
-              onClick={() => openWorkSection(id)} style={{...btnG,minHeight:44,minWidth:0,overflowWrap:'anywhere',whiteSpace:'normal'}}>{label}</button>
-          ))}
-        </nav>
+        <section className="supervisor-day" aria-label="Освидетельствование">
+          <h2>Освидетельствование</h2>
+          {myProject && <p>На повторной проверке — {assignedRemarks.filter(row=>row.status === 'На проверке').length}</p>}
+          <nav id="supervisor-menu" tabIndex={-1} aria-label="Меню">
+            {SUPERVISOR_WORK_LINKS.map(([label,id,Icon]) => (
+              <button key={id} type="button" disabled={!myProject} aria-controls={myProject ? id : undefined}
+                aria-label={label} onClick={() => openWorkSection(id)}>
+                <Icon aria-hidden="true" size={20}/>
+                {myProject && counts[id] != null && <strong>{counts[id]}</strong>}
+                <span>{label}</span>
+              </button>
+            ))}
+          </nav>
+        </section>
 
         {!myProject ? (
           <div style={{ ...card, padding: '40px', textAlign: 'center' }}>
@@ -212,8 +246,8 @@ export default function SupervisorCabinetPage(props) {
             })()}
 
             {(() => {
-              const confirmedJournal = (workJournal || []).filter(
-                (entry) => entry.project === myProject.name && entry.status === 'Подтверждено'
+              const confirmedJournal = journal.filter(
+                (entry) => entry.status === 'Подтверждено'
               );
               const last30 = confirmedJournal.filter((entry) => {
                 const date = new Date(entry.confirmedAt || entry.date || 0);
@@ -307,22 +341,20 @@ export default function SupervisorCabinetPage(props) {
             <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
               <div style={{ ...card, padding: '16px' }}>
                 <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>📋 Чек-листы</b>
-                {checklists
-                  .filter((checklist) => checklist.projectName === myProject.name)
+                {assignedChecks
                   .map((checklist) => (
                     <div key={checklist.id} style={{ padding: '8px 0', borderBottom: `1px solid ${C.border}` }}>
                       <b style={{ fontSize: '12px', color: C.text }}>{checklist.name}</b>
                       <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>{checklist.status}</p>
                     </div>
                   ))}
-                {checklists.filter((checklist) => checklist.projectName === myProject.name).length === 0 && (
+                {assignedChecks.length === 0 && (
                   <p style={{ color: C.textMuted, fontSize: '12px' }}>Нет чек-листов</p>
                 )}
               </div>
               <div id="supervisor-remarks-list" tabIndex={-1} style={{ ...card, padding: '16px' }}>
                 <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>⚠️ Предписания</b>
-                {prescriptionsList
-                  .filter((prescription) => prescription.projectId ? prescription.projectId === myProject.id : prescription.projectName === myProject.name)
+                {assignedRemarks
                   .map((prescription) => (
                     <div key={prescription.id} style={{ padding: '8px 0', borderBottom: `1px solid ${C.border}` }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
@@ -339,7 +371,7 @@ export default function SupervisorCabinetPage(props) {
                               (prescription.responsible ? ` · ${prescription.responsible}` : '')}
                           </p>
                           {prescription.workJournalId && (() => {
-                            const work = (workJournal || []).find(entry => Number(entry.id) === Number(prescription.workJournalId));
+                            const work = journal.find(entry => Number(entry.id) === Number(prescription.workJournalId));
                             if (!work) return <p style={{ fontSize: '11px' }}>Работа №{prescription.workJournalId}</p>;
                             const materials = Array.isArray(work.materialsUsed) ? work.materialsUsed : [];
                             return (
@@ -383,7 +415,7 @@ export default function SupervisorCabinetPage(props) {
                       )}
                     </div>
                   ))}
-                {prescriptionsList.filter((prescription) => prescription.projectId ? prescription.projectId === myProject.id : prescription.projectName === myProject.name).length === 0 && (
+                {assignedRemarks.length === 0 && (
                   <p style={{ color: C.textMuted, fontSize: '12px' }}>Предписаний нет</p>
                 )}
               </div>
@@ -407,7 +439,7 @@ export default function SupervisorCabinetPage(props) {
               </div>
               <select id="pres_work_tn" aria-label="Работа по замечанию" style={{ ...inp, marginTop: '8px' }}>
                 <option value="">Работа не связана</option>
-                {(workJournal || []).filter(entry => journalRowMatchesProject(entry, myProject, projects)).map(entry => (
+                {journal.map(entry => (
                   <option key={entry.id} value={entry.id}>{entry.description || ('Работа №' + entry.id)}</option>
                 ))}
               </select>
@@ -536,7 +568,7 @@ export default function SupervisorCabinetPage(props) {
                 🔒 Акты освидетельствования скрытых работ (АОСР)
               </b>
               {(() => {
-                const acts = hiddenActs.filter((act) => act.projectName === myProject.name);
+                const acts = assignedActs;
                 if (acts.length === 0) {
                   return (
                     <p style={{ color: C.textMuted, fontSize: '12px' }}>
@@ -663,7 +695,7 @@ export default function SupervisorCabinetPage(props) {
                   />
                   <select aria-label="Исходная работа" value={newSupervisorAct.workJournalId || ''} onChange={(e) => setNewSupervisorAct({ ...newSupervisorAct, workJournalId: e.target.value })} style={{ ...inp, marginBottom: '8px' }}>
                     <option value="">Исходная работа не выбрана</option>
-                    {(workJournal || []).filter(entry => journalRowMatchesProject(entry, myProject, projects)).map(entry => (
+                    {journal.map(entry => (
                       <option key={entry.id} value={entry.id}>{entry.description || ('Работа №' + entry.id)}</option>
                     ))}
                   </select>
@@ -801,7 +833,7 @@ export default function SupervisorCabinetPage(props) {
                 </div>
               )}
               {(() => {
-                const acts = selectRegulatoryRecords(supervisorActs, myProject);
+                const acts = inspections;
                 if (acts.length === 0) {
                   return (
                     <p style={{ color: C.textMuted, fontSize: '12px' }}>
@@ -940,8 +972,7 @@ export default function SupervisorCabinetPage(props) {
 
             <div id="supervisor-journal" tabIndex={-1} style={{ ...card, padding: '20px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>📖 Журнал работ</b>
-              {workJournal
-                .filter((entry) => journalRowMatchesProject(entry, myProject))
+              {journal
                 .slice(0, 10)
                 .map((entry) => (
                   <div key={entry.id} style={{ padding: '8px 0', borderBottom: `1px solid ${C.border}` }}>
@@ -951,7 +982,7 @@ export default function SupervisorCabinetPage(props) {
                     </p>
                   </div>
                 ))}
-              {workJournal.filter((entry) => journalRowMatchesProject(entry, myProject)).length === 0 && (
+              {journal.length === 0 && (
                 <p style={{ color: C.textMuted, fontSize: '12px' }}>Записей нет</p>
               )}
             </div>
@@ -960,7 +991,7 @@ export default function SupervisorCabinetPage(props) {
         )}
       </div>
       <ProjectHiddenWorksActSignatureModal
-        act={editingAct}
+        act={matches(editingAct) && assignedActs.some(item => item.id === editingAct.id) ? editingAct : null}
         mode="supervisor"
         setEditingAct={setEditingAct}
         setHiddenActs={setHiddenActs}

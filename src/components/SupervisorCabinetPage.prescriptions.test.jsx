@@ -128,6 +128,7 @@ test('without a confirmed object the role menu remains available but work links 
     fireEvent.click(button);
   });
   expect(screen.getByRole('alert')).toHaveTextContent('Объект не подтвержден');
+  expect(screen.queryByText(/На повторной проверке/)).toBeNull();
   expect(screen.queryByRole('button',{name:'Новый акт'})).not.toBeInTheDocument();
   expect(screen.getByRole('button',{name:'Выйти'})).toBeEnabled();
 });
@@ -152,3 +153,30 @@ test.each([['Вернуть','В работе','Нужно повторное п
     } finally {global.fetch=previousFetch;}
   },
 );
+
+test('навигация и списки относятся к назначенному объекту даже при совпадении названий', () => {
+  const setEditingAct = jest.fn();
+  const own = {id:5, company_id:3, project_id:41, projectName:'Старое имя', actNumber:'А5',workName:'Опоры'};
+  renderCabinet({
+    projects:[project,{...project,id:42}], setEditingAct,
+    hiddenActs:[own,
+      {id:6,projectId:42,companyId:3,projectName:'Объект',actNumber:'А6',workName:'Соседний'},
+      {id:7,projectName:'Объект',actNumber:'А7',workName:'Неясно'},
+      {id:8,projectId:41,companyId:4,projectName:'Объект',actNumber:'А8',workName:'Другая компания'}],
+    prescriptionsList:[
+      {id:1,projectId:41,companyId:3,status:'На проверке',violation:'Осмотр'},
+      {id:2,projectId:41,companyId:4,status:'На проверке',violation:'Чужое замечание'}],
+    workJournal:[{id:11,projectId:42,project:'Объект',status:'Подтверждено',description:'Соседняя работа',date:new Date().toISOString()}],
+  });
+  expect(screen.queryByText(/Соседний|Неясно|Другая компания|Чужое замечание|Соседняя работа/)).toBeNull();
+  const day=screen.getByRole('region',{name:'Освидетельствование'});
+  expect(within(day).getByText('На повторной проверке — 1')).toBeVisible();
+  expect(within(day).getByRole('button',{name:'АОСР'})).toHaveTextContent('1');
+  fireEvent.click(screen.getByText('А5 · Опоры'));
+  expect(setEditingAct).toHaveBeenCalledWith(own);
+});
+
+test('старые акты доступны по единственному совпадению', () => {
+  renderCabinet({hiddenActs:[{id:9,projectName:'Объект',workName:'Подготовка',actNumber:'А9'}]});
+  expect(screen.getByText('А9 · Подготовка')).toBeVisible();
+});
