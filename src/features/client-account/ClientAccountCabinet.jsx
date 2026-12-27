@@ -1,3 +1,4 @@
+import './accountDay.css';
 import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -12,9 +13,22 @@ import ClientContractsReadOnlyPanel from './ClientContractsReadOnlyPanel';
 import SubscriptionDocuments from './SubscriptionDocuments';
 import { AccountAccessButton } from '../account/AccountProfileModal';
 
-function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout}) {
+function ClientAccountCabinet(props) {
+  const {user} = props;
+  const scope = [user?.id,user?.role,user?.accountId ?? user?.account_id].join(':');
+  return <AccountWorkspace key={scope} {...props}/>;
+}
+
+function focusSection(id) {
+  const section = document.getElementById(id);
+  section?.scrollIntoView?.({block:'start'});
+  section?.focus({preventScroll:true});
+}
+
+function AccountWorkspace({user, setUser, C, card, btnG, API, handleLogout}) {
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
   const [error, setError] = useState('');
 
   const authHeaders = useCallback((headers={}) => {
@@ -26,6 +40,7 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
     setError('');
     try {
       const response = await fetch(API + '/account/dashboard', {headers:authHeaders()});
+      if (!response.ok) setDashboard(null);
       if (response.status === 401) {
         localStorage.removeItem('authToken');
         setUser(null);
@@ -43,6 +58,7 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
       }
       setDashboard(await response.json());
     } catch (_) {
+      setDashboard(null);
       setError('Сервер недоступен. Проверьте соединение и повторите загрузку.');
     } finally {
       setLoading(false);
@@ -82,13 +98,17 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
   const usage = dashboard?.usage || {};
   const account = dashboard?.account || {};
   const tariff = dashboard?.tariff || {};
+  const admin = user?.role === 'account_admin';
+  const companies = {id:'account-companies', label:'Компании', value:usage.companies, hint:'Активных — ' + (usage.activeCompanies ?? '—'), Icon:Building2};
+  const users = {id:'account-users', label:'Пользователи', value:usage.activeUsers, hint:'Всего — ' + (usage.totalUsers ?? '—'), Icon:Users};
+  const documents = {id:'account-documents', label:'Документы подписки', value:dashboard?.billingDocuments?.length, hint:'Счета и договоры', Icon:FileText};
   const stats = [
-    {label:'Компании', value:usage.companies ?? 0, hint:`активных: ${usage.activeCompanies ?? 0}`, icon:Building2},
-    {label:'Пользователи', value:usage.activeUsers ?? 0, hint:`всего: ${usage.totalUsers ?? 0}`, icon:Users},
-    {label:'Объекты', value:usage.projects ?? 0, hint:'только количество, без доступа к объектам', icon:ShieldCheck},
-    {label:'Документы подписки', value:dashboard?.billingDocuments?.length ?? 0, hint:'загружено из сервиса', icon:FileText},
-    {label:'Контакты', value:usage.openFollowups ?? 0, hint:'открытые задачи платформы', icon:Headphones},
+    ...(admin ? [users, companies, documents] : [companies, documents, users]),
+    {id:'account-support', label:'Контакты', value:usage.openFollowups, hint:'Открытые задачи', Icon:Headphones},
   ];
+  const search = query.trim().toLowerCase();
+  const visibleUsers = (dashboard?.users || []).filter(item => !search ||
+    [item.name,item.email,item.companyName,item.roleLabel,item.role].some(value => String(value || '').toLowerCase().includes(search)));
 
   const pageStyle = {minHeight:'100vh',background:C.bg,'--safe-pad-top':'clamp(14px,3vw,28px)','--safe-pad-x':'clamp(14px,3vw,28px)','--safe-pad-bottom':'clamp(14px,3vw,28px)'};
   const shellStyle = {maxWidth:'1180px',margin:'0 auto'};
@@ -100,7 +120,7 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
 
   if (loading && !dashboard) {
     return (
-      <div className="safe-page" style={pageStyle}>
+      <div className="safe-page account-cabinet" style={pageStyle}>
         <div style={shellStyle}>
           <div style={{...card,padding:'18px',display:'flex',alignItems:'center',gap:'10px'}}>
             <RefreshCw size={18} />
@@ -115,13 +135,13 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
   }
 
   return (
-    <div className="safe-page" style={pageStyle}>
+    <div className="safe-page account-cabinet" style={pageStyle}>
       <div style={shellStyle}>
         <header style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'14px',flexWrap:'wrap',marginBottom:'18px'}}>
           <div>
             <div style={{display:'flex',alignItems:'center',gap:'8px',flexWrap:'wrap',marginBottom:'8px'}}>
-              {chip(account.active === false ? 'Аккаунт отключен' : account.status || 'Аккаунт активен', account.active === false ? 'danger' : 'success')}
-              {chip(account.planLabel || tariff.name || 'Тариф', 'info')}
+              {dashboard && chip(account.active === false ? 'Аккаунт отключен' : account.status || 'Аккаунт активен', account.active === false ? 'danger' : 'success')}
+              {dashboard && chip(account.planLabel || tariff.name || 'Тариф', 'info')}
             </div>
             <h1 style={{color:C.text,fontSize:'clamp(22px,4vw,34px)',lineHeight:1.1,margin:'0 0 6px'}}>
               {account.name || 'Клиентский аккаунт'}
@@ -141,34 +161,32 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
 
         {error && (
           <div style={{...card,padding:'14px',borderColor:C.dangerBorder || '#fecaca',backgroundColor:C.dangerLight || '#fee2e2',marginBottom:'14px'}}>
-            <div style={{display:'flex',alignItems:'center',gap:'8px',color:C.danger || '#dc2626',fontWeight:900}}>
+            <div role="alert" style={{display:'flex',alignItems:'center',gap:'8px',color:C.danger || '#dc2626',fontWeight:900}}>
               <AlertTriangle size={18} /> {error}
             </div>
           </div>
         )}
 
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:'10px',marginBottom:'14px'}}>
-          {stats.map(item => {
-            const Icon = item.icon;
-            return (
-              <div key={item.label} style={{...card,padding:'14px',minHeight:'104px'}}>
-                <div style={{display:'flex',justifyContent:'space-between',gap:'8px',alignItems:'center',marginBottom:'10px'}}>
-                  <span style={{color:C.textSec,fontSize:'12px',fontWeight:800}}>{item.label}</span>
-                  <Icon size={18} color={C.textSec} />
-                </div>
-                <div style={{color:C.text,fontSize:'28px',fontWeight:900,lineHeight:1}}>{item.value}</div>
-                <div style={{...muted,fontSize:'12px',marginTop:'8px'}}>{item.hint}</div>
-              </div>
-            );
-          })}
-        </div>
+        {dashboard && <>
+        <section className="account-day" id="account-menu" tabIndex={-1}>
+          <h2>{admin ? 'Команда и доступ' : 'Компании группы'}</h2>
+          <p><ShieldCheck size={18} aria-hidden="true"/>Объектов в группе — {usage.projects ?? '—'}</p>
+          <nav aria-label="Разделы аккаунта">
+            {stats.map(({id,label,Icon,value,hint})=>(
+              <button type="button" key={id} aria-controls={id} onClick={()=>focusSection(id)}>
+                <Icon size={20} aria-hidden="true"/><strong>{value ?? '—'}</strong>
+                <b>{label}</b><span>{hint}</span>
+              </button>
+            ))}
+          </nav>
+        </section>
 
         {!!dashboard?.limitWarnings?.length && (
           <section style={{...card,padding:'14px',marginBottom:'14px',backgroundColor:C.warningLight || '#fef3c7',borderColor:C.warningBorder || '#fde68a'}}>
             <h2 style={{...sectionTitle,fontSize:'15px',display:'flex',alignItems:'center',gap:'8px',marginBottom:'8px'}}>
               <AlertTriangle size={18} /> Лимиты тарифа
             </h2>
-            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:'8px'}}>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(220px,100%),1fr))',gap:'8px'}}>
               {dashboard.limitWarnings.map((item, idx) => (
                 <div key={idx} style={{...muted,color:C.text}}>{item.message}</div>
               ))}
@@ -176,7 +194,7 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
           </section>
         )}
 
-        <section style={{...card,padding:'16px',marginBottom:'14px'}}>
+        <section id="account-companies" tabIndex={-1} style={{...card,padding:'16px',marginBottom:'14px'}}>
           <div style={{display:'flex',justifyContent:'space-between',gap:'12px',alignItems:'flex-start',flexWrap:'wrap',marginBottom:'12px'}}>
             <div>
               <h2 style={sectionTitle}>Компании аккаунта</h2>
@@ -184,9 +202,9 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
             </div>
             {tariff.includedCompanies ? chip(`Лимит компаний: ${tariff.includedCompanies}`, 'info') : chip('Компании без лимита', 'info')}
           </div>
-          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(240px,1fr))',gap:'10px'}}>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(240px,100%),1fr))',gap:'10px'}}>
             {(dashboard?.companies || []).map(company => (
-              <article key={company.id} style={{border:'1px solid '+C.border,borderRadius:'8px',padding:'12px',backgroundColor:C.card || '#fff'}}>
+              <article key={company.id} style={{border:'1px solid '+C.border,borderRadius:'8px',padding:'12px',backgroundColor:C.bgWhite || 'var(--c-bg-white)'}}>
                 <div style={{display:'flex',justifyContent:'space-between',gap:'8px',alignItems:'flex-start',marginBottom:'8px'}}>
                   <div>
                     <div style={{color:C.text,fontWeight:900,fontSize:'15px'}}>{company.shortName || company.name}</div>
@@ -209,8 +227,14 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
           </div>
         </section>
 
-        <section style={{...card,padding:'16px',marginBottom:'14px'}}>
+        <section id="account-users" tabIndex={-1} style={{...card,padding:'16px',marginBottom:'14px'}}>
           <h2 style={sectionTitle}>Пользователи</h2>
+          <div className="account-search">
+            <input type="search" aria-label="Поиск пользователей" placeholder="Имя, роль или компания"
+              value={query} onChange={event=>setQuery(event.target.value)}/>
+            {query && <button type="button" style={btnG} onClick={()=>setQuery('')}>Сбросить</button>}
+            <span role="status">Найдено — {visibleUsers.length}</span>
+          </div>
           <div style={tableWrap}>
             <table style={{width:'100%',borderCollapse:'collapse',minWidth:'680px'}}>
               <thead>
@@ -223,16 +247,16 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
                 </tr>
               </thead>
               <tbody>
-                {(dashboard?.users || []).map(item => (
+                {visibleUsers.map(item => (
                   <tr key={item.id}>
-                    <td style={td}><b>{item.name || item.email}</b><br/><span style={muted}>{item.email}</span></td>
-                    <td style={td}>{item.roleLabel || item.role}</td>
-                    <td style={td}>{item.companyName || 'Уровень аккаунта'}</td>
-                    <td style={td}>{chip(item.active ? 'Активен' : 'Отключен', item.active ? 'success' : 'danger')}</td>
-                    <td style={td}>{item.twoFactorEnabled ? chip('Включена', 'success') : item.twoFactorRequired ? chip('Требуется', 'warning') : chip('Не требуется', 'info')}</td>
+                    <td data-label="Пользователь" style={td}><b>{item.name || item.email}</b><br/><span style={muted}>{item.email}</span></td>
+                    <td data-label="Роль" style={td}>{item.roleLabel || item.role}</td>
+                    <td data-label="Компания" style={td}>{item.companyName || 'Уровень аккаунта'}</td>
+                    <td data-label="Статус" style={td}>{chip(item.active ? 'Активен' : 'Отключен', item.active ? 'success' : 'danger')}</td>
+                    <td data-label="2FA" style={td}>{item.twoFactorEnabled ? chip('Включена', 'success') : item.twoFactorRequired ? chip('Требуется', 'warning') : chip('Не требуется', 'info')}</td>
                   </tr>
                 ))}
-                {!dashboard?.users?.length && (
+                {!visibleUsers.length && (
                   <tr><td style={td} colSpan={5}>Пользователи не найдены.</td></tr>
                 )}
               </tbody>
@@ -240,14 +264,14 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
           </div>
         </section>
 
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(300px,1fr))',gap:'14px'}}>
-          <section style={{...card,padding:'16px'}}>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(300px,100%),1fr))',gap:'14px'}}>
+          <section id="account-documents" tabIndex={-1} style={{...card,padding:'16px'}}>
             {dashboard && <SubscriptionDocuments key={account.id} documents={dashboard.billingDocuments || []}
               C={C} btnG={btnG} sectionTitle={sectionTitle} muted={muted} chip={chip} formatDate={formatDate} />}
             <ClientContractsReadOnlyPanel API={API} C={C} card={card} btnG={btnG} embedded />
           </section>
 
-          <section style={{...card,padding:'16px'}}>
+          <section id="account-support" tabIndex={-1} style={{...card,padding:'16px'}}>
             <h2 style={{...sectionTitle,display:'flex',alignItems:'center',gap:'8px'}}><Headphones size={18}/> Поддержка и контакты</h2>
             <div style={{display:'grid',gap:'8px'}}>
               {(dashboard?.followups || []).slice(0, 6).map(item => (
@@ -274,6 +298,8 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
             </div>
           </section>
         </div>
+        <button type="button" style={{...btnG,marginTop:16,minHeight:44}} onClick={()=>focusSection('account-menu')}>К разделам аккаунта</button>
+        </>}
       </div>
     </div>
   );
