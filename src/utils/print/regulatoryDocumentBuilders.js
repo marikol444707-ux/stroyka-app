@@ -57,35 +57,43 @@ export const buildIGDDocContent = (projectName, context = {}) => {
 
 export const buildM2DocContent = (supplier, items = [], projectName, recipientName, recipientPassport, context = {}) => {
   const { companyRequisites = {}, companyName = '' } = context;
+  const owner = Number(supplier?.companyId ?? supplier?.company_id);
+  const profileOwner = Number(companyRequisites?.companyId ?? companyRequisites?.company_id);
+  if (owner > 0 && profileOwner !== owner) {
+    return '<p role="alert">Проверьте реквизиты выбранной компании перед печатью М-2.</p>';
+  }
   const orgName = companyTitle(companyRequisites, companyName);
+  const okpo = String(companyRequisites.okpo ?? '').trim();
+  const accountant = companyRequisites.chiefAccountant ?? companyRequisites.accountantName;
   const num = String(Date.now()).slice(-6);
   const today = new Date().toISOString().split('T')[0];
   const validUntil = new Date(Date.now() + 15 * 24 * 3600 * 1000).toISOString().split('T')[0];
   let html = '<style>.m2-tbl{border-collapse:collapse;width:100%;font-size:11px;margin:8px 0}.m2-tbl th,.m2-tbl td{border:1px solid #333;padding:5px 6px}.m2-tbl th{background:#f3f4f6}</style>';
-  html += '<h3 style="text-align:center;margin:6px 0">Унифицированная форма № М-2</h3>';
+  html += '<h3 style="text-align:center;margin:6px 0">Типовая межотраслевая форма № М-2</h3>';
+  html += '<p style="text-align:right">ОКУД 0315001 · ОКПО ' + (/^[0-9]{8}(?:[0-9]{2})?$/.test(okpo) ? okpo : '__________') + '</p>';
   html += `<h2 style="text-align:center;margin:0 0 6px">ДОВЕРЕННОСТЬ № ${num}</h2>`;
   html += '<p style="text-align:center;font-size:11px;color:#444">Утверждена Постановлением Госкомстата России от 30.10.1997 № 71а</p>';
   html += `<p style="font-size:12px"><b>Дата выдачи:</b> ${formatPrescriptionDate(today)}</p>`;
   html += `<p style="font-size:12px"><b>Действительна по:</b> ${formatPrescriptionDate(validUntil)} (срок 15 дней)</p>`;
-  html += `<p style="font-size:12px"><b>Доверитель (организация):</b> ${orgName}</p>`;
-  if (companyRequisites.inn) html += `<p style="font-size:12px"><b>ИНН:</b> ${companyRequisites.inn}${companyRequisites.kpp ? ` · КПП: ${companyRequisites.kpp}` : ''}</p>`;
-  html += `<p style="font-size:12px"><b>Поставщик:</b> ${supplier ? supplier.name || supplier : '____________'}${supplier && supplier.inn ? ` · ИНН: ${supplier.inn}` : ''}</p>`;
-  if (projectName) html += `<p style="font-size:12px"><b>Объект назначения:</b> ${projectName}</p>`;
-  html += `<p style="font-size:12px;margin:10px 0">Уполномачивает гражданина <b>${recipientName || '____________'}</b>${recipientPassport ? `, паспорт: ${recipientPassport}` : ''} получить от поставщика следующие материальные ценности:</p>`;
-  html += '<table class="m2-tbl"><tr><th>№</th><th>Наименование</th><th>Ед.изм.</th><th>Кол-во (цифрами)</th><th>Кол-во (прописью)</th></tr>';
+  html += `<p style="font-size:12px"><b>Доверитель (организация):</b> ${docEsc(orgName)}</p>`;
+  if (companyRequisites.inn) html += `<p style="font-size:12px"><b>ИНН:</b> ${docEsc(companyRequisites.inn)}${companyRequisites.kpp ? ` · КПП: ${docEsc(companyRequisites.kpp)}` : ''}</p>`;
+  html += `<p style="font-size:12px"><b>Поставщик:</b> ${docEsc((typeof supplier === 'string' ? supplier : supplier?.name) || '____________')}${supplier && supplier.inn ? ` · ИНН: ${docEsc(supplier.inn)}` : ''}</p>`;
+  if (projectName) html += `<p style="font-size:12px"><b>Объект назначения:</b> ${docEsc(projectName)}</p>`;
+  html += `<p style="font-size:12px;margin:10px 0">Уполномачивает гражданина <b>${docEsc(recipientName || '____________')}</b>${recipientPassport ? `, паспорт: ${docEsc(recipientPassport)}` : ''} получить от поставщика следующие материальные ценности:</p>`;
+  html += '<div style="max-width:100%;overflow-x:auto"><table class="m2-tbl" style="width:100%;min-width:450px;overflow-wrap:anywhere;border-collapse:collapse;font-size:12px"><tr><th>№</th><th>Наименование</th><th>Ед.изм.</th><th>Кол-во (цифрами)</th><th>Кол-во (прописью)</th></tr>';
   items.forEach((item, index) => {
-    html += `<tr><td>${index + 1}</td><td>${item.name || ''}</td><td>${item.unit || ''}</td><td>${item.quantity || 0}</td><td>${item.qtyText || ''}</td></tr>`;
+    html += `<tr><td>${index + 1}</td><td>${docEsc(item.name || '')}</td><td>${docEsc(item.unit || '')}</td><td>${docEsc(item.quantity ?? '')}</td><td>${docEsc(item.qtyText || '')}</td></tr>`;
   });
   if (items.length === 0) html += '<tr><td>1</td><td colspan="4" style="color:#888">(укажите материалы)</td></tr>';
-  html += '</table>';
+  html += '</table></div>';
   html += '<p style="font-size:12px;margin:16px 0">Доверенность недействительна без предъявления документа, удостоверяющего личность.</p>';
-  html += '<div style="margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:20px">';
-  html += `<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Руководитель:</div><div style="border-bottom:1px solid #333;min-height:18px">${companyRequisites.directorName || ''}</div><div style="font-size:9px;color:#555;margin-top:2px">(подпись, ФИО)</div></div>`;
-  html += `<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Главный бухгалтер:</div><div style="border-bottom:1px solid #333;min-height:18px">${companyRequisites.accountantName || ''}</div><div style="font-size:9px;color:#555;margin-top:2px">(подпись, ФИО)</div></div>`;
+  html += '<div style="margin-top:30px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:20px;overflow-wrap:anywhere">';
+  html += `<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Руководитель:</div><div style="border-bottom:1px solid #333;min-height:18px">${docEsc(companyRequisites.directorName || '')}</div><div style="font-size:9px;color:#555;margin-top:2px">(подпись, ФИО)</div></div>`;
+  html += `<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Главный бухгалтер:</div><div style="border-bottom:1px solid #333;min-height:18px">${docEsc(accountant || '')}</div><div style="font-size:9px;color:#555;margin-top:2px">(подпись, ФИО)</div></div>`;
   html += '</div>';
   html += '<p style="margin-top:20px;font-size:10px;text-align:center">М.П.</p>';
   html += '<p style="margin-top:16px;font-size:11px;text-align:center;color:#555"><b>Подпись получателя</b>, удостоверяющая образец подписи: ___________________________</p>';
-  return html;
+  return '<section style="overflow-wrap:anywhere">' + html + '</section>';
 };
 
 export const buildAOSKDocContent = (projectName, context = {}) => {

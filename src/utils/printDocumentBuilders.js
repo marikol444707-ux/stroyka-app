@@ -13,6 +13,8 @@ import {
   formatShortDate,
 } from './printDocumentShared';
 import { formatMoney, formatRub } from './formatMoney';
+import { paymentKopecks } from './paymentMoney';
+import { formatRuDate } from './ruDate';
 import { supplierInvoiceSettlement } from './supplierInvoiceSettlement';
 
 export { directorDocStyles, fmtDocMoney } from './printDocumentShared';
@@ -716,18 +718,52 @@ export const buildMovementDocContent = (movement = {}, items = [], context = {})
   const route = snapshot?.route || {};
   const actor = snapshot?.actor || {};
   const rows = items.length ? items : [movement];
-  let html = '<h2 style="text-align:center">НАКЛАДНАЯ НА ВНУТРЕННЕЕ ПЕРЕМЕЩЕНИЕ (М-11)</h2>';
-  if (legacy) html += '<p style="padding:8px;border:1px solid #f59e0b;background:#fffbeb;color:#92400e"><b>Историческая запись:</b> реквизиты и ответственный не фиксировались. Текущие данные компании не подставлены.</p>';
-  html += `<p style="text-align:center">${docEsc(snapshot ? (company.fullName || company.shortName || 'Организация не указана') : 'Реквизиты не зафиксированы')}</p>`;
-  html += `<table><tr><th>Откуда</th><td>${docEsc(route.from?.name || movement.fromLocation || '')}</td><th>Куда</th><td>${docEsc(route.to?.name || movement.toLocation || '')}</td></tr>`;
-  html += `<tr><th>Дата</th><td>${docEsc(formatShortDate(document.date || movement.date))}</td><th>Кто отправил</th><td>${docEsc(snapshot ? actor.name : '')}</td></tr></table>`;
-  html += '<table><tr><th>N</th><th>Наименование</th><th>Ед.</th><th>Кол-во</th><th>Принял</th></tr>';
+  const owner = Number(company.companyId || movement.companyId);
+  if (rows.some(item => {
+    const saved = item.documentSnapshot;
+    return Boolean(saved) !== Boolean(snapshot)
+      || [item.companyId, saved?.company?.companyId, movement.companyId].some(id => id != null && Number(id) !== owner)
+      || (saved && ['from','to'].some(key => saved.route?.[key]?.name !== route[key]?.name
+        || saved.route?.[key]?.projectId !== route[key]?.projectId));
+  })) return '<p role="alert">Для одной М-11 выберите перемещения одной компании по одному маршруту.</p>';
+  const field = value => docEsc(String(value ?? '').trim() || '________');
+  const money = value => {
+    const cents = paymentKopecks(value);
+    return cents === null ? '' : formatMoney(cents / 100);
+  };
+  const okpo = String(company.okpo ?? '').trim();
+  const numbers = rows.map(item=>item.documentSnapshot?.document?.movementId ?? item.id).filter(Boolean);
+  let html = '<section style="overflow-wrap:anywhere"><p style="text-align:right">Типовая межотраслевая форма № М-11 · ОКУД 0315006</p>';
+  html += '<h2 style="text-align:center">ТРЕБОВАНИЕ-НАКЛАДНАЯ № ' + field(numbers.join(', ')) + '</h2>';
+  if (legacy) html += '<p><b>Историческая запись.</b> Реквизиты не зафиксированы. Текущие данные компании не подставлены.</p>';
+  html += '<p>Организация — ' + field(company.fullName || company.shortName) + ' · ОКПО '
+    + field(/^[0-9]{8}(?:[0-9]{2})?$/.test(okpo) ? okpo : '') + '</p>';
+  html += '<table style="width:100%;text-align:center;overflow-wrap:anywhere"><tr><th>Дата составления</th><th>Отправитель</th><th>Получатель</th><th>Пакет работ</th></tr><tr><td>'
+    + field(formatRuDate(legacy ? movement.date : document.date)) + '</td><td>'
+    + field(legacy ? movement.fromLocation : route.from?.name) + '</td><td>'
+    + field(legacy ? movement.toLocation : route.to?.name) + '</td><td>'
+    + field([...new Set(rows.map(item=>item.documentSnapshot?.document?.workPackage).filter(Boolean))].join(', ')) + '</td></tr></table>';
+  html += '<p>Через кого ______________　 Затребовал ______________　 Разрешил ______________</p>';
+  html += '<div style="max-width:100%;overflow-x:auto"><table style="width:100%;min-width:630px;font-size:10px;border-collapse:collapse"><thead><tr>'
+    + ['№','Счёт, субсчёт','Код аналитического учёта','Наименование материала','Номенклатурный номер',
+      'Код ОКЕИ','Ед. изм.','Затребовано','Отпущено','Цена, руб.','Сумма без НДС, руб.','Номер по складской картотеке']
+      .map(label => '<th style="border:1px solid #444;padding:3px;overflow-wrap:normal;hyphens:auto">'+label+'</th>').join('') + '</tr></thead>';
   rows.forEach((item, index) => {
-    const itemSnapshot = item.documentSnapshot?.material || item.material || {};
-    html += `<tr><td>${index + 1}</td><td>${docEsc(itemSnapshot.name || item.materialName || item.name || '')}</td><td>${docEsc(itemSnapshot.unit || item.unit || '')}</td><td>${docEsc(itemSnapshot.quantity || item.quantity || '')}</td><td style="min-width:120px"></td></tr>`;
+    // Older movements did not store requested quantities or valuation.
+    // Never infer either from current stock, invoices or the issued quantity.
+    const material = item.documentSnapshot?.material || {};
+    const values = [index + 1, material.account, material.analyticCode,
+      legacy ? item.materialName || item.name : material.name, material.itemCode, material.okei,
+      legacy ? item.unit : material.unit, material.requestedQuantity,
+      legacy ? item.quantity : material.quantity, money(material.unitPrice), money(material.amountWithoutVat), material.cardNumber];
+    html += '<tr>' + values.map(value => '<td style="border:1px solid #444;padding:3px;overflow-wrap:anywhere">'
+      + (value == null ? '' : docEsc(value)) + '</td>').join('') + '</tr>';
   });
-  html += `</table><div class="signatures"><div class="sig"><div class="sig-line">Отпустил: ${docEsc(snapshot ? actor.name : '')}</div></div><div class="sig"><div class="sig-line">Принял: _______________</div></div><div class="sig"><div class="sig-line">Водитель: _______________</div></div></div>`;
-  return html;
+  html += '</table></div><p>Пустые графы заполняются по первичным документам.</p>';
+  html += '<div class="signatures"><div class="sig">Отпустил — ' + field(actor.role) + ' / __________ / ' + field(actor.name)
+    + '</div><div class="sig">Получил — __________ / __________ / ______________</div></div>';
+  html += '<p>Должность, подпись, расшифровка подписи</p>';
+  return html + '</section>';
 };
 
 export const buildM15DocContent = (transfer = {}, context = {}) => {
