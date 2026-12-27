@@ -1,3 +1,4 @@
+import { useAppMainState } from '../app-shell/useAppMainState';
 import { act, renderHook } from '@testing-library/react';
 import { createCrmActions } from './crmActions';
 import { useCrmQueue } from './useCrmQueue';
@@ -67,4 +68,25 @@ test('the same company can still refresh its queue after an edit', async () => {
     expect(await actions.saveLead({id:7,name:'Тест'})).toEqual({ok:true});
   });
   expect(result.current.leads).toEqual([{id:7}]);
+});
+
+test('switching company clears the open CRM card but does not reset other pages', () => {
+  const {result, rerender} = renderHook(key => useAppMainState(key), {initialProps:'manager:A'});
+  const open = page => act(() => {
+    result.current.setActivePage(page);
+    result.current.setEditingItem({id:20});
+    result.current.setShowForm(true);
+    if (page === 'crm') result.current.setNewLead({id:20,name:'Пример'});
+  });
+  open('crm');
+  rerender('manager:A');
+  expect(result.current.newLead.name).toBe('Пример');
+  rerender('manager:B');
+  expect(result.current.showForm).toBe(false);
+  expect(result.current.editingItem).toBeNull();
+  expect(result.current.newLead.name).toBe('');
+  open('projects');
+  rerender('manager:A');
+  expect(result.current.showForm).toBe(true);
+  expect(result.current.editingItem).toEqual({id:20});
 });

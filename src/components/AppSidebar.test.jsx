@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import AppSidebar from './AppSidebar';
@@ -86,4 +86,38 @@ test('Control menu follows selected company role without adding any page', () =>
   rerender(<AppSidebar {...props} companyContext={{selectedCompany:{role:'бухгалтер'}}} activePage="accounting" menuItems={menuItems.filter(item=>item.id==='accounting')}/>);
   expect(screen.queryByRole('button',{name:'Контроль'})).not.toBeInTheDocument();
   expect(screen.getByRole('button',{name:'Бухгалтерия'})).toHaveAttribute('aria-current','page');
+});
+
+test('CRM sidebar reads the current queue including an empty queue without an extra request', () => {
+  const previous = global.fetch;
+  global.fetch = jest.fn(async () => ({ok:true,json:async () => []}));
+  const props = makeProps({activePage:'crm',menuItems:[{id:'crm',label:'CRM'}],
+    user:{id:1,role:'менеджер_crm'},companyContext:{mode:'company',selectedCompanyId:1}});
+  const today = new Date().toISOString().slice(0,10);
+  try {
+    const {rerender} = render(<AppSidebar {...props} crmLeads={[{nextContactAt:today}]}/>);
+    expect(screen.getByLabelText(/1 обращений/)).toBeInTheDocument();
+    rerender(<AppSidebar {...props} crmLeads={[]}/>);
+    expect(screen.queryByLabelText(/обращений/)).toBeNull();
+    expect(global.fetch).not.toHaveBeenCalled();
+  } finally { global.fetch = previous; }
+});
+
+test('CRM sidebar ignores delayed counts from the previous company on other pages', async () => {
+  const previous = global.fetch;
+  const requests = [];
+  global.fetch = jest.fn(() => new Promise(resolve => requests.push(rows => resolve({ok:true,json:async () => rows}))));
+  const props = id => makeProps({activePage:'site',menuItems:[{id:'crm',label:'CRM'}],
+    user:{id:1,role:'менеджер_crm'},companyContext:{mode:'company',selectedCompanyId:id}});
+  const due = {nextContactAt:new Date().toISOString().slice(0,10)};
+  try {
+    const {rerender} = render(<AppSidebar {...props(1)}/>);
+    rerender(<AppSidebar {...props(2)}/>);
+    expect(requests).toHaveLength(2);
+    await act(async () => { requests[1]([due]); });
+    await act(async () => { requests[0]([due,due]); });
+    expect(screen.getByLabelText(/1 обращений/)).toBeInTheDocument();
+    rerender(<AppSidebar {...props(3)}/>);
+    expect(screen.queryByLabelText(/обращений/)).toBeNull();
+  } finally { global.fetch = previous; }
 });

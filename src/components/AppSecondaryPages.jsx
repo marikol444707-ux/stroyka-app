@@ -212,6 +212,7 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
 
       {activePage === 'crm' && (
         <CrmPage
+          key={`${user?.id}:${companyContext?.mode}:${companyContext?.selectedCompanyId}`}
           managerDay={canOpenManagerHome(user, companyContext, canAccess)}
           API={API}
           C={C}

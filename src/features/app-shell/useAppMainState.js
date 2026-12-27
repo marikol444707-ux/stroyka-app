@@ -1,6 +1,6 @@
 import { useCrmQueue } from '../crm/useCrmQueue';
 import { useEstimateSelection } from '../estimates/useEstimateSelection';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { EMPTY_ESTIMATE_CHANGE } from '../../utils/estimateChangeUtils';
 import { emptyStaffForm } from '../../utils/staffUtils';
 import {
@@ -321,6 +321,17 @@ export function useAppMainState(companyContextKey = '') {
   const [companyReqForm, setCompanyReqForm] = useState(createCompanyRequisitesForm);
   const [profileData, setProfileData] = useState(createProfileForm);
   const [newLead, setNewLead] = useState(createLeadForm);
+  const leadContext = useRef(companyContextKey);
+  useLayoutEffect(() => {
+    if (leadContext.current === companyContextKey) return;
+    leadContext.current = companyContextKey;
+    setNewLead(createLeadForm());
+    // Other pages share these two fields and own their own editor lifecycle.
+    if (activePage === 'crm') {
+      setEditingItem(null);
+      setShowForm(false);
+    }
+  }, [activePage, companyContextKey]);
   const [newTbEntry, setNewTbEntry] = useState(createTbEntryForm);
   const [newParticipant, setNewParticipant] = useState('');
 

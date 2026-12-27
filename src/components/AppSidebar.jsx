@@ -14,6 +14,7 @@ export default function AppSidebar({
   C,
   user,
   companyContext,
+  crmLeads,
   roleLabels,
   roleColor,
   menuItems,
@@ -33,7 +34,9 @@ export default function AppSidebar({
   const items = Array.isArray(menuItems) ? menuItems : [];
   const crmDueTodayCount = useCrmDueTodayCount({
     API,
-    enabled: items.some(item => item.id === 'crm'),
+    enabled: !companyContext?.loading && !companyContext?.error && items.some(item => item.id === 'crm'),
+    scope: `${currentUserId}:${currentRole}:${companyContext?.mode}:${companyContext?.selectedCompanyId}`,
+    leads: crmLeads,
   });
   const setSidebarOpen = typeof setSidebarVisible === 'function' ? setSidebarVisible : () => {};
   const openPage = typeof navigateTo === 'function' ? navigateTo : () => {};
