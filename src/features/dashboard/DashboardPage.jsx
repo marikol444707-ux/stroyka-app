@@ -18,6 +18,7 @@ import {
   DashboardProductionSummaryPanel,
   DashboardSupplyPanel,
 } from '../../app/lazyComponents';
+import AccountantDay from './AccountantDay';
 import { isOpenAiStatus } from '../../utils/statusMetaUtils';
 import {useLatestDirectorDailyBrief} from './useLatestDirectorDailyBrief';
 import {useDirectorSummary} from './useDirectorSummary';
@@ -389,11 +390,14 @@ export default function DashboardPage({
   const isAccountantWorkRole = hasConfirmedWorkContext && companyContext?.mode === 'company'
     && Number.isSafeInteger(accountantCompanyId) && accountantCompanyId > 0
     && Number(companyContext?.selectedCompany?.companyId) === accountantCompanyId
+    && subscriptionCompany?.active !== false && subscriptionCompany?.companyActive !== false
     && currentUserRole === 'бухгалтер' && subscriptionRole === 'бухгалтер';
   const canOpenAccountantWork = isAccountantWorkRole && typeof actions.canAccess === 'function'
     && actions.canAccess('accounting') && typeof setAccountingTab === 'function';
   const canOpenAccountantSupply = isAccountantWorkRole && typeof actions.canAccess === 'function'
     && actions.canAccess('supply') && typeof setSupplyTab === 'function';
+  const accountantDay = canOpenAccountantWork || canOpenAccountantSupply;
+  const useDayLayout = emerald || accountantDay;
   const openWorkAccountingTab = tab => {
     if (!actions.canAccess('accounting')) return;
     safeNavigateTo('accounting');
@@ -592,9 +596,9 @@ export default function DashboardPage({
   );
 
   return (
-    <div className={emerald ? 'director-day' : undefined} data-tone={emerald ? (darkMode ? 'dark' : 'light') : undefined}
-      style={emerald ? undefined : {minHeight:'100%',padding:isMobile?'0 16px 16px':'28px',background:'radial-gradient(circle at 15% 0%,rgba(249,115,22,.15),transparent 32%),linear-gradient(135deg,#0b1120 0%,#111827 100%)',color:'#f8fafc'}}>
-      <DashboardTopBar {...topBarProps} emerald={emerald} dayTitle={deputy ? 'Кабинет заместителя' : undefined}/>
+    <div className={useDayLayout ? 'director-day' : undefined} data-tone={useDayLayout ? (darkMode ? 'dark' : 'light') : undefined}
+      style={useDayLayout ? undefined : {minHeight:'100%',padding:isMobile?'0 16px 16px':'28px',background:'radial-gradient(circle at 15% 0%,rgba(249,115,22,.15),transparent 32%),linear-gradient(135deg,#0b1120 0%,#111827 100%)',color:'#f8fafc'}}>
+      <DashboardTopBar {...topBarProps} emerald={useDayLayout} dayTitle={deputy ? 'Кабинет заместителя' : accountantDay ? 'Бухгалтерия' : undefined}/>
       <SubscriptionExpiryNotice
         company={subscriptionCompany}
         role={subscriptionRole}
@@ -616,6 +620,15 @@ export default function DashboardPage({
           {shortcuts}
           {projectList}
         </>
+      ) : accountantDay ? (
+        <AccountantDay isMobile={isMobile} accounting={canOpenAccountantWork && openWorkAccountingTab}
+          supply={canOpenAccountantSupply && openWorkSupplyTab}>
+          {workInbox}
+          {React.cloneElement(warnings, {
+            emerald:true,
+            risks:risks.filter(r => r.action ? canOpenAccountantWork : r.page && actions.canAccess(r.page)),
+          })}
+        </AccountantDay>
       ) : workInbox}
       {canOpenEstimateRegister && (
         <nav aria-label="Рабочие разделы сметчика" style={{display:'flex',gap:8,margin:'0 0 16px'}}>
@@ -659,27 +672,8 @@ export default function DashboardPage({
           <button type="button" style={workShortcutStyle} onClick={()=>openWorkSupplyTab('deliveries')}>Поставки по заявкам</button>
         </nav>
       )}
-      {(canOpenAccountantWork || canOpenAccountantSupply) && (
-        <nav aria-label="Рабочие разделы бухгалтера" style={{display:'grid',gridTemplateColumns:isMobile?'repeat(2,minmax(0,1fr))':'repeat(3,minmax(0,1fr))',gap:8,margin:'0 0 16px'}}>
-          {canOpenAccountantWork && [
-            ['Входящие документы','incoming'],
-            ['Документы поставщиков','supplierDocs'],
-            ['Платежи','payments'],
-            ['Касса','cash'],
-            ['Расчёты с исполнителями','performerClosing'],
-            ['Зарплата','salary'],
-            ['Авансовые отчёты','expenses'],
-            ['Сводка и сверки','summary'],
-          ].map(([label,tab])=>(
-            <button key={tab} type="button" style={workShortcutStyle} onClick={()=>openWorkAccountingTab(tab)}>{label}</button>
-          ))}
-          {canOpenAccountantSupply && (
-            <button type="button" style={workShortcutStyle} onClick={()=>openWorkSupplyTab('invoices')}>Счета поставщиков</button>
-          )}
-        </nav>
-      )}
-      {!unifiedDirectorSummary && projectStats}
-      {canSeeFinanceSummary && summaryPanel}
+      {!unifiedDirectorSummary && (!accountantDay || canOpenAccountantWork) && projectStats}
+      {canSeeFinanceSummary && (!accountantDay || canOpenAccountantWork) && summaryPanel}
       {!emerald && shortcuts}
       {canOpenSiteSupply && (
         <nav aria-label="Снабжение по объектам" style={{display:'flex',flexWrap:'wrap',gap:8,margin:'0 0 16px'}}>
@@ -690,19 +684,19 @@ export default function DashboardPage({
       <PlacementPortal API={API} user={user} companyContext={companyContext}
         requests={supplyRequestsList} openKp={actions.openRequestKpModal}/>
       <PilotOffer API={API} user={user} companyContext={companyContext}/>
-      <div className={emerald ? "day-secondary" : undefined} style={emerald ? undefined : {display:"contents"}}>
+      <div className={useDayLayout ? "day-secondary" : undefined} style={useDayLayout ? undefined : {display:"contents"}}>
       {showDashboardExtra&&<DashboardDirectorAiPanel API={API} sabyCompanyId={sabyCompanyId} projects={projectsList} isLeadership={isLeadershipUser} latestDailyBriefState={latestDailyBriefState} directorSkillCards={directorSkillCards} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} canUseDirectorAgent={canUseDirectorAgent} directorAgentLoading={directorAgentLoading} askDirectorAgent={safeAskDirectorAgent} directorAgentQuestion={directorAgentQuestion} setDirectorAgentQuestion={safeSetDirectorAgentQuestion} isMobile={isMobile} directorAgentAnswer={directorAgentAnswer} directorAgentError={directorAgentError} directorAgentSteps={directorAgentSteps}/>}
-      {showSupplyDashboard&&<DashboardSupplyPanel showSupplyDashboard={showSupplyDashboard} user={user} openSupplyDashboard={openSupplyDashboard} supplyPendingRequests={supplyPendingRequests} supplyOffersToReview={supplyOffersToReview} supplyInvoicesToPay={supplyInvoicesToPay} supplyInvoiceDebt={supplyInvoiceDebt}/>}
-      <div style={{display:'grid',gridTemplateColumns:isMobile || emerald?'minmax(0,1fr)':'1.3fr 0.7fr',gap:isMobile?'10px':'16px'}}>
-        {!emerald && projectList}
+      {showSupplyDashboard&&(!accountantDay || canOpenAccountantSupply)&&<DashboardSupplyPanel showSupplyDashboard={showSupplyDashboard} user={user} openSupplyDashboard={openSupplyDashboard} supplyPendingRequests={supplyPendingRequests} supplyOffersToReview={supplyOffersToReview} supplyInvoicesToPay={supplyInvoicesToPay} supplyInvoiceDebt={supplyInvoiceDebt}/>}
+      <div style={{display:'grid',gridTemplateColumns:isMobile || useDayLayout?'minmax(0,1fr)':'1.3fr 0.7fr',gap:isMobile?'10px':'16px'}}>
+        {!emerald && (!accountantDay || actions.canAccess('projects')) && projectList}
         <div style={{display:'flex',flexDirection:'column',gap:isMobile?'10px':'16px',minWidth:0}}>
-          {!emerald && warnings}
+          {!useDayLayout && warnings}
           {!showDashboardExtra&&isMobile&&(
             <button type="button" onClick={()=>safeSetMobileExpandedRenderLists(prev=>({...prev,[dashboardExtraKey]:true}))} style={{...btnO,width:'100%',justifyContent:'center',padding:'12px 14px'}}>
               Показать ещё
             </button>
           )}
-          {showDashboardExtra&&<DashboardProductionSummaryPanel workJournal={workJournalList} workDocDate={getWorkDocDate} normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} user={user} showMoney={subscriptionRole !== 'главный_инженер'} showPreview={previewDocument} buildDailyObjectReportContent={buildDailyObjectReport} setActivePage={safeSetActivePage} setAccountingTab={safeSetAccountingTab}/>}
+          {showDashboardExtra&&(!accountantDay || canOpenAccountantWork)&&<DashboardProductionSummaryPanel workJournal={workJournalList} workDocDate={getWorkDocDate} normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} user={user} showMoney={subscriptionRole !== 'главный_инженер'} showPreview={previewDocument} buildDailyObjectReportContent={buildDailyObjectReport} setActivePage={safeSetActivePage} setAccountingTab={safeSetAccountingTab}/>}
           {showDashboardExtra&&<DashboardActivityPanel auditLog={auditLogList}/>}
         </div>
       </div>
