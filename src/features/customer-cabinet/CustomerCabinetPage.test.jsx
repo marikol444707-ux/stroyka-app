@@ -297,10 +297,40 @@ test('переход по уведомлению показывает замеч
   const notice = screen.getByRole('button',{name:/Проверить откос/});
   expect(section.queryByText('Проверить откос')).toBeNull();
   fireEvent.click(notice);
+  const selected = section.getByRole('group',{name:'Замечание из уведомления'});
+  expect(selected).toHaveTextContent('Проверить откос');
   expect(section.getByText('Проверить откос')).toBeVisible();
+  expect(selected.nextElementSibling).toBe(section.getByPlaceholderText('Опишите замечание...'));
+  expect(section.getAllByText(/^Архив /)).toHaveLength(10);
   expect(screen.queryByText(/Замечание другого автора/)).toBeNull();
   fireEvent.click(section.getByRole('button',{name:'К уведомлению'}));
   expect(notice).toHaveFocus();
   expect(section.queryByText('Проверить откос')).toBeNull();
   expect(global.fetch).toHaveBeenCalledTimes(calls);
+});
+
+test('выбор замечания с одинаковым текстом следует за ID и сбрасывается при смене списка', () => {
+  useProgressData.mockReturnValue({loading:false,estimates:[],journal:[]});
+  const user = {...props.user,role:'заказчик'};
+  const row = {companyId:2,projectId:3,createdByUserId:user.id,responsible:'',status:'На проверке',violation:'Проверить шов'};
+  const first = {...row,id:21,deadline:'2027-01-02'};
+  const second = {...row,id:20,deadline:'2027-01-03'};
+  const {computeNotifications} = createProjectDashboardRuntime({user});
+  const page = rows => <CustomerCabinetPage {...props} user={user} prescriptionsList={rows}
+    computeNotifications={computeNotifications}/>;
+  const {rerender} = render(page([first,second]));
+  const section = within(document.getElementById('customer-remarks'));
+  const buttons = screen.getAllByRole('button',{name:/Проверить шов/});
+  fireEvent.click(buttons[1]);
+  expect(section.getByRole('group',{name:'Замечание из уведомления'})).toHaveTextContent(second.deadline);
+  expect(section.getAllByText('Проверить шов')).toHaveLength(2);
+  fireEvent.click(section.getByRole('button',{name:'К уведомлению'}));
+  expect(buttons[1]).toHaveFocus();
+  expect(section.queryByRole('group',{name:'Замечание из уведомления'})).toBeNull();
+  expect(section.getAllByText(/На проверке · до/)[0]).toHaveTextContent(first.deadline);
+  fireEvent.click(buttons[0]);
+  rerender(page([second]));
+  expect(section.queryByRole('group',{name:'Замечание из уведомления'})).toBeNull();
+  expect(section.queryByRole('button',{name:'К уведомлению'})).toBeNull();
+  expect(section.getByText(/На проверке · до/)).toHaveTextContent(second.deadline);
 });
