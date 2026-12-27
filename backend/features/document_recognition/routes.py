@@ -190,8 +190,8 @@ def _extract_contract_subject(text):
 
 def _extract_counterparty(text):
     patterns = [
-        r"(?:исполнитель|подрядчик|поставщик|контрагент)\s*[:\-]\s*([^\n]{3,180})",
-        r"(?:заказчик|покупатель)\s*[:\-]\s*([^\n]{3,180})",
+        r"(?:исполнитель|подрядчик|поставщик|контрагент)[ \t]*[:\-][ \t]*([^\n]{3,180})",
+        r"(?:заказчик|покупатель)[ \t]*[:\-][ \t]*([^\n]{3,180})",
         r"((?:ООО|АО|ПАО|ЗАО)\s+[\"«][^\"»\n]{2,140}[\"»])",
         r"((?:ООО|АО|ПАО|ЗАО|ИП)\s+[А-ЯЁA-Z][^,\n;]{2,160})",
     ]
@@ -216,6 +216,11 @@ def _heuristic_extract(text):
     if supplier:
         # Keep the supplier's name and requisites from the same party block.
         party = re.split(r"(?im)^[ \t]*(?:заказчик|покупатель)[ \t]*[:\-]", raw[supplier.start():], maxsplit=1)[0]
+        header = raw[:supplier.start()]
+        if not re.search(r"(?im)^[ \t]*(?:заказчик|покупатель)[ \t]*[:\-]", header):
+            payment = re.search(r"(?im)^[ \t]*(?:банк получателя|получатель|бик|р/с)\b", header)
+            if payment:
+                party += "\n" + header[payment.start():]
     requisites = parse_requisites(party)
     fields["counterpartyName"] = (_extract_counterparty(party) if supplier else "") or requisites.get("counterpartyName") or _extract_counterparty(party)
     fields["inn"] = requisites.get("inn") or _digits(_first_match(r"\bИНН\b[^\d]{0,20}(\d{10,12})", party))[:12]
@@ -363,11 +368,17 @@ def _build_project_document(fields, file_url, current_fields):
         notes = _append_note(notes, "Предмет договора: " + fields["contractSubject"])
     if fields.get("notes"):
         notes = _append_note(notes, fields["notes"])
+    counterparty = current_fields.get("counterparty")
+    customer_contract = current_fields.get("side") == "customer" and fields.get("docType") in (
+        "Договор", "Доп.соглашение", "Приложение", "Акт КС-2", "Акт КС-3", "Акт",
+    )
+    if current_fields.get("counterpartyDefault") is True and not customer_contract:
+        counterparty = fields.get("counterpartyName") or counterparty
     patch = {
         "docType": current_fields.get("docType") or fields.get("docType") or "Другое",
         "number": current_fields.get("number") or fields.get("number") or "",
         "docDate": current_fields.get("docDate") or fields.get("docDate") or "",
-        "counterparty": fields.get("counterpartyName") or current_fields.get("counterparty") or "",
+        "counterparty": counterparty or fields.get("counterpartyName") or "",
         "amount": current_fields.get("amount") or fields.get("amount") or "",
         "notes": notes,
     }

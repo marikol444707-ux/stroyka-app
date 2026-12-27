@@ -521,7 +521,7 @@ export default function ProjectDocumentsRegistryPanel({
             {newProjectDoc.scanUrl && <a href={fileSrc(newProjectDoc.scanUrl)} target="_blank" rel="noreferrer" style={{fontSize: '12px', color: C.accent}}>посмотреть</a>}
           </div>
           <DocumentRecognitionPanel
-            key={[companyId, projectId, newProjectDoc.revisesDocumentId].join(':')}
+            key={[companyId, projectId, newProjectDoc.revisesDocumentId, newProjectDoc.side].join(':')}
             API={API}
             C={C}
             card={card}
@@ -536,7 +536,7 @@ export default function ProjectDocumentsRegistryPanel({
             context="project-contract-documents"
             entityType="project_document"
             currentFields={customerDefault && newProjectDoc.counterparty === projectCustomerName
-              ? {...newProjectDoc, counterparty:''} : newProjectDoc}
+              ? {...newProjectDoc, counterpartyDefault:true} : newProjectDoc}
             onApplyProjectDocument={patch => setNewProjectDoc(prev => {
               const next = {...prev};
               Object.entries(patch || {}).forEach(([key, value]) => {
