@@ -24,7 +24,7 @@
 .cabinet-notice span:nth-child(2) {
   flex: 1;
   min-width: 0;
-  color: var(--c-text-sec);
+  color: var(--c-text-muted);
   line-height: 1.45;
 }
 .cabinet-notice strong {

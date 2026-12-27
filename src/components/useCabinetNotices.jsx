@@ -33,9 +33,11 @@ export function useCabinetNotices(items, destinations, openSection) {
     </section>
   );
 
+  const activeTarget = origin && visible[origin.index]
+    && keyFor(visible[origin.index], origin.index) === origin.key ? origin.target : null;
+
   function backToNotice(target) {
-    if (origin?.target !== target || !visible[origin.index]
-        || keyFor(visible[origin.index], origin.index) !== origin.key) return null;
+    if (activeTarget !== target) return null;
     return (
       <button className="cabinet-notice-back" type="button" onClick={() => {
         openSection(prefix + origin.index);
@@ -45,5 +47,5 @@ export function useCabinetNotices(items, destinations, openSection) {
       </button>
     );
   }
-  return {list, backToNotice};
+  return {list, backToNotice, activeTarget};
 }

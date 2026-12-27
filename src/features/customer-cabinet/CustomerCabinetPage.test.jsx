@@ -278,3 +278,26 @@ test('из уведомления заказчика можно открыть �
   rerender(page({extraWorks:{...ready,status:'error'},hiddenActs:{...ready,scope:'1:4:3:'}}));
   expect(screen.queryByRole('region',{name:'Уведомления по объекту'})).toBeNull();
 });
+
+test('переход по уведомлению показывает замечание за пределами первых десяти строк', () => {
+  useProgressData.mockReturnValue({loading:false,estimates:[],journal:[]});
+  const user = {...props.user,role:'заказчик'};
+  const row = {companyId:2,projectId:3,createdByUserId:user.id,responsible:user.name};
+  const prescriptionsList = [
+    ...Array.from({length:10}, (_,i) => ({...row,id:i+1,status:'Закрыто',violation:'Архив ' + i})),
+    {...row,id:11,status:'На проверке',violation:'Проверить откос'},
+    {...row,id:12,createdByUserId:8,status:'Открыто',violation:'Замечание другого автора'},
+  ];
+  const {computeNotifications} = createProjectDashboardRuntime({user,prescriptionsList});
+  render(<CustomerCabinetPage {...props} user={user} prescriptionsList={prescriptionsList}
+    computeNotifications={computeNotifications}/>);
+  const section = within(document.getElementById('customer-remarks'));
+  const notice = screen.getByRole('button',{name:/Проверить откос/});
+  expect(section.queryByText('Проверить откос')).toBeNull();
+  fireEvent.click(notice);
+  expect(section.getByText('Проверить откос')).toBeVisible();
+  expect(screen.queryByText(/Замечание другого автора/)).toBeNull();
+  fireEvent.click(section.getByRole('button',{name:'К уведомлению'}));
+  expect(notice).toHaveFocus();
+  expect(section.queryByText('Проверить откос')).toBeNull();
+});

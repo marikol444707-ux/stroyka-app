@@ -132,13 +132,16 @@ export default function CustomerCabinetPage(props) {
     refresh: refreshData,
   });
 
+  const ownRemarks = (prescriptionsList || []).filter(row => customerRemark(row, myProject, user));
   const notices = useCabinetNotices(myProject ? computeNotifications({
     project: myProject,
     unexpectedWorksList: pending,
-    prescriptionsList: (prescriptionsList || []).filter(row => customerRemark(row, myProject, user)),
+    prescriptionsList: ownRemarks,
     hiddenActs: recordLoadIssue(customerRecordsLoadState, 'hiddenActs', myProject, user)
       ? [] : (hiddenActs || []).filter(row => customerProjectRecord(row, myProject)),
   }) : [], { unx: 'customer-approvals', aosr: 'customer-acts', prescription: 'customer-remarks' }, openWorkSection);
+  // A notification may reference a remark beyond the ten most recent rows.
+  const visibleRemarks = notices.activeTarget === 'customer-remarks' ? ownRemarks : ownRemarks.slice(0, 10);
 
   return (
     <div className="safe-page customer-cabinet cabinet-field-focus" style={{ minHeight: '100vh', backgroundColor: C.bg, '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
@@ -675,10 +678,7 @@ export default function CustomerCabinetPage(props) {
                 Отправить
               </SubmitButton>
               <div style={{ marginTop: '12px' }}>
-                {(prescriptionsList || [])
-                  .filter((prescription) => customerRemark(prescription, myProject, user))
-                  .slice(0, 10)
-                  .map((prescription) => (
+                {visibleRemarks.map((prescription) => (
                     <div
                       key={prescription.id}
                       style={{
