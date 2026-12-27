@@ -275,60 +275,7 @@ export const buildExecPackageDocContent = (project = {}, context = {}) => {
   return html;
 };
 
-export const buildVATBookDocContent = (periodFrom, periodTo, context = {}) => {
-  const {
-    companyRequisites = {},
-    companyName = '',
-    supplierInvoices = [],
-    interimActs = [],
-  } = context;
-  const req = companyRequisites || {};
-  const orgName = companyTitle(req,companyName);
-  const inRange = (date) => !date ? false : (!periodFrom || date >= periodFrom) && (!periodTo || date <= periodTo);
-  const purchases = supplierInvoices.filter((invoice) => (
-    (invoice.status === 'Оплачен' || invoice.status === 'Утверждён') && inRange(invoice.invoiceDate)
-  ));
-  const sales = interimActs.filter((act) => inRange(act.periodEnd || act.periodStart));
-  const totalPurchase = purchases.reduce((sum, invoice) => sum + Number(invoice.amount || 0), 0);
-  const totalPurchaseVAT = purchases.reduce((sum, invoice) => sum + Number(invoice.vatAmount || 0), 0);
-  const totalSales = sales.reduce((sum, act) => sum + Number(act.totalAmount || 0), 0);
-  const estVATSales = Math.round(totalSales / 120 * 20);
-  let html = '<style>.vat-tbl{border-collapse:collapse;width:100%;font-size:11px;margin:8px 0}.vat-tbl th,.vat-tbl td{border:1px solid #333;padding:5px 6px}.vat-tbl th{background:#f3f4f6}</style>';
-  html += '<h2 style="text-align:center;margin:6px 0">КНИГА ПОКУПОК И ПРОДАЖ (НДС)</h2>';
-  html += '<p style="text-align:center;font-size:11px;color:#444">Налогоплательщик: <b>' + orgName + '</b> · ИНН: ' + (req.inn || '____________') + '</p>';
-  html += '<p style="text-align:center;font-size:11px;color:#444">Период: ' + (periodFrom || '__.__.____') + ' — ' + (periodTo || '__.__.____') + '</p>';
-  html += '<h3 style="margin-top:14px;font-size:13px">Книга покупок (входящие счета от поставщиков)</h3>';
-  if (purchases.length === 0) {
-    html += '<p style="font-size:11px;color:#888">За период покупок нет</p>';
-  } else {
-    html += '<table class="vat-tbl"><tr><th>№</th><th>Дата</th><th>Поставщик</th><th>№ счёта</th><th>Сумма с НДС</th><th>В т.ч. НДС</th><th>Статус</th></tr>';
-    purchases.forEach((purchase, index) => {
-      html += '<tr><td>' + (index + 1) + '</td><td>' + (purchase.invoiceDate || '') + '</td><td>' + (purchase.supplierName || '') + '</td><td>' + (purchase.invoiceNumber || '') + '</td><td style="text-align:right">' + Math.round(Number(purchase.amount || 0)).toLocaleString('ru-RU') + '</td><td style="text-align:right">' + Math.round(Number(purchase.vatAmount || 0)).toLocaleString('ru-RU') + '</td><td>' + purchase.status + '</td></tr>';
-    });
-    html += '<tr style="background:#fef3c7"><td colspan="4"><b>ИТОГО покупки:</b></td><td style="text-align:right"><b>' + formatRub(totalPurchase) + '</b></td><td style="text-align:right"><b>' + formatRub(totalPurchaseVAT) + '</b></td><td></td></tr>';
-    html += '</table>';
-  }
-  html += '<h3 style="margin-top:14px;font-size:13px">Книга продаж (выставленные акты выполненных работ)</h3>';
-  if (sales.length === 0) {
-    html += '<p style="font-size:11px;color:#888">За период продаж нет</p>';
-  } else {
-    html += '<table class="vat-tbl"><tr><th>№</th><th>Период</th><th>Объект</th><th>Контрагент</th><th>Сумма</th><th>НДС (20%)</th></tr>';
-    sales.forEach((sale, index) => {
-      const vat = Math.round(Number(sale.totalAmount || 0) / 120 * 20);
-      html += '<tr><td>' + (index + 1) + '</td><td>' + ((sale.periodStart || '') + ' — ' + (sale.periodEnd || '')) + '</td><td>' + (sale.project || '') + '</td><td>' + (sale.masterName || '') + '</td><td style="text-align:right">' + Math.round(Number(sale.totalAmount || 0)).toLocaleString('ru-RU') + '</td><td style="text-align:right">' + vat.toLocaleString('ru-RU') + '</td></tr>';
-    });
-    html += '<tr style="background:#d1fae5"><td colspan="4"><b>ИТОГО продажи:</b></td><td style="text-align:right"><b>' + formatRub(totalSales) + '</b></td><td style="text-align:right"><b>' + formatRub(estVATSales) + '</b></td></tr>';
-    html += '</table>';
-  }
-  html += '<div style="margin-top:20px;padding:14px;background:#f3f4f6;border-radius:8px;font-size:12px">';
-  html += '<b>Итог по НДС за период:</b><br/>';
-  html += 'НДС к вычету (покупки): <b>' + formatRub(totalPurchaseVAT) + '</b><br/>';
-  html += 'НДС к начислению (продажи): <b>' + formatRub(estVATSales) + '</b><br/>';
-  html += '<b style="color:' + (estVATSales - totalPurchaseVAT > 0 ? '#dc2626' : '#059669') + '">НДС к уплате в бюджет: ' +formatRub((estVATSales - totalPurchaseVAT)) + '</b>';
-  html += '</div>';
-  html += '<p style="margin-top:14px;font-size:10px;color:#666;text-align:center">Расчёт ориентировочный. Финальные суммы определяются по налоговой декларации (ст.169-172 НК РФ). Для ОСН.</p>';
-  return html;
-};
+export { buildVATBookDocContent } from './vatBook';
 
 export const buildSupervisorMonthlyReportDocContent = (projectOrName, periodFrom, periodTo, context = {}) => {
   const {

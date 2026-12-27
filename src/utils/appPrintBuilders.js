@@ -86,7 +86,9 @@ export const createAppPrintBuilders = ({
     materialNormControlSummaryForProject,
     printDocContext: printDocContext(),
   }),
-  buildVATBookContent: (periodFrom, periodTo) => buildVATBookDocContent(periodFrom, periodTo, printDocContext()),
+  buildVATBookContent: (from, to, sources) => buildVATBookDocContent(from, to, {
+    ...sources, companyRequisites:printDocContext().companyRequisites,
+  }),
   buildSupplementaryAgreementContent: (unx, project) => buildSupplementaryAgreementDocContent(unx, project, printDocContext()),
   buildExecPackageContent: (project) => buildExecPackageDocContent(project, printDocContext()),
   buildM29Content: (project, periodFrom, periodTo) => buildM29ReportContent({

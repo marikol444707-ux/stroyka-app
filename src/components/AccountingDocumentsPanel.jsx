@@ -1,3 +1,4 @@
+import VatBookPanel from './VatBookPanel';
 import { promptAction } from '../utils/actionDialogs';
 import React, { useState } from 'react';
 import {statementToday} from '../utils/print/signedStatements';
@@ -13,7 +14,7 @@ import { actLabel, isDailyReport } from '../utils/actSettlement';
 
 const DOC_GROUPS = [
   ['Объект и приёмка', [['Паспорт','Паспорт объекта'],['КС-2','Выполненные работы'],['КС-3','Стоимость работ'],['КС-11','Приёмка объекта'],['КС-14','Приёмочная комиссия']]],
-  ['Материалы и учёт', [['М-29','Расход материалов'],['М-2','Доверенность'],['М-8','Лимитно-заборная карта'],['📦 Потребность','Потребность в материалах'],['📋 НДС','Книга НДС']]],
+  ['Материалы и учёт', [['М-29','Расход материалов'],['М-2','Доверенность'],['М-8','Лимитно-заборная карта'],['📦 Потребность','Потребность в материалах']]],
   ['Исполнительные документы', [['ЖПР','Журнал производства работ'],['АОСК','Ответственные конструкции'],['ИГД','Исполнительная геодезия'],['📦 Пакет','Комплект исполнительной документации']]],
   ['Журналы работ', [['🔥 Свар','Сварочные работы'],['🧱 Бет','Бетонные работы'],['⚙️ Монт','Монтаж'],['🛡 АКЗ','Антикоррозионная защита'],['❄️ Изол','Изоляция'],['⛓ Свай','Свайные работы']]],
 ];
@@ -50,7 +51,7 @@ export default function AccountingDocumentsPanel({
   buildKS14Content,
   buildIGDContent,
   buildExecPackageContent,
-  buildVATBookContent,
+  vatCompanyId, vatScope, buildVATBookContent,
   suppliers,
   staff = [],
   buildM2Content,
@@ -109,11 +110,6 @@ export default function AccountingDocumentsPanel({
     if (doc === 'КС-14') showPreview(buildKS14Content(project), 'КС-14 — ' + project.name);
     if (doc === 'ИГД') showPreview(buildIGDContent(project.name), 'ИГД — ' + project.name);
     if (doc === '📦 Пакет') showPreview(buildExecPackageContent(project), 'Пакет исполнительной — ' + project.name);
-    if (doc === '📋 НДС') {
-      const today = new Date();
-      const qStart = new Date(today.getFullYear(), Math.floor(today.getMonth() / 3) * 3, 1);
-      showPreview(buildVATBookContent(qStart.toISOString().split('T')[0], today.toISOString().split('T')[0]), 'Книга НДС — текущий квартал');
-    }
     if (doc === 'М-2') {
       const ownerId=Number(project.companyId);
       const active = rows => (rows || []).filter(row => ownerId>0 && Number(row.companyId ?? row.company_id)===ownerId &&
@@ -383,6 +379,8 @@ export default function AccountingDocumentsPanel({
 
   return (
     <div>
+      {vatCompanyId>0 && <VatBookPanel key={vatScope} companyId={vatCompanyId} card={card} button={btnB}
+        build={buildVATBookContent} showPreview={showPreview}/>}
       <label style={{display:'grid',gap:6,marginBottom:12}}>Объект для документов
         <select value={accountingDocProject||''} onChange={event=>setAccountingDocProject(event.target.value)}
           style={{padding:10,borderRadius:8,maxWidth:'100%'}}>

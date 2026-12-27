@@ -448,6 +448,9 @@ export default function AccountingPage(props) {
           buildKS14Content={buildKS14Content}
           buildIGDContent={buildIGDContent}
           buildExecPackageContent={buildExecPackageContent}
+          vatCompanyId={companyContext.mode==='company' && ['директор','бухгалтер'].includes(accountingRole)
+            && Number(companyContext.selectedCompany?.id ?? companyId)===companyId ? companyId : null}
+          vatScope={scope}
           buildVATBookContent={buildVATBookContent}
           suppliers={suppliers}
           buildM2Content={buildM2Content}
