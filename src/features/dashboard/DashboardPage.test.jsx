@@ -347,6 +347,48 @@ test('estimator shortcuts follow the current company role and existing page perm
   }
 });
 
+test.each(['снабженец','кладовщик'])('рабочая смена %s не смешивает счётчики и не выполняет операции', role => {
+  const companyContext={mode:'company',selectedCompanyId:12,selectedCompany:{companyId:12,role}};
+  const user={role,companyId:12,id:4};
+  let pages=['warehouse','supply'];
+  const actions={canAccess:p=>pages.includes(p),setWarehouseTab:jest.fn(),setSupplyTab:jest.fn(),
+    navigateTo:jest.fn(),setShowSupplyForm:jest.fn(),setShowForm:jest.fn()};
+  const supplyRequests=[{companyId:12,status:'Утверждена'},{companyId:55,status:'Утверждена'},{status:'Утверждена'}];
+  const view=(requests=supplyRequests,changes={})=><DashboardPage ui={{C:{},isMobile:true}}
+    data={{user,companyContext:{...companyContext,...changes},initialDataLoaded:true,supplyRequests:requests,
+      supplierOffers:[{company_id:12,status:'Получено'},{companyId:55,status:'Получено'}],
+      supplierInvoices:[{companyId:12,status:'Частично оплачен',amount:654321},{companyId:55,status:'Утверждён'}]}}
+    actions={actions}/>;
+  const {container,rerender}=render(view());
+  const buyer=role==='снабженец';
+  const title=buyer?'Заявки и поставки':'Движение за смену';
+  const section=within(screen.getByRole('region',{name:title}));
+  expect(container.textContent).not.toMatch(/654321|Оплата и история|Утвердить счёт|₽/);
+  const buttons=section.getAllByRole('button');
+  expect(buttons).toHaveLength(buyer?4:8);
+  expect(section.getByText(buyer?'В работе: 1 · Получено КП: 1':'Утверждённые заявки · 1')).toBeInTheDocument();
+  if (buyer) expect(section.getByText('Не закрыто: 1')).toBeInTheDocument();
+  else expect(section.queryByText(/КП|Счета/)).toBeNull();
+  buttons.forEach(button=>fireEvent.click(button));
+  expect(actions.setWarehouseTab.mock.calls.flat()).toEqual(buyer?[]:['invoices','main','move','tools','inventory','warehouses']);
+  expect(actions.setSupplyTab.mock.calls.flat()).toEqual(buyer?['all','catalog','deliveries','invoices']:['approved','deliveries']);
+  expect(actions.setShowSupplyForm.mock.calls.flat()).not.toContain(true);
+  for (const source of [[],[{companyId:66,status:'Утверждена'}],[{status:'Утверждена'}]]) {
+    rerender(view(source));
+    expect(container.textContent).not.toMatch(/В работе:|Утверждённые заявки ·/);
+  }
+  pages=[];
+  buttons.forEach(button=>fireEvent.click(button));
+  expect(actions.navigateTo).toHaveBeenCalledTimes(buttons.length);
+  pages=['supply','warehouse'];
+  for (const change of [{loading:true},{mode:'all_companies'},{selectedCompanyId:13},
+    {selectedCompany:{companyId:12,role,active:false}}]) {
+    rerender(view(supplyRequests,change));
+    expect(screen.queryByRole('region',{name:title})).toBeNull();
+    expect(screen.queryByRole('navigation',{name:/Рабочие разделы (снабженца|кладовщика)/})).toBeNull();
+  }
+});
+
 test.each([false,true])('supply specialist has existing workspaces on the first screen (mobile: %s)', isMobile => {
   mockSupplyPanel.mockClear();
   const actions = {navigateTo:jest.fn(), setSupplyTab:jest.fn(), setShowSupplyForm:jest.fn(),
