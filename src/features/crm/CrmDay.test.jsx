@@ -75,11 +75,11 @@ test('возвращает из возможных заказов к очере�
   }
 });
 
-test('открывает форму новой заявки из возможных заказов, не отправляя данные', () => {
+test.each([true,false])('открывает новую заявку из возможных заказов без отправки, showForm=%s', showForm => {
   const previous = global.fetch;
   global.fetch = jest.fn(async () => ({ok:true,json:async()=>({allowed:false})}));
   try {
-    const p = props();
+    const p = props({showForm, newLead:{name:'Демо'}, editingItem: showForm ? leads[0] : null});
     render(<AppSecondaryPages {...p}/>);
     fireEvent.click(button('Возможные заказы'));
     fireEvent.click(button('Новая заявка'));

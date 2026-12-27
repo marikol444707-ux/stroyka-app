@@ -152,7 +152,7 @@ export default function CrmPage({
 
   const startNew = () => {
     detailRequest.current += 1;
-    setShowForm(!showForm);
+    setShowForm(managerDay || !showForm);
     setEditingItem(null);
     setNewLead(EMPTY_LEAD);
     setDetails({ documents: [], tasks: [], stageHistory: [] });
