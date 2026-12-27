@@ -175,19 +175,23 @@ export default function AccountProfileModal({
   );
 }
 
-export function AccountAccessButton({ API, user, onDeleted, C, btnG, label = 'Аккаунт' }) {
+export function AccountAccessButton({ API, user, onDeleted, C, btnG, label = 'Аккаунт', restoreFocusOnClose = false }) {
+  const trigger = React.useRef(null);
   const [open, setOpen] = useState(false);
   if (!user) return null;
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} style={{ ...(btnG || {}), fontSize: '12px' }}>
+      <button ref={trigger} type="button" onClick={() => setOpen(true)} style={{ ...(btnG || {}), fontSize: '12px' }}>
         {label}
       </button>
       <AccountProfileModal
         API={API}
         user={user}
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setOpen(false);
+          if (restoreFocusOnClose) trigger.current?.focus();
+        }}
         onDeleted={onDeleted}
         C={C}
       />

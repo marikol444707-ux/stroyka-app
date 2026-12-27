@@ -123,3 +123,31 @@
   .executor-scroll > .safe-sticky-header > div:last-child { width: 100%; justify-content: space-between; }
   .executor-entry input, .executor-entry select { font-size: 16px !important; }
 }
+
+.executor-profile { position:relative; }
+.executor-profile-actions {
+  position:absolute;
+  z-index:110;
+  left:0;
+  display:grid;
+  min-width:160px;
+  padding:8px;
+  gap:4px;
+  box-sizing:border-box;
+  box-shadow:0 8px 24px rgba(9,46,38,.16);
+}
+.executor-profile-actions > button { min-height:44px; }
+.executor-scroll > .safe-sticky-header:has(.executor-profile[open]) { z-index:110; }
+@media (max-height:520px) {
+  /* Anchor the open grid to the header and leave room for the bottom navigation. */
+  .executor-scroll > .safe-sticky-header { position:sticky; top:0; }
+  .executor-profile { position:static; }
+  .executor-profile-actions {
+    top:100%;
+    left:calc(10px + var(--safe-left, 0px));
+    right:calc(10px + var(--safe-right, 0px));
+    grid-template-columns:repeat(auto-fit,minmax(122px,1fr));
+    max-height:max(70px,calc(100dvh - 100% - 84px - var(--safe-bottom, 0px)));
+    overscroll-behavior:contain;
+  }
+}

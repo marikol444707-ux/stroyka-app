@@ -1271,21 +1271,22 @@ export default function MasterCabinetPage(props) {
             <p style={{ margin: 0, color: C.textSec, fontSize: '12px' }}>{user.name + ' — ' + (ROLE_LABELS[user.role] || user.role)}</p>
           </div>
           <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-            <details style={{position:'relative'}}>
+            <details className="executor-profile" onKeyDown={event => {
+              if (event.key !== 'Escape' || !event.currentTarget.open || event.target.closest('[role="dialog"]')) return;
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector('summary').focus();
+            }}>
               <summary style={{cursor:'pointer',padding:'10px 4px'}}>Профиль</summary>
-              <div style={{...card,position:'absolute',left:0,minWidth:160,padding:8,zIndex:110}}>
+              <div className="executor-profile-actions" style={{...card,overflowY:'auto'}}>
                 {[['history','История'],['documents','Документы'],['companychat','Чат']].map(([id,label])=>
-                  <button style={{...btnG,width:'100%',marginBottom:4}} key={id} onClick={e=>{
+                  <button type="button" style={btnG} key={id} onClick={e=>{
                     e.currentTarget.closest('details').open=false;
                     setActivePage(id);
                   }}>{label}</button>)}
-                <div style={{marginBottom:4}}>
-                  <AccountAccessButton API={API} user={user} onDeleted={handleLogout} C={C} btnG={{...btnG,width:'100%'}} />
-                </div>
-        <button type="button" onClick={() => handleLogout()} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', minWidth: 0, minHeight: '44px', border: 'none', background: 'transparent', font: 'inherit' }}>
-          <LogOut size={22} color={C.textMuted} />
-          <span style={{ fontSize: '10px', color: C.textMuted, marginTop: '2px', whiteSpace: 'nowrap' }}>Выйти</span>
-        </button>
+                <AccountAccessButton restoreFocusOnClose API={API} user={user} onDeleted={handleLogout} C={C} btnG={btnG} />
+                <button type="button" onClick={() => handleLogout()} style={btnG}>
+                  <LogOut size={17} aria-hidden="true" /> Выйти
+                </button>
               </div>
             </details>
             <NotificationsDropdown

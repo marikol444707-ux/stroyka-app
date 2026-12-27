@@ -407,3 +407,43 @@ test('вторичные разделы не дублируют шапку на�
   expect(screen.getByRole('button', {name: 'Склад'})).toHaveAttribute('aria-current', 'page');
   expect(setMasterProjectId).not.toHaveBeenCalled();
 });
+
+test.each(['мастер','бригадир','субподрядчик'])('профиль %s сохраняет пять действий и закрывается с клавиатуры', role => {
+  const setActivePage = jest.fn();
+  const handleLogout = jest.fn();
+  renderCabinet([estimate], [contractItem], {user:{id:9,name:'Исполнитель',role}, setActivePage, handleLogout});
+  const toggle = screen.getByText('Профиль');
+  const profile = toggle.closest('details');
+  profile.open = true;
+  expect(Array.from(profile.querySelectorAll('button'), button => button.textContent.trim()))
+    .toEqual(['История','Документы','Чат','Аккаунт','Выйти']);
+  const last = screen.getByText('Выйти').closest('button');
+  last.focus();
+  fireEvent.keyDown(last, {key:'Escape'});
+  expect(profile.open).toBe(false);
+  expect(toggle).toHaveFocus();
+  expect(handleLogout).not.toHaveBeenCalled();
+  profile.open = true;
+  fireEvent.click(screen.getByText('Документы'));
+  expect(profile.open).toBe(false);
+  expect(setActivePage).toHaveBeenCalledWith('documents');
+});
+
+test('закрытие окна аккаунта возвращает фокус в меню, Escape закрывает меню', () => {
+  renderCabinet();
+  const toggle = screen.getByText('Профиль');
+  const profile = toggle.closest('details');
+  profile.open = true;
+  const account = screen.getByRole('button', {name:'Аккаунт'});
+  fireEvent.click(account);
+  const close = screen.getByRole('button', {name:'Закрыть'});
+  close.focus();
+  fireEvent.keyDown(close, {key:'Escape'});
+  expect(profile.open).toBe(true);
+  fireEvent.click(close);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(account).toHaveFocus();
+  fireEvent.keyDown(account, {key:'Escape'});
+  expect(profile.open).toBe(false);
+  expect(toggle).toHaveFocus();
+});
