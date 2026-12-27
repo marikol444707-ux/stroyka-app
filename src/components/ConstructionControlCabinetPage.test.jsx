@@ -107,3 +107,37 @@ test('фотографии стройконтроля ограничены вы�
   expect(open).toHaveBeenCalledWith('/a.jpg');
   expect(screen.queryByText(/Загрузить/)).toBeNull();
 });
+
+test('черновик и связанная работа не переносятся на следующий объект', () => {
+  renderCabinet({user:{...user,assignedProjects:['Школа','Корпус']},
+    projects:[project,{id:10,name:'Корпус',companyId:2}]});
+  fireEvent.click(screen.getByRole('button',{name:'Предписания'}));
+  fireEvent.change(screen.getByLabelText('Замечание'),{target:{value:'Осмотр первого объекта'}});
+  fireEvent.change(screen.getByLabelText('Работа'),{target:{value:'1'}});
+  fireEvent.change(screen.getByLabelText('Объект'),{target:{value:'10'}});
+  expect(screen.getByLabelText('Замечание')).toHaveValue('');
+  expect(screen.getByLabelText('Работа')).toHaveValue('');
+  expect(screen.queryByText('Нет ограждения')).toBeNull();
+});
+
+test('считает материалы выбранного объекта и ведёт к повторной проверке', () => {
+  renderCabinet({
+    user:{...user,assignedProjects:['Школа','Корпус']}, projects:[project,{id:10,name:'Корпус',companyId:2}],
+    prescriptionsList:[
+      {id:1,companyId:2,projectId:9,status:'На проверке',violation:'Осмотр А'},
+      {id:2,companyId:3,projectId:9,status:'На проверке',violation:'Другой участок'},
+      {id:3,companyId:2,projectId:10,status:'Открыто',violation:'Осмотр Б'},
+    ],
+  });
+  expect(screen.getByRole('button',{name:'Работы и акты'})).toHaveTextContent('2');
+  fireEvent.click(screen.getByRole('button',{name:'На проверке · 1'}));
+  expect(screen.getByRole('button',{name:'Предписания'})).toHaveAttribute('aria-current','page');
+  expect(screen.getByText('Осмотр А')).toBeVisible();
+  expect(screen.queryByText('Другой участок')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Объект'),{target:{value:'10'}});
+  expect(screen.queryByText(/На проверке ·/)).toBeNull();
+  expect(screen.getByText('Осмотр Б')).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'Работы и акты'}));
+  expect(screen.getByRole('button',{name:'Работы и акты'})).toHaveTextContent('0');
+  expect(screen.queryByText('Кладка стен')).toBeNull();
+});
