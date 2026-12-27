@@ -242,7 +242,7 @@ export const createPersonnelActions = ({
       alert('Недопустимая системная роль: ' + newStaff.systemRole);
       return;
     }
-    if (hasRole && staffProjectRequiredRoles.includes(newStaff.systemRole)) {
+    if (hasRole && staffProjectRequiredRoles.includes(newStaff.systemRole) && !existingAccess?.id) {
       const assignedProjects = Array.isArray(newStaff.assignedProjects) ? newStaff.assignedProjects.filter(Boolean) : [];
       if (!newStaff.project && assignedProjects.length === 0) {
         alert('Для роли ' + (ROLE_LABELS[newStaff.systemRole] || newStaff.systemRole) + ' нужно назначить объект.');

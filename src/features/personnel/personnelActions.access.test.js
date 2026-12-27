@@ -70,6 +70,36 @@ describe('personnel access keeps the linked account identity', () => {
     expect(window.alert).not.toHaveBeenCalled();
   });
 
+  it('saves an existing linked foreman after the last object was removed', async () => {
+    const { actions, deps } = setup({
+      editingItem: { ...staffRow, project: '', accessAssignedProjects: [] },
+      newStaff: {
+        ...staffRow, project: '', assignedProjects: [], phone: '123',
+        email: 'old@example.test', password: '', systemRole: 'прораб',
+      },
+    });
+    await actions.saveStaff();
+    expect(fetch).toHaveBeenCalledWith('/api/staff/7', expect.objectContaining({ method: 'PUT' }));
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual(expect.objectContaining({
+      phone: '123', systemRole: 'прораб', assignedProjects: [],
+    }));
+    expect(deps.refreshData).toHaveBeenCalledTimes(1);
+    expect(window.alert).not.toHaveBeenCalledWith(expect.stringMatching(/нужно назначить объект/));
+  });
+
+  it('still requires an object when creating new project-bound access', async () => {
+    const { actions } = setup({
+      editingItem: null,
+      newStaff: {
+        name: 'Новый прораб', email: 'fresh@example.test', password: 'new-password',
+        systemRole: 'прораб', project: '', assignedProjects: [],
+      },
+    });
+    await actions.saveStaff();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(window.alert).toHaveBeenCalledWith('Для роли Прораб нужно назначить объект.');
+  });
+
   it('rejects an occupied email in the employee edit form before saving either record', async () => {
     const { actions, deps } = setup({
       users: [employeeUser, { id: 99, email: 'other@example.test', role: 'директор' }],

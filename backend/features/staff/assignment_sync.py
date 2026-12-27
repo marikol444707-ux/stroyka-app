@@ -260,7 +260,7 @@ def apply_staff_assignment_change(
         shared = bool(_row_value(membership, "shared", 6))
         user_company_id = _row_value(membership, "user_company_id", 4)
         role_requires_2fa = bool(callable(requires_2fa) and requires_2fa(next_role))
-        if not shared and user_company_id == company_id:
+        if user_company_id == company_id:
             project_id = None
             if primary:
                 cur.execute(
@@ -270,19 +270,35 @@ def apply_staff_assignment_change(
                     (company_id, primary),
                 )
                 project_id = _row_value(cur.fetchone(), "id", 0)
-            cur.execute(
-                """UPDATE public.users
-                      SET role=%s, project_id=%s, project_name=%s,
-                          assigned_projects=%s::jsonb, assigned_packages=%s::jsonb,
-                          two_factor_required=two_factor_required OR %s
-                    WHERE id=%s""",
-                (
-                    next_role, project_id, primary, _json_list(names), _json_list(packages),
-                    role_requires_2fa, user_id,
-                ),
-            )
-            if next_role != current_role and callable(revoke_sessions):
-                revoke_sessions(cur, user_id)
+            if not shared:
+                cur.execute(
+                    """UPDATE public.users
+                          SET role=%s, project_id=%s, project_name=%s,
+                              assigned_projects=%s::jsonb, assigned_packages=%s::jsonb,
+                              two_factor_required=two_factor_required OR %s
+                        WHERE id=%s""",
+                    (
+                        next_role, project_id, primary, _json_list(names), _json_list(packages),
+                        role_requires_2fa, user_id,
+                    ),
+                )
+                if next_role != current_role and callable(revoke_sessions):
+                    revoke_sessions(cur, user_id)
+            else:
+                # Shared identity keeps the global role, but the home-company
+                # project fields must follow the selected membership so an
+                # emptied assignment cannot revive access through project_name.
+                cur.execute(
+                    """UPDATE public.users
+                          SET project_id=%s, project_name=%s,
+                              assigned_projects=%s::jsonb, assigned_packages=%s::jsonb,
+                              two_factor_required=two_factor_required OR %s
+                        WHERE id=%s""",
+                    (
+                        project_id, primary, _json_list(names), _json_list(packages),
+                        role_requires_2fa, user_id,
+                    ),
+                )
         elif shared and role_requires_2fa:
             cur.execute(
                 "UPDATE public.users SET two_factor_required=TRUE WHERE id=%s",

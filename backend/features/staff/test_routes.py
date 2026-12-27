@@ -570,6 +570,7 @@ class StaffRoutesTest(unittest.TestCase):
         app, conn, cursor = build([
             {"row": {"id": 7}},
             {"rows": [{"id": 42, "company_id": 4, "shared": True}]},
+            {"rowcount": 1},
             {"row": None},
             {"row": None},
             {"row": None},
@@ -599,6 +600,7 @@ class StaffRoutesTest(unittest.TestCase):
         app, conn, cursor = build([
             {"row": {"id": 7}},
             {"rows": [{"id": 42, "company_id": 4, "shared": True}]},
+            {"rowcount": 1},
             {"row": {"user_id": 99}},
         ])
 
@@ -651,6 +653,7 @@ class StaffRoutesTest(unittest.TestCase):
         app, conn, cursor = build([
             {"row": {"id": 7}},
             {"rows": [{"id": 42, "company_id": 4, "shared": True}]},
+            {"rowcount": 1},
             {"row": None},
             {"row": {"staff_id": 6}},
         ])
