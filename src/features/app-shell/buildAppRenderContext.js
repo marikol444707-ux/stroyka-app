@@ -516,7 +516,7 @@ export function buildAppRenderContext({
       parseSupplyItems, projectRealProgress, sectionsOfEstimate: _sectionsOfEst,
       supplyRequestOrigin, toNum, unreadNotifications
     },
-    ui: { API, C, badge, btnB, btnG, btnGr, btnO, btnR, card, inp, isMobile, tbl, tblC, tblH }
+    ui: { API, C, badge, btnB, btnG, btnGr, btnO, btnR, card, darkMode, inp, isMobile, tbl, tblC, tblH }
   });
 
   if (earlyRoleRoute) {
