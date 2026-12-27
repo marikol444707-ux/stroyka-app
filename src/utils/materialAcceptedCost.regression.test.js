@@ -140,6 +140,33 @@ describe('accepted material cost through the real application selectors', () => 
   });
 });
 
+test('object transfer cost stays after write-off and movements count as supplied', () => {
+  const cement = { project: project.name, name: 'Цемент', unit: 'мешок', quantity: 3, price: 520 };
+  const sand = { project: project.name, name: 'Песок', unit: 'мешок', quantity: 5, price: 150 };
+  const movements = [
+    { companyId: 7, fromLocation: 'Основной склад', toLocation: project.name, materialName: 'Цемент', unit: 'мешок', quantity: 4 },
+    { companyId: 7, fromLocation: 'Основной склад', toLocation: project.name, materialName: 'Песок', unit: 'мешок', quantity: 5 },
+  ];
+  const afterTransfer = runtime({
+    supplyDeliveries: [],
+    materials: [{ ...cement, quantity: 4 }, sand],
+    warehouseMovements: movements,
+  });
+  expect(afterTransfer.materialControlSummaryForProject(project).suppliedSum).toBe(2830);
+  expect(afterTransfer.materialControlSummaryForProject(project).movedRows).toHaveLength(2);
+  expect(afterTransfer.materialControlSummaryForProject(project).suppliedRows).toHaveLength(2);
+  expect(afterTransfer.materialReconciliationRows(project).every(row => !row.stockMismatch)).toBe(true);
+
+  const afterWriteoff = runtime({
+    supplyDeliveries: [],
+    materials: [cement, sand],
+    warehouseMovements: movements,
+    history: [{ id: 91, project: project.name, material: 'Цемент', unit: 'мешок', quantity: 1, sourceType: 'project_writeoff' }],
+  });
+  expect(afterWriteoff.materialControlSummaryForProject(project).suppliedSum).toBe(2830);
+  expect(projectMaterialCost(project, afterWriteoff.materialControlSummaryForProject)).toBe(2830);
+});
+
 test('warehouse control and project card add rounded active estimate lines only once',()=>{
   const {buildProjectEconomy}=require('./projectEconomyUtils');
   const activeEstimatesForProject=(_owner,kind)=>kind==='Заказчик'?[{

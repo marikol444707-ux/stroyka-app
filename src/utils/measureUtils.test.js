@@ -3,6 +3,7 @@ import {
   denormalizeMeasure,
   fmtMeasure,
   normalizeMeasure,
+  invoiceUnitSelectValue,
   normalizeUnit,
   toNum,
   unglueEstimateUnit,
@@ -44,6 +45,11 @@ describe('measureUtils', () => {
     expect(unglueEstimateUnit('1 табличка')).toBe('шт');
     expect(normalizeUnit('м2')).toBe('м2');
     expect(normalizeUnit('мешок')).toBe('мешок');
+    expect(normalizeUnit('меш')).toBe('мешок');
+    expect(normalizeUnit('меш.')).toBe('мешок');
+    expect(normalizeUnit('мешки')).toBe('мешок');
+    expect(normalizeUnit('мешков')).toBe('мешок');
+    expect(invoiceUnitSelectValue('меш', ['шт', 'мешок'])).toBe('мешок');
   });
 
   test('keeps GESN multipliers and tonne notes instead of collapsing them', () => {

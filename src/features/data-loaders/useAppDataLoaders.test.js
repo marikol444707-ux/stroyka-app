@@ -1031,6 +1031,7 @@ test.each([
   const paths = global.fetch.mock.calls.map(([url]) => url);
   expect(paths.includes('/api/supply-deliveries')).toBe(allowed);
   expect(paths.includes('/api/warehouse-invoices')).toBe(allowed);
+  expect(paths.includes('/api/warehouse-movements')).toBe(allowed);
   expect(paths).not.toContain('/api/supplier-invoices');
   expect(paths).not.toContain('/api/project-payments');
   if (allowed) {

@@ -380,7 +380,7 @@ test('late OCR sends the manually edited identity and rows to resolver and stand
   expect(next).toHaveBeenCalledWith(expect.objectContaining({number:'MANUAL-99',items:[expect.objectContaining({name:'Ручная строка',quantity:'3',price:'20'})]}));
 });
 
-test('filling without a file opens a manual receipt and preselects the no-supplier act', () => {
+test('filling without a file opens a supplier waybill and keeps no-supplier available', () => {
   render(<ScanInvoiceModal showScanInvoice setShowScanInvoice={() => {}} setShowScannedInvoiceForm={() => {}}
     C={{text:'#111', textSec:'#333', border:'#ccc', bg:'#fff'}} card={{}} btnG={{}} API="/api" projects={[]} companyId={2}
     newInvoice={{manualReceiptReview: true, location: 'Основной склад', date: '2026-12-12', items: []}}
@@ -388,7 +388,12 @@ test('filling without a file opens a manual receipt and preselects the no-suppli
   expect(screen.getByText('Принять товар вручную')).toBeInTheDocument();
   expect(screen.queryByText('Прикрепить оригинал для ручного заполнения')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', {name: 'Заполнить без файла'}));
+  expect(screen.getByLabelText('Тип документа')).toHaveValue('delivery_note');
+  expect(screen.getByLabelText('ИНН поставщика')).toBeInTheDocument();
+  expect(screen.getByLabelText('Поставщик')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('Без поставщика'));
   expect(screen.getByLabelText('Тип документа')).toHaveValue('inventory_act');
+  expect(screen.queryByLabelText('ИНН поставщика')).not.toBeInTheDocument();
 });
 
 test('manual entry confirms supplier, quantity and price without a file or buyer INN', () => {
@@ -410,6 +415,47 @@ test('manual entry confirms supplier, quantity and price without a file or buyer
     receiptDocument: expect.objectContaining({ supplierInn: '7701234567', buyerInn: '' }),
   }));
   expect(screen.queryByText(/Оригинал документа не загружен/)).not.toBeInTheDocument();
+});
+
+test('review hint uses the current receipt button names', async () => {
+  fetch.mockResolvedValue(response({status:'review', reason:'мало данных'}));
+  render(<UnifiedReceiptReview API="/api" scan={scan} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('«Принять товар»');
+  expect(screen.getByRole('alert')).toHaveTextContent('«Вручную»');
+  expect(screen.queryByText(/Принять материал/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Ввести вручную/)).not.toBeInTheDocument();
+});
+
+test('scan 403 company_ai_disabled shows how to enable AI', async () => {
+  fetch.mockResolvedValueOnce(response({url:'/original'})).mockResolvedValueOnce({
+    ok:false, status:403, json:async()=>({code:'company_ai_disabled', detail:'Функция ИИ выключена для этой компании.'}),
+  }).mockResolvedValue(response({status:'no_match'}));
+  const {container}=render(<Scanner/>); pick(container);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Настройки компании');
+  expect(screen.getByRole('alert')).toHaveTextContent('ИИ для компании');
+});
+
+test('manual supplier name and INN carry into the standalone invoice form', async () => {
+  const next = jest.fn();
+  render(<ScanInvoiceModal showScanInvoice setShowScanInvoice={() => {}} setShowScannedInvoiceForm={() => {}}
+    C={{}} API="/api" projects={[]} companyId={2} suppliers={[{id: 15, companyId: 2, name: 'ООО Цемент', inn: '7701234567'}]}
+    newInvoice={{manualReceiptReview: true, location: 'Основной склад', date: '2026-12-12', items: []}}
+    setNewInvoice={jest.fn()} scanningInvoice={false} setScanningInvoice={() => {}} unifiedReceipt onStandaloneReceipt={next} />);
+  fireEvent.click(screen.getByRole('button', {name: 'Заполнить без файла'}));
+  fireEvent.change(screen.getByLabelText('Поставщик'), {target: {value: 'ООО Цемент'}});
+  fireEvent.change(screen.getByLabelText('ИНН поставщика'), {target: {value: '7701234567'}});
+  fireEvent.change(screen.getByLabelText('Материал 1'), {target: {value: 'Цемент'}});
+  fireEvent.change(screen.getByLabelText('Единица 1'), {target: {value: 'меш'}});
+  fireEvent.change(screen.getByLabelText('Количество по документу 1'), {target: {value: '4'}});
+  fireEvent.change(screen.getByLabelText('Цена 1'), {target: {value: '520'}});
+  fireEvent.click(screen.getByRole('button', {name: 'Подтвердить приёмку'}));
+  expect(next).toHaveBeenCalledWith(expect.objectContaining({
+    supplierId: 15,
+    supplier: 'ООО Цемент',
+    supplierInn: '7701234567',
+    isNewSupplier: false,
+    items: [expect.objectContaining({name: 'Цемент', unit: 'мешок', quantity: '4'})],
+  }));
 });
 
 test('too many originals are rejected without partially uploading or recognizing a document',()=>{

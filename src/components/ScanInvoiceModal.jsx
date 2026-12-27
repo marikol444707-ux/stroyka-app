@@ -2,6 +2,73 @@ import React from 'react';
 import UnifiedReceiptReview from './UnifiedReceiptReview';
 import { X } from 'lucide-react';
 import { invoiceImageAccept, normalizeInvoiceImageFiles } from '../utils/invoiceImages';
+import { normalizeUnit } from '../utils/measureUtils';
+import { invoiceSupplierOptions, normalizeSupplierDigits } from '../utils/supplierUtils';
+
+const COMPANY_AI_DISABLED_MESSAGE = 'ИИ выключен для этой компании. Включить его можно в «Настройки компании» → «ИИ для компании».';
+
+export const scanApiErrorMessage = (data = {}, fallback = 'Ошибка') => {
+  const detail = data?.detail;
+  const detailText = typeof detail === 'string'
+    ? detail
+    : (detail && typeof detail === 'object'
+      ? String(detail.message || detail.detail || detail.error || detail.code || '')
+      : '');
+  const code = data?.code || (detail && typeof detail === 'object' ? detail.code : '');
+  if (code === 'company_ai_disabled' || /company_ai_disabled|ИИ выключен|Функция ИИ выключена/i.test(detailText + ' ' + String(data?.error || ''))) {
+    return COMPANY_AI_DISABLED_MESSAGE;
+  }
+  return String(data?.error || detailText || fallback).trim() || fallback;
+};
+
+const resolveReceiptSupplier = ({ suppliers = [], counterparties = [], companyId, supplierInn, supplierName }) => {
+  const inn = normalizeSupplierDigits(supplierInn);
+  const name = String(supplierName || '').trim();
+  const options = invoiceSupplierOptions(suppliers, counterparties, companyId);
+  const byInn = inn.length >= 10 ? options.find(row => normalizeSupplierDigits(row.inn || row.supplierInn) === inn) : null;
+  if (byInn) {
+    return {
+      supplierId: byInn.id,
+      supplier: byInn.name || byInn.supplierName || name,
+      supplierName: byInn.name || byInn.supplierName || name,
+      newSupplierName: '',
+      isNewSupplier: false,
+      supplierInn: inn || supplierInn || '',
+    };
+  }
+  if (name) {
+    const byName = options.find(row => String(row.name || row.supplierName || '').trim().toLowerCase() === name.toLowerCase());
+    if (byName) {
+      return {
+        supplierId: byName.id,
+        supplier: byName.name || byName.supplierName || name,
+        supplierName: byName.name || byName.supplierName || name,
+        newSupplierName: '',
+        isNewSupplier: false,
+        supplierInn: inn || byName.inn || supplierInn || '',
+      };
+    }
+    return {
+      supplierId: '',
+      supplier: name,
+      supplierName: name,
+      newSupplierName: name,
+      isNewSupplier: true,
+      supplierInn: inn || supplierInn || '',
+    };
+  }
+  if (inn) {
+    return {
+      supplierId: '',
+      supplier: inn,
+      supplierName: inn,
+      newSupplierName: inn,
+      isNewSupplier: true,
+      supplierInn: inn,
+    };
+  }
+  return {};
+};
 
 export default function ScanInvoiceModal({
   showScanInvoice,
@@ -18,6 +85,8 @@ export default function ScanInvoiceModal({
   newInvoice,
   setNewInvoice,
   projects = [],
+  suppliers = [],
+  counterparties = [],
   unifiedReceipt = false,
   requiredDelivery,
   onDocumentScanned,
@@ -233,7 +302,7 @@ export default function ScanInvoiceModal({
       const resp = await fetch(API+'/scan-invoice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({companyId:effectiveCompanyId, images, target:'warehouse', location, project, warehouseTarget, selectedAction, sourceType})});
       const data = await resp.json();
       if (!current()) return;
-      if(!resp.ok || !data.ok) throw new Error(scanErrorMessage(data.error||'Ошибка'));
+      if(!resp.ok || !data.ok) throw new Error(scanErrorMessage(scanApiErrorMessage(data, 'Ошибка')));
       const parsed = data.data;
       const scanRecognition = parsed.recognition || parsed.scanRecognition || null;
       const parsedNumber = firstText(parsed.number, parsed.invoiceNumber, parsed.invoice_number, parsed.documentNumber, parsed.document_number, parsed.no);
@@ -261,7 +330,7 @@ export default function ScanInvoiceModal({
         return {
           name:item.name||'',
           quantity:String(quantity),
-          unit:item.unit||'шт',
+          unit:normalizeUnit(item.unit || '') || item.unit || 'шт',
           price:String(price),
           lineTotal:String(lineTotal || quantity * price),
           category:'',
@@ -384,13 +453,20 @@ export default function ScanInvoiceModal({
       <div className='mobile-modal' style={{...card,padding:isMobile?'16px':'20px',width:isMobile?'calc(100vw - 24px)':review?'700px':'340px',margin:isMobile?'12px':'20px',maxHeight:isMobile?'calc(100dvh - 24px)':'90vh',overflowY:'auto',boxSizing:'border-box'}}>
         {review ? <UnifiedReceiptReview API={API} requiredDelivery={requiredDelivery} scan={review} onDifferentDocument={() => resetDocument()} onWaybillRequired={source => resetDocument({...source, requiresWaybill:true, receiptSourceScope:sourceScope, receiptSourceProjectId:review.projectId})} onConfirmed={result => { setNewInvoice(prev => ({...prev,receiptCompleted:true})); onReceiptConfirmed?.(result); }} onOpenReceipt={onOpenReceipt} onCancel={close} onNewDocument={confirmation => {
           const document = confirmation.receiptDocument;
-          const draft = {...newInvoice, ...confirmation, ...(document ? {
+          const resolvedSupplier = document && document.documentType !== 'inventory_act'
+            ? resolveReceiptSupplier({
+              suppliers, counterparties, companyId: effectiveCompanyId,
+              supplierInn: document.supplierInn || newInvoice.supplierInn,
+              supplierName: document.supplierName || newInvoice.supplier || newInvoice.newSupplierName || newInvoice.supplierName,
+            })
+            : {};
+          const draft = {...newInvoice, ...confirmation, ...resolvedSupplier, ...(document ? {
             number:document.waybillNumber, date:document.waybillDate,
-            supplierInn:document.supplierInn, buyerInn:document.buyerInn,
+            supplierInn:resolvedSupplier.supplierInn || document.supplierInn, buyerInn:document.buyerInn,
             scanDocumentType:document.documentType,
             items:document.lines.map((line,index) => ({
               ...(newInvoice.items?.[index]?.name === line.materialName ? newInvoice.items[index] : {price:'',category:'',workPackage:''}),
-              name:line.materialName,unit:line.unit,quantity:String(line.quantity),
+              name:line.materialName,unit:normalizeUnit(line.unit || '') || line.unit,quantity:String(line.quantity),
               price:line.price ?? (newInvoice.items?.[index]?.price || ''),
             })),
             totalWithVat: confirmation.totalWithVat || newInvoice.totalWithVat,
@@ -414,7 +490,7 @@ export default function ScanInvoiceModal({
           const location = targetLocation || 'Основной склад';
           if (!newInvoice?.location) updateLocation(location);
           setLocationError('');
-          setReview({parsed:{documentType:location === 'Основной склад' ? 'inventory_act' : 'waybill',waybillNumber:'',waybillDate:newInvoice?.date || '',supplierInn:'',buyerInn:'',lines:[{materialName:'',unit:'шт',quantity:'',price:''}]},originalUrls:[],location,project:location !== 'Основной склад' ? location : '',companyId:effectiveCompanyId,manualEntry:true});
+          setReview({parsed:{documentType:'delivery_note',waybillNumber:'',waybillDate:newInvoice?.date || '',supplierInn:'',supplierName:'',buyerInn:'',lines:[{materialName:'',unit:'шт',quantity:'',price:''}]},originalUrls:[],location,project:location !== 'Основной склад' ? location : '',companyId:effectiveCompanyId,manualEntry:true});
         }} style={{...btnG,width:'100%',justifyContent:'center',marginBottom:'10px'}}>Заполнить без файла</button>}
         <div style={{display:'block',marginBottom:'12px'}}>
           <input aria-label='Оригиналы документа' ref={galleryInputRef} type='file' accept={invoiceImageAccept} multiple style={{display:'none'}} onChange={onFilesPicked}/>
