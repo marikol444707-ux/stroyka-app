@@ -112,6 +112,28 @@ export const estimateImportRequestError = (error) => {
   return raw;
 };
 
+async function requestEstimateReview(fetchFn, API, prompt) {
+  const validRows = (rows, fields) => Array.isArray(rows) && rows.every(row =>
+    fields.every(field => typeof row?.[field] === 'string' && row[field].trim()));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const content = attempt ? prompt + '\nПредыдущий ответ неполный. Ответь короче, закрой оба массива и объект.' : prompt;
+    const res = await fetchFn(API + '/ai-chat', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({messages: [{role: 'user', content}], jsonOnly: true}),
+    });
+    if (res.ok === false) break;
+    const {response} = await res.json();
+    if (typeof response !== 'string' || response.startsWith('Ошибка:')) continue;
+    try {
+      const report = JSON.parse(response.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, ''));
+      if (validRows(report?.risks, ['where', 'problem']) && validRows(report?.actions, ['do', 'target'])) return report;
+    } catch {
+      // Never show a truncated model response as a completed report.
+    }
+  }
+  throw new Error('Неполный анализ сметы');
+}
+
 export function createEstimatePageActions({
   API,
   ROLE_LABELS,
@@ -481,81 +503,38 @@ export function createEstimatePageActions({
       + 'РАЗДЕЛЫ (' + shares.length + '):\n' + shares.map(s => '• ' + s.name + ': ' + fmt(s.sum) + ' ₽ (' + s.share + '%)').join('\n') + '\n\n'
       + 'ТОП-5 ДОРОГИХ ПОЗИЦИЙ:\n' + top5.map((i, n) => (n + 1) + '. [' + i.section + '] ' + i.name + ': ' + i.qty + ' ' + i.unit + ', ' + fmt(i.sum) + ' ₽ (' + (total > 0 ? Math.round(i.sum / total * 100) : 0) + '%)' + (i.plPrice ? ', прайс ' + fmt(i.plPrice) + '₽ → ' + (i.diff > 0 ? '+' : '') + i.diff + '%' : '')).join('\n') + '\n\n'
       + 'ВСЕ ПОЗИЦИИ:\n' + allItems.map(i => '- [' + i.section + '] ' + i.name + ' | ' + i.qty + ' ' + i.unit + ' | ' + fmt(i.sum) + '₽' + (i.plPrice ? ' (прайс ' + fmt(i.plPrice) + '₽, ' + (i.diff > 0 ? '+' : '') + i.diff + '%)' : '')).join('\n') + '\n\n'
-      + 'ОТВЕТЬ СТРОГО В ФОРМАТЕ JSON (без markdown, без ```, только сырой JSON):\n'
-      + '{\n'
-      + '  "top": [{"name":"название позиции","section":"раздел","sum":число,"share":процент,"why":"почему дорого"}],\n'
-      + '  "sections": [{"name":"полное название раздела","sum":число,"share":процент,"summary":"что в разделе","note":"на что обратить внимание или норма"}],\n'
-      + '  "risks": [{"where":"конкретная позиция или раздел","problem":"что не так","impact":число_или_0}],\n'
-      + '  "actions": [{"do":"конкретное действие","target":"что/где менять","savings":число_или_0}]\n'
-      + '}\n\n'
-      + 'ПРАВИЛА:\n'
-      + '• top — 5 позиций из ТОП-5 выше, цифры из данных точно.\n'
-      + '• sections — ОБЯЗАТЕЛЬНО по КАЖДОМУ из ' + shares.length + ' разделов (не пропускай ни один). Для каждого: summary одной фразой (например "штукатурка, шпатлёвка, окраска"), note — что важного увидел (отклонения, странные объёмы) или просто "норма".\n'
-      + '• risks — позиции с отклонением от прайса >20%, странные объёмы, возможные дубли, забытые сопутствующие работы. Минимум 0, максимум 7. Если ничего — [].\n'
-      + '• actions — 3-6 КОНКРЕТНЫХ шагов с привязкой к позиции или разделу. НЕ "найти поставщиков", а "заменить X на Y в позиции Z". savings — оценка экономии в рублях или 0.\n'
-      + '• Все числа — без пробелов, без "руб", только цифры. 1260000 а не "1 260 000 руб".\n'
-      + '• Только валидный JSON. Никакого текста до или после.';
+      + 'Верни только JSON без markdown. Итоги, доли и названия разделов повторять не нужно. '
+      + 'Укажи до 7 конкретных рисков (отклонения от прайса свыше 20%, дубли, странные объёмы), '
+      + 'до 6 действий. Если данных нет, верни пустые массивы. По одной короткой фразе в каждом поле. '
+      + 'Формат {"risks":[{"where":"позиция или раздел","problem":"что проверить"}],'
+      + '"actions":[{"do":"что сделать","target":"позиция или раздел"}]}';
+    const question = {role: 'user', content: 'Анализ сметы: ' + selectedEstimate.name};
     setShowAiChat(true);
-    setAiMessages([{role: 'user', content: 'Анализ сметы: ' + selectedEstimate.name}]);
+    setAiMessages([question]);
     setAiLoading(true);
+    // Amounts and shares come from the estimate, even when the provider fails.
+    const lines = ['💰 Общая сумма: ' + fmt(total) + ' ₽', '', '🔝 ТОП ДОРОГИХ ПОЗИЦИЙ'];
+    top5.forEach((item, index) => {
+      const percent = total > 0 ? Math.round(item.sum / total * 100) : 0;
+      lines.push((index + 1) + '. ' + item.name + ' [' + item.section + '] — ' + fmt(item.sum) + ' ₽ (' + percent + '%)');
+    });
+    lines.push('', '📊 ПО РАЗДЕЛАМ');
+    shares.forEach((section, index) => {
+      lines.push((index + 1) + '. ' + section.name + ' — ' + fmt(section.sum) + ' ₽ (' + section.share + '%)');
+    });
     try {
-      const res = await fetchFn(API + '/ai-chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({messages: [{role: 'user', content: prompt}], jsonOnly: true})});
-      const data = await res.json();
-      const raw = (data.response || data.error || '').trim();
-      let parsed = null;
-      try {
-        const clean = raw.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
-        const start = clean.indexOf('{');
-        const end = clean.lastIndexOf('}');
-        if (start >= 0 && end > start) parsed = JSON.parse(clean.slice(start, end + 1));
-      } catch (e) {}
-      let out;
-      if (parsed && (parsed.top || parsed.sections || parsed.risks || parsed.actions)) {
-        const lines = [];
-        lines.push('💰 Общая сумма: ' + fmt(total) + ' ₽');
-        lines.push('');
-        if (Array.isArray(parsed.top) && parsed.top.length) {
-          lines.push('🔝 ТОП ДОРОГИХ ПОЗИЦИЙ');
-          parsed.top.forEach((t, n) => {
-            lines.push((n + 1) + '. ' + (t.name || '?') + (t.section ? ' [' + t.section + ']' : ''));
-            lines.push('   ' + fmt(t.sum) + ' ₽' + (t.share ? ' (' + t.share + '%)' : '') + (t.why ? ' — ' + t.why : ''));
-          });
-          lines.push('');
-        }
-        if (Array.isArray(parsed.sections) && parsed.sections.length) {
-          lines.push('📊 ПО РАЗДЕЛАМ');
-          parsed.sections.forEach((s, n) => {
-            lines.push((n + 1) + '. ' + (s.name || '?') + ' — ' + fmt(s.sum) + ' ₽' + (s.share ? ' (' + s.share + '%)' : ''));
-            if (s.summary) lines.push('   ' + s.summary);
-            if (s.note && s.note.toLowerCase() !== 'норма') lines.push('   ⚡ ' + s.note);
-          });
-          lines.push('');
-        }
-        if (Array.isArray(parsed.risks) && parsed.risks.length) {
-          lines.push('⚠️ РИСКИ');
-          parsed.risks.forEach((r, n) => {
-            lines.push((n + 1) + '. ' + (r.where || '?') + ': ' + (r.problem || '') + (r.impact ? ' (~' + fmt(r.impact) + ' ₽)' : ''));
-          });
-          lines.push('');
-        } else {
-          lines.push('✅ Явных рисков не выявлено');
-          lines.push('');
-        }
-        if (Array.isArray(parsed.actions) && parsed.actions.length) {
-          lines.push('🎯 ЧТО СДЕЛАТЬ');
-          parsed.actions.forEach((a, n) => {
-            lines.push((n + 1) + '. ' + (a.do || '?') + (a.target ? ' → ' + a.target : '') + (a.savings ? ' (экономия ~' + fmt(a.savings) + ' ₽)' : ''));
-          });
-        }
-        out = lines.join('\n');
-      } else {
-        out = raw || 'Ошибка: пустой ответ от ИИ';
-      }
-      setAiMessages([{role: 'user', content: 'Анализ сметы: ' + selectedEstimate.name}, {role: 'assistant', content: out}]);
-    } catch (e) {
-      setAiMessages(prev => [...prev, {role: 'assistant', content: 'Ошибка соединения'}]);
+      const report = await requestEstimateReview(fetchFn, API, prompt);
+      lines.push('', '⚠️ РИСКИ');
+      if (!report.risks.length) lines.push('ИИ не отметил рисков в переданных данных.');
+      report.risks.forEach(r => lines.push('• ' + r.where + ' — ' + r.problem));
+      if (report.actions.length) lines.push('', '🎯 ЧТО СДЕЛАТЬ');
+      report.actions.forEach(a => lines.push('• ' + a.do + ' — ' + a.target));
+    } catch {
+      lines.push('', 'Показаны только расчёты по смете. Полный ответ ИИ не получен. Повторите анализ позже.');
+    } finally {
+      setAiMessages([question, {role: 'assistant', content: lines.join('\n')}]);
+      setAiLoading(false);
     }
-    setAiLoading(false);
   };
 
   const handleDetectEstimateHiddenWorks = async () => {

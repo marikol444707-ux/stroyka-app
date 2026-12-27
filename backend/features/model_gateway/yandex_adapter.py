@@ -430,7 +430,7 @@ class YandexModelAdapter:
                         timeout=float(remaining),
                         **(
                             {"reasoning": {"effort": "none"}}
-                            if request.capability == "invoice_scan"
+                            if request.capability in {"invoice_scan", "estimate_generation", "ai_chat_json"}
                             and model_id == "qwen3.6-35b-a3b/latest"
                             else {}
                         ),

@@ -246,3 +246,42 @@ describe('estimate import versioning', () => {
     );
   });
 });
+
+describe('анализ сметы', () => {
+  async function analyze(...responses) {
+    const fetchFn = jest.fn(async () => ({ok:true, json:async () => ({response:responses.shift()})}));
+    const setAiMessages = jest.fn();
+    const setAiLoading = jest.fn();
+    const actions = createEstimatePageActions({
+      API:'', projects:[], fetchFn, setAiMessages, setAiLoading, setShowAiChat:jest.fn(),
+      selectedEstimate:{name:'Объект', sections:[{name:'Фасад',items:[{name:'Окраска',quantity:2,priceWork:100}]}]},
+      estimateItemTotal: item => item.priceWork * item.quantity,
+    });
+    await actions.handleEstimateAiAnalysis();
+    expect(setAiLoading.mock.calls).toEqual([[true],[false]]);
+    expect(setAiMessages).toHaveBeenCalledTimes(2);
+    return {fetchFn, text:setAiMessages.mock.calls[1][0][1].content};
+  }
+
+  test('дожидается повтора и рассчитывает суммы самостоятельно', async () => {
+    const {text, fetchFn} = await analyze('{"risks":[', '```json\n{"sections":[{"sum":999}],"risks":[{"where":"Фасад","problem":"Проверить объём"}],"actions":[]}\n```');
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(text).toContain('Проверить объём');
+    expect(text).toContain('Фасад — 200 ₽');
+    expect(text).not.toMatch(/999|\{|\x60/);
+  });
+
+  test('повторяет запрос после пустого ответа шлюза с HTTP 200', async () => {
+    const {text, fetchFn} = await analyze('Ошибка: ИИ вернул пустой ответ.', '{"risks":[],"actions":[]}');
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(text).toContain('ИИ не отметил рисков');
+    expect(text).not.toContain('Ошибка');
+  });
+
+  test('не выдаёт обрыв ответа за отсутствие рисков', async () => {
+    const {text, fetchFn} = await analyze('{"risks":[]}', '{"actions":[null],"risks":[]}');
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(text).toContain('только расчёты');
+    expect(text).not.toMatch(/не отметил рисков|\{|actions/);
+  });
+});

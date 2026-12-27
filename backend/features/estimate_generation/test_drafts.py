@@ -38,7 +38,7 @@ class GeneratedDraftTests(unittest.TestCase):
 
     def test_even_an_active_request_only_inserts_a_draft(self):
         self.model.return_value = json.dumps({"status": "Активная", "sections": [
-            {"name": "Монтаж", "items": [{"name": "Кабель", "priceWork": 15, "quantity": 4}]}
+            {"name": "Монтаж", "items": [{"name": "Кабель", "unit": "м", "priceWork": 15, "quantity": 4}]}
         ]})
         self.cur.fetchone.side_effect = [(12, 7, "А"), (None,), (42,)]
         response = self.client.post("/ai-generate-estimate", json={

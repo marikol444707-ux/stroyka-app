@@ -3,6 +3,8 @@
 from fastapi import APIRouter, Depends, Header, HTTPException
 from typing import Optional
 
+from .draft import parse_draft
+
 try:
     from backend.features.estimates.active_version import (
         normalize_smeta_type,
@@ -132,13 +134,13 @@ def register_estimate_generation_module(app, deps):
       "name": "название сметы одной строкой",
       "sections": [
         {"name": "Раздел 1. ...", "items": [
-          {"name": "...", "unit": "м2|шт|кг|...", "quantity": число, "priceWork": число, "priceMaterial": число, "itemType": "work" или "material"}
+          {"name": "Окраска", "unit": "м2", "quantity": 10, "priceWork": 100, "priceMaterial": 0, "itemType": "work"}
         ]}
       ]
     }
 
     ПРАВИЛА:
-    1. Раздели смету на 4-8 разделов по этапам работ (демонтаж, основание, отделка, сантехника и т.д.).
+    1. Пиши компактно, без пустых разделов. Раздели смету по этапам работ (демонтаж, основание, отделка, сантехника и т.д.).
     2. В каждом разделе сначала идут работы (itemType="work" с priceWork>0, priceMaterial=0), затем материалы (itemType="material" с priceMaterial>0, priceWork=0).
     3. Объёмы (quantity) прикинь реалистично по площади и описанию.
     4. Если в прайсе нет нужной позиции — добавь её всё равно (только в крайнем случае) с рыночной ценой.
@@ -149,67 +151,40 @@ def register_estimate_generation_module(app, deps):
         instructions = "Ты отвечаешь СТРОГО валидным JSON. Никакого markdown, ```, никакого текста до или после JSON. Только сам JSON."
 
         try:
-            raw = generate_yandex_text(
-                capability="estimate_generation",
-                instructions=instructions,
-                input_text=full_prompt,
-                temperature=0.2,
-                max_output_tokens=6000,
-                api_key=YANDEX_API_KEY,
-                folder_id=YANDEX_FOLDER_ID,
-            ).strip()
-        except ModelGatewayError as error:
-            cur.close(); conn.close()
-            raise HTTPException(status_code=500, detail="Ошибка ИИ: " + error.code)
+            for attempt in range(2):
+                prompt = full_prompt
+                if attempt:
+                    prompt += (
+                        "\nПредыдущий ответ не прошёл проверку. Составь новый компактный черновик "
+                        "по всем этапам, до 15 основных позиций. Не обрывай JSON. "
+                        "У каждой позиции должны быть название, единица, количество больше нуля "
+                        "и одна положительная цена по типу позиции."
+                    )
+                try:
+                    raw = generate_yandex_text(
+                        capability="estimate_generation",
+                        instructions=instructions,
+                        input_text=prompt,
+                        temperature=0.1 if attempt else 0.2,
+                        max_output_tokens=6000,
+                        api_key=YANDEX_API_KEY,
+                        folder_id=YANDEX_FOLDER_ID,
+                    )
+                except ModelGatewayError as error:
+                    if not attempt and error.code == "model_gateway_empty_output":
+                        continue
+                    raise HTTPException(502, "Не удалось получить смету от ИИ. Черновик не сохранён.") from None
+                try:
+                    final_name, sections = parse_draft(raw, name_hint)
+                    break
+                except (ValueError, OverflowError, RecursionError):
+                    if attempt:
+                        raise HTTPException(502, "ИИ не вернул полную смету. Черновик не сохранён. Уточните описание работ.") from None
+        except HTTPException:
+            cur.close()
+            conn.close()
+            raise
 
-        import re as _re
-        clean = raw.strip()
-        clean = _re.sub(r"^```(?:json|JSON)?\s*", "", clean)
-        clean = _re.sub(r"\s*```\s*$", "", clean)
-        clean = clean.strip()
-
-        s_idx = clean.find("{")
-        e_idx = clean.rfind("}")
-        parsed = None
-        parse_error = None
-        if s_idx >= 0 and e_idx > s_idx:
-            candidate = clean[s_idx:e_idx + 1]
-            try:
-                parsed = _json.loads(candidate)
-            except Exception as pe:
-                parse_error = str(pe)
-                # Trailing-junk fallback: cut from the last } backwards
-                for cut in range(e_idx, s_idx, -1):
-                    if clean[cut] == "}":
-                        try:
-                            parsed = _json.loads(clean[s_idx:cut + 1])
-                            parse_error = None
-                            break
-                        except Exception:
-                            continue
-
-        if not parsed or not isinstance(parsed.get("sections"), list):
-            cur.close(); conn.close()
-            print("AI-GENERATE PARSE FAILED. parse_error:", parse_error)
-            raise HTTPException(status_code=500, detail="Не удалось распознать ответ ИИ как JSON. Попробуйте ещё раз или измените описание. Подробности в логах backend.")
-
-        sections = []
-        import time as _time
-        for i, s in enumerate(parsed.get("sections") or []):
-            items = []
-            for j, it in enumerate(s.get("items") or []):
-                items.append({
-                    "id": int(_time.time()*1000) + i*100 + j,
-                    "name": str(it.get("name") or ""),
-                    "unit": str(it.get("unit") or "шт"),
-                    "quantity": float(it.get("quantity") or 0),
-                    "priceWork": float(it.get("priceWork") or 0),
-                    "priceMaterial": float(it.get("priceMaterial") or 0),
-                    "itemType": str(it.get("itemType") or ("material" if float(it.get("priceMaterial") or 0) > 0 and float(it.get("priceWork") or 0) == 0 else "work")),
-                })
-            sections.append({"id": int(_time.time()*1000) + i, "name": str(s.get("name") or ("Раздел " + str(i+1))), "items": items})
-
-        final_name = (parsed.get("name") or name_hint or "Сгенерированная смета")
         conn.autocommit = False
         try:
             cur.execute("""INSERT INTO estimates

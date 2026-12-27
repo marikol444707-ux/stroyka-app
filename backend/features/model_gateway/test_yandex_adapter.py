@@ -364,7 +364,19 @@ class YandexModelAdapterTest(unittest.TestCase):
         )
         self.assertEqual(result.model, "qwen3.6-35b-a3b/latest")
 
-    def test_invoice_scan_disables_qwen_reasoning_only_for_invoice_requests(self):
+    def test_structured_estimate_requests_reserve_output_for_json(self):
+        for capability in ("estimate_generation", "ai_chat_json"):
+            client = FakeClient(["{}"])
+            adapter = build_yandex_model_adapter(
+                api_key="key", folder_id="folder-1", client_factory=lambda **kwargs: client,
+            )
+            adapter.generate(build_model_request(
+                capability=capability, instructions="json only", input_text="estimate",
+                temperature=0.1, max_output_tokens=4000, deadline_seconds=60,
+            ))
+            self.assertEqual(client.responses.calls[0]["reasoning"], {"effort": "none"})
+
+    def test_invoice_scan_disables_qwen_reasoning_without_changing_estimate_chat(self):
         invoice_client = FakeClient(["{}"])
         invoice_adapter = build_yandex_model_adapter(
             api_key="key",
