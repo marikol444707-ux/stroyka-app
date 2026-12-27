@@ -192,6 +192,7 @@ export const buildComputedNotifications = ({
         out.push({
           id: ['prescription', prescription.companyId || user.companyId, prescription.id, prescription.status, prescription.updatedAt].join(':'),
           type: 'prescription',
+          ...(cabinetProject && user.role === 'заказчик' ? { prescriptionId: prescription.id } : {}),
           recipientUserId: user.id,
           title: 'Предписание по объекту',
           text: (prescription.projectName ? prescription.projectName + ': ' : '') + (prescription.violation || prescription.description || '').slice(0, 120),
