@@ -60,27 +60,16 @@ def site_consent_version(data) -> str:
 
 
 def request_ip(request) -> str:
-    if request is None:
-        return ""
-    headers = getattr(request, "headers", None) or {}
-    forwarded = ""
+    """Record the address nginx appended, not a prefix the caller can invent."""
     try:
-        forwarded = headers.get("x-forwarded-for", "") or ""
-    except Exception:
-        forwarded = ""
-    if forwarded:
-        return str(forwarded).split(",")[0].strip()[:80]
-    client = getattr(request, "client", None)
-    host = getattr(client, "host", None) if client is not None else None
-    return str(host or "")[:80]
+        from backend.features.auth_login.attempt_limits import client_ip
+    except ModuleNotFoundError:
+        from features.auth_login.attempt_limits import client_ip
+    value = client_ip(request)
+    return "" if value == "unknown" else value
 
 
-def request_user_agent(request, data=None) -> str:
-    payload_agent = ""
-    if isinstance(data, dict):
-        payload_agent = str(data.get("userAgent") or "").strip()
-    if payload_agent:
-        return payload_agent[:500]
+def request_user_agent(request) -> str:
     headers = getattr(request, "headers", None) or {}
     try:
         return str(headers.get("user-agent") or "")[:500]
@@ -113,6 +102,7 @@ def record_user_consents(
     ip_address,
     user_agent,
     accepted_at=None,
+    lead_id=None,
 ):
     """Insert one row per accepted document. Skip quietly if the table is absent."""
     if not documents or not user_consents_table_ready(cur):
@@ -122,8 +112,8 @@ def record_user_consents(
     for doc_type, doc_version in documents:
         cur.execute(
             """INSERT INTO user_consents
-                   (user_id, company_id, doc_type, doc_version, accepted_at, ip_address, user_agent)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                   (user_id, company_id, doc_type, doc_version, accepted_at, ip_address, user_agent, lead_id)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
             (
                 user_id,
                 company_id,
@@ -132,6 +122,7 @@ def record_user_consents(
                 stamp,
                 (ip_address or None),
                 (user_agent or None),
+                lead_id,
             ),
         )
         written += 1

@@ -82,7 +82,36 @@ class LegalConsentRecordingTests(unittest.TestCase):
         self.assertEqual(inserts[0][1][0:4], (15, 3, "soglasie_erp", SOGLASIE_ERP_VERSION))
         self.assertEqual(inserts[1][1][2], "privacy")
         self.assertEqual(inserts[2][1][2], "terms")
-        self.assertEqual(inserts[0][1][5:], ("203.0.113.10", "TestAgent"))
+        self.assertEqual(inserts[0][1][5:], ("203.0.113.10", "TestAgent", None))
+
+    def test_site_lead_consent_keeps_the_lead_id(self):
+        cur = _Cursor()
+        record_user_consents(
+            cur,
+            user_id=None,
+            company_id=7,
+            documents=[("soglasie_site", LEGACY_REGISTRATION_CONSENT_VERSION)],
+            ip_address="203.0.113.10",
+            user_agent="LeadAgent",
+            lead_id=501,
+        )
+        insert = next(item for item in cur.statements if item[0].startswith("INSERT INTO user_consents"))
+        self.assertEqual(insert[1][0], None)
+        self.assertEqual(insert[1][-1], 501)
+
+    def test_consent_metadata_uses_proxy_appended_ip_and_header_user_agent(self):
+        from types import SimpleNamespace
+        from backend.features.legal_consent.recording import request_ip, request_user_agent
+
+        request = SimpleNamespace(
+            headers={
+                "x-forwarded-for": "198.51.100.9, 203.0.113.77",
+                "user-agent": "HeaderAgent",
+            },
+            client=SimpleNamespace(host="127.0.0.1"),
+        )
+        self.assertEqual(request_ip(request), "203.0.113.77")
+        self.assertEqual(request_user_agent(request), "HeaderAgent")
 
     def test_missing_table_does_not_block_registration(self):
         cur = _Cursor(table_ready=False)

@@ -176,7 +176,7 @@ def register_account_registration_module(app, deps):
                 company_id=company_id,
                 documents=registration_documents(data, consent_version),
                 ip_address=request_ip(request),
-                user_agent=request_user_agent(request, data),
+                user_agent=request_user_agent(request),
             )
             cur.execute(
                 """INSERT INTO audit_log(user_id,user_name,user_role,action,entity_type,entity_id,description,owner_scope,company_id)

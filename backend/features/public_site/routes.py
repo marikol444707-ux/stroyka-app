@@ -738,6 +738,7 @@ def register_public_site_routes(app, deps):
                 registration_documents,
                 site_consent_version,
             )
+            from backend.features.legal_consent.recording import request_ip, request_user_agent
             record_user_consents(
                 cur,
                 user_id=None,
@@ -747,8 +748,9 @@ def register_public_site_routes(app, deps):
                     site_consent_version(data),
                     site=True,
                 ),
-                ip_address=client_ip,
-                user_agent=user_agent,
+                ip_address=request_ip(request),
+                user_agent=request_user_agent(request),
+                lead_id=new_id,
             )
             cur.execute(
                 """INSERT INTO crm_lead_stage_history
