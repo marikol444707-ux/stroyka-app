@@ -286,6 +286,7 @@ export const useAppDataLoaders = (ctx) => {
     const reads = [
       ...(canLoadMaterials ? [['/materials', applyFullStock]] : []),
       ['/supply-deliveries',setSupplyDeliveries], ['/supply-history',setSupplyHistory],
+      ['/warehouse-movements',setWarehouseMovements],
       ...(page === 'accounting' ? [] : [
         ['/warehouse-invoices',setInvoices], ['/accountable-payments',setAccountablePayments],
       ]),
@@ -643,7 +644,7 @@ export const useAppDataLoaders = (ctx) => {
       // need the same operational records without loading the finance lists.
       const loadReceipts = !isFinanceRole && isWarehouseRole && supplyReader && canSeeProjectDocs;
       const loadProjectStock = !isFinanceRole && (loadWorkMaterials || isWarehouseRole);
-      const [p,wj,mt,ro,rw,rwin,rdoor,ps,pcl,pres,uw,est,er,bc,abi,hwa,mij,cbj,sva,inspO,warD,pdocs,plet,pmeas,mdrafts,s,u,ct,ia,pw,mp,m,mn,mno,h,tb,pdc,oe,me,deliveries,bills,,priceRows] = await Promise.all([
+      const [p,wj,mt,ro,rw,rwin,rdoor,ps,pcl,pres,uw,est,er,bc,abi,hwa,mij,cbj,sva,inspO,warD,pdocs,plet,pmeas,mdrafts,s,u,ct,ia,pw,mp,m,mn,mno,h,tb,pdc,oe,me,deliveries,bills,movements,,priceRows] = await Promise.all([
         role === 'поставщик' ? Promise.resolve([]) : getApi('/projects'),
         role === 'поставщик' ? Promise.resolve([]) : getApi(pagedPath('/work-journal', {limit: WORK_JOURNAL_PAGE_LIMIT})),
         (isWarehouseRole || ['мастер','субподрядчик','бригадир'].includes(role)) ? getApi('/material-transfers') : Promise.resolve([]),
@@ -685,6 +686,7 @@ export const useAppDataLoaders = (ctx) => {
         isFinanceRole ? getApi('/expenses') : Promise.resolve([]),
         loadReceipts ? getApi('/supply-deliveries') : null,
         loadReceipts ? getApi('/warehouse-invoices') : null,
+        (loadReceipts || ((isWarehouseRole || isFinanceRole) && canSeeProjectDocs)) ? getApi('/warehouse-movements') : Promise.resolve([]),
         loadCostSources(isFinanceRole, 'projects'),
         isInternalRole && !isWorkerRole && role !== 'менеджер_crm' ? getApi('/pricelists', null) : null,
       ]);
@@ -693,6 +695,7 @@ export const useAppDataLoaders = (ctx) => {
         setSupplyDeliveries(Array.isArray(deliveries) ? deliveries : []);
         setInvoices(Array.isArray(bills) ? bills : []);
       }
+      if (Array.isArray(movements)) setWarehouseMovements(movements);
       setPdConsents(Array.isArray(pdc)?pdc:[]);
       if (isWorkerRole && expensesCurrent()) setOwnExpenses(Array.isArray(oe)?oe:[]);
       if (isFinanceRole && expensesCurrent()) setManualExpenses(Array.isArray(me)?me:[]);

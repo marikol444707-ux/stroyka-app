@@ -39,7 +39,8 @@ export const normalizeUnit = (u) => {
   if (['кг', 'kg', 'килограмм', 'килограмма', 'килограммов'].includes(x)) return 'кг';
   if (['м', 'м.п', 'пог.м', 'погм', 'п.м', 'пм', 'метр', 'метра', 'метров'].includes(x)) return 'м';
   if (['л', 'литр', 'литра', 'литров', 'l'].includes(x)) return 'л';
-  if (['мешок', 'мешка', 'мешков', 'меш'].includes(x)) return 'мешок';
+  const bag = x.replace(/\.+$/g, '');
+  if (['мешок', 'мешка', 'мешков', 'мешки', 'меш'].includes(bag)) return 'мешок';
   if (['м3', 'м³', 'куб.м', 'кубм', 'куб'].includes(x)) return 'м3';
   if (['м2', 'м²', 'кв.м', 'квм'].includes(x)) return 'м2';
   if (['т', 'тонн', 'тонна', 'тонны'].includes(x)) return 'т';
@@ -50,6 +51,15 @@ export const normalizeUnit = (u) => {
 
 // Backward-compatible alias: many existing calculations still use the old name.
 export const _normalizeUnit = normalizeUnit;
+
+export const invoiceUnitSelectValue = (unit, units = []) => {
+  const raw = String(unit || '').trim();
+  if (!raw) return (units && units[0]) || 'шт';
+  if ((units || []).includes(raw)) return raw;
+  const normalized = normalizeUnit(raw);
+  if ((units || []).includes(normalized)) return normalized;
+  return raw;
+};
 
 // Нормализация ГЭСН-единиц: "100 м2" x 0.23 -> "м2" x 23, "1000 шт" x 0.5 -> "шт" x 500.
 // В рабочей смете храним нормальный объем, исходник импорта - в rawUnit/rawQuantity.

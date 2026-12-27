@@ -4,6 +4,7 @@ import { Check, Plus, X } from 'lucide-react';
 import { API } from '../api';
 import { createWarehouseInvoiceItemForm } from '../features/warehouse/warehouseInitialForms';
 import { formatRub } from '../utils/formatMoney';
+import { invoiceUnitSelectValue } from '../utils/measureUtils';
 
 export function receiptBlockers(invoice = {}, { fileRequired = false, hasOriginal = false } = {}) {
   const missing = [];
@@ -316,7 +317,7 @@ export default function ScannedInvoiceFormModal({
             </select>
             <div className='mobile-two-cols' style={{display:'grid',gridTemplateColumns:isMobile?'1fr 0.8fr':'1fr',gap:isMobile?'8px':'4px'}}>
               <input placeholder='Кол.' type='number' step='any' inputMode='decimal' value={item.quantity} onChange={e=>updateItem(idx,{quantity:e.target.value})} style={itemInputStyle}/>
-              <select value={item.unit||'шт'} onChange={e=>updateItem(idx,{unit:e.target.value})} style={itemSelectStyle}>{units.map(u=><option key={u}>{u}</option>)}</select>
+              <select value={invoiceUnitSelectValue(item.unit, units)} onChange={e=>updateItem(idx,{unit:e.target.value})} style={itemSelectStyle}>{!(units || []).includes(invoiceUnitSelectValue(item.unit, units)) && invoiceUnitSelectValue(item.unit, units) ? <option value={invoiceUnitSelectValue(item.unit, units)}>{invoiceUnitSelectValue(item.unit, units)}</option> : null}{(units || []).map(u=><option key={u}>{u}</option>)}</select>
             </div>
             <div className='mobile-two-cols' style={{display:'grid',gridTemplateColumns:isMobile?'1fr 1fr':'1fr',gap:isMobile?'8px':'4px'}}>
               <input placeholder='Цена с НДС' type='number' step='any' inputMode='decimal' value={item.price} onChange={e=>updateItem(idx,{price:e.target.value})} style={itemInputStyle}/>

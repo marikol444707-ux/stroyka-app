@@ -162,7 +162,8 @@ export const buildMaterialReconciliationRows = ({
   const sameCompany = row => compatible(row.companyId, ownerCompany) && compatible(row.company_id, ownerCompany);
   const sameOwner = row => sameCompany(row) && compatible(row.projectId, ownerProject)
     && compatible(row.project_id, ownerProject);
-  const sameProject = row => row.project === projectName && sameOwner(row);
+  const locationName = value => String(value || '').trim();
+  const sameProject = row => locationName(row.project) === locationName(projectName) && sameOwner(row);
   const siteHistory = (history || []).filter(sameProject);
   const siteTransfers = (materialTransfers || []).filter(t => t.projectName === projectName && sameOwner(t));
   // Роли без доступа к ЖПР видят уже проведённые списания в истории склада.
@@ -265,6 +266,7 @@ export const buildMaterialReconciliationRows = ({
         returnedFromMasters: 0,
         used: 0,
         stock: 0,
+        stockPrice: 0,
         requested: 0,
         inTransit: 0,
         unitMismatch: false,
@@ -523,17 +525,19 @@ export const buildMaterialReconciliationRows = ({
     const movementPackage = sourcePackageOf({}, m);
     if (!sourcePackageMatches(movementPackage)) return;
     const qty = Number(m.quantity || 0);
-    if ((m.toLocation || '') === projectName && compatible(m.toProjectId ?? m.to_project_id, ownerProject)) {
+    const toLocation = locationName(m.toLocation || m.to_location);
+    const fromLocation = locationName(m.fromLocation || m.from_location);
+    if (toLocation === locationName(projectName) && compatible(m.toProjectId ?? m.to_project_id, ownerProject)) {
       const r = ensure(m.materialName, m.unit, movementPackage);
       addQty(r, 'movedIn', qty, m.unit);
       const converted = materialQty(qty, m.unit || r?.unit);
-      if (r) r.movementDetails.push({ id: m.id, type: 'in', from: m.fromLocation || '', to: m.toLocation || '', qty: converted.qty, unit: converted.unit || m.unit || r.unit, date: m.date || m.createdAt || '', workPackage: movementPackage });
+      if (r) r.movementDetails.push({ id: m.id, type: 'in', from: fromLocation, to: toLocation, qty: converted.qty, unit: converted.unit || m.unit || r.unit, date: m.date || m.createdAt || '', workPackage: movementPackage });
     }
-    if ((m.fromLocation || '') === projectName && compatible(m.fromProjectId ?? m.from_project_id, ownerProject)) {
+    if (fromLocation === locationName(projectName) && compatible(m.fromProjectId ?? m.from_project_id, ownerProject)) {
       const r = ensure(m.materialName, m.unit, movementPackage);
       addQty(r, 'movedOut', qty, m.unit);
       const converted = materialQty(qty, m.unit || r?.unit);
-      if (r) r.movementDetails.push({ id: m.id, type: 'out', from: m.fromLocation || '', to: m.toLocation || '', qty: converted.qty, unit: converted.unit || m.unit || r.unit, date: m.date || m.createdAt || '', workPackage: movementPackage });
+      if (r) r.movementDetails.push({ id: m.id, type: 'out', from: fromLocation, to: toLocation, qty: converted.qty, unit: converted.unit || m.unit || r.unit, date: m.date || m.createdAt || '', workPackage: movementPackage });
     }
   });
   siteTransfers.filter(t => (t.status || 'Активна') !== 'Аннулирована' && sourcePackageMatches(t.workPackage || t.work_package)).forEach(t => {
@@ -586,8 +590,7 @@ export const buildMaterialReconciliationRows = ({
     const r = ensure(m.name, m.unit, stockPackage);
     if (r) {
       addQty(r, 'stock', m.quantity, m.unit);
-      // A recorded zero receipt/amount is evidence, not a missing value.
-      if (!r.receivedSum && !r.invoiceDetails.length && !r.supplyDetails.length && Number(m.price || 0) > 0) r.receivedSum += roundKopecks(Number(m.quantity || 0) * Number(m.price || 0));
+      if (!r.stockPrice && Number(m.price || 0) > 0) r.stockPrice = Number(m.price);
     }
   });
 
@@ -748,6 +751,16 @@ export const buildMaterialReconciliationRows = ({
     const usedWithoutIssue = Math.max(0, (r.used || 0) - r.directWriteoff - (r.issuedSigned || 0));
     const expectedStock = supplied - (r.issued || 0) + (r.returnedFromMasters || 0) - usedWithoutIssue - r.directWriteoff;
     const stockDiff = (r.stock || 0) - expectedStock;
+    // Invoice/supply amounts stay authoritative. Transferred stock has no object
+    // receipt, so cost is the material still belonging to the project: remaining
+    // stock plus consumed/issued quantity, or net transfers when those are loaded.
+    // Write-off must not reduce «Материалы факт».
+    let receivedSum = Number(r.receivedSum || 0);
+    if (!r.invoiceDetails.length && !r.supplyDetails.length && Number(r.stockPrice || 0) > 0) {
+      const retainedQty = (r.stock || 0) + (r.used || 0) + masterBalance + pendingAtMasters;
+      const transferredQty = Math.max(0, movedNet);
+      receivedSum = roundKopecks(Math.max(transferredQty, retainedQty) * Number(r.stockPrice));
+    }
     return {
       ...r,
       workPackage: rowPackage,
@@ -769,6 +782,7 @@ export const buildMaterialReconciliationRows = ({
       usedWithoutIssue,
       expectedStock,
       stockDiff,
+      receivedSum,
       stockMismatch: Math.abs(stockDiff) > 0.0001,
       estimatePlanQty,
       normPlanQty,

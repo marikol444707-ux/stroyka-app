@@ -10,6 +10,7 @@ import { identifiedInvoiceLines, isInvoiceLineIndex } from '../../utils/warehous
 import { formatRub } from '../../utils/formatMoney';
 import FormErrorNotice from '../common/FormErrorNotice';
 import { receiptRecoveryTarget } from '../../utils/receiptRecovery';
+import { invoiceUnitSelectValue } from '../../utils/measureUtils';
 
 function ReceiptDifference({item, index, onChange, style}) {
   const short = Number(item.shortage || 0);
@@ -293,7 +294,8 @@ export function WarehouseInvoiceForm({
             <>
               <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 96px',gap:'8px'}}>
                 <input placeholder="Кол-во *" type="number" step="any" inputMode="decimal" value={item.quantity} onChange={event => setItem(idx, {quantity: event.target.value})} style={compactInput}/>
-                <select value={item.unit} onChange={event => setItem(idx, {unit: event.target.value})} style={compactInput}>
+                <select value={invoiceUnitSelectValue(item.unit, UNITS)} onChange={event => setItem(idx, {unit: event.target.value})} style={compactInput}>
+                  {!UNITS.includes(invoiceUnitSelectValue(item.unit, UNITS)) && invoiceUnitSelectValue(item.unit, UNITS) ? <option value={invoiceUnitSelectValue(item.unit, UNITS)}>{invoiceUnitSelectValue(item.unit, UNITS)}</option> : null}
                   {UNITS.map(unit => <option key={unit}>{unit}</option>)}
                 </select>
               </div>
@@ -319,7 +321,8 @@ export function WarehouseInvoiceForm({
           ) : (
             <>
               <input placeholder="Кол-во *" type="number" step="any" inputMode="decimal" value={item.quantity} onChange={event => setItem(idx, {quantity: event.target.value})} style={compactInput}/>
-              <select value={item.unit} onChange={event => setItem(idx, {unit: event.target.value})} style={compactInput}>
+              <select value={invoiceUnitSelectValue(item.unit, UNITS)} onChange={event => setItem(idx, {unit: event.target.value})} style={compactInput}>
+                {!UNITS.includes(invoiceUnitSelectValue(item.unit, UNITS)) && invoiceUnitSelectValue(item.unit, UNITS) ? <option value={invoiceUnitSelectValue(item.unit, UNITS)}>{invoiceUnitSelectValue(item.unit, UNITS)}</option> : null}
                 {UNITS.map(unit => <option key={unit}>{unit}</option>)}
               </select>
               {user?.role !== 'кладовщик' && <><input placeholder="Цена ₽" type="number" step="any" inputMode="decimal" value={item.price} onChange={event => setItem(idx, {price: event.target.value})} style={compactInput}/></>}

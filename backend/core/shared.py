@@ -126,7 +126,7 @@ def _norm_base_unit(value: str) -> str:
         return "л"
     if compact in ("т", "тонна", "тонны", "тонн"):
         return "т"
-    if compact in ("мешок", "мешка", "мешков"):
+    if compact in ("мешок", "мешка", "мешков", "мешки", "меш"):
         return "мешок"
     return text
 

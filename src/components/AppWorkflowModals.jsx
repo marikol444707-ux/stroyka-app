@@ -537,6 +537,7 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
           newInvoice={newInvoice}
           setNewInvoice={setNewInvoice}
           projects={projects}
+          suppliers={suppliers}
         />
 
       {showOwnExpenseForm && (
