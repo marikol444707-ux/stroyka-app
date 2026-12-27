@@ -1,3 +1,4 @@
+import { sameStoredProjectOwner } from '../features/estimates/projectEstimateOwnership';
 import {
   estimateImportedPlanMeasure,
   estimateMaterialPlanIssue,
@@ -115,34 +116,62 @@ export const buildM8Rows = ({
 } = {}) => {
   const projectName = typeof project === 'string' ? project : (project?.name || '');
   const projectId = Number(typeof project === 'object' ? project?.id : 0) || null;
-  const inRange = date => !date ? false : (!periodFrom || date >= periodFrom) && (!periodTo || date <= periodTo);
+  const ownerId = Number(project?.companyId ?? project?.company_id) || null;
+  const day = value => String(value || '').slice(0, 10);
+  const inRange = value => {
+    const date = day(value);
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && (!periodFrom || date >= periodFrom) && (!periodTo || date <= periodTo);
+  };
+  const inCompany = (record, snapshotOwner) => {
+    if (!ownerId) return true;
+    const ids = [record.companyId ?? record.company_id, snapshotOwner].filter(id => id != null);
+    return ids.length > 0 && ids.every(id => Number(id) === ownerId);
+  };
+  const keyOf = (name, unit) => JSON.stringify([String(name || '').trim().toLowerCase(), String(unit || '').trim().toLowerCase()]);
+  const issueDate = transfer => transfer.issuePartySnapshot?.document?.date || transfer.transferDate || transfer.date;
   const matchesProject = transfer => {
-    const frozenId = Number(transfer?.issuePartySnapshot?.project?.id || transfer?.projectId || 0) || null;
-    return projectId && frozenId ? projectId === frozenId : legacyNameMatchAllowed && transfer.projectName === projectName;
+    const ids = [transfer?.issuePartySnapshot?.project?.id, transfer?.projectId ?? transfer?.project_id].filter(id => id != null);
+    return projectId && ids.length ? ids.every(id => Number(id) === projectId) : legacyNameMatchAllowed && transfer.projectName === projectName;
   };
   const transfers = (materialTransfers || []).filter(transfer => (
-    matchesProject(transfer)
+    inCompany(transfer, transfer.issuePartySnapshot?.company?.companyId)
+    && matchesProject(transfer)
     && (transfer.status || 'Активна') !== 'Аннулирована'
     && (!masterName || (transfer.receiptPartySnapshot?.receiver?.name || transfer.issuePartySnapshot?.intendedReceiver?.name || transfer.toPerson) === masterName)
-    && inRange(transfer.transferDate || transfer.date)
+    && inRange(issueDate(transfer))
   ));
-  const byMaterial = {};
+  const byMaterial = Object.create(null);
+  const rowFor = (name, unit) => byMaterial[keyOf(name, unit)] ||= { name, unit, limit: 0, hasPlan: false, issued: 0, accepted: 0, pending: 0, historical: 0, operations: [], incomplete: false };
 
   transfers.forEach(transfer => {
     const material = transfer.issuePartySnapshot?.material || {};
     const name = material.name || transfer.materialName || '';
     const unit = material.unit || transfer.unit || '';
-    const quantity = Number(material.quantity ?? transfer.quantity ?? 0);
-    const key = name.trim().toLowerCase();
-    if (!key) return;
-    if (!byMaterial[key]) byMaterial[key] = { name, unit, limit: 0, issued: 0, accepted: 0, pending: 0, historical: 0 };
-    byMaterial[key].issued += quantity;
-    if (transfer.signed) byMaterial[key].accepted += quantity;
-    else byMaterial[key].pending += quantity;
-    if (!transfer.issuePartySnapshot) byMaterial[key].historical += quantity;
+    if (!String(name).trim()) return;
+    const row = rowFor(name, unit);
+    const raw = transfer.issuePartySnapshot ? material.quantity : transfer.quantity;
+    const quantity = Number(raw);
+    if (!unit || raw == null || String(raw).trim() === '' || !Number.isFinite(quantity) || quantity <= 0) {
+      row.incomplete = true;
+      return;
+    }
+    const issue = transfer.issuePartySnapshot;
+    const receiver = transfer.receiptPartySnapshot?.receiver || issue?.intendedReceiver;
+    row.operations.push({
+      id: issue?.document?.transferId ?? transfer.id,
+      date: day(issueDate(transfer)), quantity,
+      warehouse: issue?.document?.fromLocation || transfer.fromLocation || '',
+      receiver: receiver?.name || transfer.toPerson || '',
+      receiverId: receiver?.userId ?? receiver?.employeeId,
+      signed: Boolean(transfer.signed), historical: !issue,
+    });
+    row.issued += quantity;
+    if (transfer.signed) row.accepted += quantity;
+    else row.pending += quantity;
+    if (!issue) row.historical += quantity;
   });
 
-  (activeEstimates || []).forEach(estimate => (
+  (activeEstimates || []).filter(estimate => !ownerId || sameStoredProjectOwner(project, estimate)).forEach(estimate => (
     linkEstimateResourcesToWorks(estimateSectionsOf(estimate)).forEach(section => (
       (section.items || []).forEach(rawItem => {
         const item = normalizeEstimateWorkingItem(rawItem, section.name);
@@ -151,16 +180,17 @@ export const buildM8Rows = ({
         const planMeasure = estimateImportedPlanMeasure(item);
         const limit = toNum(planMeasure.qty);
         if (limit <= 0) return;
-        const key = (item.name || '').trim().toLowerCase();
-        if (!key) return;
-        if (!byMaterial[key]) byMaterial[key] = { name: item.name, unit: planMeasure.unit || item.unit || '', limit: 0, issued: 0, accepted: 0, pending: 0, historical: 0 };
-        if (!byMaterial[key].unit && planMeasure.unit) byMaterial[key].unit = planMeasure.unit;
-        byMaterial[key].limit += limit;
+        if (!String(item.name || '').trim() || !Number.isFinite(limit)) return;
+        const row = rowFor(item.name, planMeasure.unit || item.unit || '');
+        row.limit += limit;
+        row.hasPlan = true;
       })
     ))
   ));
 
-  return Object.values(byMaterial).sort((a, b) => (b.issued / b.limit || 0) - (a.issued / a.limit || 0));
+  return Object.values(byMaterial).map(row => ({
+    ...row, operations: row.operations.sort((a,b) => a.date.localeCompare(b.date) || Number(a.id || 0) - Number(b.id || 0)),
+  })).sort((a,b) => a.name.localeCompare(b.name, 'ru') || a.unit.localeCompare(b.unit, 'ru'));
 };
 
 export const buildM29Rows = ({
@@ -244,8 +274,13 @@ export const buildM8ReportContent = ({
   activeEstimatesForProject = () => [],
   printDocContext = {},
 } = {}) => {
-  const selectedProject = typeof project === 'object' ? project : ((projects || []).find(row => row.name === project) || {});
-  const projectName = selectedProject.name || String(project || '');
+  const matches = (projects || []).filter(row => row.name === project);
+  const selectedProject = project && typeof project === 'object' ? project : matches.length === 1 ? matches[0] : null;
+  const ownerId = Number(selectedProject?.companyId ?? selectedProject?.company_id);
+  if (!Number.isSafeInteger(ownerId) || ownerId <= 0 || !Number.isSafeInteger(Number(selectedProject?.id)) || Number(selectedProject.id) <= 0) {
+    return '<p role="alert">Выберите объект и компанию для печати М-8.</p>';
+  }
+  const projectName = selectedProject.name;
   const legacyNameMatchAllowed = (projects || []).filter(row => row.name === projectName).length <= 1;
   const rows = buildM8Rows({
     project: selectedProject,
@@ -256,7 +291,9 @@ export const buildM8ReportContent = ({
     activeEstimates: activeEstimatesForProject(selectedProject, 'Заказчик'),
     legacyNameMatchAllowed,
   });
-  return buildM8DocContent({ projectName, masterName, periodFrom, periodTo, rows }, printDocContext);
+  const scopedRequisites = Number(printDocContext.companyRequisites?.companyId) === ownerId
+    ? printDocContext.companyRequisites : {};
+  return buildM8DocContent({ projectName, masterName, periodFrom, periodTo, rows }, {companyRequisites: scopedRequisites});
 };
 
 export const buildMaterialRequirementReportContent = ({
