@@ -1,0 +1,374 @@
+"""Parse company/counterparty requisites from extracted card text."""
+
+from datetime import date
+import re
+
+
+REQUISITE_KEYS = (
+    "counterpartyName",
+    "inn",
+    "kpp",
+    "ogrn",
+    "legalAddress",
+    "postalAddress",
+    "phone",
+    "email",
+    "bank",
+    "bik",
+    "bankAccount",
+    "corrAccount",
+    "signerName",
+    "signerPosition",
+    "signerBasis",
+)
+
+_LABELS = (
+    ("counterpartyName", (
+        r"полное\s+наименование",
+        r"наименование(?:\s+организации)?",
+        r"организация",
+        r"название(?:\s+организации)?",
+        r"контрагент",
+    )),
+    ("inn", (r"инн",)),
+    ("kpp", (r"кпп",)),
+    ("ogrn", (r"огрнип", r"огрн")),
+    ("legalAddress", (
+        r"юридический\s+адрес",
+        r"юр\.?\s*адрес",
+        r"адрес\s+регистрации",
+    )),
+    ("postalAddress", (
+        r"почтовый\s+адрес",
+        r"фактический\s+адрес",
+        r"факт\.?\s*адрес",
+    )),
+    ("phone", (r"телефон", r"тел\.?", r"phone")),
+    ("email", (r"e-?mail", r"эл\.?\s*почта", r"электронн\w*\s+почт\w*")),
+    ("bank", (r"наименование\s+банка", r"банк")),
+    ("bik", (r"бик",)),
+    ("bankAccount", (
+        r"р/?с",
+        r"расч[её]тн(?:ый|ого|ом)?\s+сч[её]т",
+    )),
+    ("corrAccount", (
+        r"к/?с",
+        r"корр(?:еспондентск(?:ий|ого|ом)?)?\.?\s+сч[её]т",
+        r"корр\.?\s*сч[её]т",
+    )),
+    ("signerPosition", (
+        r"должность(?:\s+подписанта|\s+руководителя)?",
+        r"в\s+лице",
+    )),
+    ("signerName", (
+        r"фио(?:\s+подписанта|\s+руководителя)?",
+        r"руководитель",
+        r"директор",
+        r"подписант",
+    )),
+    ("signerBasis", (
+        r"основание(?:\s+полномочий)?",
+        r"действует\s+на\s+основании",
+        r"действующ\w*\s+на\s+основании",
+    )),
+)
+
+_LABEL_LINE_RE = re.compile(
+    r"^\s*(?P<label>"
+    + "|".join(pattern for _key, patterns in _LABELS for pattern in patterns)
+    + r")\s*[:\-–]?\s*(?P<value>.*)$",
+    re.IGNORECASE,
+)
+
+_BASIS_GENITIVE = {
+    "устав": "Устава",
+    "устава": "Устава",
+    "уставом": "Устава",
+    "доверенность": "Доверенности",
+    "доверенности": "Доверенности",
+    "приказ": "Приказа",
+    "приказа": "Приказа",
+    "положение": "Положения",
+    "положения": "Положения",
+    "свидетельство": "Свидетельства",
+    "свидетельства": "Свидетельства",
+    "запись в егрип": "записи в ЕГРИП",
+    "записи в егрип": "записи в ЕГРИП",
+    "лист записи егрип": "листа записи ЕГРИП",
+    "листа записи егрип": "листа записи ЕГРИП",
+}
+
+
+def _text(value, limit=500):
+    return str(value or "").strip()[:limit]
+
+
+def _digits(value):
+    return re.sub(r"\D+", "", str(value or ""))
+
+
+def normalize_authority_basis(value):
+    raw = _text(value, 160)
+    if not raw:
+        return ""
+    cleaned = re.sub(r"\s+", " ", raw).strip(" .,;")
+    key = cleaned.lower().replace("ё", "е")
+    if key in _BASIS_GENITIVE:
+        return _BASIS_GENITIVE[key]
+    if key.startswith("устав"):
+        return "Устава" if key in {"устав", "устава", "уставом"} else cleaned
+    return cleaned
+
+
+def _valid_calendar_date(year, month, day):
+    try:
+        date(int(year), int(month), int(day))
+    except (TypeError, ValueError):
+        return False
+    year = int(year)
+    return 1990 <= year <= 2100
+
+
+def normalize_document_date(value):
+    raw = _text(value, 40)
+    if not raw:
+        return ""
+    match = re.search(r"(?<!\d)(\d{4})[-./](\d{1,2})[-./](\d{1,2})(?!\d)", raw)
+    if match:
+        year, month, day = match.groups()
+        if _valid_calendar_date(year, month, day):
+            return f"{int(year):04d}-{int(month):02d}-{int(day):02d}"
+        return ""
+    match = re.search(r"(?<!\d)(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{2,4})(?!\d)", raw)
+    if not match:
+        return ""
+    day, month, year = match.groups()
+    if len(year) == 2:
+        year = "20" + year
+    if not _valid_calendar_date(year, month, day):
+        return ""
+    return f"{int(year):04d}-{int(month):02d}-{int(day):02d}"
+
+
+def mask_identifier_numbers(text):
+    """Hide INN/KPP/OGRN/BIK/account digit runs so they cannot be read as dates."""
+    return re.sub(r"(?<!\d)\d{9,20}(?!\d)", " ", text or "")
+
+
+def extract_document_date(text):
+    masked = mask_identifier_numbers(text)
+    labeled = re.search(
+        r"(?:от|дата)\s+(\d{1,2}[.\-/]\d{1,2}[.\-/]\d{2,4}|\d{4}[-./]\d{1,2}[-./]\d{1,2})",
+        masked,
+        re.IGNORECASE,
+    )
+    if labeled:
+        value = normalize_document_date(labeled.group(1))
+        if value:
+            return value
+    loose = re.search(
+        r"(?<!\d)(\d{1,2}[.\-/]\d{1,2}[.\-/]\d{2,4}|\d{4}[-./]\d{1,2}[-./]\d{1,2})(?!\d)",
+        masked,
+    )
+    return normalize_document_date(loose.group(1)) if loose else ""
+
+
+def _label_key(label):
+    raw = re.sub(r"\s+", " ", str(label or "")).strip().lower().replace("ё", "е")
+    for key, patterns in _LABELS:
+        for pattern in patterns:
+            if re.fullmatch(pattern, raw, re.IGNORECASE):
+                return key
+    return ""
+
+
+def _clean_value(key, value):
+    raw = _text(value, 300)
+    if not raw:
+        return ""
+    if key in {"inn", "kpp", "ogrn", "bik", "bankAccount", "corrAccount"}:
+        digits = _digits(raw)
+        limits = {
+            "inn": 12, "kpp": 9, "ogrn": 15, "bik": 9,
+            "bankAccount": 20, "corrAccount": 20,
+        }
+        return digits[:limits[key]]
+    if key == "email":
+        match = re.search(r"[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}", raw, re.IGNORECASE)
+        return match.group(0) if match else ""
+    if key == "phone":
+        match = re.search(r"(?:\+7|8|7)[\d\s\-()]{9,18}\d", raw)
+        return re.sub(r"\s+", " ", match.group(0)).strip() if match else raw
+    if key == "signerBasis":
+        return normalize_authority_basis(raw)
+    return raw.strip(" :;-")
+
+
+def _apply_labeled_lines(text, fields):
+    lines = [line.strip() for line in (text or "").splitlines()]
+    pending = []
+    values = []
+    collecting_values = False
+    for line in lines:
+        if not line:
+            continue
+        match = _LABEL_LINE_RE.match(line)
+        if match:
+            key = _label_key(match.group("label"))
+            value = (match.group("value") or "").strip()
+            if key and value:
+                if not fields.get(key):
+                    fields[key] = _clean_value(key, value)
+                collecting_values = False
+                pending = []
+                values = []
+                continue
+            if key and not value:
+                if collecting_values and pending and values:
+                    _assign_block(fields, pending, values)
+                collecting_values = False
+                pending.append(key)
+                values = []
+                continue
+        if pending:
+            collecting_values = True
+            values.append(line)
+            if len(values) >= len(pending):
+                _assign_block(fields, pending, values)
+                pending = []
+                values = []
+                collecting_values = False
+    if pending and values:
+        _assign_block(fields, pending, values)
+
+
+def _assign_block(fields, labels, values):
+    for key, value in zip(labels, values):
+        if key and value and not fields.get(key):
+            fields[key] = _clean_value(key, value)
+
+
+def parse_requisites(text):
+    raw = text or ""
+    fields = {key: "" for key in REQUISITE_KEYS}
+    _apply_labeled_lines(raw, fields)
+
+    if not fields["inn"]:
+        fields["inn"] = _digits(_first(r"\bИНН\b[^\d]{0,20}(\d{10,12})", raw))[:12]
+    if not fields["kpp"]:
+        fields["kpp"] = _digits(_first(r"\bКПП\b[^\d]{0,20}(\d{9})", raw))[:9]
+    if not fields["ogrn"]:
+        fields["ogrn"] = _digits(_first(r"\bОГРН(?:ИП)?\b[^\d]{0,20}(\d{13,15})", raw))[:15]
+    if not fields["bik"]:
+        fields["bik"] = _digits(_first(r"\bБИК\b[^\d]{0,20}(\d{9})", raw))[:9]
+    if not fields["bankAccount"]:
+        fields["bankAccount"] = _digits(_first(
+            r"(?:р/?с|расч[её]тн(?:ый|ого|ом)?\s+сч[её]т)[^\d]{0,30}(\d{20})", raw,
+        ))[:20]
+    if not fields["corrAccount"]:
+        fields["corrAccount"] = _digits(_first(
+            r"(?:к/?с|корр(?:еспондентск(?:ий|ого|ом)?)?\.?\s+сч[её]т)[^\d]{0,30}(\d{20})", raw,
+        ))[:20]
+    if not fields["legalAddress"]:
+        fields["legalAddress"] = _first(
+            r"(?:юридический адрес|юр\.?\s*адрес|адрес регистрации)\s*[:\-]?\s*([^\n]{8,220})",
+            raw,
+        )
+    if not fields["postalAddress"]:
+        fields["postalAddress"] = _first(
+            r"(?:почтовый адрес|фактический адрес|факт\.?\s*адрес)\s*[:\-]?\s*([^\n]{8,220})",
+            raw,
+        )
+    if not fields["bank"]:
+        fields["bank"] = _first(r"(?:банк|наименование банка)\s*[:\-]?\s*([^\n]{3,180})", raw)
+    if not fields["phone"]:
+        fields["phone"] = _clean_value("phone", _first(
+            r"(?:телефон|тел\.?)\s*[:\-]?\s*([+\d][\d\s\-()]{8,22})", raw,
+        ) or _first(r"((?:\+7|8)[\d\s\-()]{9,18}\d)", raw))
+    if not fields["email"]:
+        fields["email"] = _clean_value("email", raw)
+    if not fields["counterpartyName"]:
+        fields["counterpartyName"] = _first(
+            r"((?:ООО|АО|ПАО|ЗАО|ИП)\s+[\"«]?[^\n\"»,;]{2,160})",
+            raw,
+        )
+    if not fields["signerName"]:
+        fields["signerName"] = _first(
+            r"(?:в лице|директор[а]?|генеральн(?:ый|ого)\s+директор[а]?)\s+"
+            r"([А-ЯЁ][А-ЯЁа-яё-]+(?:\s+[А-ЯЁ][А-ЯЁа-яё.-]+){1,3})",
+            raw,
+        )
+    if not fields["signerPosition"]:
+        fields["signerPosition"] = _first(
+            r"(?:должность|в лице)\s*[:\-]?\s*((?:генеральн(?:ый|ого)\s+)?директор[а]?|[А-ЯЁ][^\n,]{3,80})",
+            raw,
+        )
+    if not fields["signerBasis"]:
+        fields["signerBasis"] = normalize_authority_basis(_first(
+            r"(?:действующ\w*\s+на\s+основании|основание)\s*[:\-]?\s*([^,\n;.]{3,120})",
+            raw,
+        ))
+    else:
+        fields["signerBasis"] = normalize_authority_basis(fields["signerBasis"])
+    return fields
+
+
+def _first(pattern, text):
+    match = re.search(pattern, text or "", re.IGNORECASE | re.MULTILINE)
+    return _text(match.group(1), 300) if match else ""
+
+
+def requisites_to_form(fields):
+    source = fields or {}
+    name = _text(source.get("counterpartyName") or source.get("companyName") or source.get("name"))
+    return {
+        "name": name,
+        "fullName": name,
+        "shortName": name,
+        "inn": _text(source.get("inn")),
+        "kpp": _text(source.get("kpp")),
+        "ogrn": _text(source.get("ogrn")),
+        "legalAddress": _text(source.get("legalAddress")),
+        "actualAddress": _text(source.get("postalAddress") or source.get("actualAddress") or source.get("legalAddress")),
+        "phone": _text(source.get("phone")),
+        "email": _text(source.get("email")),
+        "directorName": _text(source.get("signerName") or source.get("directorName")),
+        "directorPosition": _text(source.get("signerPosition") or source.get("directorPosition")),
+        "basis": normalize_authority_basis(source.get("signerBasis") or source.get("basis")),
+        "bankName": _text(source.get("bank") or source.get("bankName")),
+        "bank": _text(source.get("bank") or source.get("bankName")),
+        "bik": _text(source.get("bik")),
+        "rs": _text(source.get("bankAccount") or source.get("rs")),
+        "account": _text(source.get("bankAccount") or source.get("account") or source.get("rs")),
+        "ks": _text(source.get("corrAccount") or source.get("ks")),
+        "korAccount": _text(source.get("corrAccount") or source.get("korAccount") or source.get("ks")),
+    }
+
+
+def requisites_to_counterparty_values(fields):
+    form = requisites_to_form(fields)
+    name = form["name"]
+    return {
+        "counterparty_full_name": name,
+        "counterparty_short_name": form["shortName"] or name,
+        "counterparty_name": name,
+        "counterparty_inn": form["inn"],
+        "counterparty_kpp": form["kpp"],
+        "counterparty_ogrn": form["ogrn"],
+        "counterparty_legal_address": form["legalAddress"],
+        "counterparty_postal_address": form["actualAddress"],
+        "counterparty_bank_name": form["bankName"],
+        "counterparty_bik": form["bik"],
+        "counterparty_rs": form["rs"],
+        "counterparty_ks": form["ks"],
+        "counterparty_signer_position": form["directorPosition"],
+        "counterparty_signer_fio": form["directorName"],
+        "counterparty_signer_basis": form["basis"],
+        "counterparty_phone": form["phone"],
+        "counterparty_email": form["email"],
+        "person_fio": name,
+        "person_phone": form["phone"],
+        "person_email": form["email"],
+        "person_inn": form["inn"],
+        "person_reg_address": form["legalAddress"],
+    }

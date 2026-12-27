@@ -21,6 +21,21 @@ beforeEach(() => {
     if (path.endsWith('/legal-templates')) {
       return {ok: true, json: async () => catalog};
     }
+    if (path.endsWith('/legal-templates/counterparties')) {
+      return {ok: true, json: async () => ({
+        clients: [{id: 8, name: 'ООО Заказчик', inn: '2632000000', kind: 'client'}],
+        suppliers: [{id: 4, name: 'ООО Поставщик', inn: '2632000001', kind: 'supplier'}],
+        executors: [{id: 21, name: 'Иванов Иван', role: 'мастер', kind: 'executor'}],
+      })};
+    }
+    if (path.endsWith('/company-requisites/parse')) {
+      return {ok: true, json: async () => ({
+        ok: true,
+        form: {name: 'ООО Из карточки', inn: '2632111111'},
+        extracted: {counterpartyName: 'ООО Из карточки', inn: '2632111111'},
+        warnings: [],
+      })};
+    }
     if (path.endsWith('/legal-templates/01_podryad_b2b') || path.endsWith('/legal-templates/13_pretenziya')) {
       const claim = path.endsWith('13_pretenziya');
       return {ok: true, json: async () => ({
@@ -72,4 +87,14 @@ test('hides the constructor for a customer role', () => {
   const {container} = render(<LegalTemplateConstructor user={{role: 'заказчик'}} projectId={17} C={{}} startOpen />);
   expect(container).toBeEmptyDOMElement();
   expect(global.fetch).not.toHaveBeenCalled();
+});
+
+test('shows the counterparty picker and fills fields from a company card', async () => {
+  render(<LegalTemplateConstructor user={{role: 'директор'}} projectId={17} C={{}} startOpen uploadPhoto={jest.fn()} />);
+  fireEvent.click(await screen.findByText('Договор строительного подряда'));
+  expect(await screen.findByLabelText('Тип контрагента')).toBeInTheDocument();
+  expect(screen.getByText('Загрузить карточку предприятия')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Текст карточки предприятия'), {target: {value: 'ООО Из карточки'}});
+  fireEvent.click(screen.getByText('Распознать карточку'));
+  await waitFor(() => expect(global.fetch.mock.calls.some(call => String(call[0]).endsWith('/company-requisites/parse'))).toBe(true));
 });

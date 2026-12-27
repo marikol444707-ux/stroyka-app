@@ -60,6 +60,10 @@ def is_company_ai_path(path):
     # It still authenticates the caller and checks the exact company and consent.
     if normalized == "/company/ai-feature":
         return False
+    # Card/document text extraction stays local; the handler skips the model
+    # when the company switch is off and still returns heuristic fields.
+    if normalized in ("/document-recognition/analyze", "/company-requisites/parse"):
+        return False
     # These routes manage assignments and reports locally, without calling a model.
     import re
     if re.fullmatch(r"/ai-tasks(?:/[0-9]+(?:/(?:accept|reports|close))?)?", normalized):

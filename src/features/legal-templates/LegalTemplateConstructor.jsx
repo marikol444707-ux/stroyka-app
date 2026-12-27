@@ -1,6 +1,8 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {API} from '../../api';
 import {sanitizeDocumentHtml} from '../../utils/safeHtml';
+import CompanyCardUpload from '../requisites/CompanyCardUpload';
+import {applyRecognizedForm, counterpartyValuesFromRecognition} from '../requisites/applyRecognizedForm';
 import './LegalTemplateConstructor.css';
 
 const CONSTRUCTOR_ROLES = ['директор', 'зам_директора', 'бухгалтер', 'прораб', 'главный_инженер', 'сметчик'];
@@ -51,6 +53,9 @@ export default function LegalTemplateConstructor({
   const [previewHtml, setPreviewHtml] = useState('');
   const [hintOpen, setHintOpen] = useState(true);
   const [pickedProjectId, setPickedProjectId] = useState(projectId || '');
+  const [counterparties, setCounterparties] = useState({clients: [], suppliers: [], executors: []});
+  const [counterpartyKind, setCounterpartyKind] = useState('client');
+  const [counterpartyId, setCounterpartyId] = useState('');
   const activeProjectId = projectId || pickedProjectId;
   const activeProject = (projects || []).find(item => Number(item.id) === Number(activeProjectId));
   const activeProjectName = projectName || activeProject?.name || '';
@@ -67,6 +72,10 @@ export default function LegalTemplateConstructor({
       .then(readJson)
       .then(payload => { if (!cancelled) setCatalog(payload); })
       .catch(err => { if (!cancelled) setError(err.message); });
+    fetch(apiBase + '/legal-templates/counterparties')
+      .then(readJson)
+      .then(payload => { if (!cancelled) setCounterparties(payload); })
+      .catch(() => {});
     return () => { cancelled = true; };
   }, [apiBase, open, canUse]);
 
@@ -90,10 +99,16 @@ export default function LegalTemplateConstructor({
     setPreviewHtml('');
     try {
       const detail = await readJson(await fetch(apiBase + '/legal-templates/' + template.id));
+      const nextKind = template.defaultCounterpartyKind || 'client';
+      setCounterpartyKind(nextKind);
+      setCounterpartyId('');
       const autofill = await readJson(await fetch(apiBase + '/legal-templates/' + template.id + '/autofill', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({projectId: activeProjectId || undefined}),
+        body: JSON.stringify({
+          projectId: activeProjectId || undefined,
+          counterpartyKind: template.silentProjectClient === false ? 'manual' : nextKind,
+        }),
       }));
       setSelectedId(template.id);
       setFields(detail.fields || autofill.fields || []);
@@ -116,7 +131,51 @@ export default function LegalTemplateConstructor({
     worksRows,
     scheduleRows,
     autofill: false,
+    counterpartyKind,
+    clientId: counterpartyKind === 'client' && counterpartyId ? Number(counterpartyId) : undefined,
+    supplierId: counterpartyKind === 'supplier' && counterpartyId ? Number(counterpartyId) : undefined,
+    personUserId: counterpartyKind === 'executor' && counterpartyId ? Number(counterpartyId) : undefined,
   });
+
+  const applyCounterparty = async (kind, id) => {
+    if (!selected) return;
+    setCounterpartyKind(kind);
+    setCounterpartyId(id);
+    if (!id || kind === 'manual') return;
+    setBusy(true);
+    setError('');
+    try {
+      const body = {
+        projectId: activeProjectId || undefined,
+        counterpartyKind: kind,
+        clientId: kind === 'client' ? Number(id) : undefined,
+        supplierId: kind === 'supplier' ? Number(id) : undefined,
+        personUserId: kind === 'executor' ? Number(id) : undefined,
+      };
+      const autofill = await readJson(await fetch(apiBase + '/legal-templates/' + selected.id + '/autofill', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body),
+      }));
+      setValues(current => applyRecognizedForm(current, autofill.values || {}, {overwrite: false}));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const applyCard = (result) => {
+    setCounterpartyKind('manual');
+    setCounterpartyId('');
+    setValues(current => applyRecognizedForm(current, counterpartyValuesFromRecognition(result)));
+  };
+
+  const pickerOptions = counterpartyKind === 'supplier'
+    ? (counterparties.suppliers || [])
+    : counterpartyKind === 'executor'
+      ? (counterparties.executors || [])
+      : (counterparties.clients || []);
 
   const preview = async () => {
     if (!selected) return;
@@ -281,6 +340,57 @@ export default function LegalTemplateConstructor({
               ))}
             </fieldset>
           )}
+          <fieldset className="legal-template-constructor__fields">
+            <legend>Контрагент</legend>
+            <div className="grid-2-mobile-1 legal-template-constructor__grid">
+              <label>
+                Тип контрагента
+                <select
+                  aria-label="Тип контрагента"
+                  value={counterpartyKind}
+                  onChange={event => {
+                    setCounterpartyKind(event.target.value);
+                    setCounterpartyId('');
+                  }}
+                  style={inp}
+                >
+                  <option value="client">Заказчики</option>
+                  <option value="supplier">Поставщики</option>
+                  <option value="executor">Субподрядчики / Исполнители</option>
+                  <option value="manual">Ввести вручную / из карточки</option>
+                </select>
+              </label>
+              {counterpartyKind !== 'manual' && (
+                <label>
+                  Контрагент компании
+                  <select
+                    aria-label="Контрагент компании"
+                    value={counterpartyId}
+                    onChange={event => applyCounterparty(counterpartyKind, event.target.value)}
+                    style={inp}
+                  >
+                    <option value="">Не выбран</option>
+                    {pickerOptions.map(item => (
+                      <option key={item.kind + '-' + item.id} value={item.id}>
+                        {item.name}{item.inn ? ' · ИНН ' + item.inn : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            <CompanyCardUpload
+              API={apiBase}
+              C={C}
+              inp={inp}
+              btnG={btnG}
+              btnO={btnO}
+              uploadPhoto={uploadPhoto}
+              context="legal-template-card"
+              projectName={activeProjectName || 'Карточка предприятия'}
+              onParsed={applyCard}
+            />
+          </fieldset>
           {groupedFields.map(group => (
             <fieldset key={group.key} className="legal-template-constructor__fields">
               <legend>{group.label}</legend>

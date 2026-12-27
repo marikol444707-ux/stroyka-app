@@ -609,6 +609,8 @@ export default function CrmPage({
           deleteClient={deleteClient}
           matchSearch={typeof matchSearch === 'function' ? matchSearch : () => true}
           isMobile={isMobile}
+          API={API}
+          uploadPhoto={uploadPhoto}
         />
       ) : null}
       {(!showClientsTab || crmSection === 'leads') && <>

@@ -1,11 +1,10 @@
 import json
-import os
 import re
-import urllib.parse
-import zipfile
-import xml.etree.ElementTree as ET
 
-from fastapi import Depends
+from typing import Optional
+
+import psycopg2.extras
+from fastapi import Depends, Header, HTTPException
 
 try:
     from backend.features.model_gateway.contract import (
@@ -29,6 +28,43 @@ try:
 except ModuleNotFoundError:
     from features.personal_data.masking import mask_personal_text
 
+try:
+    from backend.features.document_recognition.file_text import (
+        extract_bytes_text,
+        load_legacy_upload_bytes,
+        load_tenant_file_bytes,
+        local_upload_path,
+        needs_ocr,
+        ocr_file_bytes,
+        tenant_file_id,
+    )
+    from backend.features.document_recognition.requisites import (
+        extract_document_date,
+        normalize_authority_basis,
+        normalize_document_date,
+        parse_requisites,
+        requisites_to_form,
+    )
+    from backend.features.platform_admin.company_ai import company_ai_is_enabled
+except ModuleNotFoundError:
+    from features.document_recognition.file_text import (
+        extract_bytes_text,
+        load_legacy_upload_bytes,
+        load_tenant_file_bytes,
+        local_upload_path,
+        needs_ocr,
+        ocr_file_bytes,
+        tenant_file_id,
+    )
+    from features.document_recognition.requisites import (
+        extract_document_date,
+        normalize_authority_basis,
+        normalize_document_date,
+        parse_requisites,
+        requisites_to_form,
+    )
+    from features.platform_admin.company_ai import company_ai_is_enabled
+
 
 FIELD_KEYS = (
     "docType",
@@ -41,12 +77,16 @@ FIELD_KEYS = (
     "kpp",
     "ogrn",
     "legalAddress",
+    "postalAddress",
+    "phone",
+    "email",
     "passportData",
     "bank",
     "bik",
     "bankAccount",
     "corrAccount",
     "signerName",
+    "signerPosition",
     "signerBasis",
     "amount",
     "contractSubject",
@@ -59,8 +99,8 @@ _DOCUMENT_RECOGNITION_INSTRUCTIONS = (
     "Ты извлекаешь данные из строительных договоров, приложений, реквизитов и счетов. "
     "Верни только JSON без markdown. Не выдумывай значения: если поля нет в тексте, оставь пустую строку. "
     "docDate верни в ISO YYYY-MM-DD, amount только числом строкой, contractSubject - краткий предмет договора. "
-    "Для CRM поставщиков и исполнителей особенно важны ИНН организации, КПП, ОГРН, банк, БИК, подписант и основание подписи. "
-    "Не восстанавливай паспорт, личный ИНН, расчётный счёт, СНИЛС и телефон: в тексте они уже скрыты."
+    "Для CRM поставщиков и исполнителей особенно важны ИНН организации, КПП, ОГРН, банк, БИК, подписант, основание подписи, телефон и email. "
+    "Не восстанавливай паспорт, личный ИНН, расчётный счёт и СНИЛС: в тексте они уже скрыты."
 )
 
 MODEL_FIELD_KEYS = tuple(key for key in FIELD_KEYS if key != "passportData")
@@ -82,20 +122,7 @@ def _first_match(pattern, text, flags=re.IGNORECASE | re.MULTILINE, group=1):
 
 
 def _normalize_date(value):
-    raw = _text(value, 40)
-    if not raw:
-        return ""
-    match = re.search(r"(\d{4})[-./](\d{1,2})[-./](\d{1,2})", raw)
-    if match:
-        year, month, day = match.groups()
-        return f"{year}-{int(month):02d}-{int(day):02d}"
-    match = re.search(r"(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{2,4})", raw)
-    if not match:
-        return ""
-    day, month, year = match.groups()
-    if len(year) == 2:
-        year = "20" + year
-    return f"{year}-{int(month):02d}-{int(day):02d}"
+    return normalize_document_date(value)
 
 
 def _normalize_money(value):
@@ -182,24 +209,30 @@ def _heuristic_extract(text):
     fields["docType"] = _detect_doc_type(raw)
     fields["documentTitle"] = _first_match(r"^\s*([^\n]{0,40}(?:договор|контракт|счет|счёт|акт|приложение|соглашение)[^\n]{0,120})", raw)
     fields["number"] = _first_match(r"(?:№\s*|N\s*|Nº\s*)([A-Za-zА-Яа-я0-9_./-]{1,50})", raw)
-    fields["docDate"] = _normalize_date(_first_match(r"(?:от|дата)\s+(\d{1,2}[.\-/]\d{1,2}[.\-/]\d{2,4}|\d{4}[-./]\d{1,2}[-./]\d{1,2})", raw))
-    if not fields["docDate"]:
-        fields["docDate"] = _normalize_date(_first_match(r"(\d{1,2}[.\-/]\d{1,2}[.\-/]\d{2,4}|\d{4}[-./]\d{1,2}[-./]\d{1,2})", raw))
-    fields["counterpartyName"] = _extract_counterparty(raw)
-    fields["inn"] = _digits(_first_match(r"\bИНН\b[^\d]{0,20}(\d{10,12})", raw))[:12]
-    fields["kpp"] = _digits(_first_match(r"\bКПП\b[^\d]{0,20}(\d{9})", raw))[:9]
-    fields["ogrn"] = _digits(_first_match(r"\bОГРН(?:ИП)?\b[^\d]{0,20}(\d{13,15})", raw))[:15]
-    fields["bik"] = _digits(_first_match(r"\bБИК\b[^\d]{0,20}(\d{9})", raw))[:9]
-    fields["bankAccount"] = _digits(_first_match(r"(?:р/с|расчетн(?:ый|ого|ом)?\s+счет|расч[её]тный\s+сч[её]т)[^\d]{0,30}(\d{20})", raw))[:20]
-    fields["corrAccount"] = _digits(_first_match(r"(?:к/с|корр(?:еспондентский)?\.?\s+счет|корр\.?\s*сч[её]т)[^\d]{0,30}(\d{20})", raw))[:20]
-    fields["bank"] = _first_match(r"(?:банк|наименование банка)\s*[:\-]?\s*([^\n]{3,180})", raw)
-    fields["legalAddress"] = _first_match(r"(?:юридический адрес|юр\.?\s*адрес|адрес регистрации|адрес)\s*[:\-]?\s*([^\n]{8,220})", raw)
+    fields["docDate"] = extract_document_date(raw)
+    requisites = parse_requisites(raw)
+    fields["counterpartyName"] = requisites.get("counterpartyName") or _extract_counterparty(raw)
+    fields["inn"] = requisites.get("inn") or _digits(_first_match(r"\bИНН\b[^\d]{0,20}(\d{10,12})", raw))[:12]
+    fields["kpp"] = requisites.get("kpp") or _digits(_first_match(r"\bКПП\b[^\d]{0,20}(\d{9})", raw))[:9]
+    fields["ogrn"] = requisites.get("ogrn") or _digits(_first_match(r"\bОГРН(?:ИП)?\b[^\d]{0,20}(\d{13,15})", raw))[:15]
+    fields["bik"] = requisites.get("bik") or _digits(_first_match(r"\bБИК\b[^\d]{0,20}(\d{9})", raw))[:9]
+    fields["bankAccount"] = requisites.get("bankAccount") or _digits(_first_match(r"(?:р/с|расчетн(?:ый|ого|ом)?\s+счет|расч[её]тный\s+сч[её]т)[^\d]{0,30}(\d{20})", raw))[:20]
+    fields["corrAccount"] = requisites.get("corrAccount") or _digits(_first_match(r"(?:к/с|корр(?:еспондентский)?\.?\s+счет|корр\.?\s*сч[её]т)[^\d]{0,30}(\d{20})", raw))[:20]
+    fields["bank"] = requisites.get("bank") or _first_match(r"(?:банк|наименование банка)\s*[:\-]?\s*([^\n]{3,180})", raw)
+    fields["legalAddress"] = requisites.get("legalAddress") or _first_match(r"(?:юридический адрес|юр\.?\s*адрес|адрес регистрации|адрес)\s*[:\-]?\s*([^\n]{8,220})", raw)
+    fields["postalAddress"] = requisites.get("postalAddress") or ""
+    fields["phone"] = requisites.get("phone") or ""
+    fields["email"] = requisites.get("email") or ""
+    fields["signerPosition"] = requisites.get("signerPosition") or ""
     passport = _first_match(r"(паспорт[^\n]{10,220})", raw)
     if not passport:
         passport = _first_match(r"(\b\d{4}\s+\d{6}\b[^\n]{0,160})", raw)
     fields["passportData"] = passport
-    fields["signerName"] = _first_match(r"(?:в лице|директор[а]?|генеральн(?:ый|ого)\s+директор[а]?)\s+([А-ЯЁ][А-ЯЁа-яё-]+(?:\s+[А-ЯЁ][А-ЯЁа-яё.-]+){1,3})", raw)
-    fields["signerBasis"] = _first_match(r"действующ\w*\s+на\s+основании\s+([^,\n;.]{3,120})", raw)
+    fields["signerName"] = requisites.get("signerName") or _first_match(r"(?:в лице|директор[а]?|генеральн(?:ый|ого)\s+директор[а]?)\s+([А-ЯЁ][А-ЯЁа-яё-]+(?:\s+[А-ЯЁ][А-ЯЁа-яё.-]+){1,3})", raw)
+    fields["signerBasis"] = normalize_authority_basis(
+        requisites.get("signerBasis")
+        or _first_match(r"действующ\w*\s+на\s+основании\s+([^,\n;.]{3,120})", raw)
+    )
     fields["amount"] = _normalize_money(_first_match(r"(?:сумма|стоимость|цена|итого|всего\s+к\s+оплате)[^\d]{0,60}(\d[\d\s]*(?:[,.]\d{1,2})?)\s*(?:руб|₽)?", compact))
     fields["contractSubject"] = _extract_contract_subject(raw)
     if fields["contractSubject"]:
@@ -237,7 +270,8 @@ def _merge_fields(ai_fields, fallback_fields):
                 merged[key] = _text(value, 5000)
         if isinstance(ai_fields.get("warnings"), list):
             merged["_aiWarnings"] = [_text(x, 300) for x in ai_fields.get("warnings") if _text(x, 300)]
-    merged["docDate"] = _normalize_date(merged.get("docDate")) or _text(merged.get("docDate"), 50)
+    merged["docDate"] = _normalize_date(merged.get("docDate"))
+    merged["signerBasis"] = normalize_authority_basis(merged.get("signerBasis"))
     merged["amount"] = _normalize_money(merged.get("amount")) or _text(merged.get("amount"), 80)
     for key in ("inn", "kpp", "ogrn", "bik", "bankAccount", "corrAccount"):
         value = _digits(merged.get(key))
@@ -249,78 +283,16 @@ def _merge_fields(ai_fields, fallback_fields):
 
 
 def _local_upload_path(file_url, upload_dir):
-    raw = _text(file_url, 1000)
-    if not raw.startswith("/uploads/") or not upload_dir:
-        return ""
-    rel = urllib.parse.unquote(raw[len("/uploads/"):])
-    rel = os.path.normpath(rel).lstrip(os.sep)
-    base = os.path.abspath(upload_dir)
-    candidate = os.path.abspath(os.path.join(base, rel))
-    if not candidate.startswith(base + os.sep):
-        return ""
-    return candidate if os.path.exists(candidate) else ""
-
-
-def _read_txt(path):
-    with open(path, "rb") as fh:
-        raw = fh.read(40000)
-    for encoding in ("utf-8", "cp1251", "latin-1"):
-        try:
-            return raw.decode(encoding, errors="ignore")
-        except Exception:
-            continue
-    return ""
-
-
-def _read_docx(path):
-    with zipfile.ZipFile(path) as archive:
-        xml = archive.read("word/document.xml")
-    root = ET.fromstring(xml)
-    parts = []
-    for node in root.iter():
-        if node.tag.endswith("}t") and node.text:
-            parts.append(node.text)
-    return " ".join(parts)
-
-
-def _read_pdf(path):
-    reader_cls = None
-    try:
-        from pypdf import PdfReader
-        reader_cls = PdfReader
-    except Exception:
-        try:
-            from PyPDF2 import PdfReader
-            reader_cls = PdfReader
-        except Exception:
-            reader_cls = None
-    if not reader_cls:
-        return "", "PDF загружен, но библиотека чтения PDF недоступна на сервере"
-    reader = reader_cls(path)
-    pages = []
-    for page in reader.pages[:20]:
-        try:
-            pages.append(page.extract_text() or "")
-        except Exception:
-            continue
-    return "\n".join(pages).strip(), ""
+    return local_upload_path(file_url, upload_dir)
 
 
 def _extract_file_text(file_url, upload_dir):
-    path = _local_upload_path(file_url, upload_dir)
-    if not path:
+    content, filename, content_type, warning = load_legacy_upload_bytes(file_url, upload_dir)
+    if warning:
+        return "", warning
+    if not content:
         return "", ""
-    ext = os.path.splitext(path)[1].lower()
-    try:
-        if ext == ".pdf":
-            return _read_pdf(path)
-        if ext == ".docx":
-            return _read_docx(path), ""
-        if ext in (".txt", ".csv", ".rtf"):
-            return _read_txt(path), ""
-    except Exception as exc:
-        return "", "Не удалось извлечь текст из файла: " + str(exc)
-    return "", "Файл прикреплен, но для этого формата нужен OCR или вставленный текст"
+    return extract_bytes_text(content, filename, content_type)
 
 
 def _append_note(existing, line):
@@ -343,11 +315,14 @@ def _build_lead_patch(fields, current_fields):
         "kpp": "kpp",
         "ogrn": "ogrn",
         "legalAddress": "legalAddress",
+        "phone": "phone",
+        "email": "email",
         "bank": "bank",
         "bik": "bik",
         "bankAccount": "bankAccount",
         "corrAccount": "corrAccount",
         "signerName": "signerName",
+        "signerPosition": "signerPosition",
         "signerBasis": "signerBasis",
         "workType": "workType",
         "contractSubject": "contractSubject",
@@ -470,6 +445,18 @@ def _ai_extract(
         return {}, "AI-распознавание недоступно: " + MODEL_GATEWAY_PROVIDER_FAILED
 
 
+def _company_ai_allowed(cursor, company_id):
+    if not cursor or not company_id:
+        return True
+    try:
+        return bool(company_ai_is_enabled(cursor, company_id))
+    except Exception as error:
+        text = str(error or "").lower()
+        if "platform_company_features" in text and "does not exist" in text:
+            return True
+        return False
+
+
 def register_document_recognition_module(app, deps):
     require_roles = deps["require_roles"]
     access_roles = tuple(dict.fromkeys(deps.get("access_roles") or ()))
@@ -477,10 +464,82 @@ def register_document_recognition_module(app, deps):
     yandex_folder_id = deps.get("yandex_folder_id") or ""
     upload_dir = deps.get("upload_dir") or "uploads"
     log_audit = deps.get("log_audit")
+    get_db = deps.get("get_db")
+    resolve_work_company_context = deps.get("resolve_work_company_context")
+    open_local_file = deps.get("open_local_file")
+    open_s3_object = deps.get("open_s3_object")
+    s3_enabled = deps.get("s3_enabled")
     document_access = require_roles(*access_roles)
+    parse_roles = (
+        "директор", "зам_директора", "бухгалтер", "главный_инженер",
+        "сметчик", "прораб", "менеджер_crm",
+    )
+    parse_access = require_roles(*parse_roles) if parse_roles else document_access
 
-    @app.post("/document-recognition/analyze")
-    def analyze_document(data: dict, current_user: dict = Depends(document_access)):
+    def company_scope(current_user, header_id, header_mode):
+        if not callable(get_db) or not callable(resolve_work_company_context):
+            company_id = current_user.get("companyId") or current_user.get("company_id")
+            return None, None, int(company_id) if company_id else None
+        conn = get_db()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        try:
+            context = resolve_work_company_context(
+                cur, current_user, None, "read",
+                x_company_id=header_id, x_company_mode=header_mode,
+            )
+            company_id = context.get("companyId") if isinstance(context, dict) else None
+            return conn, cur, int(company_id) if company_id else None
+        except Exception:
+            cur.close()
+            conn.close()
+            raise
+
+    def extract_uploaded_text(file_url, company_id, cursor, ai_allowed):
+        warnings = []
+        content = None
+        filename = ""
+        content_type = ""
+        if tenant_file_id(file_url):
+            content, filename, content_type, warning = load_tenant_file_bytes(
+                file_url,
+                company_id=company_id,
+                cursor=cursor,
+                open_local_file=open_local_file,
+                open_s3_object=open_s3_object,
+                s3_enabled=s3_enabled,
+            )
+            if warning:
+                warnings.append(warning)
+        elif file_url:
+            file_text, file_warning = _extract_file_text(file_url, upload_dir)
+            if file_warning:
+                warnings.append(file_warning)
+            if file_text:
+                return file_text, warnings
+            content, filename, content_type, warning = load_legacy_upload_bytes(file_url, upload_dir)
+            if warning:
+                warnings.append(warning)
+        if not content:
+            return "", warnings
+        file_text, file_warning = extract_bytes_text(content, filename, content_type)
+        if file_warning:
+            warnings.append(file_warning)
+        if needs_ocr(filename, content_type, file_text):
+            if not ai_allowed:
+                warnings.append("ИИ выключен для компании: OCR скана недоступен, вставьте текст карточки вручную.")
+            elif yandex_api_key and yandex_folder_id:
+                ocr_text, ocr_warning = ocr_file_bytes(
+                    content, filename or "card", content_type, yandex_api_key, yandex_folder_id,
+                )
+                if ocr_warning:
+                    warnings.append(ocr_warning)
+                if ocr_text:
+                    file_text = ocr_text
+            else:
+                warnings.append("OCR недоступен: не заданы ключи распознавания.")
+        return file_text, warnings
+
+    def recognize_payload(data, current_user, header_id, header_mode, *, require_company=False):
         data = data or {}
         context = _text(data.get("context"), 80) or "general"
         entity_type = _text(data.get("entityType"), 80)
@@ -488,37 +547,79 @@ def register_document_recognition_module(app, deps):
         file_url = _text(data.get("fileUrl"), 1000)
         current_fields = data.get("currentFields") if isinstance(data.get("currentFields"), dict) else {}
         warnings = []
+        conn = cur = None
+        company_id = None
+        try:
+            if file_url.startswith("/tenant-files/") or require_company or callable(resolve_work_company_context):
+                conn, cur, company_id = company_scope(current_user, header_id, header_mode)
+                if require_company and not company_id:
+                    raise HTTPException(409, "Выберите компанию для распознавания карточки")
+            ai_allowed = _company_ai_allowed(cur, company_id) if cur is not None else True
+            pasted_text = _text(data.get("text"), 32000)
+            file_text, file_warnings = extract_uploaded_text(file_url, company_id, cur, ai_allowed)
+            warnings.extend(file_warnings)
+            source_text = "\n\n".join(part for part in (pasted_text, file_text) if part).strip()
 
-        pasted_text = _text(data.get("text"), 32000)
-        file_text, file_warning = _extract_file_text(file_url, upload_dir)
-        if file_warning:
-            warnings.append(file_warning)
-        source_text = "\n\n".join(part for part in (pasted_text, file_text) if part).strip()
+            if not source_text and file_url:
+                warnings.append("Файл прикреплен, но текст не извлечен. Для точного заполнения добавьте OCR/текст документа.")
+            if not source_text:
+                fields = {key: "" for key in FIELD_KEYS}
+                fields["docType"] = "Другое"
+                source = "empty"
+            else:
+                heuristic = _heuristic_extract(source_text)
+                ai_data, ai_warning = ({}, "")
+                if ai_allowed:
+                    ai_data, ai_warning = _ai_extract(
+                        source_text,
+                        context,
+                        entity_type,
+                        project_name,
+                        current_fields,
+                        yandex_api_key,
+                        yandex_folder_id,
+                    )
+                elif yandex_api_key:
+                    warnings.append("ИИ выключен для компании: реквизиты заполнены по тексту документа.")
+                if ai_warning:
+                    warnings.append(ai_warning)
+                fields = _merge_fields(ai_data, heuristic)
+                fields["passportData"] = heuristic.get("passportData") or ""
+                fields["inn"] = heuristic.get("inn") or fields.get("inn") or ""
+                fields["bankAccount"] = heuristic.get("bankAccount") or fields.get("bankAccount") or ""
+                source = "ai" if ai_data else "heuristic"
+            return {
+                "context": context,
+                "entity_type": entity_type,
+                "project_name": project_name,
+                "file_url": file_url,
+                "current_fields": current_fields,
+                "fields": fields,
+                "source": source,
+                "warnings": warnings,
+            }
+        finally:
+            if cur is not None:
+                cur.close()
+            if conn is not None:
+                conn.close()
 
-        if not source_text and file_url:
-            warnings.append("Файл прикреплен, но текст не извлечен. Для точного заполнения добавьте OCR/текст документа.")
-        if not source_text:
-            fields = {key: "" for key in FIELD_KEYS}
-            fields["docType"] = "Другое"
-            source = "empty"
-        else:
-            heuristic = _heuristic_extract(source_text)
-            ai_data, ai_warning = _ai_extract(
-                source_text,
-                context,
-                entity_type,
-                project_name,
-                current_fields,
-                yandex_api_key,
-                yandex_folder_id,
-            )
-            if ai_warning:
-                warnings.append(ai_warning)
-            fields = _merge_fields(ai_data, heuristic)
-            fields["passportData"] = heuristic.get("passportData") or ""
-            fields["inn"] = heuristic.get("inn") or ""
-            fields["bankAccount"] = heuristic.get("bankAccount") or ""
-            source = "ai" if ai_data else "heuristic"
+    @app.post("/document-recognition/analyze")
+    def analyze_document(
+        data: dict,
+        current_user: dict = Depends(document_access),
+        x_company_id: Optional[str] = Header(None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(None, alias="X-Company-Mode"),
+    ):
+        recognized = recognize_payload(data, current_user, x_company_id, x_company_mode)
+        fields = recognized["fields"]
+        warnings = recognized["warnings"]
+        file_url = recognized["file_url"]
+        current_fields = recognized["current_fields"]
+        context = recognized["context"]
+        entity_type = recognized["entity_type"]
+        project_name = recognized["project_name"]
+        source = recognized["source"]
 
         warnings.extend(fields.pop("_aiWarnings", []) or [])
         lead_patch = _build_lead_patch(fields, current_fields)
@@ -549,5 +650,40 @@ def register_document_recognition_module(app, deps):
             "suggestedLeadPatch": lead_patch,
             "suggestedProjectDocument": project_document,
             "suggestedCrmDocument": crm_document,
+            "warnings": list(dict.fromkeys([w for w in warnings if w])),
+        }
+
+    @app.post("/company-requisites/parse")
+    def parse_company_card(
+        data: dict,
+        current_user: dict = Depends(parse_access),
+        x_company_id: Optional[str] = Header(None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(None, alias="X-Company-Mode"),
+    ):
+        recognized = recognize_payload(
+            data, current_user, x_company_id, x_company_mode, require_company=True,
+        )
+        fields = recognized["fields"]
+        warnings = recognized["warnings"]
+        warnings.extend(fields.pop("_aiWarnings", []) or [])
+        form = requisites_to_form(fields)
+        if log_audit:
+            try:
+                log_audit(
+                    current_user.get("name", ""),
+                    current_user.get("role", ""),
+                    "parse",
+                    "company_card",
+                    None,
+                    "Распознана карточка предприятия",
+                    form.get("name") or "",
+                )
+            except Exception:
+                pass
+        return {
+            "ok": True,
+            "source": recognized["source"],
+            "extracted": fields,
+            "form": form,
             "warnings": list(dict.fromkeys([w for w in warnings if w])),
         }

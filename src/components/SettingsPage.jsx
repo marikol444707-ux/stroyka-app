@@ -8,6 +8,8 @@ import { createCompanyDocumentForm } from '../features/settings/settingsInitialF
 import ClientContractsReadOnlyPanel from '../features/client-account/ClientContractsReadOnlyPanel';
 import CompanyDataExportCard from '../features/settings/CompanyDataExportCard';
 import CompanyAiSettings from './CompanyAiSettings';
+import CompanyCardUpload from '../features/requisites/CompanyCardUpload';
+import { applyRecognizedForm, companyFormFromRecognition } from '../features/requisites/applyRecognizedForm';
 
 const COMPANY_DOC_TYPES = ['Устав','ОГРН','ИНН','Выписка ЕГРЮЛ','Лицензия СРО','Доверенность','Прочее'];
 
@@ -113,6 +115,17 @@ export default function SettingsPage({
       {activeTab==='requisites'&&(<div>
         <div style={{...card,padding:'24px',marginBottom:'20px'}}>
           <h3 style={{color:C.text,marginBottom:'20px',fontWeight:'700',fontSize:'16px'}}>🏢 Реквизиты организации</h3>
+          <CompanyCardUpload
+            API={API}
+            C={C}
+            inp={inp}
+            btnG={btnG}
+            btnO={btnO}
+            uploadPhoto={uploadPhoto}
+            context="company-requisites-card"
+            projectName={companyReqForm.fullName || 'Реквизиты компании'}
+            onParsed={result => setCompanyReqForm(current => applyRecognizedForm(current, companyFormFromRecognition(result)))}
+          />
           <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'12px'}}>
             <label>Часовой пояс компании
               <select style={inp} value={companyReqForm.timeZone || 'Europe/Moscow'}

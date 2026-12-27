@@ -2,6 +2,8 @@ import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Check, Edit2, Plus, Search, Trash2, X } from 'lucide-react';
 import { createClientForm } from '../features/projects/projectInitialForms';
+import CompanyCardUpload from '../features/requisites/CompanyCardUpload';
+import { applyRecognizedForm, clientFormFromRecognition } from '../features/requisites/applyRecognizedForm';
 
 export default function ClientsPage({
   C,
@@ -26,6 +28,8 @@ export default function ClientsPage({
   deleteClient,
   matchSearch,
   isMobile = false,
+  API,
+  uploadPhoto,
 }) {
   const filteredClients = (clients || []).filter(c => matchSearch(listSearch, c.name, c.phone, c.email));
   const fieldStyle = {...inp,marginBottom:0,minWidth:0,width:'100%',boxSizing:'border-box'};
@@ -38,6 +42,17 @@ export default function ClientsPage({
       {showForm&&(<div style={{...card,padding:isMobile?'14px':'20px',marginBottom:'20px',maxWidth:isMobile?'720px':undefined,marginLeft:isMobile?'auto':undefined,marginRight:isMobile?'auto':undefined}}>
         <h3 style={{color:C.text,marginBottom:'15px',fontWeight:'700'}}>{editingItem?'Редактировать':'Новый клиент'}</h3>
         <p style={{color:C.textSec,fontSize:'12px',margin:'-8px 0 14px',lineHeight:1.45}}>Карточка заказчика используется в договоре объекта и следующих документах. Сохранённые договоры не меняются при последующем редактировании карточки.</p>
+        <CompanyCardUpload
+          API={API}
+          C={C}
+          inp={inp}
+          btnG={btnG}
+          btnO={btnO}
+          uploadPhoto={uploadPhoto}
+          context="crm-client-card"
+          projectName={newClient.name || 'Заказчик'}
+          onParsed={result => setNewClient(current => applyRecognizedForm(current, clientFormFromRecognition(result)))}
+        />
         <div style={{display:'grid',gridTemplateColumns:isMobile?'1fr':'repeat(auto-fit,minmax(200px,1fr))',gap:'10px'}}>
           <input aria-label="Название заказчика" placeholder="Полное название *" value={newClient.name||''} onChange={e=>setNewClient({...newClient,name:e.target.value})} style={fieldStyle}/>
           <input aria-label="ИНН заказчика" placeholder="ИНН" inputMode="numeric" value={newClient.inn||''} onChange={e=>setNewClient({...newClient,inn:e.target.value.replace(/\D/g,'').slice(0,12)})} style={fieldStyle}/>
