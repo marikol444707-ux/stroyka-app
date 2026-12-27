@@ -1,4 +1,5 @@
 import {formatRub} from '../utils/formatMoney';
+import {ruPlural} from '../utils/ruPlural';
 import {expenseBasis} from '../utils/projectEconomyUtils';
 import React from 'react';
 import './DashboardStatsGrid.css';
@@ -22,7 +23,7 @@ export default function DashboardStatsGrid({
   const changeAccountingTab = typeof setAccountingTab === 'function' ? setAccountingTab : noop;
   const dashboardExpenses = Number.isFinite(Number(totalExpenses)) ? Number(totalExpenses) : Number(totalDone || 0);
   const cards = [
-    {label:'Объекты',value:safeProjects.length,sub:'активных проектов',color:'#fdba74',bg:'rgba(234,88,12,.14)',border:'rgba(234,88,12,.32)',page:'projects'},
+    {label:'Объекты',value:safeProjects.length,sub:ruPlural(safeProjects.length,'активный проект','активных проекта','активных проектов'),color:'#fdba74',bg:'rgba(234,88,12,.14)',border:'rgba(234,88,12,.32)',page:'projects'},
     {label:'Прогресс',value:avgProg == null ? '—' : avgProg+'%',sub:progressLabel,color:'#86efac',bg:'rgba(34,197,94,.12)',border:'rgba(34,197,94,.28)',page:'projects'},
     {label:'Расходы',value:formatRub(dashboardExpenses),sub:expenseBasis,color:'#bef264',bg:'rgba(132,204,22,.12)',border:'rgba(132,204,22,.28)',page:'accounting',tab:'payments'},
     {label:'Бюджет',value:(()=>{const stored=safeProjects.reduce((s,p)=>s+Number(p.budget||0),0);const t=Number.isFinite(Number(budgetTotal))?Number(budgetTotal):stored;return formatRub(t);})(),sub:'общий бюджет ₽',color:'#fca5a5',bg:'rgba(239,68,68,.12)',border:'rgba(239,68,68,.28)',page:'accounting',tab:'summary'},

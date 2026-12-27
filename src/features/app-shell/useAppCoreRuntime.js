@@ -429,6 +429,8 @@ export function useAppCoreRuntime({
       userId: currentUser?.id,
       companyId: companyContext?.selectedCompanyId,
       companyMode: companyContext?.mode,
+      loading: Boolean(companyContext?.loading),
+      contextReady: Boolean(companyContext?.context) || Boolean(companyContext?.error),
     },
     storageSetters: {
       masterRatings: appMainState.setMasterRatings,

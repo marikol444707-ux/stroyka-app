@@ -38,6 +38,13 @@ class MembershipCursor:
             company_id = int(params[0])
             self.row = next((row for row in self.companies if int(row.get("company_id") or 0) == company_id), None)
             return
+        if "FROM projects" in query and "BTRIM(name)" in query:
+            _company_id, _ids, tokens = params
+            self.rows = [
+                {"id": int(str(token)) if str(token).isdigit() else 1, "name": str(token)}
+                for token in tokens or []
+            ]
+            return
         raise AssertionError("Unexpected SQL in unit test: " + " ".join(str(query).split()))
 
     def fetchall(self):
@@ -59,11 +66,22 @@ class TupleMembershipCursor:
         self.description = []
 
     def execute(self, query, params=()):
+        if "FROM projects" in query and "BTRIM(name)" in query:
+            _company_id, _ids, tokens = params
+            self.project_rows = [
+                {"id": int(str(token)) if str(token).isdigit() else 1, "name": str(token)}
+                for token in tokens or []
+            ]
+            return
         if "FROM user_company_roles m" not in query:
             raise AssertionError("Unexpected SQL in tuple cursor test")
         self.description = [(column,) for column in self.columns]
 
     def fetchall(self):
+        if getattr(self, "project_rows", None) is not None:
+            rows = list(self.project_rows)
+            self.project_rows = None
+            return rows
         return [self.row]
 
     def fetchone(self):

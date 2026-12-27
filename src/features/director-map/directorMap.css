@@ -620,6 +620,22 @@
   }
 }
 
+@media (max-width: 1280px) {
+  .dm-topbar {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  .dm-topbar > div:first-child {
+    min-width: min(100%, 280px);
+  }
+
+  .dm-filterbar {
+    justify-content: flex-start;
+  }
+}
+
 @media (max-width: 1120px) {
   .dm-summary {
     grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -36,6 +36,12 @@ it('keeps verified same-user context during focus refresh and applies revoked ro
  await waitFor(()=>expect(result.current.suppliers[0].role).toBe('manager'));
  expect(result.current.refreshing).toBeFalsy();
 });
+it('treats an empty team payload as the legacy owner cabinet without a second request',async()=>{
+ global.fetch=jest.fn(async()=>({ok:true,status:200,json:async()=>[]}));
+ const {result}=renderHook(()=>useSupplierTeam('/api',{id:1,role:'поставщик'}));
+ await waitFor(()=>expect(result.current.status).toBe('legacy'));
+ expect(global.fetch.mock.calls.map(([path])=>path)).toEqual(['/api/supplier-team']);
+});
 it('updates only the returned supplier name without changing authorization',async()=>{
  global.fetch=jest.fn(async path=>({ok:true,json:async()=>path.endsWith('/customers')?[]:[{id:7,name:'Original',role:'leader'},{id:8,name:'Other',role:'manager'}]}));
  const {result}=renderHook(()=>useSupplierTeam('/api',{id:1,role:'поставщик'}));

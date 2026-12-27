@@ -319,8 +319,8 @@ function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, company
     <form className="wd-filters" onSubmit={e => { e.preventDefault(); applied.current.history = { q: search.trim(), ...filters }; loadPage('history'); }}>
       <label>Найти по объекту, материалу или накладной<input type="search" maxLength={200} value={search} onChange={e => setSearch(e.target.value)} /></label>
       <label>История: объект<select value={filters.projectId} onChange={e => setFilters({ ...filters, projectId: e.target.value })}><option value="">Все объекты</option>{projects.filter(p => Number(p.companyId ?? p.company_id) === companyId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-      <label>Дата с<input type="date" value={filters.dateFrom} max={filters.dateTo || undefined} onChange={e => setFilters({ ...filters, dateFrom: e.target.value })} /></label>
-      <label>Дата по<input type="date" value={filters.dateTo} min={filters.dateFrom || undefined} onChange={e => setFilters({ ...filters, dateTo: e.target.value })} /></label>
+      <label>Дата с<input type="date" lang="ru" title="Дата с · дд.мм.гггг" aria-label="Дата с" value={filters.dateFrom} max={filters.dateTo || undefined} onChange={e => setFilters({ ...filters, dateFrom: e.target.value })} /></label>
+      <label>Дата по<input type="date" lang="ru" title="Дата по · дд.мм.гггг" aria-label="Дата по" value={filters.dateTo} min={filters.dateFrom || undefined} onChange={e => setFilters({ ...filters, dateTo: e.target.value })} /></label>
       <button disabled={busy || accessDenied || Boolean(filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo)}>Применить фильтры</button>
     </form>
     {!loading && !records.length && <p>{Object.values(applied.current.history).some(Boolean)

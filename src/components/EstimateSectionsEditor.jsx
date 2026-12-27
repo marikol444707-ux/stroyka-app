@@ -23,16 +23,27 @@ import EstimateItemGroupHeader from './EstimateItemGroupHeader';
 import EstimateItemGroupEmpty from './EstimateItemGroupEmpty';
 import { formatRub } from '../utils/formatMoney';
 
-export function EstimateNumber({value, onChange, onBlur, positive=false, ...props}) {
+const estimateQtyFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 4 });
+const formatEstimateInput = (value) => {
+  if (value === '' || value == null) return '';
+  const number = Number(String(value).replace(/\s+/g, '').replace(',', '.'));
+  if (!Number.isFinite(number)) return String(value);
+  return estimateQtyFormat.format(number).replace(/[\u00a0\u202f]/g, ' ');
+};
+const estimateNumberPattern = /^\d[\d\s]*(?:[.,]\d*)?$/;
+
+export function EstimateNumber({value, onChange, onBlur, positive=false, formatDisplay=false, ...props}) {
   const [draft, setDraft] = React.useState(null);
-  const current = draft ?? String(value ?? '');
-  const valid = /^\d+(?:[.,]\d*)?$/.test(current) && (!positive || toNum(current)>0);
+  const current = draft ?? (formatDisplay ? formatEstimateInput(value) : String(value ?? ''));
+  const compact = String(current).replace(/\s+/g, '');
+  const valid = /^\d+(?:[.,]\d*)?$/.test(compact) && (!positive || toNum(compact)>0);
   return <input {...props} inputMode="decimal" value={current} aria-invalid={draft != null && !valid}
     onChange={event=>{
       const raw = event.target.value;
-      if (!/^\d*(?:[.,]\d*)?$/.test(raw)) return;
+      if (raw !== '' && !estimateNumberPattern.test(raw) && !/^\d*(?:[.,]\d*)?$/.test(raw.replace(/\s+/g, ''))) return;
       setDraft(raw);
-      if (!positive || toNum(raw)>0) onChange(raw.replace(',', '.'));
+      const normalized = raw.replace(/\s+/g, '').replace(',', '.');
+      if (!positive || toNum(normalized)>0) onChange(normalized);
     }}
     onBlur={()=>{setDraft(null); if (valid) onBlur();}}/>;
 }
@@ -244,7 +255,7 @@ export default function EstimateSectionsEditor({
                                 {UNITS.map(unit => <option key={unit} value={unit}>{unit}</option>)}
                               </select>
                             )}</td>
-                            <td style={estimateTblC}><EstimateNumber positive disabled={progressOnly} aria-label={`План: ${item.name || 'позиция'}`} value={qtyNorm.qty || ''} onChange={value => updateItem(item._idx, 'quantity', denormalizeMeasure(value, item.unit, item.quantity))} onBlur={persist} style={inpCell} /></td>
+                            <td style={estimateTblC}><EstimateNumber positive formatDisplay disabled={progressOnly} aria-label={`План: ${item.name || 'позиция'}`} value={qtyNorm.qty || ''} onChange={value => updateItem(item._idx, 'quantity', denormalizeMeasure(value, item.unit, item.quantity))} onBlur={persist} style={inpCell} /></td>
                             <td style={estimateTblC}>
                               {progressOnly && isWork ? <>
                                 <input aria-label={'Сделано: ' + item.name} type="number" min="0" max={qty} step="any"

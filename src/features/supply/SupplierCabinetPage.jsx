@@ -22,6 +22,7 @@ import SupplierCatalogImport from './SupplierCatalogImport';
 import useSupplierCatalogActions from './useSupplierCatalogActions';
 import useSupplierQuoteResponse from './useSupplierQuoteResponse';
 import { Check, Edit2, Plus, Trash2, X } from 'lucide-react';
+import { AccountAccessButton } from '../account/AccountProfileModal';
 import {requestForOffer, singleLineQuotePrices} from './offerItemScopes';
 import { groupSuppliers, normalizeSupplierPayload, supplierIdentityKeys } from '../../utils/supplierUtils';
 import { formatRub } from '../../utils/formatMoney';
@@ -354,7 +355,10 @@ export default function SupplierCabinetPage({
                 {supplierHeaderMeta && <p style={{color:C.textMuted,margin:'2px 0 0',fontSize:'11px'}}>{supplierHeaderMeta}</p>}
               </div>
             </div>
-            <button onClick={()=>handleLogout()} style={{...btnG,fontSize:'12px'}}>Выйти</button>
+            <div style={{display:'flex',gap:'8px',alignItems:'center'}}>
+              <AccountAccessButton API={API} user={user} onDeleted={handleLogout} C={C} btnG={btnG} />
+              <button onClick={()=>handleLogout()} style={{...btnG,fontSize:'12px'}}>Выйти</button>
+            </div>
           </div>
           {teamContext?.status==='error' && <div role="alert" style={{...card,padding:16,marginBottom:16}}>
             <p>{teamContext.error}</p><button type="button" onClick={teamContext.reload}>Повторить загрузку прав команды</button>

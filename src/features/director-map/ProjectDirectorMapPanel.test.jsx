@@ -29,6 +29,13 @@ test('changing the company role clears financial indicators, filters and active 
   expect(screen.getAllByText('Стяжка').length).toBeGreaterThan(0);
 });
 
+test('director map header keeps a readable project title beside wrapping filters', () => {
+  render(<ProjectDirectorMapPanel sandbox={false}
+    contract={buildDirectorMapContract({project:{id:5, name:'Кисловодск — Лицей (тестовый прогон)', status:'В работе'}, showFinance:true})}/>);
+  expect(screen.getAllByText(/Кисловодск — Лицей \(тестовый прогон\)/).length).toBeGreaterThan(0);
+  expect(screen.getByLabelText('Фильтры карты')).toBeInTheDocument();
+});
+
 test('project finance follows the membership of the project company in the combined view', () => {
   expect(canReadProjectFinance(project, context)).toBe(true);
   expect(canReadProjectFinance({...project,companyId:3}, context)).toBe(false);

@@ -674,6 +674,19 @@
       "path": "/audit-log"
     },
     {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/delete-account"
+    },
+    {
       "dependencies": [],
       "methods": [
         "GET"

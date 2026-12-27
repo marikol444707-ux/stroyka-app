@@ -4,6 +4,7 @@ import { confirmAction } from '../../utils/actionDialogs';
 import {formatRub} from '../../utils/formatMoney';
 import {displayedProjectBudget} from '../../utils/projectBudgetDisplay';
 import React from 'react';
+import {ProjectListSummary, ProjectListTools, useProjectList} from './DirectorProjectList';
 import ProjectCustomerSelect from './ProjectCustomerSelect';
 import RestoreProject from './RestoreProject';
 import {estimateProjectScope, openProjectEstimateRegister, projectIsClosed} from '../estimates/estimateProjectScope';
@@ -214,8 +215,30 @@ export default function ProjectsPage({ ctx }) {
     }
   };
 
+  const directorList = summaryRole === 'директор' && company?.mode === 'company'
+    && !company.loading && !company.error && Boolean(company.selectedCompanyId);
+  const scope = directorList ? JSON.stringify([user?.id, company.selectedCompanyId, Boolean(showArchive)]) : null;
+  const rows = visibleProjects(showArchive ? projects.filter(projectIsClosed) : [
+    ...estimateScope.currentProjects,
+    ...projects.filter(project => projectIsClosed(project) && (warrantyDefects || []).some(defect => Number(defect.projectId) === Number(project.id) && defect.status !== 'Закрыт' && defect.status !== 'Устранён')),
+  ]);
+  const list = useProjectList(rows, scope, expandedProject, projectStages);
+  const actions = <>
+    {!showArchive && isLeadershipUser && <button type="button" onClick={() => {
+      setShowForm(showForm !== true);
+      setEditingItem(null);
+      setNewProject(createProjectForm());
+    }} style={directorList ? undefined : btnO}><Plus size={16}/>Новый проект</button>}
+    {(showArchive || projects.some(projectIsClosed)) && <button type="button" onClick={() => {
+      setShowForm(false);
+      setEditingItem(null);
+      setShowArchive(!showArchive);
+    }} style={directorList ? undefined : btnG}><Archive size={16}/>{showArchive ? 'Активные' : 'Архив'}</button>}
+  </>;
+
   return (
-<div>
+          <div className={directorList ? 'director-objects' : undefined}
+            data-tone={directorList ? (ctx.darkMode ? 'dark' : 'light') : undefined}>
             {['директор','прораб'].includes(summaryRole) && ctx.geoCheckins?.length>0 &&
               <details style={{...card,padding:12,marginBottom:12}}>
                 <summary style={{cursor:'pointer'}}>Отметки мастеров · {ctx.geoCheckins.length}</summary>
@@ -226,12 +249,11 @@ export default function ProjectsPage({ ctx }) {
                   </p>)}
                 </div>
               </details>}
-            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'20px',flexWrap:'wrap',gap:'10px'}}>
-              <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
-                {!showArchive&&isLeadershipUser&&<button onClick={()=>{setShowForm(showForm===true?false:true);setEditingItem(null);setNewProject(createProjectForm());}} style={btnO}><Plus size={14}/>Новый проект</button>}
-                {projects.some(projectIsClosed)&&<button onClick={()=>{setShowForm(false);setEditingItem(null);setShowArchive(!showArchive);}} style={btnG}><Archive size={14}/>{showArchive?'Активные':'Архив'}</button>}
-              </div>
-            </div>
+            {directorList ? (
+              <ProjectListTools {...list.controls} archive={showArchive}>{actions}</ProjectListTools>
+            ) : (
+              <div style={{display:'flex',marginBottom:'20px',flexWrap:'wrap',gap:'8px'}}>{actions}</div>
+            )}
             {showArchive&&<div style={{...card,padding:'12px 14px',marginBottom:'14px',backgroundColor:C.warningLight,border:'1.5px solid '+C.warningBorder}}><p style={{margin:0,color:C.text,fontSize:'12px'}}>📦 <b>Архив закрытых объектов.</b> Здесь хранятся завершённые объекты со всеми документами, перепиской и актами только для просмотра.</p></div>}
             {!showArchive&&showForm===true&&isLeadershipUser&&(<div style={{...card,padding:'20px',marginBottom:'20px'}}>
               <h3 style={{color:C.text,marginBottom:'15px',fontWeight:'700'}}>{editingItem?'Редактировать проект':'Новый проект'}</h3>
@@ -251,10 +273,7 @@ export default function ProjectsPage({ ctx }) {
               </div>
               <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'10px',marginTop:'15px'}}><SubmitButton onClick={saveProject} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</SubmitButton><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button></div>
             </div>)}
-            {visibleProjects((showArchive?projects.filter(projectIsClosed):[
-              ...estimateScope.currentProjects,
-              ...projects.filter(project => projectIsClosed(project) && (warrantyDefects || []).some(defect => Number(defect.projectId) === Number(project.id) && defect.status !== 'Закрыт' && defect.status !== 'Устранён')),
-            ])).map(p=>{
+            {list.rows.map(p=>{
               const isFinanceUser = hasFinanceRole && canReadProjectFinance(p, ctx.companyContext);
               const summaryKey=[p.companyId??p.company_id??ctx.companyContext?.selectedCompanyId,p.id,summaryRole].join(':');
               const displayProject={...p,budget:displayedProjectBudget(p,estimatesList),openWarrantyCount:(warrantyDefects||[]).filter(defect=>Number(defect.projectId)===Number(p.id)&&defect.status!=='Закрыт'&&defect.status!=='Устранён').length};
@@ -264,8 +283,11 @@ export default function ProjectsPage({ ctx }) {
               const cat=shouldRenderProjectOverview&&isFinanceUser?expByCategory(p):{};
               const economy=shouldRenderProjectOverview&&isFinanceUser?projectEconomy(p):null;
               const statusColors={'Планирование':[C.info,C.infoLight,C.infoBorder],'В работе':[C.success,C.successLight,C.successBorder],'Завершён':[C.textSec,C.bgGray,C.border],'Заморожен':[C.warning,C.warningLight,C.warningBorder]};
-              return(<div key={p.id} style={{...card,marginBottom:'12px',overflow:'visible'}}>
+              return(<div key={directorList ? summaryKey : p.id} hidden={list.retained === p} className={directorList ? 'object-row' : undefined}
+                style={{...card,marginBottom:'12px',overflow:'visible'}}>
                 <ProjectCardHeader
+                  summary={directorList ? <ProjectListSummary project={displayProject} stages={list.stagesById.get(Number(p.id))}
+                    projectPlanDone={projectPlanDone} canSeeFinance={isFinanceUser} total={total}/> : undefined}
                   C={C}
                   btnG={btnG}
                   badge={badge}
@@ -456,7 +478,7 @@ export default function ProjectsPage({ ctx }) {
                       {!projectIsClosed(p)&&estimatesOf(p).length>0&&<button type="button" onClick={()=>openProjectEstimateRegister(p,ctx)} style={{...btnB,marginBottom:12}}>Все сметы этого объекта</button>}
                       <div style={{marginBottom:'14px',position:'relative'}}>
                         <Search size={15} style={{position:'absolute',left:'12px',top:'50%',transform:'translateY(-50%)',color:C.textMuted}}/>
-                        <input placeholder='🔍 Поиск по позициям сметы (например: «демонтаж»)' value={estimateSearch||''} onChange={e=>setEstimateSearch(e.target.value)} style={{...inp,marginBottom:0,paddingLeft:'34px'}}/>
+                        <input placeholder='Поиск по позициям сметы (например: «демонтаж»)' value={estimateSearch||''} onChange={e=>setEstimateSearch(e.target.value)} style={{...inp,marginBottom:0,paddingLeft:'34px'}}/>
                       </div>
                       {estimateSearch&&estimateSearch.trim().length>=2&&(()=>{
                         const q=estimateSearch.toLowerCase().trim();
@@ -1022,7 +1044,7 @@ export default function ProjectsPage({ ctx }) {
                 </div>)}
               </div>);
             })}
-            {projects.length===0&&<div style={{...card,padding:'40px',textAlign:'center',color:C.textMuted}}><FolderKanban size={48} style={{marginBottom:'15px',opacity:0.3}}/><p>Проектов нет — создайте первый!</p></div>}
+            {!directorList&&projects.length===0&&<div style={{...card,padding:'40px',textAlign:'center',color:C.textMuted}}><FolderKanban size={48} style={{marginBottom:'15px',opacity:0.3}}/><p>Проектов нет — создайте первый!</p></div>}
           </div>
   );
 }

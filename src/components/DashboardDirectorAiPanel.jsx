@@ -52,7 +52,9 @@ export default function DashboardDirectorAiPanel({
           <h2 style={{margin:0,fontSize:'18px',color:'#f8fafc',display:'flex',alignItems:'center',gap:'8px'}}><Bot size={18} color='#fdba74'/>Контроль директора</h2>
           <p style={{color:'#94a3b8',fontSize:'12px',margin:'3px 0 0'}}>Сводка и проверки по данным программы</p>
         </div>
-        <input type='date' value={dailyReportDate || ''} onChange={e=>changeDailyReportDate(e.target.value)} style={{height:'34px',padding:'6px 8px',borderRadius:'8px',border:'1px solid rgba(148,163,184,.32)',background:'rgba(15,23,42,.72)',color:'#f8fafc',fontSize:'12px',boxSizing:'border-box'}}/>
+        <label style={{display:'flex',flexDirection:'column',gap:'2px',color:'#94a3b8',fontSize:'11px'}}>Дата · дд.мм.гггг
+          <input type='date' lang="ru" title="Дата · дд.мм.гггг" aria-label="Дата контроля · дд.мм.гггг" value={dailyReportDate || ''} onChange={e=>changeDailyReportDate(e.target.value)} style={{height:'34px',padding:'6px 8px',borderRadius:'8px',border:'1px solid rgba(148,163,184,.32)',background:'rgba(15,23,42,.72)',color:'#f8fafc',fontSize:'12px',boxSizing:'border-box'}}/>
+        </label>
       </div>
       <DirectorDailyBriefPanel state={latestDailyBriefState} isMobile={isMobile}/>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:'12px'}}>

@@ -312,8 +312,8 @@ export default function AccountingActsPanel({
               <option value="">Все разделы</option>
               {actPackageOptions.map(pkg => <option key={pkg} value={pkg}>{pkg}</option>)}
             </select>
-            <input type="date" step="any" inputMode="decimal" placeholder="Период с *" value={newAct.periodStart} disabled={Boolean(newAct.allPeriod)} onChange={event => setNewAct({ ...newAct, periodStart: event.target.value })} style={{ ...inp, marginBottom: 0, opacity: newAct.allPeriod ? 0.55 : 1 }} />
-            <input type="date" step="any" inputMode="decimal" placeholder="Период по *" value={newAct.periodEnd} disabled={Boolean(newAct.allPeriod)} onChange={event => setNewAct({ ...newAct, periodEnd: event.target.value })} style={{ ...inp, marginBottom: 0, opacity: newAct.allPeriod ? 0.55 : 1 }} />
+            <label className="form-date"><span>Период с · дд.мм.гггг</span><input type="date" lang="ru" title="Период с · дд.мм.гггг" aria-label="Период с" placeholder="Период с *" value={newAct.periodStart} disabled={Boolean(newAct.allPeriod)} onChange={event => setNewAct({ ...newAct, periodStart: event.target.value })} style={{ ...inp, marginBottom: 0, opacity: newAct.allPeriod ? 0.55 : 1 }} /></label>
+            <label className="form-date"><span>Период по · дд.мм.гггг</span><input type="date" lang="ru" title="Период по · дд.мм.гггг" aria-label="Период по" placeholder="Период по *" value={newAct.periodEnd} disabled={Boolean(newAct.allPeriod)} onChange={event => setNewAct({ ...newAct, periodEnd: event.target.value })} style={{ ...inp, marginBottom: 0, opacity: newAct.allPeriod ? 0.55 : 1 }} /></label>
           </div>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', marginTop: '12px', color: C.text, fontSize: '12px', fontWeight: 700 }}>
             <input

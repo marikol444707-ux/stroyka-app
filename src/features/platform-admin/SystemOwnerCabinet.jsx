@@ -18,6 +18,7 @@ import './SystemOwnerCabinet.css';
 import { pendingPayment, preparePayment, finishPayment } from './paymentCommands';
 import { PROJECT_OBJECT_ROLES } from '../../constants/roles';
 import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
+import { AccountAccessButton } from '../account/AccountProfileModal';
 import DemoRequestsPanel from './DemoRequestsPanel';
 import SupportDataAccessPanel from './SupportDataAccessPanel';
 import MarketingEditor from './MarketingEditor';
@@ -1002,7 +1003,18 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               <p style={{color:C.textSec,margin:0,fontSize:'13px'}}>{user.name} · {platformRoleLabels[user.role] || user.role}</p>
             </div>
           </div>
-          <button className="system-owner-cabinet__logout" onClick={()=>{clearPrivateBrowserStorage();localStorage.removeItem('authToken');localStorage.removeItem('user');setUser(null);}} style={{...btnG,fontSize:'12px'}}>Выйти</button>
+          <div style={{display:'flex',gap:'8px',alignItems:'center'}}>
+            {user.role !== 'system_owner' && (
+              <AccountAccessButton
+                API={API}
+                user={user}
+                C={C}
+                btnG={btnG}
+                onDeleted={()=>{clearPrivateBrowserStorage();localStorage.removeItem('authToken');localStorage.removeItem('user');setUser(null);}}
+              />
+            )}
+            <button className="system-owner-cabinet__logout" onClick={()=>{clearPrivateBrowserStorage();localStorage.removeItem('authToken');localStorage.removeItem('user');setUser(null);}} style={{...btnG,fontSize:'12px'}}>Выйти</button>
+          </div>
         </header>
 
         <OwnerNavigation tabs={TABS} tab={tab} select={async id => {

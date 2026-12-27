@@ -45,6 +45,14 @@ test('mobile navigation closes the sidebar after selecting a page', () => {
   expect(props.setSidebarVisible).toHaveBeenCalledWith(false);
 });
 
+test('account card opens the profile dialog with delete action', () => {
+  const props = makeProps({ API: '' });
+  render(<AppSidebar {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Аккаунт' }));
+  expect(screen.getByRole('dialog', { name: 'Аккаунт' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Удалить аккаунт' })).toBeInTheDocument();
+});
+
 test('logout is an accessible button and preserves logout behavior', () => {
   const props = makeProps();
   render(<AppSidebar {...props} />);

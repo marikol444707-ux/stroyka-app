@@ -42,6 +42,24 @@ test('technical supervision loads issued prescriptions when the cabinet refreshe
   expect(fetch.mock.calls.some(([url]) => String(url).includes('/prescriptions'))).toBe(true);
   expect(setPrescriptionsList).toHaveBeenCalledWith([row]);
 });
+test.each(['зам_директора', 'стройконтроль', 'заказчик', 'менеджер_crm'])('%s startup journal and materials reads follow backend role access', async (role) => {
+  global.fetch = jest.fn(async () => ({ ok: true, headers: snapshotHeaders, json: async () => [] }));
+  const { result } = renderHook(() => useJournalHarness(company(2), {
+    user: { id: 4, role },
+    roleFlagsForUser: () => ({
+      role,
+      isInternalRole: role !== 'заказчик',
+      isFinanceRole: role === 'зам_директора',
+      canSeeProjectDocs: role !== 'менеджер_crm',
+    }),
+  }));
+  await act(async () => { await result.current.loadMobileInitial(); });
+  const urls = global.fetch.mock.calls.map(([url]) => String(url));
+  expect(urls.some((url) => url.includes('/material-inspection'))).toBe(role !== 'менеджер_crm');
+  expect(urls.some((url) => url.includes('/cable-journal'))).toBe(role !== 'менеджер_crm');
+  expect(urls.some((url) => url.includes('/materials'))).toBe(role === 'зам_директора');
+});
+
 test('a brigadier without a staff id on the session still loads own acts', async () => {
   global.fetch = jest.fn(async () => ({ ok: true, headers: snapshotHeaders, json: async () => [] }));
   const { result } = renderHook(() => useJournalHarness(company(2), {
@@ -706,6 +724,22 @@ test.each(['стройконтроль', 'заказчик', 'менеджер_c
   await act(async () => { await result.current.loadMobileInitial(); });
   const urls = global.fetch.mock.calls.map(([url]) => String(url));
   expect(urls.some((url) => url.includes('/own-expenses'))).toBe(false);
+});
+
+test('CRM manager opening Site does not request pricelists', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, headers: snapshotHeaders, json: async () => [] }));
+  const { result } = renderHook(() => useJournalHarness(company(2), {
+    user: { id: 3, role: 'менеджер_crm' },
+    activePage: 'site',
+    roleFlagsForUser: () => ({
+      role: 'менеджер_crm',
+      isInternalRole: true,
+      canSeeProjectDocs: false,
+    }),
+  }));
+  await act(async () => { await result.current.refreshData('site'); });
+  const urls = global.fetch.mock.calls.map(([url]) => String(url));
+  expect(urls.some((url) => url.includes('/pricelists'))).toBe(false);
 });
 
 test('supplier initial load populates its linked card, catalog and claims', async () => {

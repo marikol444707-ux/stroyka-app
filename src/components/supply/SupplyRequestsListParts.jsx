@@ -16,6 +16,7 @@ import {
 } from '../../utils/supplyUtils';
 import { supplierEmailNotificationLabel, supplierMaxNotificationLabel } from '../../utils/supplyNotificationUtils';
 import { formatRub } from '../../utils/formatMoney';
+import { ruCount } from '../../utils/ruPlural';
 
 const SupplierOfferContractPreparation = React.lazy(() => import('../../features/supply/SupplierOfferContractPreparation'));
 
@@ -94,7 +95,7 @@ export function SupplyRequestsProjectHeader({
             {groupLabel}
           </span>
         )}
-        <span style={{ fontSize: '12px', color: C.textSec }}>{requests.length + ' заявок'}</span>
+        <span style={{ fontSize: '12px', color: C.textSec }}>{ruCount(requests.length, 'заявка', 'заявки', 'заявок')}</span>
         {pendingCount > 0 && <span style={badge(C.warning, C.warningLight, C.warningBorder)}>⏳ {pendingCount}</span>}
         {urgentCount > 0 && <span style={badge(C.danger, C.dangerLight, C.dangerBorder)}>🔴 {urgentCount}</span>}
       </div>
@@ -191,7 +192,7 @@ function OfferItemsDetails({ C, offer, parseOfferItems }) {
           {items.map((it, i) => (
             <tr key={i}>
               <td style={{ padding: '3px 6px', color: C.text }}>{it.materialName}</td>
-              <td style={{ padding: '3px 6px', color: C.text, textAlign: 'center' }}>{it.quantity} {it.unit}</td>
+              <td style={{ padding: '3px 6px', color: C.text, textAlign: 'center' }}>{fmtQty(it.quantity)} {it.unit}</td>
               <td style={{ padding: '3px 6px', color: C.text, textAlign: 'right' }}>{formatRub(Number(it.pricePerUnit || 0))}</td>
               <td style={{ padding: '3px 6px', color: C.text, textAlign: 'right', fontWeight: '600' }}>{formatRub(Number(it.totalPrice || it.pricePerUnit * it.quantity || 0))}</td>
             </tr>
@@ -205,7 +206,7 @@ function OfferItemsDetails({ C, offer, parseOfferItems }) {
 const fmtQty = (value) => {
   const n = Number(value || 0);
   if (!Number.isFinite(n)) return '0';
-  return n.toLocaleString('ru-RU', { maximumFractionDigits: 3 });
+  return n.toLocaleString('ru-RU', { maximumFractionDigits: 4 });
 };
 
 const materialTitleWork = (item) => String(item.materialName || item.name || '')
@@ -642,14 +643,14 @@ export function SupplyRequestCard(props) {
             return (
               <>
                 <b style={{ color: C.text, fontSize: '14px' }}>{it.materialName || it.name || 'Материал'}</b>
-                <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px' }}>{it.quantity + ' ' + it.unit + ' · 🏗 ' + (request.project || '—')}</p>
+                <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px' }}>{fmtQty(it.quantity) + ' ' + it.unit + ' · 🏗 ' + (request.project || '—')}</p>
               </>
             );
           })() : (
             <>
               <b style={{ color: C.text, fontSize: '14px' }}>📋 Заявка из {items.length} позиций <span style={{ color: C.textSec, fontSize: '12px', fontWeight: '400' }}>· 🏗 {request.project || '—'}</span></b>
               <ol style={{ margin: '4px 0 6px', paddingLeft: '20px', color: C.text, fontSize: '12px' }}>
-                {items.map((it, i) => <li key={i} style={{ marginBottom: '2px' }}>{it.materialName || it.name || 'Материал'} <span style={{ color: C.textSec }}>— {it.quantity} {it.unit}</span></li>)}
+                {items.map((it, i) => <li key={i} style={{ marginBottom: '2px' }}>{it.materialName || it.name || 'Материал'} <span style={{ color: C.textSec }}>— {fmtQty(it.quantity)} {it.unit}</span></li>)}
               </ol>
             </>
           )}

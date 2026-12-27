@@ -13,18 +13,21 @@ function ProjectCardHeader({
   canSeeFinance,
   canManage,
   canArchive,
+  summary,
   onToggle,
   onEdit,
   onArchive,
 }) {
+  const summaryId = React.useId();
   const statusStyle = statusColors[project.status] || statusColors['Планирование'];
 
   return (
     <div className="project-card-header">
       <button type="button" className="project-card-summary" aria-expanded={isOpen}
         aria-label={(isOpen ? 'Свернуть проект ' : 'Открыть проект ') + project.name}
-        onClick={onToggle}>
-        <span style={{flex:1,minWidth:0}}>
+        aria-describedby={summary ? summaryId : undefined} onClick={onToggle}>
+        <span id={summary ? summaryId : undefined} style={{flex:1,minWidth:0}}>
+          {summary || <>
           <span className="project-card-heading">
             <b style={{fontSize:'15px',color:C.text}}>{project.name}</b>
             <span style={{...badge(statusStyle[0],statusStyle[1],statusStyle[2]),whiteSpace:'nowrap'}}>{project.status}</span>
@@ -37,6 +40,7 @@ function ProjectCardHeader({
             {project.openWarrantyCount>0&&<span style={{fontSize:'12px',color:C.warning}}>{'Гарантия: '+project.openWarrantyCount+' открытых'}</span>}
             {canSeeFinance&&<span style={{fontSize:'12px',color:C.textSec}}>{'💰 '+formatRub(total)+' / '+formatRub(project.budget||0)}</span>}
           </span>
+          </>}
         </span>
         {isOpen ? <ChevronUp size={18} color={C.textMuted}/> : <ChevronDown size={18} color={C.textMuted}/>}
       </button>

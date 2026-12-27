@@ -107,6 +107,7 @@ export default function AppBackofficePages({ activePage, ui, constants, state, a
     isFinanceRole,
     isLeadership,
     loadAuditLog,
+    loadEstimateDetails,
     linkCurrentUserToStaff,
     matchSearch,
     materialControlSummaryForProject,
@@ -239,6 +240,7 @@ export default function AppBackofficePages({ activePage, ui, constants, state, a
           deleteInterimAct={deleteInterimAct}
           buildBrigadeActContent={buildBrigadeActContent}
           estimatesList={estimatesList}
+          loadEstimateDetails={loadEstimateDetails}
           accountingDocProject={accountingDocProject}
           setAccountingDocProject={setAccountingDocProject}
           projectPlanDone={projectPlanDone}

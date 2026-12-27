@@ -8,6 +8,7 @@ import { createToolForm } from '../features/warehouse/warehouseInitialForms';
 import WarehouseMovementSource from './WarehouseMovementSource';
 import { identifiedInvoiceLines } from '../utils/warehouseInvoiceSource';
 import { formatRub } from '../utils/formatMoney';
+import { formatRuDate } from '../utils/ruDate';
 import FormErrorNotice from './common/FormErrorNotice';
 
 export default function WarehouseOperationsPanel({
@@ -633,12 +634,17 @@ export default function WarehouseOperationsPanel({
                 <option value="">Выберите объект</option>
                 {projects.map(project => <option key={project.id} value={project.name}>{project.name}</option>)}
               </select>
+              <label className="form-date"><span>Дата · дд.мм.гггг</span>
               <input
                 type="date"
+                lang="ru"
+                title="Дата · дд.мм.гггг"
+                aria-label="Дата инвентаризации"
                 value={newInventory.date}
                 onChange={e => setNewInventory({ ...newInventory, date: e.target.value })}
                 style={{ ...inp, marginBottom: 0 }}
               />
+              </label>
             </div>
             <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px', marginTop: '12px' }}>
               <button
@@ -756,7 +762,7 @@ export default function WarehouseOperationsPanel({
           >
             <div>
               <b style={{ color: C.text, fontSize: '13px' }}>{'Инвентаризация: ' + inv.project}</b>
-              <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{inv.date}</p>
+              <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{formatRuDate(inv.date)}</p>
             </div>
             <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
               <button onClick={() => setSelectedInventory(inv)} style={btnG}>

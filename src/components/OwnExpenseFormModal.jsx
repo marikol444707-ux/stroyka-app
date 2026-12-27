@@ -183,7 +183,7 @@ export default function OwnExpenseFormModal({
           <input ref={amountRef} placeholder="Сумма (₽) *" type="text" inputMode="decimal" value={newOwnExpense.amount}
             onChange={e => update({amount: e.target.value})} style={inp}/>
         </label>
-        <label className="form-date"><span>Дата расхода · дд.мм.гггг</span><input title="Дата расхода · ДД.ММ.ГГГГ" aria-label="Дата расхода" type='date' value={newOwnExpense.date} onChange={e=>update({date:e.target.value})} style={inp}/></label>
+        <label className="form-date"><span>Дата расхода · дд.мм.гггг</span><input title="Дата расхода · ДД.ММ.ГГГГ" aria-label="Дата расхода" type='date' lang="ru" value={newOwnExpense.date} onChange={e=>update({date:e.target.value})} style={inp}/></label>
         <div style={{marginBottom:'12px'}}>
           <span style={{fontSize:'12px',color:C.textSec,display:'block',marginBottom:'6px'}}>📷 Фото чеков (можно несколько):</span>
           <div>
