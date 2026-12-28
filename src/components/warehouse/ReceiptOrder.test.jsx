@@ -1,10 +1,10 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { WarehouseInvoiceCard } from './WarehouseInvoicesParts';
-import { buildReceiptOrder, canPrintReceiptOrder } from '../../utils/print/receiptOrder';
+import { buildReceiptOrder, canPrintReceiptOrder, receiptOrderAvailability } from '../../utils/print/receiptOrder';
 import { sanitizeDocumentHtml } from '../../utils/safeHtml';
 
-const context = {mode:'company', selectedCompanyId:2, selectedCompany:{id:2,role:'директор',fullName:'Новое название'}};
+const context = {mode:'company', selectedCompanyId:2, selectedCompany:{companyId:2,company_id:2,role:'директор',fullName:'Новое название'}};
 const line = {invoiceLineIndex:0, name:'Кабель <ВВГ>', unit:'м', quantity:10, price:12.15, lineTotal:121.5};
 const invoice = {id:5,companyId:2,number:'А<1>',date:'2026-12-27',project:'Школа',status:'Принята',
   supplierName:'Поставщик',acceptedBy:'Иванов',vat:'Без НДС',totalBase:121.5,totalVat:0,totalWithVat:121.5,
@@ -70,7 +70,10 @@ test.each([true,false])('повторная печать из карточки �
     renderControlBadge={() => null} projectName="Школа" materialTransfers={[]} C={{}} card={{}} isMobile={isMobile}
     showPreview={showPreview} refreshData={refreshData} />;
   const {rerender} = render(card(true));
-  expect(screen.queryByLabelText('Приходный ордер М-4')).toBeNull();
+  expect(screen.getByLabelText('Приходный ордер М-4')).toBeDisabled();
+  expect(screen.getByText('Нет сохранённых строк исходной накладной.')).toBeVisible();
+  fireEvent.click(screen.getByLabelText('Приходный ордер М-4'));
+  expect(showPreview).not.toHaveBeenCalled();
   rerender(card(false));
   const button = screen.getByLabelText('Приходный ордер М-4');
   fireEvent.click(button);
@@ -79,4 +82,31 @@ test.each([true,false])('повторная печать из карточки �
   expect(showPreview.mock.calls[0][0]).toContain('0315003');
   expect(showPreview.mock.calls[0]).toEqual(showPreview.mock.calls[1]);
   expect(refreshData).not.toHaveBeenCalled();
+});
+
+test('scope uses the actual company membership and never exposes blocked reasons for another tenant or non-finance role', () => {
+  expect(canPrintReceiptOrder(invoice,context)).toBe(true);
+  for (const company of [{companyId:3,role:'директор'}, {companyId:2,company_id:3,role:'директор'},
+    {companyId:2,role:'прораб'}, {companyId:2,role:'директор',active:false},
+    {companyId:2,role:'бухгалтер',companyActive:false}, {role:'бухгалтер'}]) {
+    expect(receiptOrderAvailability(invoice,{...context,selectedCompany:company})).toEqual({visible:false, reason:''});
+  }
+  for (const changes of [{loading:true},{error:'Не удалось загрузить компании'},{mode:'all_companies'}]) {
+    expect(receiptOrderAvailability(invoice,{...context,...changes}).visible).toBe(false);
+  }
+  expect(receiptOrderAvailability({...invoice,company_id:3},context).visible).toBe(false);
+});
+
+test.each([
+  [{status:'Аннулирована'}, 'Нет подтверждённого прихода на склад.'],
+  [{receiptAccepted:false}, 'Нет подтверждённого прихода на склад.'],
+  [{accountingRequired:false}, 'Нет бухгалтерского основания для этого прихода.'],
+  [{documentParties:{reviewRequired:true}}, 'Требуется сверка сторон исходного документа.'],
+  [{items:[]}, 'Нет сохранённых строк исходной накладной.'],
+  [{items:[{...line,invoiceLineIndex:1}]}, 'Исходные строки неполные или не совпадают с накладной.'],
+  [{items:[{...line,conversionStatus:'needs_review'}]}, 'Требуется сверка материала, количества или упаковок.'],
+  [{items:[{...line,quantity:0}]}, 'Нет принятого количества.'],
+])('blocked authorized receipt explains why without enabling print (%j)', (changes, reason) => {
+  expect(receiptOrderAvailability({...invoice,...changes},context)).toEqual({visible:true,reason});
+  expect(canPrintReceiptOrder({...invoice,...changes},context)).toBe(false);
 });
