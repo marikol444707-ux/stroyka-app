@@ -53,6 +53,33 @@ def _extract_invoice_scan_pdf_text(pdf_bytes: bytes) -> str:
     except Exception:
         return ""
 
+def _complete_invoice_scan_pdf_text(pdf_bytes: bytes) -> str:
+    """Only use text without images when every bounded page has a text layer.
+
+    This cannot establish completeness of individual visual tables; the
+    extracted lines remain a draft for comparison with the saved original.
+    """
+    try:
+        try:
+            from pypdf import PdfReader
+        except ImportError:
+            from PyPDF2 import PdfReader
+        reader = PdfReader(io.BytesIO(pdf_bytes))
+        if reader.is_encrypted or not 1 <= len(reader.pages) <= 6:
+            return ""
+        pages = []
+        for index, page in enumerate(reader.pages, 1):
+            text = (page.extract_text() or "").strip()
+            if not text:
+                return ""
+            pages.append(f"--- Страница {index} ---\n{text}")
+        full_text = "\n\n".join(pages)
+        # Never use a truncated text-only document.
+        return full_text if len(full_text) <= 24000 else ""
+    except Exception:
+        return ""
+
+
 def _invoice_scan_pdftoppm_bin() -> str:
     configured = os.environ.get("PDFTOPPM_BIN", "").strip()
     candidates = [
@@ -132,7 +159,16 @@ def _invoice_scan_ai_content(entry: dict, index: int, total: int) -> list:
         pdf_text = mask_personal_text(pdf_text)
         rendered_pages = _render_invoice_scan_pdf_pages(pdf_bytes, max_pages=7)
         if not rendered_pages:
-            raise HTTPException(status_code=422, detail="Не удалось преобразовать PDF в изображения. Загрузите фотографии страниц или другой PDF.")
+            full_text = _complete_invoice_scan_pdf_text(pdf_bytes) if pdf_text else ""
+            if not full_text:
+                raise HTTPException(status_code=422, detail="Не удалось преобразовать PDF в изображения или прочитать текст всех страниц. Загрузите фотографии страниц или другой PDF.")
+            content.append(ModelInputPart(
+                kind="text",
+                value=("Текст PDF без визуального рендера. Это черновик для ручной сверки "
+                       "с оригиналом: не додумывай отсутствующие строки или реквизиты.\n\n"
+                       + mask_personal_text(full_text)),
+            ))
+            return content
         if len(rendered_pages) > 6:
             raise HTTPException(status_code=422, detail="В PDF больше 6 страниц. Разделите документ на файлы до 6 страниц и проверьте позиции перед приёмкой.")
 

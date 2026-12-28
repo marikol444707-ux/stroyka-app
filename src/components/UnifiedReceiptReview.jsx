@@ -235,6 +235,7 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
     </fieldset>}
     {delivery ? <p>Сканы приёмщика — {payload.originalUrls.length}. Документы поставщика указаны в карточке отгрузки.</p>
       : <p>Оригиналов сохранено: {payload.originalUrls.length}. Распознавание не создаёт приход.</p>}
+    {scan.parsed?.recognition?.method === 'pdf_text_ai' && <p role="status">PDF распознан только по тексту. Сверьте все позиции, реквизиты и итоги с оригиналом.</p>}
     {scan.recognitionError && <p role="alert">{scan.recognitionError} Оригиналы сохранены. Перенесите реквизиты и строки вручную, затем повторите проверку.</p>}
     {scan.manualEntry && canChooseNoSupplier && <fieldset>
       <legend>Как принять товар</legend>
