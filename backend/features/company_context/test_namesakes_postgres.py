@@ -203,7 +203,14 @@ class NamesakeProjects(unittest.TestCase):
         detail = self.api('foreman','GET',f'/estimates/{eid}')
         self.assertTrue(detail['sectionsLoaded'])
         self.assertTrue(detail['sections'][0]['items'])
-        for item in (detail, record('foreman','/estimates-summary',eid),record('foreman','/estimates?summary=false',eid)):
+        standard = record('foreman','/estimates',eid)
+        self.assertFalse(standard['sectionsLoaded'])
+        self.assertEqual(standard['sections'], [])
+        self.assertEqual(standard, record('foreman','/estimates-summary',eid))
+        explicit = record('foreman','/estimates?summary=false',eid)
+        self.assertTrue(explicit['sectionsLoaded'])
+        self.assertTrue(explicit['sections'][0]['items'])
+        for item in (detail, standard, explicit):
             self.assertEqual((item['total'],item['summaryTotal']), (0,0))
             for section in item['sections']:
                 for line in section['items']:

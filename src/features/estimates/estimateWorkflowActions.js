@@ -62,12 +62,18 @@ export const createEstimateWorkflowActions = ({
     if (!pending.length) return estimates || [];
     const ids = [...new Set(pending.map(estimate => Number(estimate.id)).filter(Number.isInteger))];
     if (!ids.length) return estimates || [];
-    const res = await fetchFn(API + '/estimates?ids=' + encodeURIComponent(ids.join(',')), undefined);
+    const res = await fetchFn(API + '/estimates?summary=false&ids=' + encodeURIComponent(ids.join(',')), undefined);
     if (!res.ok) throw new Error(await res.text());
     const details = await res.json();
     const byId = new Map((Array.isArray(details) ? details : []).map(detail => [String(detail?.id), detail]));
     if (pending.some(estimate => !byId.has(String(estimate.id)))) {
       throw new Error('Сервер не вернул все запрошенные сметы');
+    }
+    if (pending.some(estimate => {
+      const detail = byId.get(String(estimate.id));
+      return detail.sectionsLoaded !== true || !Array.isArray(detail.sections);
+    })) {
+      throw new Error('Сервер не вернул полные разделы запрошенных смет');
     }
     const mergedById = new Map(pending.map(estimate => [String(estimate.id), mergeEstimateDetail(estimate, byId.get(String(estimate.id)))]));
     if (isCurrent()) {
