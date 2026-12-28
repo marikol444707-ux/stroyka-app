@@ -149,8 +149,8 @@ export const sendPushNotification = (title, body) => {
 
 export const doPrint = (content) => {
   const safeContent = sanitizeDocumentHtml(content);
-  const documentLandscape = /data-print-layout="(?:torg12|upd)-landscape"/.test(safeContent)
-    ? '@page{size:A4 landscape;margin:10mm}@media print{body{padding:0!important}.torg12-table,.upd-table{min-width:0!important}.torg12-table tr,.upd-table tr{break-inside:avoid}}'
+  const documentLandscape = /data-print-layout="(?:torg12|upd|local-estimate)-landscape"/.test(safeContent)
+    ? '@page{size:A4 landscape;margin:10mm}@media print{body{padding:0!important}.torg12-table,.upd-table,.local-estimate-table{min-width:0!important}.torg12-table tr,.upd-table tr,.local-estimate-table tr{break-inside:avoid}.local-estimate-table td,.local-estimate-table th{overflow-wrap:anywhere}}'
     : '';
   const iframe = document.createElement('iframe');
   iframe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;border:none;';

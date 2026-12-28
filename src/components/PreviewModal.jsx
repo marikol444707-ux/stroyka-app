@@ -1,6 +1,7 @@
 import React, {useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {API} from '../api';
 import {statementFile} from '../utils/print/statementExport';
+import {localEstimateCompanyAllows} from '../features/estimates/localEstimateDraft';
 import { Printer, X } from 'lucide-react';
 import {sanitizeDocumentHtml} from '../utils/safeHtml';
 import { journalScopeKey } from '../hooks/useJournalMutation';
@@ -44,7 +45,7 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
     };
   }, [opened, stale]);
   const print = () => {
-    if (invalid.current || opened.scope !== journalScopeKey() || opened.revision !== getQualityJournalRevision()) {
+    if (localEstimateBlocked || invalid.current || opened.scope !== journalScopeKey() || opened.revision !== getQualityJournalRevision()) {
       invalid.current = true;
       setBlocked(true);
       close.current?.();
@@ -56,6 +57,20 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
     () => sanitizeDocumentHtml(content),
     [content],
   );
+  const localEstimate = useMemo(() => {
+    if (!safeContent.includes('local-estimate-draft')) return null;
+    const root = new DOMParser().parseFromString(safeContent, 'text/html').querySelector('section.local-estimate-draft');
+    return root ? {companyId:root.dataset.companyId, estimateType:root.dataset.estimateKind} : null;
+  }, [safeContent]);
+  const localEstimateBlocked = Boolean(localEstimate && !localEstimateCompanyAllows(
+    companyContext, localEstimate.companyId, localEstimate.estimateType
+  ));
+  useLayoutEffect(() => {
+    if (!localEstimateBlocked) return;
+    invalid.current = true;
+    setBlocked(true);
+    close.current?.();
+  }, [localEstimateBlocked]);
   const statement = safeContent.includes('<section class="signed-statement"') ||
     safeContent.startsWith('<section class="brigade-export">');
   // Some forms contain the confirmed party snapshot or their own requisites
@@ -93,11 +108,11 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
   const [downloadError,setDownloadError]=useState('');
   const latest=useRef(null);
   useLayoutEffect(()=>{
-    latest.current=safeContent;
+    latest.current=localEstimateBlocked ? null : safeContent;
     return ()=>{latest.current=null;};
-  },[safeContent]);
+  },[safeContent,localEstimateBlocked]);
   const download=async format=>{
-    if (blocked || stale || invalid.current || downloading) return;
+    if (localEstimateBlocked || blocked || stale || invalid.current || downloading) return;
     setDownloading(true);
     setDownloadError('');
     try {
@@ -118,7 +133,7 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
     }
   };
   const isEstimateSummary = safeContent.includes('class="eps-table"');
-  const landscape = /data-print-layout="(?:torg12|upd)-landscape"/.test(safeContent);
+  const landscape = /data-print-layout="(?:torg12|upd|local-estimate)-landscape"/.test(safeContent);
 
   return (
     <div className="document-preview-overlay" style={{position:'fixed',top:0,left:0,right:0,bottom:0,backgroundColor:'rgba(0,0,0,0.6)',display:'flex',justifyContent:'center',alignItems:'center',zIndex:3000}}>
@@ -126,11 +141,11 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
         <div className="document-preview-header" style={{padding:'16px 24px',borderBottom:'1px solid #e5e7eb',display:'flex',justifyContent:'space-between',alignItems:'center',backgroundColor:'#f9fafb',borderRadius:'16px 16px 0 0'}}>
           <b style={{color:'#111827',fontSize:'15px'}}>{isEstimateSummary ? 'Изменения сметы' : '📄 '+title}</b>
           <div className="document-preview-actions" style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'10px'}}>
-            {statement && ['pdf','xlsx'].map(format=><button key={format} type="button"
-              aria-label={'Скачать '+format.toUpperCase()} disabled={blocked || stale || downloading}
+            {(statement || localEstimate) && ['pdf','xlsx'].map(format=><button key={format} type="button"
+              aria-label={'Скачать '+format.toUpperCase()} disabled={localEstimateBlocked || blocked || stale || downloading}
               onClick={()=>download(format)} style={{minWidth:56,borderRadius:8,border:'1px solid #94a3b8',
                 backgroundColor:'white',color:'#154c70',fontWeight:700,cursor:'pointer'}}>{format.toUpperCase()}</button>)}
-            <button aria-label="Распечатать" disabled={blocked || stale} onClick={print} style={{padding:'8px 20px',background:'linear-gradient(135deg,#f97316,#ea580c)',color:'white',border:'none',borderRadius:'8px',cursor:'pointer',fontSize:'14px',fontWeight:'600',display:'flex',alignItems:'center',gap:'6px'}}>
+            <button aria-label="Распечатать" disabled={localEstimateBlocked || blocked || stale} onClick={print} style={{padding:'8px 20px',background:'linear-gradient(135deg,#f97316,#ea580c)',color:'white',border:'none',borderRadius:'8px',cursor:'pointer',fontSize:'14px',fontWeight:'600',display:'flex',alignItems:'center',gap:'6px'}}>
               <Printer size={14}/><span>Распечатать</span>
             </button>
             <button aria-label="Закрыть" onClick={onClose} style={{padding:'8px 16px',backgroundColor:'#6b7280',color:'white',border:'none',borderRadius:'8px',cursor:'pointer',display:'flex',alignItems:'center',gap:'6px'}}>
@@ -144,7 +159,7 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
           <p role="status">Не удалось проверить актуальные реквизиты компании. Сверьте данные документа.</p>}
         {downloadError && <p role="alert">{downloadError}</p>}
         <div className="document-preview-body" style={{flex:1,overflowY:'auto',overflowX:'auto',padding:'24px',backgroundColor:'white',borderRadius:'0 0 16px 16px',colorScheme:'light'}}>
-          {blocked || stale
+          {localEstimateBlocked || blocked || stale
             ? <div role="alert">Предпросмотр устарел. Обновите данные и сформируйте документ заново.</div>
             : <>{isEstimateSummary && <MobileEstimateSummary content={safeContent}/>}<div className={isEstimateSummary ? 'estimate-summary-print-view' : landscape ? 'document-wide-scroll' : undefined} role={landscape?'region':undefined} aria-label={landscape?'Широкая таблица документа — горизонтальная прокрутка':undefined} tabIndex={landscape?0:undefined} style={{fontFamily:'Arial',fontSize:'12px',lineHeight:'1.6',color:'#111827'}} dangerouslySetInnerHTML={{__html:safeContent}}/></>}
         </div>
