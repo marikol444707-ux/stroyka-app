@@ -12,7 +12,7 @@ export function clientFormFromRecognition(result) {
   const form = result?.form || {};
   const extracted = result?.extracted || {};
   return {
-    name: form.name || extracted.counterpartyName || '',
+    name: form.fullName || form.name || extracted.counterpartyName || '',
     inn: form.inn || extracted.inn || '',
     kpp: form.kpp || extracted.kpp || '',
     ogrn: form.ogrn || extracted.ogrn || '',
@@ -30,11 +30,15 @@ export function clientFormFromRecognition(result) {
   };
 }
 
+function recognizedShortName(result, fullName) {
+  return result?.form?.shortName || result?.extracted?.counterpartyShortName || fullName;
+}
+
 export function companyFormFromRecognition(result) {
   const mapped = clientFormFromRecognition(result);
   return {
     fullName: mapped.name,
-    shortName: mapped.name,
+    shortName: recognizedShortName(result, mapped.name),
     inn: mapped.inn,
     kpp: mapped.kpp,
     ogrn: mapped.ogrn,
@@ -56,7 +60,7 @@ export function counterpartyValuesFromRecognition(result) {
   const mapped = clientFormFromRecognition(result);
   return {
     counterparty_full_name: mapped.name,
-    counterparty_short_name: mapped.name,
+    counterparty_short_name: recognizedShortName(result, mapped.name),
     counterparty_name: mapped.name,
     counterparty_inn: mapped.inn,
     counterparty_kpp: mapped.kpp,
