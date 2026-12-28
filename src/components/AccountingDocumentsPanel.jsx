@@ -1,3 +1,4 @@
+import CustomerReconciliationPanel from '../features/accounting/CustomerReconciliationPanel';
 import VatBookPanel from './VatBookPanel';
 import CustomerSalesDraftPanel from '../features/accounting/CustomerSalesDraftPanel';
 import M2DraftPanel from '../features/accounting/M2DraftPanel';
@@ -309,6 +310,9 @@ export default function AccountingDocumentsPanel({
             Не удалось проверить журнал за выбранный месяц. Печать М-29 недоступна. Повторите запрос.
           </p>}
         </details>)}
+        {vatCompanyId>0 && Number(vatCompanyId)===Number(selectedProject.companyId??selectedProject.company_id)
+          && scope && <CustomerReconciliationPanel key={'reconciliation/'+vatScope+'/'+scope} companyId={vatCompanyId} project={selectedProject}
+            card={card} button={btnB} showPreview={showPreview}/>}
         {journalError?.project === selectedProject && <p role="alert" style={{ color: C.warning }}>{journalError.message}</p>}
 
         <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg, border: '1.5px solid ' + C.border }}>
