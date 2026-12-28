@@ -14,6 +14,7 @@ class Sell01TariffsTests(unittest.TestCase):
         self.assertEqual([(t["name"], t["monthlyFee"], t["maxUsers"]) for t in SYSTEM_TARIFFS],
                          [("Демо", 0, 5), ("Старт", 6900, 5), ("Бизнес", 14900, 20), ("Профи", 29900, 50)])
         self.assertEqual(SYSTEM_TARIFFS[0]["trialDays"], 14)
+        self.assertIn("12 ИИ-помощников — дополнительно +3 000 ₽/мес.", get_platform_tariff(STARTER_PLAN)["features"])
         for t, annual in zip(SYSTEM_TARIFFS[1:], [66240, 143040, 287040]):
             self.assertEqual(t["annualFee"], annual)
             self.assertEqual(t["annualMonthlyFee"] * 12, annual)

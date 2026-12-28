@@ -82,7 +82,8 @@ def _paid(plan_id, name, fee, users, *, projects, companies, ocr, storage, featu
 SYSTEM_TARIFFS = [
     dict(_OLD_TARIFFS[0], vatLabel="Без НДС"),
     _paid(STARTER_PLAN, "Старт", 6900, 5, projects=3, companies=1, ocr=200, storage=10,
-          features=["Объекты", "Сметы", "Склад", "Финансы", "Документы", "12 ИИ-помощников — дополнительно"],
+          features=["Объекты", "Сметы", "Склад", "Финансы", "Документы",
+                    f"12 ИИ-помощников — дополнительно +{AI_MODULE_MONTHLY_FEE:,} ₽/мес.".replace(",", " ")],
           audience="Небольшая строительная компания."),
     _paid("business", "Бизнес", 14900, 20, projects=None, companies=2, ocr=1000, storage=50,
           features=["Объекты без лимита", "ИИ", "Кабинеты поставщика, заказчика и технадзора",
