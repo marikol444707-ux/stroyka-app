@@ -176,6 +176,7 @@ export const createDocumentActions = ({
   const buildHiddenActContent = (act) => buildHiddenActDocContent(act, {
     companyRequisites,
     companyName,
+    projects,
   });
 
   const buildWorkJournalContent = (records, projectName, dateFrom, dateTo) => buildWorkJournalDocContent(records, projectName, dateFrom, dateTo, {

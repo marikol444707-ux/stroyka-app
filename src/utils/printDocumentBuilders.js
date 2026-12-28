@@ -2,6 +2,7 @@ import { isInternalIssue } from './materialIssueForm';
 import { weatherForDate } from '../features/weather/projectWeather';
 import {displayedProjectBudget} from './projectBudgetDisplay';
 import { selectRegulatoryRecords } from './regulatoryRecordScope';
+import { executiveDraftNote, executiveOrganization, executiveScopeWarning } from './print/executiveDraftScope';
 import { docEsc, normalizeDocDate, parseWorkMaterials, photoCount, workDocDate } from './documentFormatUtils';
 import { fmtMeasure } from './measureUtils';
 import { resolveQualityJournalProject, selectQualityJournalRows } from './qualityJournalScope';
@@ -265,17 +266,18 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
   const project = resolveQualityJournalProject(projectOrName, projects);
   const projectName = project.name;
   const works = selectQualityJournalRows(workJournal, project).filter((item) => item.status === 'Подтверждено');
+  if (executiveOrganization(project, companyRequisites, companyName) === null) return executiveScopeWarning;
   const identity = journalExportIdentity('jpr', project, companyRequisites, companyName, generatedAt);
   const orgName = identity.orgName;
-  const itr = users.filter((item) => ['прораб', 'главный_инженер', 'стройконтроль'].includes(item.role));
-  const acts = hiddenActs.filter((item) => item.projectName === projectName);
+  const itr = selectRegulatoryRecords(users, project).filter((item) => ['прораб', 'главный_инженер', 'стройконтроль'].includes(item.role));
+  const acts = selectRegulatoryRecords(hiddenActs, project).filter(item => item.status !== 'Аннулирован');
   const inspections = selectQualityJournalRows(materialInspections, project);
-  const prescs = (prescriptionsList || []).filter((item) => item.projectName === projectName);
+  const prescs = selectRegulatoryRecords(prescriptionsList, project);
   const tb = selectRegulatoryRecords(tbJournal, project);
   const cables = selectQualityJournalRows(cableJournal, project);
-  const byDate = {};
+  const byDate = Object.create(null);
   works.forEach((work) => {
-    if (!byDate[work.date]) byDate[work.date] = {};
+    if (!byDate[work.date]) byDate[work.date] = Object.create(null);
     if (!byDate[work.date][work.masterName]) byDate[work.date][work.masterName] = [];
     byDate[work.date][work.masterName].push(work);
   });
@@ -300,14 +302,15 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
   html += '<div class="jpr-row"><span><b>Застройщик (тех. заказчик):</b></span><span>' + docEsc(project.client || '____________') + '</span></div>';
   html += '<div class="jpr-row"><span><b>Лицо, осуществляющее строительство:</b></span><span>' + docEsc(orgName) + '</span></div>';
   html += '<div class="jpr-row"><span><b>Срок строительства:</b></span><span>' + docEsc(project.startDate || '__.__.____') + ' — ' + docEsc(project.deadline || '__.__.____') + '</span></div>';
-  html += '<div class="jpr-row"><span><b>Дата составления журнала:</b></span><span>' + docEsc(identity.generatedLabel) + ' (Москва)</span></div>';
+  html += '<div class="jpr-row"><span><b>Дата формирования выгрузки:</b></span><span>' + docEsc(identity.generatedLabel) + ' (Москва)</span></div>';
   html += '<div class="jpr-section"><h3>Раздел 1. Список инженерно-технического персонала, занятых строительством</h3>';
-  html += '<table class="jpr-table"><tr><th>№</th><th>ФИО</th><th>Должность</th><th>Период работы</th></tr>';
-  itr.forEach((item, index) => { html += '<tr><td>' + (index + 1) + '</td><td>' + docEsc(item.name || '') + '</td><td>' + docEsc(item.role || '') + '</td><td>—</td></tr>'; });
-  if (itr.length === 0) html += '<tr><td colspan="4" style="text-align:center;color:#888">(не указаны)</td></tr>';
+  html += '<table class="jpr-table"><tr><th>№</th><th>ФИО</th><th>Должность</th><th>Дата начала</th><th>Дата окончания</th><th>Подпись</th></tr>';
+  itr.forEach((item, index) => { html += '<tr><td>' + (index + 1) + '</td><td>' + docEsc(item.name || '') + '</td><td>' + docEsc(item.role || '') + '</td><td></td><td></td><td></td></tr>'; });
+  if (itr.length === 0) html += '<tr><td colspan="6" style="text-align:center;color:#888">Сведения о назначении на объект не загружены</td></tr>';
   html += '</table></div>';
-  html += '<div class="jpr-section"><h3>Раздел 2. Сведения о стройконтроле застройщика/заказчика</h3>';
-  html += '<p style="font-size:11px;color:#444">Технический надзор / стройконтроль осуществляется лицами с подписями в АОСР и актах осмотра. См. раздел 3 настоящего журнала и Раздел 6 (АОСР).</p></div>';
+  html += '<div class="jpr-section"><h3>Раздел 2. Перечень специальных журналов работ и журнала авторского надзора</h3>';
+  html += '<p>Сведения о выдаче, ведении и передаче журналов не загружены. Заполняются по фактическому реестру.</p>';
+  html += '<table class="jpr-table"><tr><th>№</th><th>Наименование журнала, дата выдачи</th><th>Организация и ответственный представитель</th><th>Дата передачи застройщику / заказчику, подпись</th></tr><tr><td>1</td><td></td><td></td><td></td></tr></table></div>';
   html += '<div class="jpr-section"><h3>Раздел 3. Сведения о выполнении работ (по датам)</h3>';
   if (Object.keys(byDate).length === 0) {
     html += '<p style="color:#888;font-size:11px;text-align:center">Подтверждённых записей по проекту нет</p>';
@@ -316,8 +319,8 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
       const weather = weatherForDate(weatherLog,project,date);
       html += '<p style="font-weight:700;margin-top:8px">' + docEsc(date) + (weather ? ' · 🌤 ' + docEsc(weather.condition) + ', ' + docEsc(weather.temperature) + '°C' : '') + '</p>';
       Object.keys(byDate[date]).forEach((masterName) => {
-        html += '<p style="font-size:11px;margin:3px 0;color:#444">Исполнитель: <b>' + docEsc(masterName) + '</b></p>';
-        html += '<table class="jpr-table"><tr><th>№</th><th>Вид работ</th><th>Раздел сметы</th><th>Ед.</th><th>Кол-во</th><th>Нормативы</th><th>ИТР</th><th>Принял</th></tr>';
+        html += '<p style="font-size:11px;margin:3px 0;color:#444">Исполнитель по записи: <b>' + docEsc(masterName) + '</b></p>';
+        html += '<table class="jpr-table"><tr><th>№</th><th>Вид работ</th><th>Раздел сметы</th><th>Ед.</th><th>Кол-во</th><th>Нормативы</th><th>ИТР</th><th>Подтвердил запись в системе</th></tr>';
         byDate[date][masterName].forEach((work, index) => {
           html += '<tr><td>' + (index + 1) + '</td><td>' + docEsc(work.description || '') + (work.unexpectedWorkId ? ' <b>🆕</b>' : '') + (work.hiddenWork ? ' <b>🔒</b>' : '') + roomLabel(work.roomName) + '</td><td>' + docEsc(work.sectionName || '—') + '</td><td>' + docEsc(work.unit || '') + '</td><td>' + docEsc(work.quantity || 0) + '</td><td>' + docEsc(work.normatives || '—') + '</td><td>' + docEsc(work.responsibleItr || '—') + '</td><td>' + docEsc(work.confirmedBy || '') + '</td></tr>';
         });
@@ -326,11 +329,21 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
     });
   }
   html += '</div>';
-  html += '<div class="jpr-section"><h3>Раздел 4. Сведения о стройконтроле лица, осуществляющего строительство</h3>';
-  html += '<p style="font-size:11px;color:#444">Контроль качества осуществляется ИТР генподрядчика. Зафиксированные предписания: ' + prescs.length + ' (см. Раздел 7).</p></div>';
-  html += '<div class="jpr-section"><h3>Раздел 5. Сведения о входном контроле материалов</h3>';
+  const controlTable = '<table class="jpr-table"><tr><th>№</th><th>Дата, сведения о мероприятии или замечании</th><th>Срок устранения</th><th>Дата устранения</th><th>Представитель, подпись</th></tr><tr><td>1</td><td></td><td></td><td></td><td></td></tr></table>';
+  html += '<div class="jpr-section"><h3>Раздел 4. Сведения о строительном контроле застройщика или технического заказчика</h3><p>Подтверждённые записи соответствующей стороны не загружены.</p>' + controlTable + '</div>';
+  html += '<div class="jpr-section"><h3>Раздел 5. Сведения о строительном контроле лица, осуществляющего строительство</h3><p>Подтверждённые записи соответствующей стороны не загружены.</p>' + controlTable + '</div>';
+  html += '<div class="jpr-section"><h3>Раздел 6. Перечень исполнительной документации</h3>';
+  html += '<p>Связанные записи АОСР из системы; наличие подписанного оригинала не проверено. Заполните остальные документы по факту.</p>';
+  html += '<table class="jpr-table"><tr><th>№</th><th>Документ, номер</th><th>Работа</th><th>Дата документа</th><th>Статус записи</th><th>Представитель, подпись</th></tr>';
+  acts.forEach((act, index) => {
+    html += '<tr><td>' + (index + 1) + '</td><td>АОСР ' + docEsc(act.actNumber || '') + '</td><td>' + docEsc(act.workName || '') + '</td><td>' + docEsc(act.actDate || '') + '</td><td>' + docEsc(act.status || '') + '</td><td></td></tr>';
+  });
+  if (!acts.length) html += '<tr><td>1</td><td colspan="5">Нет загруженных записей с подтверждённой принадлежностью объекту.</td></tr>';
+  html += '</table></div>';
+  html += '<div class="jpr-section"><h3>Раздел 7. Сведения о государственном строительном надзоре</h3><p>Записи государственного строительного надзора не подтверждены. Предписания из системы приведены отдельно справочно.</p>' + controlTable + '</div>';
+  html += '<div class="jpr-section"><h3>Справочно: входной контроль материалов</h3>';
   if (inspections.length === 0) {
-    html += '<p style="color:#888;font-size:11px;text-align:center">Записей входного контроля нет (ведётся в отдельном журнале СП 48.13330.2019)</p>';
+    html += '<p style="color:#888;font-size:11px;text-align:center">Нет загруженных записей входного контроля</p>';
   } else {
     html += '<table class="jpr-table"><tr><th>№</th><th>Дата</th><th>Материал</th><th>Поставщик</th><th>Партия</th><th>Сертификат</th><th>Результат</th></tr>';
     inspections.forEach((item, index) => {
@@ -339,20 +352,20 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
     html += '</table>';
   }
   html += '</div>';
-  html += '<div class="jpr-section"><h3>Раздел 6. Перечень специальных журналов и актов</h3>';
+  html += '<div class="jpr-section"><h3>Справочно: количество связанных записей</h3>';
   html += '<table class="jpr-table"><tr><th>Документ</th><th>Записей</th><th>Норматив</th></tr>';
-  html += '<tr><td>АОСР — акты освидетельствования скрытых работ</td><td>' + acts.length + ' (' + acts.filter((item) => item.status === 'Подписан').length + ' подписано)</td><td>СНиП 12-01-2004</td></tr>';
+  html += '<tr><td>АОСР — акты освидетельствования скрытых работ</td><td>' + acts.length + ' (' + acts.filter((item) => item.status === 'Подписан').length + ' со статусом «Подписан»)</td><td>Приказ № 344/пр</td></tr>';
   html += '<tr><td>Журнал входного контроля материалов</td><td>' + inspections.length + '</td><td>СП 48.13330.2019</td></tr>';
   html += '<tr><td>Журнал кабельной продукции</td><td>' + cables.length + '</td><td>СП 76.13330, ПУЭ</td></tr>';
   html += '<tr><td>Журнал инструктажей ТБ</td><td>' + tb.length + '</td><td>ГОСТ 12.0.004-2015</td></tr>';
   html += '</table></div>';
-  html += '<div class="jpr-section"><h3>Раздел 7. Сведения о замечаниях и предписаниях контролирующих органов</h3>';
+  html += '<div class="jpr-section"><h3>Справочно: предписания из системы (не реестр государственного надзора)</h3>';
   if (prescs.length === 0) {
-    html += '<p style="color:#888;font-size:11px;text-align:center">Предписаний нет</p>';
+    html += '<p style="color:#888;font-size:11px;text-align:center">Нет загруженных записей с подтверждённой принадлежностью объекту</p>';
   } else {
     html += '<table class="jpr-table"><tr><th>№</th><th>Дата</th><th>Кем выдано</th><th>Описание нарушения</th><th>Срок</th><th>Статус</th></tr>';
     prescs.forEach((item, index) => {
-      html += '<tr><td>' + (index + 1) + '</td><td>' + docEsc(item.deadline || '') + '</td><td>' + docEsc(item.issuedBy || '') + ' (' + docEsc(item.issuedByRole || '') + ')</td><td>' + docEsc(item.violation || item.description || '') + '</td><td>' + docEsc(item.deadline || '') + '</td><td>' + docEsc(item.status || '') + '</td></tr>';
+      html += '<tr><td>' + (index + 1) + '</td><td>' + docEsc(item.issuedAt || item.date || '') + '</td><td>' + docEsc(item.issuedBy || '') + ' (' + docEsc(item.issuedByRole || '') + ')</td><td>' + docEsc(item.violation || item.description || '') + '</td><td>' + docEsc(item.deadline || '') + '</td><td>' + docEsc(item.status || '') + '</td></tr>';
     });
     html += '</table>';
   }
@@ -383,65 +396,45 @@ export {
 } from './print/contractorActDocumentBuilders';
 
 export const buildHiddenActDocContent = (act = {}, context = {}) => {
-  const { companyRequisites = null, companyName = '' } = context;
+  const { companyRequisites = null, companyName = '', projects = [] } = context;
   const req = companyRequisites || {};
-  const orgName = req.fullName || req.shortName || companyName || '_____';
-  const photoCnt = (act.photos || '').split(',').filter(Boolean).length;
-  const certCnt = (act.certificates || '').split(',').filter(Boolean).length;
-  const sig = (label, name, date) => (
-    '<div class="hwa-sig">'
-      + '<div class="hwa-sig-label">' + label + '</div>'
-      + '<div class="hwa-sig-line">' + (name || '') + '</div>'
-      + '<div class="hwa-sig-sub">(должность, ФИО, подпись)</div>'
-      + '<div class="hwa-sig-date">' + (date ? formatHiddenActDate(date) : '«___» __________ 20__ г.') + '</div>'
-      + '</div>'
+  const orgName = executiveOrganization(act, req, companyName);
+  if (orgName === null) return executiveScopeWarning;
+  const project = projects.find(p => selectRegulatoryRecords([act], p).length) || {};
+  const val = value => docEsc(String(value ?? '').trim() || '________________').replace(/\n/g, '<br>');
+  const date = value => docEsc(formatHiddenActDate(value));
+  const attachmentCount = value => (Array.isArray(value) ? value : String(value || '').split(',')).filter(Boolean).length;
+  const sig = (label, name, signedAt) => (
+    '<div class="hwa-sig"><b>' + label + '</b><div>Сведения из системы: ' + val(name)
+      + (signedAt ? ' · ' + date(signedAt) : '') + '</div><div>Должность, полномочия, НРС (где применимо): __________________</div>'
+      + '<div class="hwa-sig-line"></div><div>Подпись</div></div>'
   );
-  const concl = act.conclusion || 'Работы выполнены в соответствии с проектной документацией, требованиями технических регламентов, СНиП и ТУ. Разрешается производство последующих работ.';
-  let html = '';
-  html += '<style>'
-    + '.hwa-meta{margin:6px 0;font-size:12px}'
-    + '.hwa-title{text-align:center;font-weight:700;font-size:14px;margin:18px 0 4px}'
-    + '.hwa-sub{text-align:center;font-size:13px;margin:0 0 18px}'
-    + '.hwa-row{display:flex;justify-content:space-between;font-size:12px;margin:4px 0}'
-    + '.hwa-item{margin:8px 0;font-size:12px;line-height:1.5}'
-    + '.hwa-item b{display:inline-block;min-width:18px}'
-    + '.hwa-val{display:inline-block;border-bottom:1px solid #333;min-width:60%;padding:1px 4px}'
-    + '.hwa-block{border-top:1px solid #333;margin-top:6px;padding-top:8px;font-size:12px;line-height:1.5}'
-    + '.hwa-sigs{margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:20px}'
-    + '.hwa-sig{font-size:11px}'
-    + '.hwa-sig-label{font-weight:600;margin-bottom:30px}'
-    + '.hwa-sig-line{border-bottom:1px solid #333;min-height:18px;font-size:12px;font-weight:600}'
-    + '.hwa-sig-sub{font-size:10px;color:#555;margin-top:2px}'
-    + '.hwa-sig-date{margin-top:8px;font-size:11px}'
-    + '@media print{.hwa-title{font-size:13px}}'
-    + '</style>';
-  html += '<div class="hwa-meta"><b>' + orgName + '</b></div>';
-  html += '<div class="hwa-title">АКТ</div>';
-  html += '<div class="hwa-sub">освидетельствования скрытых работ № <b>' + act.actNumber + '</b></div>';
-  html += '<div class="hwa-row"><span>' + (act.city ? act.city : 'г. ____________') + '</span><span>' + formatHiddenActDate(act.workDate || new Date().toISOString().slice(0, 10)) + '</span></div>';
-  html += '<div class="hwa-item"><b>Объект капитального строительства:</b> <span class="hwa-val">' + (act.projectName || '') + '</span></div>';
-  html += '<div class="hwa-item"><b>Представители:</b><br/>';
-  html += '— застройщика (технического заказчика): <span class="hwa-val">' + (act.signedCustomer || '') + '</span><br/>';
-  html += '— лица, осуществляющего строительный контроль: <span class="hwa-val">' + (act.signedSupervisor || '') + '</span><br/>';
-  html += '— лица, осуществляющего строительство (генподрядчик): <span class="hwa-val">' + (act.signedContractor || '') + '</span><br/>';
-  html += '— лица, выполнившего работы, подлежащие освидетельствованию: <span class="hwa-val">' + (act.signedSubcontractor || act.brigade || '') + '</span>';
-  html += '</div>';
-  html += '<div class="hwa-item">произвели осмотр работ, выполненных <span class="hwa-val">' + (act.brigade || '') + '</span>, и составили настоящий акт о нижеследующем:</div>';
-  html += '<div class="hwa-item"><b>1.</b> К освидетельствованию предъявлены следующие работы: <span class="hwa-val">' + (act.workName || '') + '</span> в объёме <b>' + act.quantity + ' ' + (act.unit || '') + '</b>' + (act.sectionName ? ' (раздел сметы «' + act.sectionName + '»)' : '') + '.' + roomLabel(act.internalReview?.roomName) + '</div>';
-  html += '<div class="hwa-item"><b>2.</b> Работы выполнены по проектной документации: <span class="hwa-val">' + (act.projectDocs || '_______________________________________') + '</span></div>';
-  html += '<div class="hwa-item"><b>3.</b> При выполнении работ применены: <br/><div class="hwa-block">' + (act.materialsUsed || '_______________________________________').replace(/\n/g, '<br/>') + '</div></div>';
-  html += '<div class="hwa-item"><b>4.</b> Предъявлены документы, подтверждающие соответствие работ предъявляемым к ним требованиям: фотофиксация скрытых работ — <b>' + photoCnt + '</b> шт.; сертификаты, паспорта, протоколы испытаний — <b>' + certCnt + '</b> шт. (прилагаются к настоящему акту).</div>';
-  html += '<div class="hwa-item"><b>5.</b> Освидетельствованы скрытые работы: <span class="hwa-val">' + (act.workName || '') + '</span></div>';
-  html += '<div class="hwa-item"><b>6.</b> Дата окончания работ: <b>' + formatHiddenActDate(act.workDate) + '</b></div>';
-  html += '<div class="hwa-item"><b>7.</b> Заключение:<br/><div class="hwa-block">' + concl.replace(/\n/g, '<br/>') + '</div></div>';
+  let html = '<style>.hwa-title{text-align:center;font-weight:700;font-size:14px;margin:12px 0}.hwa-item{margin:8px 0;font-size:12px;line-height:1.55;overflow-wrap:anywhere}.hwa-sigs{margin-top:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px}.hwa-sig{font-size:11px;line-height:1.5;break-inside:avoid}.hwa-sig-line{border-bottom:1px solid #333;min-height:22px}</style>';
+  html += '<div class="hwa-title">АКТ ОСВИДЕТЕЛЬСТВОВАНИЯ СКРЫТЫХ РАБОТ № ' + val(act.actNumber) + '</div>';
+  html += executiveDraftNote + '<p>Рабочий шаблон по приложению № 3 к приказу Минстроя России № 344/пр.</p>';
+  if (!project.id) html += '<p>Связь с объектом не подтверждена; название приведено из сохранённой карточки. Проверьте принадлежность перед заполнением.</p>';
+  html += '<div class="hwa-item"><b>Объект капитального строительства:</b> ' + val(project.name || act.projectName) + '<br>Адрес: ' + val(project.address) + '</div>';
+  html += '<div class="hwa-item"><b>Застройщик / технический заказчик:</b> ' + val(project.client) + '<br><b>Лицо, осуществляющее строительство:</b> ' + val(orgName) + (req.inn ? ' · ИНН ' + docEsc(req.inn) : '') + '<br><b>Лицо, подготовившее проектную документацию:</b> ________________</div>';
+  html += '<div class="hwa-item"><b>Место и дата акта:</b> ' + val(act.city) + ' · ' + date(act.actDate) + '</div>';
+  html += '<div class="hwa-item"><b>1. Работы, предъявляемые к освидетельствованию:</b> ' + val(act.workName) + ' · ' + val([act.quantity, act.unit].filter(value => value != null && value !== '').join(' ')) + (act.sectionName ? ' (раздел сметы «' + docEsc(act.sectionName) + '»)' : '') + roomLabel(act.internalReview?.roomName) + '<br>Исполнитель: ' + val(act.brigade) + '</div>';
+  html += '<div class="hwa-item"><b>2. Проектная и рабочая документация:</b> ' + val(act.projectDocs) + '</div>';
+  html += '<div class="hwa-item"><b>3. Применённые материалы и документы о качестве:</b> ' + val(act.materialsUsed) + '</div>';
+  html += '<div class="hwa-item"><b>4. Документы, подтверждающие соответствие работ:</b> __________________<br>В системе сохранено ссылок: фото — ' + attachmentCount(act.photos) + ', сертификаты — ' + attachmentCount(act.certificates) + '. Перечень, реквизиты и наличие приложений проверить.</div>';
+  html += '<div class="hwa-item"><b>5. Сроки выполнения:</b> начало ' + date(act.workStartDate) + '; окончание ' + date(act.workEndDate) + (act.workDate ? '<br>Дата работ из карточки (не дата начала, окончания или акта): ' + date(act.workDate) : '') + '</div>';
+  html += '<div class="hwa-item"><b>6. Соответствие требованиям:</b> ' + val(act.conclusion) + (act.conclusion ? '<br>Сохранённый текст заключения; подлежит проверке участниками.' : '') + '</div>';
+  html += '<div class="hwa-item"><b>7. Последующие работы, разрешаемые участниками:</b> ' + val(act.nextWorks) + '</div>';
+  html += '<div class="hwa-item"><b>Дополнительные сведения:</b> ' + val(act.comments) + '<br>Приложения: __________________<br>Количество экземпляров: ______</div>';
+  html += '<p>Сохранённые ФИО и даты — сведения из карточки, а не электронная подпись. Статус записи: ' + val(act.status) + '.</p>';
   html += '<div class="hwa-sigs">';
-  html += sig('Представитель застройщика (технического заказчика):', act.signedCustomer, act.signedCustomerAt);
-  html += sig('Представитель лица, осуществляющего строительный контроль:', act.signedSupervisor, act.signedSupervisorAt);
-  html += sig('Представитель лица, осуществляющего строительство (генподрядчик):', act.signedContractor, act.signedContractorAt);
-  html += sig('Представитель лица, выполнившего работы (субподрядчик):', act.signedSubcontractor || act.brigade, act.signedSubcontractorAt);
+  html += sig('Представитель застройщика / технического заказчика', act.signedCustomer, act.signedCustomerAt);
+  html += sig('Представитель лица, осуществляющего строительство', act.signedContractor, act.signedContractorAt);
+  html += sig('Представитель строительного контроля застройщика / техзаказчика');
+  html += sig('Представитель строительного контроля лица, осуществляющего строительство');
+  html += sig('Представитель лица, подготовившего проектную документацию (при участии)');
+  html += sig('Представитель лица, выполнившего работы', act.signedSubcontractor, act.signedSubcontractorAt);
   html += '</div>';
-  html += '<p style="margin-top:30px;font-size:10px;color:#555;text-align:center">Форма составлена согласно СНиП 12-01-2004 (Приложение 3). Документ сопровождает приёмку скрытых работ перед их закрытием последующими конструкциями.</p>';
-  return html;
+  if (act.signedSupervisor || act.signedSupervisorAt) html += '<p class="hwa-item">Сохранённая запись «Технадзор» (сторона не уточнена): ' + val(act.signedSupervisor) + ' · ' + date(act.signedSupervisorAt) + '</p>';
+  return html + journalArchiveNote;
 };
 
 export const buildWorkJournalDocContent = (records = [], projectOrName, dateFrom, dateTo, context = {}) => {
