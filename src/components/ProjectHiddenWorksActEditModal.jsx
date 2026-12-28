@@ -311,7 +311,7 @@ export default function ProjectHiddenWorksActEditModal({
           </div>
 
           <div style={{padding: '14px 20px', borderTop: '1.5px solid ' + C.border, backgroundColor: C.bg, display: 'flex', gap: '8px', justifyContent: 'space-between', flexWrap: 'wrap'}}>
-            <button onClick={() => showPreview(buildHiddenActContent(act), 'АОСР № ' + act.actNumber)} style={btnB}>
+            <button onClick={() => showPreview(profile => buildHiddenActContent(act, profile), 'АОСР № ' + act.actNumber, act)} style={btnB}>
               <Eye size={14}/>🖨️ Печать по СНиП
             </button>
             <div style={{alignItems:'center',display: 'flex', gap: '8px', flexWrap: 'wrap'}}>

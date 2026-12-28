@@ -32,9 +32,9 @@ export const createPrintDocContext = ({
   interimActs,
   supervisorActs,
   user,
-}) => () => ({
-  companyRequisites,
-  companyName,
+}) => (profile) => ({
+  companyRequisites: profile || companyRequisites,
+  companyName: profile ? '' : companyName,
   projects,
   hiddenActs,
   workJournal,
@@ -59,9 +59,9 @@ export const createAppPrintBuilders = ({
   materialNormControlSummaryForProject,
 }) => ({
   buildM15Content: (transfer) => buildM15DocContent(transfer, printDocContext()),
-  buildAOSKContent: (projectName) => buildAOSKDocContent(projectName, printDocContext()),
-  buildKS11Content: (project) => buildKS11DocContent(project, printDocContext()),
-  buildKS14Content: (project) => buildKS14DocContent(project, printDocContext()),
+  buildAOSKContent: (projectName, profile) => buildAOSKDocContent(projectName, printDocContext(profile)),
+  buildKS11Content: (project, profile) => buildKS11DocContent(project, printDocContext(profile)),
+  buildKS14Content: (project, profile) => buildKS14DocContent(project, printDocContext(profile)),
   buildIGDContent: (projectName) => buildIGDDocContent(projectName, printDocContext()),
   buildSpecJournalContent: (projectName, kind) => buildSpecJournalDocContent(projectName, kind, printDocContext()),
   buildM2Content: (supplier, items, projectName, recipientName, recipientPassport, profile) =>
@@ -91,7 +91,7 @@ export const createAppPrintBuilders = ({
     ...sources, companyRequisites:printDocContext().companyRequisites,
   }),
   buildSupplementaryAgreementContent: (unx, project) => buildSupplementaryAgreementDocContent(unx, project, printDocContext()),
-  buildExecPackageContent: (project) => buildExecPackageDocContent(project, printDocContext()),
+  buildExecPackageContent: (project, profile) => buildExecPackageDocContent(project, printDocContext(profile)),
   buildM29Content: (project, periodFrom, periodTo, workJournal, profile) => buildM29ReportContent({
     project,
     periodFrom,

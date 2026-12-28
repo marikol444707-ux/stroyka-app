@@ -127,9 +127,9 @@ export const createDocumentActions = ({
     workJournal,
   });
 
-  const buildJPRContent = (projectName) => buildJPRDocContent(requireJournalSnapshot(projectName), {
-    companyRequisites,
-    companyName,
+  const buildJPRContent = (projectName, profile) => buildJPRDocContent(requireJournalSnapshot(projectName), {
+    companyRequisites: profile || companyRequisites,
+    companyName: profile ? '' : companyName,
     projects,
     users,
     workJournal,
@@ -173,15 +173,15 @@ export const createDocumentActions = ({
     return warning ? '<div style="border:1px solid #f59e0b;background:#fff7ed;padding:10px 12px;margin-bottom:12px;border-radius:8px;color:#92400e"><b>Внимание:</b> ' + warning + '</div>' + body : body;
   };
 
-  const buildHiddenActContent = (act) => buildHiddenActDocContent(act, {
-    companyRequisites,
-    companyName,
+  const buildHiddenActContent = (act, profile) => buildHiddenActDocContent(act, {
+    companyRequisites: profile || companyRequisites,
+    companyName: profile ? '' : companyName,
     projects,
   });
 
-  const buildWorkJournalContent = (records, projectName, dateFrom, dateTo) => buildWorkJournalDocContent(records, projectName, dateFrom, dateTo, {
-    companyRequisites,
-    companyName,
+  const buildWorkJournalContent = (records, projectName, dateFrom, dateTo, profile) => buildWorkJournalDocContent(records, projectName, dateFrom, dateTo, {
+    companyRequisites: profile || companyRequisites,
+    companyName: profile ? '' : companyName,
     projects,
     customerAmountCompanyId: user?.id && companyContext?.mode==='company' && !companyContext.loading && !companyContext.error
       && Number(companyContext.selectedCompany?.companyId)===Number(companyContext.selectedCompanyId)
@@ -209,9 +209,9 @@ export const createDocumentActions = ({
     project: projects.find(p => p.name === pr.projectName) || {},
   });
 
-  const buildTBContent = (entry) => buildTBContentDoc(entry, {
-    companyRequisites,
-    companyName,
+  const buildTBContent = (entry, profile) => buildTBContentDoc(entry, {
+    companyRequisites: profile || companyRequisites,
+    companyName: profile ? '' : companyName,
   });
 
   const buildPricelistContent = (pl, items) => buildPricelistDocContent(pl, items, {
@@ -259,7 +259,7 @@ export const createDocumentActions = ({
 
   return {
     ...appPrintBuilders,
-    buildExecPackageContent: project => appPrintBuilders.buildExecPackageContent(requireJournalSnapshot(project)),
+    buildExecPackageContent: (project, profile) => appPrintBuilders.buildExecPackageContent(requireJournalSnapshot(project), profile),
     buildActContent,
     buildBrigadeActContent,
     buildCableJournalContent,

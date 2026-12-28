@@ -256,7 +256,7 @@ export default function MasterDocumentsPage({
                   <CheckCircle size={13} />
                   Подписать
                 </button>
-                <button onClick={() => showPreview(buildHiddenActContent(act), 'АОСР № ' + (act.actNumber || act.id))} style={{ ...btnO, padding: '6px 10px', fontSize: '12px' }}>
+                <button onClick={() => showPreview(profile => buildHiddenActContent(act, profile), 'АОСР № ' + (act.actNumber || act.id), act)} style={{ ...btnO, padding: '6px 10px', fontSize: '12px' }}>
                   <Printer size={13} />
                   Печать
                 </button>
