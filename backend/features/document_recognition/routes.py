@@ -44,6 +44,7 @@ try:
         normalize_document_date,
         parse_requisites,
         requisites_to_form,
+        short_company_name,
     )
     from backend.features.platform_admin.company_ai import company_ai_is_enabled
 except ModuleNotFoundError:
@@ -62,6 +63,7 @@ except ModuleNotFoundError:
         normalize_document_date,
         parse_requisites,
         requisites_to_form,
+        short_company_name,
     )
     from features.platform_admin.company_ai import company_ai_is_enabled
 
@@ -223,6 +225,10 @@ def _heuristic_extract(text):
                 party += "\n" + header[payment.start():]
     requisites = parse_requisites(party)
     fields["counterpartyName"] = (_extract_counterparty(party) if supplier else "") or requisites.get("counterpartyName") or _extract_counterparty(party)
+    # An explicit abbreviation belongs to the same parsed party; never borrow
+    # a short name from the other party when the header chose a different name.
+    if fields["counterpartyName"] == requisites.get("counterpartyName") and requisites.get("counterpartyShortName"):
+        fields["counterpartyShortName"] = requisites["counterpartyShortName"]
     fields["inn"] = requisites.get("inn") or _digits(_first_match(r"\bИНН\b[^\d]{0,20}(\d{10,12})", party))[:12]
     fields["kpp"] = requisites.get("kpp") or _digits(_first_match(r"\bКПП\b[^\d]{0,20}(\d{9})", party))[:9]
     fields["ogrn"] = requisites.get("ogrn") or _digits(_first_match(r"\bОГРН(?:ИП)?\b[^\d]{0,20}(\d{13,15})", party))[:15]
@@ -281,6 +287,18 @@ def _merge_fields(ai_fields, fallback_fields):
                 merged[key] = _text(value, 5000)
         if isinstance(ai_fields.get("warnings"), list):
             merged["_aiWarnings"] = [_text(x, 300) for x in ai_fields.get("warnings") if _text(x, 300)]
+    # If the model supplied the corresponding abbreviation, retain the
+    # full name from the card. Do not mix different parties across sources.
+    def name_key(value):
+        return " ".join(_text(value).casefold().split())
+
+    fallback_name = fallback_fields.get("counterpartyName") or ""
+    explicit_short = fallback_fields.get("counterpartyShortName")
+    fallback_short = explicit_short or short_company_name(fallback_name)
+    if fallback_name and fallback_short and name_key(merged.get("counterpartyName")) == name_key(fallback_short):
+        merged["counterpartyName"] = fallback_name
+    if merged.get("counterpartyShortName") and name_key(merged.get("counterpartyName")) != name_key(fallback_name):
+        merged.pop("counterpartyShortName", None)
     merged["docDate"] = _normalize_date(merged.get("docDate"))
     merged["signerBasis"] = normalize_authority_basis(merged.get("signerBasis"))
     merged["amount"] = _normalize_money(merged.get("amount")) or _text(merged.get("amount"), 80)
