@@ -300,8 +300,13 @@ def register_invoice_scan_module(app, deps):
                 return {"ok": True, "data": parsed}
             template_hint = _invoice_scan_template_hint(company_id)
             content = []
+            used_pdf_text_fallback = False
             for idx, image in enumerate(images, start=1):
-                content.extend(_invoice_scan_ai_content(image, idx, len(images)))
+                parts = _invoice_scan_ai_content(image, idx, len(images))
+                if image.get("mimeType") == "application/pdf" and not any(
+                        part.kind == "image_data_url" for part in parts):
+                    used_pdf_text_fallback = True
+                content.extend(parts)
             content.append(ModelInputPart(kind="text", value=(
                 "Распознай складской или бухгалтерский документ с товарными строками: счет на оплату, счет поставщика, "
                 "УПД, универсальный передаточный документ, товарную накладную, приходную накладную или товарный чек. "
@@ -372,7 +377,11 @@ def register_invoice_scan_module(app, deps):
             if page_items and not parsed.get("items"):
                 parsed["items"] = page_items
             parsed["pagesCount"] = int(parsed.get("pagesCount") or len(images))
-            return {"ok": True, "data": review(parsed)}
+            parsed = review(parsed)
+            if used_pdf_text_fallback:
+                parsed["recognition"].update(method="pdf_text_ai", label="Текст PDF без рендера. Сверьте все строки с оригиналом")
+                parsed["scanRecognition"] = parsed["recognition"]
+            return {"ok": True, "data": parsed}
         except HTTPException as e:
             return {"ok": False, "error": str(e.detail or "Ошибка распознавания PDF/фото")}
         except ModelGatewayError as error:

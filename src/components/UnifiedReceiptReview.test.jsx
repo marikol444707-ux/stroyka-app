@@ -559,3 +559,12 @@ test('chief engineer cannot bypass a missing match or accept a different deliver
   fireEvent.click(screen.getByRole('checkbox'));
   expect(screen.getByText('Подтвердить фактическую приёмку')).toBeDisabled();
 });
+
+test('text-only PDF draft explicitly requires comparison with original', async () => {
+  fetch.mockResolvedValue(response({status:'review'}));
+  render(<UnifiedReceiptReview API="/api" scan={{
+    ...scan, parsed:{...scan.parsed, recognition:{method:'pdf_text_ai'}},
+  }}/>);
+  expect(await screen.findByText(/PDF распознан только по тексту/)).toBeInTheDocument();
+  expect(screen.queryByText('Оформить отдельный документ')).not.toBeInTheDocument();
+});
