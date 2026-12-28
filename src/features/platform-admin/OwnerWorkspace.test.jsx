@@ -4,7 +4,6 @@ import SystemOwnerCabinet from './SystemOwnerCabinet';
 const orig = global.fetch;
 afterEach(() => {
   global.fetch = orig;
-  window.localStorage.clear();
 });
 const companies = [21,22].map(id => ({
   id, name:'Юг', inn:'1000'+id, platform_account_id:2, platform_account_name:'Строитель',
