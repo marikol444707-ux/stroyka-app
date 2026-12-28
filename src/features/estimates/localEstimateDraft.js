@@ -53,11 +53,21 @@ const qty = value => value == null ? '—' : String(value).replace('.', ',');
 const cents = value => Math.round(roundKopecks(value) * 100);
 
 function hasAmount(item, type) {
+  // The LSR parser emits zero placeholders for missing workbook money cells.
+  // Only provenance or a nonzero amount/price makes an imported row priced.
+  if (item.isImported) {
+    if (item.lineTotalSource === 'explicit_zero') return true;
+    const totals = (type === 'adjustment'
+      ? ['lineTotal','currentTotal','total','sum','amount','totalSum']
+      : ['lineTotal','currentTotal','total','totalWork','totalMaterial']);
+    if (totals.some(key => numeric(item[key]) !== null && numeric(item[key]) !== 0)) return true;
+    if (String(item.lineTotalSource || '').trim() && numeric(item.lineTotal) === 0) return true;
+    return type !== 'adjustment' && numeric(item.quantity) !== null
+      && ['priceWork','priceMaterial'].some(key => numeric(item[key]) !== null && numeric(item[key]) !== 0);
+  }
   if (type === 'adjustment') {
     return ['lineTotal', 'currentTotal', 'total', 'sum', 'amount', 'totalSum'].some(key => numeric(item[key]) !== null);
   }
-  if (item.isImported && ['lineTotal', 'currentTotal', 'total', 'totalWork', 'totalMaterial']
-    .some(key => numeric(item[key]) !== null)) return true;
   return numeric(item.quantity) !== null
     && ['priceWork', 'priceMaterial'].some(key => numeric(item[key]) !== null)
     && ['priceWork', 'priceMaterial'].every(key => item[key] == null || item[key] === '' || numeric(item[key]) !== null)
@@ -82,7 +92,9 @@ export function buildLocalEstimateDraft({ estimate, projects, companyContext }) 
       const type = normalizeEstimateItemType(item, section.name);
       const note = type === 'note';
       const correction = type === 'adjustment';
-      const amount = !note && hasAmount(item, type) ? estimateItemTotal(item) : null;
+      const amount = !note && hasAmount(item, type)
+        ? item.isImported && item.lineTotalSource === 'explicit_zero' ? 0 : estimateItemTotal(item)
+        : null;
       const validAmount = amount !== null && Number.isSafeInteger(cents(amount)) && Number.isFinite(amount);
       if (validAmount) {
         subtotal += cents(amount);

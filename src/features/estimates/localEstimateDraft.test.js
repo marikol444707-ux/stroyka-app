@@ -85,3 +85,16 @@ test('XLSX preserves numeric amounts, quantities, correction and draft notice; P
   expect(table.body.some(row=>row[7].text==='126,70 ₽')).toBe(true);
   expect(table.body.find(row=>row[0].text==='Сумма рассчитанных строк')[0].colSpan).toBe(7);
 });
+
+test('imported zero sentinels are incomplete while explicit zero provenance is retained',()=>{
+  const base={isImported:true,itemType:'work',quantity:1,priceWork:0,priceMaterial:0,lineTotal:0,totalWork:0,totalMaterial:0};
+  const source={...estimate,sections:[{name:'Работы',items:[
+    {...base,name:'Пустая стоимость',lineTotalSource:''},
+    {...base,name:'Явный ноль',lineTotalSource:'explicit_zero',priceWork:500},
+  ]}]};
+  const doc=parse(build({estimate:source}));
+  const rows=Array.from(doc.querySelectorAll('tr'));
+  expect(rows.find(row=>row.cells[2]?.textContent==='Пустая стоимость').cells[7].textContent).toBe('Не рассчитано');
+  expect(rows.find(row=>row.cells[2]?.textContent==='Явный ноль').cells[7].textContent).toBe('0,00 ₽');
+  expect(doc.body.textContent).toContain('Не рассчитано строк: 1');
+});
