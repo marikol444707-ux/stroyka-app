@@ -15,6 +15,19 @@ import { isDirectObjectExpense, projectPaymentCostBesideDirectExpenses } from '.
 import { accountableOutflow, formatRub } from '../utils/formatMoney';
 import { actLabel, isDailyReport } from '../utils/actSettlement';
 
+async function readPrintProfile(companyId, signal) {
+  if (!Number.isSafeInteger(companyId) || companyId <= 0) throw new Error('company');
+  const response = await fetch(API + '/company-requisites', {
+    headers:{'X-Company-Mode':'company','X-Company-Id':String(companyId)}, signal, cache:'no-store',
+  });
+  if (!response.ok) throw new Error('profile unavailable');
+  const profile = await response.json();
+  if (Number(profile?.companyId) !== companyId
+      || !String(profile?.fullName || profile?.shortName || '').trim()
+      || !/^\d{10}(?:\d{2})?$/.test(String(profile?.inn || '').trim())) throw new Error('profile incomplete');
+  return profile;
+}
+
 const DOC_GROUPS = [
   ['Объект и приёмка', [['Паспорт','Паспорт объекта'],['КС-2','Выполненные работы'],['КС-3','Стоимость работ'],['КС-11','Приёмка объекта'],['КС-14','Приёмочная комиссия']]],
   ['Материалы и учёт', [['М-29','Расход материалов'],['М-2','Доверенность'],['М-8','Лимитно-заборная карта'],['📦 Потребность','Потребность в материалах']]],
@@ -86,12 +99,28 @@ export default function AccountingDocumentsPanel({
   const [statement, setStatement] = useState({});
   const scope = selectedProject && [selectedProject.companyId ?? selectedProject.company_id,selectedProject.id].join('/');
   const [m2Scope,setM2Scope] = useState(null);
+  const m2Request = React.useRef(null);
+  const [m2Busy,setM2Busy] = useState(false);
+  const [m2Error,setM2Error] = useState(false);
+  const closeM2 = () => {
+    m2Request.current?.abort();
+    m2Request.current=null;
+    setM2Busy(false);
+    setM2Error(false);
+    setM2Scope(null);
+  };
   const currentScope = React.useRef(null);
   React.useLayoutEffect(()=>{
     currentScope.current=scope;
     setM2Scope(null);
-    return ()=>{currentScope.current=null;};
-  },[scope]);
+    setM2Busy(false);
+    setM2Error(false);
+    return ()=>{
+      currentScope.current=null;
+      m2Request.current?.abort();
+      m2Request.current=null;
+    };
+  },[scope,vatScope]);
   const fields = statement.scope===scope ? statement : {scope, date:statementToday()};
   const [reportMonth, setReportMonth] = useState({});
   const month = reportMonth.scope === scope ? reportMonth.value : statementToday().slice(0,7);
@@ -106,7 +135,7 @@ export default function AccountingDocumentsPanel({
       reportRequest.current?.abort();
       reportRequest.current = null;
     };
-  }, [scope, month]);
+  }, [scope, month, vatScope]);
   const handleDocAction = async (doc, project) => {
     if (doc === 'Паспорт') showPreview(buildPassportContent(project), 'Паспорт объекта');
     if (doc === 'КС-2') showStatement('КС-2',project,fields);
@@ -137,18 +166,21 @@ export default function AccountingDocumentsPanel({
       try {
         // With no limit the API returns the entire filtered interval in one query.
         const query = new URLSearchParams({project_id:projectId, date_from:from, date_to:to});
-        const response = await fetch(API + '/work-journal?' + query, {
-          headers:{'X-Company-Mode':'company', 'X-Company-Id':String(companyId)},
-          signal:request.signal, cache:'no-store',
-        });
+        const [response,profile] = await Promise.all([
+          fetch(API + '/work-journal?' + query, {
+            headers:{'X-Company-Mode':'company', 'X-Company-Id':String(companyId)},
+            signal:request.signal, cache:'no-store',
+          }),
+          readPrintProfile(companyId,request.signal),
+        ]);
         if (!response.ok) throw new Error('journal unavailable');
         const rows = await response.json();
-        if (request.signal.aborted) return;
+        if (request.signal.aborted || currentScope.current!==scope) return;
         if (!Array.isArray(rows) || rows.some(row =>
           Number(row?.companyId) !== companyId || Number(row?.projectId) !== projectId)) {
           throw new Error('journal scope mismatch');
         }
-        showPreview(buildM29Content(project, from, to, rows), 'М-29 — ' + project.name + ' · ' + month);
+        showPreview(buildM29Content(project, from, to, rows, profile), 'М-29 — ' + project.name + ' · ' + month);
       } catch {
         if (!request.signal.aborted) setReportError(true);
       } finally {
@@ -163,7 +195,7 @@ export default function AccountingDocumentsPanel({
     if (doc === 'КС-14') showPreview(buildKS14Content(project), 'КС-14 — ' + project.name);
     if (doc === 'ИГД') showPreview(buildIGDContent(project.name), 'ИГД — ' + project.name);
     if (doc === '📦 Пакет') showPreview(buildExecPackageContent(project), 'Пакет исполнительной — ' + project.name);
-    if (doc === 'М-2' && scope) setM2Scope(scope);
+    if (doc === 'М-2' && scope && !m2Request.current) {setM2Error(false);setM2Scope(scope);}
     if (doc === 'М-8') {
       const today = new Date();
       const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -299,15 +331,30 @@ export default function AccountingDocumentsPanel({
           {category === 'Материалы и учёт' && m2Scope === scope && scope && <M2DraftPanel
             key={scope} project={selectedProject} projects={projects} suppliers={suppliers} staff={staff}
             supplierInvoices={supplierInvoices} invoices={invoices} C={C} card={card} button={btnB}
-            onClose={()=>setM2Scope(null)}
-            onPreview={(...args)=>{
-              if(currentScope.current!==scope) return;
-              showPreview(buildM2Content(...args), 'М-2 Доверенность');
-              setM2Scope(null);
+            busy={m2Busy}
+            onClose={closeM2}
+            onPreview={async (...args)=>{
+              if(currentScope.current!==scope || m2Request.current) return;
+              const companyId=Number(selectedProject.companyId ?? selectedProject.company_id);
+              if(Number(args[0]?.companyId ?? args[0]?.company_id)!==companyId) return;
+              const request=new AbortController();
+              m2Request.current=request;
+              setM2Busy(true);setM2Error(false);
+              try {
+                const profile=await readPrintProfile(companyId,request.signal);
+                if(request.signal.aborted || currentScope.current!==scope || m2Request.current!==request) return;
+                showPreview(buildM2Content(...args,profile), 'М-2 Доверенность');
+                setM2Scope(null);
+              } catch {
+                if(!request.signal.aborted && m2Request.current===request) setM2Error(true);
+              } finally {
+                if(m2Request.current===request){m2Request.current=null;setM2Busy(false);}
+              }
             }}/>}
+          {category === 'Материалы и учёт' && m2Error && <p role="alert">Не удалось подтвердить реквизиты выбранной компании. Проверьте ИНН и наименование, затем повторите предпросмотр М-2.</p>}
           {category === 'Материалы и учёт' && loadingReport && <p role="status">Загружаем журнал за месяц…</p>}
           {category === 'Материалы и учёт' && reportError && <p role="alert">
-            Не удалось проверить журнал за выбранный месяц. Печать М-29 недоступна. Повторите запрос.
+            Не удалось проверить журнал или реквизиты выбранной компании за указанный месяц. Печать М-29 недоступна. Повторите запрос.
           </p>}
         </details>)}
         {vatCompanyId>0 && Number(vatCompanyId)===Number(selectedProject.companyId??selectedProject.company_id)

@@ -49,6 +49,8 @@ test('М-29 не показывает ложный итог при повреж�
   }
 });
 
+const profile={companyId:3,fullName:'Тестовая компания',inn:'1234567890'};
+const profileResponse={ok:true,json:async()=>profile};
 const originalFetch = global.fetch;
 afterEach(() => { global.fetch = originalFetch; });
 
@@ -67,13 +69,13 @@ function openReport() {
 
 test('М-29 запрашивает весь високосный февраль одной компании и объекта без лимита списка', async () => {
   const rows = Array.from({length:201}, (_,i) => ({...work,id:i+1,materialsUsed:i===200 ? [material] : []}));
-  global.fetch = jest.fn().mockResolvedValue({ok:true,json:async()=>rows});
+  global.fetch = jest.fn(async url=>url.endsWith('/company-requisites')?profileResponse:{ok:true,json:async()=>rows});
   const {month,showPreview,buildM29Content}=openReport();
   await waitFor(()=>expect(showPreview).toHaveBeenCalledTimes(1));
   expect(global.fetch).toHaveBeenCalledWith(
     expect.stringMatching(/[/]work-journal[?]project_id=7&date_from=2024-02-01&date_to=2024-02-29$/),
     expect.objectContaining({headers:{'X-Company-Mode':'company','X-Company-Id':'3'}}));
-  expect(buildM29Content).toHaveBeenCalledWith(project,'2024-02-01','2024-02-29',rows);
+  expect(buildM29Content).toHaveBeenCalledWith(project,'2024-02-01','2024-02-29',rows,profile);
   const builders=createAppPrintBuilders({projects:[project],printDocContext:()=>({}),workJournal:rows.slice(0,200)});
   expect(builders.buildM29Content(...buildM29Content.mock.calls[0])).toContain('Грунт &lt;тест&gt;');
   fireEvent.change(month,{target:{value:''}});
@@ -82,7 +84,7 @@ test('М-29 запрашивает весь високосный февраль 
 
 test.each([{ok:false},{ok:true,json:async()=>null},{ok:true,json:async()=>[{...work,companyId:9}]},
   {ok:true,json:async()=>[{...work,projectId:9}]}])('М-29 не печатает неподтверждённый журнал %#',async response=>{
-  global.fetch=jest.fn().mockResolvedValue(response);
+  global.fetch=jest.fn(async url=>url.endsWith('/company-requisites')?profileResponse:response);
   const {showPreview}=openReport();
   expect(await screen.findByText(/Не удалось проверить журнал/)).toBeVisible();
   expect(showPreview).not.toHaveBeenCalled();
@@ -91,7 +93,7 @@ test.each([{ok:false},{ok:true,json:async()=>null},{ok:true,json:async()=>[{...w
 
 test('смена месяца отменяет старую печать, даже если ответ пришёл позже',async()=>{
   let finish;
-  global.fetch=jest.fn(()=>new Promise(resolve=>{finish=resolve;}));
+  global.fetch=jest.fn(url=>url.endsWith('/company-requisites')?Promise.resolve(profileResponse):new Promise(resolve=>{finish=resolve;}));
   const {month,showPreview}=openReport();
   expect(screen.getByRole('button',{name:/М-29/})).toBeDisabled();
   fireEvent.change(month,{target:{value:'2024-03'}});

@@ -38,7 +38,7 @@ test('source and recipient are explicitly scoped, rows are editable and only qua
   expect(screen.getByLabelText('Количество 1')).toHaveValue('6');
   change('Количество 1','3,5');
   fireEvent.click(button);
-  expect(preview).toHaveBeenCalledWith(supplier,[{name:'Кирпич',unit:'шт',quantity:'3.5',qtyText:''}],
+  expect(preview).toHaveBeenCalledWith(supplier,[{name:'Кирпич',unit:'шт',quantity:'3.5',qtyText:'три целых пять десятых'}],
     'Школа','Сотрудник','0000 000000');
 });
 
@@ -61,7 +61,7 @@ test('manual draft requires a finite positive quantity and supports multiple row
   change('Количество прописью 2','Одна целая двадцать пять сотых');
   fireEvent.click(button);
   expect(preview.mock.calls[0][1]).toEqual([
-    {name:'Цемент',unit:'меш',quantity:'2',qtyText:''},
+    {name:'Цемент',unit:'меш',quantity:'2',qtyText:'два'},
     {name:'Песок',unit:'т',quantity:'1.25',qtyText:'Одна целая двадцать пять сотых'},
   ]);
 });
@@ -92,5 +92,5 @@ test('supplier invoice copies actual receipt rows, preserving normalized quantit
   expect(screen.getByLabelText('Количество 1')).toHaveValue('500');
   expect(screen.getByLabelText('Ед. изм. 1')).toHaveValue('кг');
   fireEvent.click(screen.getByRole('button',{name:'Предпросмотр М-2'}));
-  expect(preview.mock.calls[0][1]).toEqual([{name:'Цемент',unit:'кг',quantity:'500',qtyText:''}]);
+  expect(preview.mock.calls[0][1]).toEqual([{name:'Цемент',unit:'кг',quantity:'500',qtyText:'пятьсот'}]);
 });

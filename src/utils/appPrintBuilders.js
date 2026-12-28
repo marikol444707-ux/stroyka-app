@@ -64,8 +64,10 @@ export const createAppPrintBuilders = ({
   buildKS14Content: (project) => buildKS14DocContent(project, printDocContext()),
   buildIGDContent: (projectName) => buildIGDDocContent(projectName, printDocContext()),
   buildSpecJournalContent: (projectName, kind) => buildSpecJournalDocContent(projectName, kind, printDocContext()),
-  buildM2Content: (supplier, items, projectName, recipientName, recipientPassport) =>
-    buildM2DocContent(supplier, items, projectName, recipientName, recipientPassport, printDocContext()),
+  buildM2Content: (supplier, items, projectName, recipientName, recipientPassport, profile) =>
+    buildM2DocContent(supplier, items, projectName, recipientName, recipientPassport, {
+      ...printDocContext(), ...(profile ? {companyRequisites:profile} : {}),
+    }),
   buildM8Content: (project, masterName, periodFrom, periodTo) => buildM8ReportContent({
     project,
     masterName,
@@ -90,7 +92,7 @@ export const createAppPrintBuilders = ({
   }),
   buildSupplementaryAgreementContent: (unx, project) => buildSupplementaryAgreementDocContent(unx, project, printDocContext()),
   buildExecPackageContent: (project) => buildExecPackageDocContent(project, printDocContext()),
-  buildM29Content: (project, periodFrom, periodTo, workJournal) => buildM29ReportContent({
+  buildM29Content: (project, periodFrom, periodTo, workJournal, profile) => buildM29ReportContent({
     project,
     periodFrom,
     periodTo,
@@ -98,7 +100,7 @@ export const createAppPrintBuilders = ({
     materialTransfers,
     workJournal,
     activeEstimatesForProject,
-    printDocContext: printDocContext(),
+    printDocContext: {...printDocContext(), ...(profile ? {companyRequisites:profile} : {})},
   }),
   buildSupervisorMonthlyReport: (projectName, periodFrom, periodTo) =>
     buildSupervisorMonthlyReportDocContent(projectName, periodFrom, periodTo, printDocContext()),
