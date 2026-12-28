@@ -4,6 +4,7 @@ import { buildInvoicePrintPayload } from '../../utils/accountingInvoices';
 import { qualityJournalLoadIssue, resolveQualityJournalProject } from '../../utils/qualityJournalScope';
 import { createAppPrintBuilders, createPrintDocContext } from '../../utils/appPrintBuilders';
 import { displayedProjectBudget } from '../../utils/projectBudgetDisplay';
+import { qualityJournalOwnerId } from '../../utils/projectObjectLinksUtils';
 import {
   buildBrigadeActDocContent,
   buildCableJournalDocContent,
@@ -179,7 +180,26 @@ export const createDocumentActions = ({
     projects,
   });
 
-  const buildWorkJournalContent = (records, projectName, dateFrom, dateTo, profile) => buildWorkJournalDocContent(records, projectName, dateFrom, dateTo, {
+  // The row editor supplies project identity, not a complete project card.
+  // Resolve only within the authorized project list, never by display name.
+  const requireWorkJournalPrintProject = (identity, profile) => {
+    const companyId = qualityJournalOwnerId(identity, 'companyId', 'company_id');
+    const projectId = qualityJournalOwnerId(identity, 'id', 'projectId', 'project_id');
+    if (!companyId || !projectId || companyContext?.mode !== 'company'
+      || companyContext.loading || companyContext.error
+      || companyId !== Number(companyContext.selectedCompanyId)
+      || qualityJournalOwnerId(profile, 'companyId', 'company_id') !== companyId) {
+      throw new Error('Не подтверждена принадлежность объекта выбранной компании.');
+    }
+    const matches = (projects || []).filter(project =>
+      qualityJournalOwnerId(project, 'companyId', 'company_id') === companyId
+      && qualityJournalOwnerId(project, 'id', 'projectId', 'project_id') === projectId);
+    if (matches.length !== 1) throw new Error('Не удалось однозначно определить объект записи журнала. Обновите список объектов.');
+    return matches[0];
+  };
+
+  const buildWorkJournalContent = (records, projectName, dateFrom, dateTo, profile) => buildWorkJournalDocContent(records,
+    profile ? requireWorkJournalPrintProject(projectName, profile) : projectName, dateFrom, dateTo, {
     companyRequisites: profile || companyRequisites,
     companyName: profile ? '' : companyName,
     projects,

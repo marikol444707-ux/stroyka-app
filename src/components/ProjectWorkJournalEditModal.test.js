@@ -1,6 +1,7 @@
-import {render, screen} from '@testing-library/react';
+import {fireEvent, render, screen} from '@testing-library/react';
 
 import ProjectWorkJournalEditModal from './ProjectWorkJournalEditModal';
+import {createDocumentActions} from '../features/documents/documentActions';
 
 
 jest.mock('./PhotoAttachmentField', () => function MockPhotoAttachmentField(props) {
@@ -55,4 +56,31 @@ it('opts only the work-journal edit photo field into protected preview', () => {
 
   expect(screen.getByTestId('work-journal-photo-field')).toHaveAttribute('data-protected-preview', 'true');
   expect(screen.getByTestId('work-journal-photo-field')).toHaveAttribute('data-context', 'work-journal');
+});
+
+it('prints the full project customer from the actual edit modal and the freshly scoped profile', () => {
+  const company = {companyId: 2, role: 'директор'};
+  const context = {mode: 'company', selectedCompanyId: 2, selectedCompany: company, companies: [company]};
+  const profile = {companyId: 2, fullName: 'ООО Подрядчик'};
+  const projects = [
+    {id: 11, companyId: 3, name: 'Школа', client: 'Чужой заказчик'},
+    {id: 11, companyId: 2, name: 'Школа', client: 'Настоящий заказчик'},
+  ];
+  const {buildWorkJournalContent} = createDocumentActions({projects, companyContext: context, user: {id: 1}});
+  const journal = {id: 18, projectId: 11, companyId: 2, project: 'Старое название',
+    date: '2026-07-11', description: 'Штукатурка стен', quantity: 10, unit: 'м2', total: 1000};
+  const showPreview = jest.fn();
+  const props = {journal, setEditingJournal: jest.fn(), setWorkJournal: jest.fn(),
+    setEditingAct: jest.fn(), showPreview, buildWorkJournalContent, fmtMeasure: (q, u) => q + ' ' + u,
+    C: {}, card: {}, inp: {}, btnB: {}, btnG: {}, btnO: {}};
+  const view = render(<ProjectWorkJournalEditModal {...props}/>);
+  fireEvent.click(screen.getByRole('button', {name: /Печать/}));
+  expect(showPreview).toHaveBeenCalledWith(expect.any(Function), 'Запись журнала', journal);
+  const html = showPreview.mock.calls[0][0](profile);
+  expect(html).toContain('<span>Заказчик:</span><b>Настоящий заказчик</b>');
+  expect(html).not.toContain('Чужой заказчик');
+
+  view.rerender(<ProjectWorkJournalEditModal {...props} journal={{...journal, project_id: 12}}/>);
+  fireEvent.click(screen.getByRole('button', {name: /Печать/}));
+  expect(() => showPreview.mock.calls[1][0](profile)).toThrow();
 });
