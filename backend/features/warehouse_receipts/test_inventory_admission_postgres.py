@@ -86,7 +86,8 @@ class InventoryAdmissionPostgresTests(unittest.TestCase):
         after=self.state()
         for table in ('suppliers','supplier_invoices','project_payments','supplier_payment_operations','supply_deliveries','materials'):
             self.assertEqual(after[table],before[table],table)
-        self.reject(payload,expected=409)
+        duplicate = self.reject(payload,expected=409)
+        self.assertEqual(duplicate['detail'], 'Акт уже зарегистрирован. Проверьте существующий приход без повторного оприходования')
 
     def test_no_original_is_not_an_inventory_exception(self):
         payload=self.act_payload();payload['originalUrls']=[]
@@ -104,7 +105,8 @@ class InventoryAdmissionPostgresTests(unittest.TestCase):
         after = self.state()
         for table in ('suppliers','supplier_invoices','project_payments','supplier_payment_operations','supply_deliveries','materials'):
             self.assertEqual(after[table], before[table], table)
-        self.reject(payload, expected=409)
+        duplicate = self.reject(payload, expected=409)
+        self.assertEqual(duplicate['detail'], 'Акт уже зарегистрирован. Проверьте существующий приход без повторного оприходования')
 
     def test_manual_act_permission_and_original_checks_still_apply(self):
         payload = self.act_payload()

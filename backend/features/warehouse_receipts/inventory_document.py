@@ -6,6 +6,9 @@ from .matching import _date, _lines
 from .policy import resolve_warehouse_receipt_policy, WarehouseReceiptPolicyError
 
 
+DUPLICATE_INVENTORY_ACT_MESSAGE = 'Акт уже зарегистрирован. Проверьте существующий приход без повторного оприходования'
+
+
 def resolve_inventory_act(cur, data, document, actor, company_id, project):
     try:
         policy = resolve_warehouse_receipt_policy(data, target_project=project, role=actor.get('role'))
@@ -34,7 +37,7 @@ def resolve_inventory_act(cur, data, document, actor, company_id, project):
     if any(normalize_invoice_number(row['number']) == normalize_invoice_number(number)
            and _date(row['date']) == day for row in cur.fetchall()):
         return {'status': 'review', 'postingAllowed': False,
-                'reason': 'Акт уже зарегистрирован. Проверьте существующий приход без повторного оприходования'}
+                'reason': DUPLICATE_INVENTORY_ACT_MESSAGE}
     return {'status': 'no_match', 'postingAllowed': False,
             'reasons': ['manual_inventory_act' if data.get('manualQuantityConfirmed') is True
                         and data.get('originalUrls') == [] else 'reviewed_inventory_act']}
