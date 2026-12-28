@@ -26,6 +26,28 @@ test('М-4 выводит закреплённые реквизиты и све�
   expect(print({documentParties:null})).not.toContain('Новое название');
 });
 
+test('дополняет шапку старой накладной только подтверждённым профилем её компании', () => {
+  const legacy = {...invoice, documentParties: null};
+  const profile = {companyId:2, fullName:'ООО Подтверждённое', inn:'1234567890', okpo:'00123456'};
+  const html = buildReceiptOrder(legacy, context, profile);
+  expect(html).toContain('Организация — ООО Подтверждённое');
+  expect(html).toContain('ОКПО 00123456');
+  expect(html).toContain('дополнены из профиля компании');
+  for (const changes of [{companyId:3}, {company_id:3}, {inn:'не ИНН'}]) {
+    expect(buildReceiptOrder(legacy, context, {...profile,...changes})).not.toContain('ООО Подтверждённое');
+  }
+});
+
+test('сохраняет историческое название и дополняет ОКПО при совпадении ИНН', () => {
+  const historical = {...invoice, documentParties:{buyer:{fullName:'ООО Архив', inn:'1234567890'}}};
+  const profile = {companyId:2, fullName:'ООО Новое', inn:'1234567890', okpo:'00123456'};
+  const html = buildReceiptOrder(historical, context, profile);
+  expect(html).toContain('Организация — ООО Архив');
+  expect(html).toContain('ОКПО 00123456');
+  expect(html).not.toContain('ООО Новое');
+  expect(buildReceiptOrder(historical, context, {...profile, inn:'0987654321'})).not.toContain('00123456');
+});
+
 test('сумма нормализованной строки имеет приоритет, старый total применяется только без lineTotal', () => {
   const row = changes => cells(print({items:[{...line, ...changes}]}))[0].slice(7,10);
   expect(row({total:99})).toEqual(['121,50','0,00','121,50']);

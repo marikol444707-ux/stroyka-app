@@ -291,8 +291,14 @@ test.each(['директор','бухгалтер'])('приходный орд�
       items:[{invoiceLineIndex:0,name:'Краска',unit:'кг',quantity:1,price:100,lineTotal:100}],
       supplierName:'Поставщик',totalWithVat:100,totalBase:100,totalVat:0,vat:'Без НДС'}]});
   fireEvent.click(await screen.findByRole('button',{name:'Приходный ордер М-4'}));
-  expect(showPreview.mock.calls[0][0]).toContain('ПРИХОДНЫЙ ОРДЕР');
-  expect(showPreview.mock.calls[0][0]).toContain('Краска');
+  const [createDraft, title, source] = showPreview.mock.calls[0];
+  expect(title).toBe('Приходный ордер М-4');
+  expect(source).toMatchObject({id:14555, companyId:5});
+  const html = createDraft({companyId:5, fullName:'Покупатель', inn:'1234567890', okpo:'00123456'});
+  expect(html).toContain('ПРИХОДНЫЙ ОРДЕР');
+  expect(html).toContain('Краска');
+  expect(html).toContain('Организация — Покупатель');
+  expect(html).toContain('00123456');
 });
 
 test('непринятый товар не получает приходный ордер в бухгалтерии',()=>{

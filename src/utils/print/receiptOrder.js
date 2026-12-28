@@ -2,11 +2,44 @@ import { isFinanceUser } from '../accessUtils';
 import { docEsc } from '../documentFormatUtils';
 import { formatMoney, formatQuantity } from '../formatMoney';
 import { paymentKopecks } from '../paymentMoney';
+import { qualityJournalOwnerId } from '../projectObjectLinksUtils';
 import { formatRuDate } from '../ruDate';
 import { identifiedInvoiceLines } from '../warehouseInvoiceSource';
 
 const field = value => docEsc(String(value ?? '').trim() || '____________');
 const positiveId = id => /^[1-9]\d*$/.test(String(id)) && Number.isSafeInteger(Number(id));
+const text = value => String(value ?? '').trim();
+const validOkpo = value => /^\d{8}(?:\d{2})?$/.test(text(value)) ? text(value) : '';
+
+function frozenReceiptHeader(inv) {
+  const {buyer, consignee} = inv.documentParties || {};
+  return {
+    name: text(buyer?.fullName) || text(consignee?.companyName),
+    inn: text(buyer?.inn),
+    okpo: validOkpo(buyer?.okpo),
+  };
+}
+
+export function receiptOrderNeedsProfile(inv) {
+  const {name, okpo} = frozenReceiptHeader(inv);
+  return !name || !okpo;
+}
+
+function receiptHeader(inv, context, profile) {
+  const header = frozenReceiptHeader(inv);
+  if (qualityJournalOwnerId(profile, 'companyId', 'company_id') !== Number(context.selectedCompanyId)) {
+    return header;
+  }
+  const fullName = text(profile?.fullName), shortName = text(profile?.shortName);
+  const inn = text(profile?.inn);
+  if (!/^\d{10}(?:\d{2})?$/.test(inn) || (!fullName && !shortName)) return header;
+  const names = [fullName, shortName].map(name => name.toLocaleLowerCase('ru'));
+  const matches = header.inn ? header.inn === inn : !header.name || names.includes(header.name.toLocaleLowerCase('ru'));
+  if (!matches) return header;
+  const name = header.name || fullName || shortName;
+  const okpo = header.okpo || validOkpo(profile?.okpo);
+  return {...header, name, okpo, supplemented: name !== header.name || okpo !== header.okpo};
+}
 const quantity = value => {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
   const n = Number(String(value).trim().replace(',', '.'));
@@ -81,10 +114,10 @@ function receiptLine(row) {
   return { row, full, documented, accepted, price: paymentKopecks(row.price), total: paymentKopecks(row.lineTotal ?? row.total) };
 }
 
-export function buildReceiptOrder(inv, context) {
+export function buildReceiptOrder(inv, context, companyProfile) {
   if (!canPrintReceiptOrder(inv, context)) throw new Error('Проверьте компанию и исходную накладную.');
   const parties = inv.documentParties;
-  const okpo = String(parties?.buyer?.okpo || '');
+  const header = receiptHeader(inv, context, companyProfile);
   const lines = inv.items.map(receiptLine);
   // Invoice amounts cover the original delivery. Never allocate them across a partial receipt.
   const totals = [inv.totalBase, inv.totalVat, inv.totalWithVat].map(paymentKopecks);
@@ -104,8 +137,8 @@ export function buildReceiptOrder(inv, context) {
   return '<section class="document-owned-requisites" style="color:#172332;overflow-wrap:anywhere;font:12px Arial,sans-serif">'
     + '<p style="text-align:right">Типовая межотраслевая форма № М-4 · ОКУД 0315003</p>'
     + '<h2 style="text-align:center;font-size:17px">ПРИХОДНЫЙ ОРДЕР № __________</h2>'
-    + '<p>Организация — ' + field(parties?.buyer?.fullName || parties?.consignee?.companyName)
-    + '　 ОКПО ' + field(/^\d{8}(?:\d{2})?$/.test(okpo) ? okpo : '') + '</p>'
+    + '<p>Организация — ' + field(header.name) + '　 ОКПО ' + field(header.okpo) + '</p>'
+    + (header.supplemented ? '<p>Недостающие реквизиты дополнены из профиля компании.</p>' : '')
     + '<p>Структурное подразделение ____________________　 Склад — ' + field(warehouse) + '</p>'
     + '<p>Дата составления __________　 Код вида операции ______　 Счёт, субсчёт ______　 Код аналитики ______</p>'
     + '<p>Поставщик — ' + field(parties?.supplier?.fullName || inv.supplierName) + '　 Код ______　 Страховая компания __________</p>'
