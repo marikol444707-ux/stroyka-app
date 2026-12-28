@@ -76,6 +76,11 @@ describe('doPrint HTML boundary', () => {
     let frame=document.querySelector('iframe');
     expect(frame.contentDocument.head).toHaveTextContent('@page{size:A4 landscape');
     frame.remove();
+    doPrint('<section data-print-layout="upd-landscape">УПД</section>');
+    frame=document.querySelector('iframe');
+    expect(frame.contentDocument.head).toHaveTextContent('@page{size:A4 landscape');
+    expect(frame.contentDocument.head).toHaveTextContent('.upd-table');
+    frame.remove();
     doPrint('<section>Счёт</section>');
     frame=document.querySelector('iframe');
     expect(frame.contentDocument.head).not.toHaveTextContent('@page');

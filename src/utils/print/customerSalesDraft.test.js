@@ -102,3 +102,63 @@ test('new TORG-12 payer is always the buyer even if obsolete separate payer inpu
   expect(payer).toHaveTextContent('Учебный заказчик');
   expect(html).not.toContain('Несвязанный плательщик');
 });
+
+const updDraft={...torgDraft,updStatus:'1',updKind:'goods',updScopeConfirmed:true,
+  transferDate:'2026-12-28',acceptDate:'',transferPosition:'Кладовщик',transferPerson:'Учебный сотрудник',
+  updAdvanceMode:'yes',updPaymentRefs:'№ 11 от 15.12.2026',updAdvanceRefs:'№ А-1 от 15.12.2026; исправление № 2 от 16.12.2026 <x>',
+  updGovernmentId:'ГК-1',lines:torgDraft.lines.map(line=>({...line,okei:line.okei||'796'}))};
+const updInput={...input,type:'upd',draft:updDraft};
+test('status 1 UPD uses current VAT invoice fields, advance references, independent cargo recipient and correct totals',()=>{
+  expect(validateSaleDraft(updInput)).toBe(true);
+  expect(calculateSaleLines(updDraft.lines,'upd')).toMatchObject({net:26951,tax:5625,gross:32576});
+  const html=buildCustomerSaleDraft({...updInput,draft:{...updDraft,payerName:'Чужой плательщик'}});
+  const el=document.createElement('div');el.innerHTML=html;
+  expect(el.querySelector('section')).toHaveAttribute('data-print-layout','upd-landscape');
+  expect(el.querySelector('thead tr').cells).toHaveLength(20);
+  expect(el.querySelector('tbody tr').cells).toHaveLength(20);
+  expect(html).toContain('1 — счёт-фактура и передаточный документ');
+  expect(html).toContain('Документ об отгрузке (5а)');
+  expect(html).toContain('Авансовые счета-фактуры и исправления (5б)');
+  expect(html).toContain('А-1 от 15.12.2026; исправление № 2 от 16.12.2026 &lt;x&gt;');
+  expect(html).not.toContain('Чужой плательщик');
+  expect(html).toContain('Склад &lt;x&gt;');
+  expect(html).toContain('325,76');
+  expect(html).toContain('не подписан, не проведён, не отправлен');
+  expect(html).not.toContain('<x>');
+  const noAdvance=buildCustomerSaleDraft({...updInput,draft:{...updDraft,updAdvanceMode:'none'}});
+  expect(noAdvance).not.toContain('А-1 от 15.12.2026');
+  expect(noAdvance).toContain('Авансовые счета-фактуры и исправления (5б):</b> —');
+});
+test('status 2 is a primary document only, not a VAT invoice and ignores stale advance fields',()=>{
+  const primary={...updInput,draft:{...updDraft,updStatus:'2',updKind:'services',
+    shipperMode:'',consigneeMode:'',updAdvanceMode:'',updAdvanceRefs:'НЕ ПЕЧАТАТЬ'}};
+  const html=buildCustomerSaleDraft(primary);
+  expect(html).toContain('2 — только передаточный документ');
+  expect(html).toContain('Передаточная часть');
+  expect(html).not.toContain('Счёт-фактура (1)');
+  expect(html).not.toContain('(5б)');
+  expect(html).not.toContain('НЕ ПЕЧАТАТЬ');
+  expect(html).not.toContain('Склад &lt;x&gt;');
+  expect(html).toContain('Дата получения / приёмки');
+});
+test('UPD rejects unsupported or incomplete operations before producing a draft',()=>{
+  for(const partial of [{updScopeConfirmed:false},{updStatus:''},{updKind:''},{date:'2026-03-31'},
+      {transferDate:'2026-03-31'},{acceptDate:'2026-12-27'},{transferPerson:''},{consigneeMode:''},
+      {updAdvanceMode:''},{updPaymentRefs:''},{updAdvanceRefs:''},
+      {lines:[{...updDraft.lines[0],okei:''}]},{lines:[{...updDraft.lines[0],rate:'20'}]}]){
+    const invalid={...updInput,draft:{...updDraft,...partial}};
+    expect(validateSaleDraft(invalid)).toBe(false);
+    expect(()=>buildCustomerSaleDraft(invalid)).toThrow('Проверьте реквизиты');
+  }
+  expect(validateSaleDraft({...updInput,profile:{...profile,companyId:9}})).toBe(false);
+  expect(validateSaleDraft({...updInput,profile:{...profile,kpp:''}})).toBe(false);
+  expect(validateSaleDraft({...updInput,draft:{...updDraft,customerInn:'1234567890',customerKpp:''}})).toBe(false);
+});
+test('status 1 IP requires OGRNIP and its confirmed registration date',()=>{
+  const ip={...updInput,profile:{...profile,inn:'123456789012',kpp:'',ogrn:'123456789012345'}};
+  expect(validateSaleDraft(ip)).toBe(false);
+  const completed={...ip,draft:{...updDraft,updOgrnip:'123456789012345',updOgrnipDate:'2024-01-15'}};
+  expect(validateSaleDraft(completed)).toBe(true);
+  expect(buildCustomerSaleDraft(completed)).toContain('ОГРНИП 123456789012345 от 15.01.2024');
+  expect(validateSaleDraft({...completed,draft:{...completed.draft,updOgrnip:'999999999999999'}})).toBe(false);
+});
