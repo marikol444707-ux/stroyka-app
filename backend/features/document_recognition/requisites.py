@@ -299,7 +299,7 @@ _BUYER_LINE = re.compile(
 
 
 _PARTY_IDENTIFIER = re.compile(
-    r"\b(ИНН|КПП|ОГРН(?:ИП)?)(?:[ \t]+(получателя|банка|покупателя|плательщика))?"
+    r"\b(ИНН|КПП|ОГРН(?:ИП)?)(?:[ \t]+(получателя(?:[ \t]+платежа)?|поставщика|продавца|исполнителя|подрядчика|контрагента|банка|покупателя|заказчика|плательщика))?"
     r"[ \t]*[:–-]?[ \t]*(\d{9,15})(?!\d)",
     re.IGNORECASE,
 )
@@ -351,7 +351,7 @@ def _identifiers_before_recipient(prefix):
             competing_party = True
         for match in _PARTY_IDENTIFIER.finditer(line):
             key, owner, value = match.groups()
-            if owner and owner.lower() != "получателя":
+            if owner and not owner.lower().startswith("получателя"):
                 continue
             if not owner and competing_party:
                 continue
@@ -359,14 +359,30 @@ def _identifiers_before_recipient(prefix):
     return result
 
 
-def _before_other_party(text, *, supplier=False):
-    """Keep identity fields before the next independently identified party."""
-    patterns = (_BUYER_LINE, _BANK_NAME_LINE, _SUPPLIER_LINE if supplier else _RECIPIENT_LINE)
-    # _BANK_NAME_LINE is intentionally line-local in the label reader.
-    bank = re.compile(_BANK_NAME_LINE.pattern, re.IGNORECASE | re.MULTILINE)
-    positions = [m.start() for pattern in (patterns[0], bank, patterns[2])
-                 if (m := pattern.search(text))]
-    return text[:min(positions)] if positions else text
+def _before_other_party(text, *, recipient=False):
+    """Bound the selected party; after its bank only explicitly owned IDs count."""
+    patterns = (_BUYER_LINE, _SUPPLIER_LINE if recipient else _RECIPIENT_LINE)
+    positions = [m.start() for pattern in patterns if (m := pattern.search(text))]
+    bounded = text[:min(positions)] if positions else text
+    bank = re.compile(_BANK_NAME_LINE.pattern, re.IGNORECASE | re.MULTILINE).search(bounded)
+
+    def owned(match):
+        owner = (match.group(2) or "").lower()
+        return (owner.startswith("получателя") if recipient else owner in
+                ("поставщика", "продавца", "исполнителя", "подрядчика", "контрагента"))
+
+    def normalize(match):
+        if not match.group(2):
+            return match.group(0)
+        return f"{match.group(1)}: {match.group(3)}" if owned(match) else ""
+
+    # Retain explicitly owned identifiers after a bank heading but never its
+    # generic or bank-qualified identifiers. A buyer boundary ends this search.
+    if bank:
+        tail = [f"{m.group(1)}: {m.group(3)}" for m in _PARTY_IDENTIFIER.finditer(bounded[bank.start():])
+                if owned(m)]
+        bounded = bounded[:bank.start()] + "\n" + "\n".join(tail)
+    return _PARTY_IDENTIFIER.sub(normalize, bounded)
 
 
 def _identity_name_key(text):
@@ -389,7 +405,7 @@ def counterparty_name_source(text):
     if recipient:
         earlier_ids = _identifiers_before_recipient(raw[:recipient.start()])
         recipient_source = recipient.group(1) + "\n" + _before_other_party(
-            raw[recipient.end():], supplier=True,
+            raw[recipient.end():], recipient=True,
         )
         recipient_source += "\n" + "\n".join(earlier_ids)
     if supplier:

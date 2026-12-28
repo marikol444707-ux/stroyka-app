@@ -227,3 +227,28 @@ class CompanyShortNameTests(unittest.TestCase):
             self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
             self.assertEqual(fields['inn'], '1234567890')
             self.assertEqual(fields['kpp'], '123456789')
+
+    def test_explicit_party_identifiers_after_bank_are_preserved(self):
+        for heading,owner in (('Получатель: ООО «Продавец»','получателя'),
+                              ('Получатель платежа: ООО «Продавец»','получателя платежа'),
+                              ('Поставщик: ООО «Продавец»','поставщика'),
+                              ('Продавец: ООО «Продавец»','продавца')):
+            with self.subTest(heading=heading):
+                card = (heading + '\nБанк: АО «Банк»\nБИК: 044525593\n'
+                        'ИНН банка: 1111111111\nКПП: 111111111\n'
+                        'ИНН ' + owner + ': 1234567890\nКПП ' + owner + ': 123456789\n'
+                        'Покупатель\nООО «Покупатель»\nИНН: 5555555555')
+                for fields in (parse_requisites(card), _heuristic_extract(card)):
+                    self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
+                    self.assertEqual(fields['inn'], '1234567890')
+                    self.assertEqual(fields['kpp'], '123456789')
+                    self.assertEqual(fields['bik'], '044525593')
+
+    def test_other_party_qualified_identifiers_do_not_leak_into_selected_identity(self):
+        card = ('Продавец: ООО «Продавец»\nИНН банка: 1111111111\n'
+                'КПП покупателя: 555555555\nБанк: АО «Банк»\nИНН: 9999999999\n'
+                'Покупатель: ООО «Покупатель»\nИНН поставщика: 7777777777')
+        for fields in (parse_requisites(card), _heuristic_extract(card)):
+            self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
+            self.assertEqual(fields['inn'], '')
+            self.assertEqual(fields['kpp'], '')
