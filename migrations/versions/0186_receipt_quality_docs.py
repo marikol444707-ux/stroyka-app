@@ -9,7 +9,9 @@ depends_on = None
 SCHEMA_SQL = """
 ALTER TABLE public.supply_deliveries ADD COLUMN IF NOT EXISTS receipt_quality_documents JSONB;
 ALTER TABLE IF EXISTS public.supply_request_recipients
-    ADD COLUMN IF NOT EXISTS allow_guest_quote BOOLEAN NOT NULL DEFAULT FALSE;
+    ADD COLUMN IF NOT EXISTS allow_guest_quote BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS guest_invite_id INTEGER;
+ALTER TABLE IF EXISTS public.invite_codes ADD COLUMN IF NOT EXISTS guest_quote_email TEXT;
 DO $$
 BEGIN
     IF NOT EXISTS (

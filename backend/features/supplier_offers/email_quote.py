@@ -33,6 +33,7 @@ _SCOPE = """
            c.active AS company_active, l.status AS link_status,
            extract(epoch FROM o.requested_at)::text AS generation,
            rr.id AS recipient_id,rr.supplier_user_id,rr.email_notification_status,
+           to_jsonb(rr)->>'guest_invite_id' AS guest_invite_id,
            {email} AS recipient_email
       FROM supply_request_recipients rr
       JOIN supply_requests r ON r.id=rr.request_id AND r.company_id=rr.company_id
@@ -209,6 +210,20 @@ def _quote_payload(data, lines):
     }
 
 
+def _registration_path(cursor, offer):
+    invite_id = offer.get("guest_invite_id")
+    if not invite_id or offer["supplier_user_id"] is not None:
+        return None
+    cursor.execute("""SELECT i.code FROM invite_codes i JOIN supplier_invite_companies binding ON binding.invite_id=i.id
+        WHERE i.id=%s AND i.company_id=%s AND i.supplier_id=%s
+          AND binding.company_id=i.company_id AND binding.platform_account_id=i.platform_account_id
+          AND i.role='поставщик' AND i.used IS FALSE AND i.expires_at>NOW()
+          AND i.guest_quote_email=%s""",
+        (invite_id, offer["company_id"], offer["supplier_id"], guest_email(offer["recipient_email"])))
+    invite = cursor.fetchone()
+    return "/app#supplierInvite=" + invite["code"] if invite else None
+
+
 def register_email_quote_routes(app, get_db):
     @app.post("/supplier-offers/email-quote/access")
     def read_email_quote(data: LinkAccess, response: Response):
@@ -253,7 +268,8 @@ def register_email_quote_routes(app, get_db):
                     cursor, offer["id"], offer["company_id"], offer, scope, offer, payload, actor, None,
                     json_list_or_empty=json.loads, float_or_zero=float, recipient_id=offer["recipient_id"],
                 )
+                registration = _registration_path(cursor, offer)
             conn.commit()
-            return {"ok": True}
+            return {"ok": True, **({"registrationPath": registration} if registration else {})}
         finally:
             conn.close()

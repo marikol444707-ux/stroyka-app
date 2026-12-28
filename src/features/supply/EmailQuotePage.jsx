@@ -29,6 +29,7 @@ export default function EmailQuotePage({ token }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [registrationPath, setRegistrationPath] = useState('');
   const submitting = useRef(false);
 
   useEffect(() => {
@@ -51,10 +52,13 @@ export default function EmailQuotePage({ token }) {
     setBusy(true);
     setError('');
     try {
-      await quoteRequest('respond', {
+      const result = await quoteRequest('respond', {
         token, prices: prices.map(price => price.trim().replace(',', '.')),
         deliveryDays: Number(deliveryDays), paymentTerms, supplierMessage, vatIncluded,
       });
+      if (typeof result.registrationPath === 'string' && /^\/app#supplierInvite=[A-F0-9]{20}$/.test(result.registrationPath)) {
+        setRegistrationPath(result.registrationPath);
+      }
       setSent(true);
     } catch (err) {
       setError(err.message);
@@ -69,7 +73,9 @@ export default function EmailQuotePage({ token }) {
       sent ? <>
         <h1>Предложение отправлено</h1>
         <p>Заказчик увидит цены, срок и условия оплаты в своей заявке.</p>
-        <a href="/app">Войти в кабинет поставщика</a>
+        {registrationPath
+          ? <a href={registrationPath}>Зарегистрировать кабинет поставщика</a>
+          : <a href="/app">Войти в кабинет поставщика</a>}
       </> :
       <>
         <h1>{quote ? `Запрос КП №${quote.number}` : 'Запрос коммерческого предложения'}</h1>

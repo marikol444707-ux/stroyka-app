@@ -135,6 +135,9 @@ def register_account_registration_module(app, deps):
                 from backend.features.invite_codes.supplier_relationship import lock_inviting_company, lock_invited_identity
                 lock_inviting_company(cur, invite)
                 lock_invited_identity(cur, invite, requisites)
+                if invite.get('guest_quote_email'):
+                    from backend.features.invite_codes.supplier_relationship import require_guest_quote_invite_email
+                    require_guest_quote_invite_email(cur, invite, email)
                 if not supplier_id:
                     from backend.features.invite_codes.supplier_relationship import matching_invited_card
                     supplier_id = matching_invited_card(cur, invite, requisites, _normalize_supplier_name_key)
@@ -163,6 +166,14 @@ def register_account_registration_module(app, deps):
                 _remember_supplier_alias(cur, supplier_id, supplier_payload, source="supplier_invite", requisites=requisites)
                 from backend.features.invite_codes.supplier_relationship import link_registered_supplier
                 link_registered_supplier(cur, invite, supplier_id, user, supplier_payload)
+                if invite.get('guest_quote_email'):
+                    cur.execute("""UPDATE supply_request_recipients
+                        SET supplier_user_id=%s,visible_to_supplier=TRUE,allow_guest_quote=FALSE
+                        WHERE guest_invite_id=%s AND company_id=%s AND target_supplier_id=%s
+                          AND allow_guest_quote AND supplier_user_id IS NULL AND visible_to_supplier=FALSE""",
+                        (user['id'], invite['id'], invite['company_id'], supplier_id))
+                    if cur.rowcount != 1:
+                        raise HTTPException(409, 'Получатель запроса КП изменился')
             cur.execute("UPDATE invite_codes SET used=TRUE WHERE code=%s", (code,))
             from backend.features.legal_consent.recording import (
                 record_user_consents,

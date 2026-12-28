@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from ..route_access.inventory import collect_routes, load_inventory
+from ..invite_codes.supplier_relationship import require_guest_quote_invite_email
 from . import email_quote as quote
 
 
@@ -127,3 +128,22 @@ class EmailQuoteTests(TestCase):
         quote.register_email_quote_routes(app, Mock())
         expected = [entry for entry in load_inventory()["routes"] if "/email-quote/" in entry["path"]]
         self.assertEqual([entry for entry in collect_routes(app) if "/email-quote/" in entry["path"]], expected)
+
+    def test_guest_registration_is_bound_to_the_quote_supplier_and_mailbox(self):
+        cursor = Mock()
+        invite = {"id": 41, "company_id": 2, "supplier_id": 5, "guest_quote_email": "supplier@example.test"}
+        with self.assertRaises(HTTPException) as error:
+            require_guest_quote_invite_email(cursor, invite, "other@example.test")
+        self.assertEqual(error.exception.status_code, 403)
+        cursor.execute.assert_not_called()
+        cursor.fetchone.return_value = None
+        with self.assertRaises(HTTPException) as error:
+            require_guest_quote_invite_email(cursor, invite, "supplier@example.test")
+        self.assertEqual(error.exception.status_code, 409)
+        sql, params = cursor.execute.call_args.args
+        self.assertIn("rr.guest_invite_id=binding.invite_id", sql)
+        self.assertEqual(params, (2, 5, 41, "supplier@example.test"))
+        cursor.fetchone.return_value = {"code": "ABCDEF1234567890ABCD"}
+        guest = dict(self.offer, supplier_user_id=None, guest_invite_id=41)
+        self.assertEqual(quote._registration_path(cursor, guest), "/app#supplierInvite=ABCDEF1234567890ABCD")
+        self.assertEqual(cursor.execute.call_args.args[1], (41, 2, 5, "supplier@example.test"))

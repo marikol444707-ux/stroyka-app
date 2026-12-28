@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from psycopg2.extras import Json
 
 from ..supplier_access.company_directory import CompanySupplierDirectory
+from ..supplier_access.guest_quote_scope import GUEST_CARD, guest_email
 from ..supplier_access.legal_identity import canonical_legal, legal_sql, lock_legal_keys
 from ..participant_support.reasons import InviteDiagnostic
 
@@ -83,6 +84,60 @@ def create_supplier_invite(deps, user, data, headers):
             (invite_id,company_id,platform_account_id,created_by_user_id) VALUES(%s,%s,%s,%s)''',
             (invite['id'], company['id'], company['platform_account_id'], user['id']))
         return invite
+
+
+
+def bind_guest_quote_invite(cur, company_id, request_id, supplier_id, email, actor):
+    """Offer the existing supplier registration flow when the buyer may issue invitations."""
+    cur.execute("SELECT id,platform_account_id FROM companies WHERE id=%s", (company_id,))
+    company = cur.fetchone()
+    if not company or not company["platform_account_id"]:
+        return
+    account_id = company["platform_account_id"]
+    try:
+        unclaimed_supplier(cur, supplier_id, company_id, account_id)
+    except InviteDiagnostic:
+        # The supplier can still respond by email if ownership requires manual review.
+        return
+    cur.execute("""INSERT INTO invite_codes
+        (code,role,created_by,expires_at,company_id,platform_account_id,supplier_id,guest_quote_email)
+        VALUES(%s,'поставщик',%s,%s,%s,%s,%s,%s) RETURNING id""",
+        (secrets.token_hex(10).upper(), actor["name"], datetime.now() + timedelta(days=7),
+         company_id, account_id, supplier_id, email))
+    invite_id = cur.fetchone()["id"]
+    cur.execute("""INSERT INTO supplier_invite_companies
+        (invite_id,company_id,platform_account_id,created_by_user_id) VALUES(%s,%s,%s,%s)""",
+        (invite_id, company_id, account_id, actor["id"]))
+    cur.execute("""UPDATE supply_request_recipients SET guest_invite_id=%s
+        WHERE request_id=%s AND company_id=%s AND target_supplier_id=%s
+          AND allow_guest_quote=TRUE AND visible_to_supplier=FALSE AND supplier_user_id IS NULL""",
+        (invite_id, request_id, company_id, supplier_id))
+    if cur.rowcount != 1:
+        raise HTTPException(409, 'Получатель запроса КП изменился')
+
+
+def require_guest_quote_invite_email(cur, invite, email):
+    expected = invite.get("guest_quote_email")
+    if not expected:
+        return
+    if guest_email(email) != expected or not invite.get("supplier_id"):
+        raise HTTPException(403, 'Укажите email, на который отправили запрос КП')
+    cur.execute("""SELECT 1 FROM company_supplier_links l
+        JOIN suppliers s ON s.id=l.supplier_id
+        JOIN companies c ON c.id=l.company_id AND c.platform_account_id=l.platform_account_id
+        JOIN supplier_invite_companies binding ON binding.company_id=c.id AND binding.platform_account_id=c.platform_account_id
+        WHERE c.id=%s AND s.id=%s AND binding.invite_id=%s AND COALESCE(c.active,TRUE)
+          AND LOWER(BTRIM(s.email))=%s
+          AND EXISTS (
+              SELECT 1 FROM supply_request_recipients rr JOIN supplier_offers o
+                ON o.request_id=rr.request_id AND o.company_id=rr.company_id AND o.supplier_id=rr.target_supplier_id
+              WHERE rr.guest_invite_id=binding.invite_id AND rr.company_id=c.id AND rr.target_supplier_id=s.id
+                AND rr.allow_guest_quote AND rr.supplier_user_id IS NULL AND rr.visible_to_supplier=FALSE
+                AND o.status IN ('Получено','Утверждено')
+          ) AND """ + GUEST_CARD + " FOR SHARE OF l,s,c",
+        (invite["company_id"], invite["supplier_id"], invite["id"], expected))
+    if not cur.fetchone():
+        raise HTTPException(409, 'Карточка поставщика изменилась. Запросите новое приглашение')
 
 
 def lock_inviting_company(cur, invite):
@@ -252,7 +307,7 @@ def redeem_supplier_invite(cur, user, code):
     supplier_id = owned[0]['id']
     cur.execute('SELECT * FROM invite_codes WHERE code=%s FOR UPDATE', (raw,))
     invite = cur.fetchone()
-    if not invite or invite.get('role') != 'поставщик':
+    if not invite or invite.get('role') != 'поставщик' or invite.get('guest_quote_email'):
         raise HTTPException(404, 'Приглашение не найдено')
     if invite.get('used'):
         raise HTTPException(409, 'Приглашение уже использовано')

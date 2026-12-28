@@ -1705,6 +1705,13 @@ def register_supply_request_write_module(app, deps):
             raise HTTPException(status_code=400, detail=visibility_error)
         created = _create_supplier_offer_requests(cur, id, selected_scope_ids, company_id=company_id, targets=targets)
         persist_scopes(cur, id, company_id, item_scopes, created)
+        if created and guests and effective_user.get('role') in LEADERSHIP_ROLES:
+            from backend.features.invite_codes.supplier_relationship import bind_guest_quote_invite
+            cur.execute('SELECT supplier_id FROM supplier_offers WHERE id=ANY(%s) AND company_id=%s', (created, company_id))
+            newly_requested = {offer['supplier_id'] for offer in cur.fetchall()}
+            for target in guests:
+                if target['target_id'] in newly_requested:
+                    bind_guest_quote_invite(cur, company_id, id, target['target_id'], target['guest_email'], effective_user)
         if created:
             try:
                 due_at = response_deadline(data.get("responseDueAt"))
