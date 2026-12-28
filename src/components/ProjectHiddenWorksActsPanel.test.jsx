@@ -43,3 +43,39 @@ test('editor and signature display the same four-decimal volume as the act', () 
   render(<><Editor act={act} C={{}}/><Signature act={act} C={{}} mode="supervisor"/></>);
   expect(screen.getAllByText('0,0001 т')).toHaveLength(2);
 });
+
+test('editor distinguishes a zero placeholder from a saved amount without inferring cost', () => {
+  const Editor=require('./ProjectHiddenWorksActEditModal').default;
+  const act={id:11,workName:'Монтаж',quantity:2,unit:'м',pricePerUnit:0,total:0};
+  const {rerender}=render(<Editor act={act} C={{}}/>);
+  expect(screen.queryByText('Цена за ед.')).not.toBeInTheDocument();
+  expect(screen.queryByText('0,00 ₽')).not.toBeInTheDocument();
+  expect(screen.getByText(/Сверьте подтверждённую запись ЖПР/)).toBeInTheDocument();
+  rerender(<Editor act={{...act,pricePerUnit:150,total:300}} C={{}}/>);
+  expect(screen.getByText('Цена за ед.')).toBeInTheDocument();
+  expect(screen.getByText('150,00 ₽')).toBeInTheDocument();
+  expect(screen.getByText('300,00 ₽')).toBeInTheDocument();
+  expect(screen.getByText(/Цена и сумма из сохранённого акта/)).toBeInTheDocument();
+});
+
+test('AI preview edits text only, not saved amounts even if a model response includes them', async () => {
+  const Editor=require('./ProjectHiddenWorksActEditModal').default;
+  const original=global.fetch;
+  global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({
+    conclusion:'Нормативы для комиссии',projectDocs:'КЖ',pricePerUnit:987654,total:123456,
+  })});
+  const initial={id:11,workName:'Монтаж',quantity:2,unit:'м',pricePerUnit:150,total:300};
+  function Wrapper(){
+    const [act,setAct]=React.useState(initial);
+    return <Editor act={act} setEditingAct={setAct} C={{}}/>;
+  }
+  try{
+    render(<Wrapper/>);
+    fireEvent.click(screen.getByRole('button',{name:/Заполнить через AI/}));
+    expect(await screen.findByDisplayValue('Нормативы для комиссии')).toBeInTheDocument();
+    expect(screen.getByText('150,00 ₽')).toBeInTheDocument();
+    expect(screen.getByText('300,00 ₽')).toBeInTheDocument();
+    expect(screen.queryByText(/987 654|123 456/)).not.toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/ai-prefill?preview=true'),{method:'POST'});
+  } finally {global.fetch=original;}
+});
