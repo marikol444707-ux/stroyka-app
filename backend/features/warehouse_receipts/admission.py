@@ -35,5 +35,11 @@ def require_standalone_receipt(cur, data, user, headers, deps):
     if preview.get('status') != 'no_match' or preview.get('requiresWaybill'):
         raise HTTPException(409, 'Документ связан с поставкой или требует сверки. Вернитесь к проверке оригинала')
     if document.get('documentType') == 'inventory_act':
-        retain_originals(cur, data.get('originalUrls'), data.get('companyId'), target_project=target_project)
+        # The existing explicit manual quantity flow creates an internal stock
+        # act, not a supplier document. The resolver has already validated
+        # the director-only policy, main warehouse, lines and unique act.
+        # An attached original must still be retained; missing/malformed
+        # original metadata is not interpreted as an explicit empty list.
+        if not (manual_quantity and data.get('originalUrls') == []):
+            retain_originals(cur, data.get('originalUrls'), data.get('companyId'), target_project=target_project)
     return {**preview, 'originalUrls': list(dict.fromkeys(urls))}

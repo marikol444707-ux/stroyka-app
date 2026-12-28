@@ -1,4 +1,4 @@
-"""Reviewed originals for the existing director-only stock-without-supplier path."""
+"""Reviewed or explicitly manual internal stock acts for the director-only path."""
 from fastapi import HTTPException
 
 from .duplicate_guard import normalize_invoice_number
@@ -22,7 +22,7 @@ def resolve_inventory_act(cur, data, document, actor, company_id, project):
     number = document.get('waybillNumber')
     day = _date(document.get('waybillDate'))
     if not isinstance(number, str) or not normalize_invoice_number(number) or not day:
-        raise HTTPException(400, 'Укажите номер и действительную дату оригинала акта')
+        raise HTTPException(400, 'Укажите номер и действительную дату акта')
     _, error = _lines(document.get('lines'), 'quantity')
     if error:
         raise HTTPException(400, 'Проверьте наименования, единицы и положительное количество строк акта')
@@ -35,4 +35,6 @@ def resolve_inventory_act(cur, data, document, actor, company_id, project):
            and _date(row['date']) == day for row in cur.fetchall()):
         return {'status': 'review', 'postingAllowed': False,
                 'reason': 'Акт уже зарегистрирован. Проверьте существующий приход без повторного оприходования'}
-    return {'status': 'no_match', 'postingAllowed': False, 'reasons': ['reviewed_inventory_act']}
+    return {'status': 'no_match', 'postingAllowed': False,
+            'reasons': ['manual_inventory_act' if data.get('manualQuantityConfirmed') is True
+                        and data.get('originalUrls') == [] else 'reviewed_inventory_act']}

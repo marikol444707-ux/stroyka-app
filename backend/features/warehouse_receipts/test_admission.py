@@ -69,3 +69,35 @@ class AdmissionTests(unittest.TestCase):
         with patch('backend.features.warehouse_receipts.admission.resolve_receipt',return_value={'status':'no_match'}) as resolve:
             require_standalone_receipt(Mock(),data,{},{},{})
         self.assertEqual(resolve.call_args.args[1]['project'],'Clinic')
+
+    def test_explicit_manual_inventory_act_uses_validated_internal_document(self):
+        data = {**self.data, 'receiptDocument': {'documentType':'inventory_act'},
+                'supplierInn':'', 'project':'', 'location':'Основной склад',
+                'inventoryOnly':True, 'manualQuantityConfirmed':True, 'originalUrls':[]}
+        with patch('backend.features.warehouse_receipts.admission.resolve_receipt',
+                   return_value={'status':'no_match'}) as resolve:
+            result = require_standalone_receipt(Mock(), data, {'role':'директор'}, {}, {})
+        resolve.assert_called_once()
+        self.assertEqual(result['originalUrls'], [])
+        self.retain.assert_not_called()
+
+    def test_inventory_act_other_original_states_require_retention(self):
+        for manual, urls in ((False, []), (True, None), (True, {}),
+                             (True, ['/tenant-files/1/content'])):
+            self.retain.reset_mock()
+            data = {**self.data, 'receiptDocument': {'documentType':'inventory_act'},
+                    'inventoryOnly':True, 'manualQuantityConfirmed':manual, 'originalUrls':urls}
+            with self.subTest(manual=manual, urls=urls), patch(
+                    'backend.features.warehouse_receipts.admission.resolve_receipt',
+                    return_value={'status':'no_match'}):
+                require_standalone_receipt(Mock(), data, {}, {}, {})
+            self.retain.assert_called_once_with(unittest.mock.ANY, urls, 2, target_project='School')
+
+    def test_manual_inventory_act_does_not_skip_resolver_rejection(self):
+        data = {**self.data, 'receiptDocument': {'documentType':'inventory_act'},
+                'inventoryOnly':True, 'manualQuantityConfirmed':True, 'originalUrls':[]}
+        with patch('backend.features.warehouse_receipts.admission.resolve_receipt',
+                   side_effect=HTTPException(403, 'Роль не позволяет')), self.assertRaises(HTTPException) as error:
+            require_standalone_receipt(Mock(), data, {}, {}, {})
+        self.assertEqual(error.exception.status_code, 403)
+        self.retain.assert_not_called()
