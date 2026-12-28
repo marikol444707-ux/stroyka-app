@@ -27,7 +27,7 @@ MAX_LINES = 300
 
 _SCOPE = """
     SELECT o.id,o.request_id,o.company_id,o.supplier_id,o.status,o.responded_at,
-           o.party_snapshot_json,o.response_due_at,r.status AS request_status,
+           to_jsonb(o)->'party_snapshot_json' AS party_snapshot_json,o.response_due_at,r.status AS request_status,
            r.items_json,r.material_name,r.quantity,r.unit,r.work_package,
            r.project,c.name AS buyer_name,s.name AS supplier_name,
            c.active AS company_active, l.status AS link_status,
@@ -47,8 +47,8 @@ _SCOPE = """
      WHERE rr.id=%s AND rr.request_id=%s AND rr.company_id=%s
        AND rr.supplier_id=rr.target_supplier_id AND ({eligible})
        AND COALESCE(s.status,'Активный') IN ('Активный','')
-       AND COALESCE(l.profile->>'portalInviteRequired','false')='false'
-       AND COALESCE(l.profile->>'mergedIntoSupplierId','')=''
+       AND COALESCE(to_jsonb(l)->'profile'->>'portalInviteRequired','false')='false'
+       AND COALESCE(to_jsonb(l)->'profile'->>'mergedIntoSupplierId','')=''
        AND r.prorab_confirmed_at IS NOT NULL AND r.director_approved_at IS NOT NULL
 """
 
@@ -76,7 +76,7 @@ class LinkAccess(BaseModel):
 class QuoteResponse(LinkAccess):
     prices: list[StrictStr] = Field(min_length=1, max_length=MAX_LINES)
     deliveryDays: StrictInt = Field(ge=0, le=3650)
-    paymentTerms: StrictStr = Field(min_length=1, max_length=200)
+    paymentTerms: StrictStr = Field(min_length=1, max_length=100)
     supplierMessage: StrictStr = Field(default="", max_length=2000)
     vatIncluded: StrictBool
 
@@ -128,8 +128,7 @@ def _active(offer, now):
     if (not offer or offer["company_active"] is False or offer["link_status"] != "Активный"
             or offer["request_status"] not in ("Утверждена", "КП запрошены")
             or offer["status"] != "Ожидает ответа"
-            or not offer["generation"] or not offer["recipient_email"].strip()
-            or (offer["supplier_user_id"] is None and not guest_email(offer["recipient_email"]))):
+            or not offer["generation"] or not guest_email(offer["recipient_email"])):
         return False
     due = offer["response_due_at"]
     return not due or _utc(due) > now
@@ -261,7 +260,11 @@ def register_email_quote_routes(app, get_db):
                     if invoice["company_id"] != offer["company_id"]:
                         raise HTTPException(409, "Счета заявки требуют сверки")
                     require_unmanaged_document(cursor, "invoice", invoice["id"])
-                actor = {"name": offer["supplier_name"], "role": "поставщик по ссылке"}
+                actor = {
+                    "source": "verified_email", "id": offer["supplier_user_id"],
+                    "name": offer["supplier_name"], "email": offer["recipient_email"],
+                    "role": "поставщик по ссылке",
+                }
                 # For older full-request offers the server lines still supply canonical quantities.
                 validate_response_items(scope.get("requested") or lines, payload["itemsKp"])
                 save_response(

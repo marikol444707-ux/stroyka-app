@@ -169,10 +169,11 @@ def register_account_registration_module(app, deps):
                 if invite.get('guest_quote_email'):
                     cur.execute("""UPDATE supply_request_recipients
                         SET supplier_user_id=%s,visible_to_supplier=TRUE,allow_guest_quote=FALSE
-                        WHERE guest_invite_id=%s AND company_id=%s AND target_supplier_id=%s
-                          AND allow_guest_quote AND supplier_user_id IS NULL AND visible_to_supplier=FALSE""",
-                        (user['id'], invite['id'], invite['company_id'], supplier_id))
-                    if cur.rowcount != 1:
+                        WHERE company_id=%s AND target_supplier_id=%s AND supplier_id=%s
+                          AND allow_guest_quote AND supplier_user_id IS NULL AND visible_to_supplier=FALSE
+                        RETURNING guest_invite_id""",
+                        (user['id'], invite['company_id'], supplier_id, supplier_id))
+                    if not any(row['guest_invite_id'] == invite['id'] for row in cur.fetchall()):
                         raise HTTPException(409, 'Получатель запроса КП изменился')
             cur.execute("UPDATE invite_codes SET used=TRUE WHERE code=%s", (code,))
             from backend.features.legal_consent.recording import (

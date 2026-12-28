@@ -1,11 +1,14 @@
 """Functional checks for RFQ access limited to an emailed recipient."""
+import json
 from datetime import datetime, timedelta, timezone
 from unittest import TestCase
 from unittest.mock import MagicMock, Mock, patch
 
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
+from ..supplier_access.offer_party_snapshot import validate_offer_party_snapshot
 from ..route_access.inventory import collect_routes, load_inventory
 from ..invite_codes.supplier_relationship import require_guest_quote_invite_email
 from . import email_quote as quote
@@ -122,6 +125,47 @@ class EmailQuoteTests(TestCase):
         self.assertEqual(save.call_args.args[:3], (cursor, 11, 2))
         self.assertEqual(save.call_args.kwargs["recipient_id"], 19)
         conn.commit.assert_called_once()
+
+    def test_first_email_response_persists_a_verified_contact_without_inventing_a_user(self):
+        for user_id in (None, 23):
+            with self.subTest(user_id=user_id):
+                offer = dict(self.offer, supplier_user_id=user_id)
+                conn = MagicMock()
+                cursor = conn.cursor.return_value.__enter__.return_value
+                cursor.fetchone.side_effect = [
+                    {"transaction_isolation": "read committed"},
+                    {"full_name": "Компания заказчика"},
+                    {"name": "Поставщик"},
+                ]
+                cursor.fetchall.return_value = []
+                cursor.rowcount = 1
+                app = FastAPI()
+                quote.register_email_quote_routes(app, lambda: conn)
+                with (TestClient(app) as client,
+                      patch.object(quote, "_find", return_value=offer),
+                      patch.object(quote, "offer_scope", return_value={"requested": self.lines}),
+                      patch.object(quote, "ledger_available", return_value=True)):
+                    url = quote.issue_email_quote_url(cursor, 13, 2, 19, "supplier@example.test")
+                    response = client.post("/supplier-offers/email-quote/respond", json={
+                        "token": url.split("#", 1)[1], "prices": ["12.51"], "deliveryDays": 2,
+                        "paymentTerms": "Р" * 100, "vatIncluded": False,
+                    })
+                self.assertEqual(response.status_code, 200, response.json())
+                frozen = next(call.args[1] for call in cursor.execute.call_args_list
+                              if "SET party_snapshot_json=" in call.args[0])
+                snapshot = validate_offer_party_snapshot(frozen[0], offer_id=11, request_id=13,
+                                                         company_id=2, supplier_id=5)
+                self.assertEqual(snapshot["version"], 2)
+                self.assertEqual(snapshot["supplierContact"]["userId"], user_id)
+                self.assertEqual(snapshot["supplierContact"]["source"], "verified_email")
+                self.assertEqual(snapshot["supplierContact"]["email"], "supplier@example.test")
+                self.assertEqual(json.loads(frozen[0]), snapshot)
+                conn.commit.assert_called_once()
+
+    def test_terms_fit_the_offer_column(self):
+        with self.assertRaises(ValidationError):
+            quote.QuoteResponse(token=self.token(), prices=["12.51"], deliveryDays=1,
+                                paymentTerms="Р" * 101, vatIncluded=False)
 
     def test_registered_route_inventory_matches_email_quote_handlers(self):
         app = FastAPI()

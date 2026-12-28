@@ -100,7 +100,7 @@ export default function EmailQuotePage({ token }) {
             </label>
             <label>Условия оплаты
               <input value={paymentTerms} onChange={e => setPaymentTerms(e.target.value)}
-                maxLength={200} required />
+                maxLength={100} required />
             </label>
             <label className="email-quote-vat">
               <input type="checkbox" checked={vatIncluded} onChange={e => setVatIncluded(e.target.checked)} />

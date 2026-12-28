@@ -3366,17 +3366,30 @@ def register_messenger_module(app, deps):
     @app.post("/max/supplier-email/dispatch")
     def resume_supplier_email(limit: int = Query(default=5,ge=1,le=5),
                               _bot: dict = Depends(require_max_bot_token)):
+        from ..supplier_access.guest_quote_scope import GUEST_CARD
+
         conn = get_db()
         try:
             with conn.cursor() as cur:
                 cur.execute('''SELECT r.request_id,r.company_id,r.id FROM supply_request_recipients r
                     JOIN supply_requests q ON q.id=r.request_id AND q.company_id=r.company_id
-                    JOIN users u ON u.id=r.supplier_user_id AND u.role='поставщик' AND COALESCE(u.active,TRUE)
-                    JOIN suppliers s ON s.id=r.target_supplier_id AND s.user_id=u.id
+                    LEFT JOIN users u ON u.id=r.supplier_user_id AND u.role='поставщик' AND COALESCE(u.active,TRUE)
+                    JOIN suppliers s ON s.id=r.target_supplier_id
                     WHERE EXISTS (SELECT 1 FROM supplier_offers f WHERE f.request_id=r.request_id
                         AND f.company_id=r.company_id AND f.supplier_id IN (r.supplier_id,r.target_supplier_id)
                         AND COALESCE(f.status,'') NOT IN ('Отклонено','Отозвано'))
-                      AND r.email_notification_status='В очереди email' AND r.visible_to_supplier=TRUE
+                      AND r.email_notification_status='В очереди email'
+                      AND ((r.visible_to_supplier=TRUE AND u.id=s.user_id) OR
+                        (r.visible_to_supplier=FALSE AND r.supplier_user_id IS NULL
+                         AND r.target_supplier_id=r.supplier_id AND to_jsonb(r)->>'allow_guest_quote'='true'
+                         AND NULLIF(BTRIM(s.email),'') IS NOT NULL
+                         AND EXISTS (SELECT 1 FROM supplier_offers f WHERE f.request_id=r.request_id
+                               AND f.company_id=r.company_id AND f.supplier_id=s.id AND f.status='Ожидает ответа'
+                               AND (f.response_due_at IS NULL OR f.response_due_at>NOW()))
+                         AND EXISTS (SELECT 1 FROM company_supplier_links l
+                               JOIN companies c ON c.id=l.company_id AND c.platform_account_id=l.platform_account_id
+                               WHERE l.company_id=r.company_id AND l.supplier_id=s.id AND COALESCE(c.active,TRUE)
+                               AND ''' + GUEST_CARD + ''')))
                       AND q.prorab_confirmed_at IS NOT NULL AND q.director_approved_at IS NOT NULL
                       AND q.status IN ('Утверждена','КП запрошены')
                       AND (COALESCE(q.project,'') IN ('','Основной склад') OR

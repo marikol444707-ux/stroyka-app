@@ -5,8 +5,8 @@ from .rfq_email_content import _single_email
 GUEST_CARD = """
     s.user_id IS NULL AND l.status='Активный'
     AND COALESCE(s.status,'Активный') IN ('Активный','')
-    AND COALESCE(l.profile->>'portalInviteRequired','false')='false'
-    AND COALESCE(l.profile->>'mergedIntoSupplierId','')=''
+    AND COALESCE(to_jsonb(l)->'profile'->>'portalInviteRequired','false')='false'
+    AND COALESCE(to_jsonb(l)->'profile'->>'mergedIntoSupplierId','')=''
     AND NOT EXISTS (
         SELECT 1 FROM company_supplier_links other
         WHERE other.supplier_id=s.id AND other.id<>l.id
