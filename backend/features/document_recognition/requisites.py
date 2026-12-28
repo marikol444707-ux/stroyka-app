@@ -268,6 +268,18 @@ _DELIVERY_RECIPIENT_LINE = re.compile(
     + _DELIVERY_QUALIFIER + r")(?=[ \t:–-]|$)",
     re.IGNORECASE | re.MULTILINE,
 )
+_REQUISITES_HEADING = r"(?:(?:банковские|плат[её]жные|расч[её]тные)[ \t]+)?реквизиты"
+_PAYMENT_PARTY_GENITIVE = r"(?:поставщика|продавца|исполнителя|подрядчика|контрагента|получателя[ \t]+платежа)"
+_PAYMENT_REQUISITES_LINE = re.compile(
+    r"^[ \t]*(?:" + _REQUISITES_HEADING + r"[ \t]+" + _PAYMENT_PARTY_GENITIVE
+    + r"|(?:банковские|плат[её]жные|расч[её]тные)[ \t]+реквизиты)[ \t]*(?:[:–-]|$)",
+    re.IGNORECASE | re.MULTILINE,
+)
+_DELIVERY_REQUISITES_LINE = re.compile(
+    r"^[ \t]*(?:банк|" + _REQUISITES_HEADING + r")[ \t]+"
+    r"(?:грузополучателя|получателя[ \t]+" + _DELIVERY_QUALIFIER + r")(?=[ \t:–-]|$)",
+    re.IGNORECASE | re.MULTILINE,
+)
 _RECIPIENT_LINE = re.compile(
     r"^[ \t]*получатель(?![ \t]+" + _DELIVERY_QUALIFIER + r"(?=[ \t:–-]|$))"
     r"(?:[ \t]+платежа)?(?:[ \t]*[:–-][ \t]*|[ \t]+(?=\S)|[ \t]*$)([^\n]*)",
@@ -308,12 +320,12 @@ def without_delivery_recipient(text):
     lines = []
     skipping_delivery = False
     for line in (text or "").splitlines():
-        if _DELIVERY_RECIPIENT_LINE.match(line):
+        if _DELIVERY_RECIPIENT_LINE.match(line) or _DELIVERY_REQUISITES_LINE.match(line):
             skipping_delivery = True
             continue
         if skipping_delivery:
             if not any(pattern.match(line) for pattern in (
-                _SUPPLIER_LINE, _BUYER_LINE, _BANK_NAME_LINE, _RECIPIENT_LINE,
+                _SUPPLIER_LINE, _BUYER_LINE, _BANK_NAME_LINE, _RECIPIENT_LINE, _PAYMENT_REQUISITES_LINE,
             )):
                 continue
             skipping_delivery = False

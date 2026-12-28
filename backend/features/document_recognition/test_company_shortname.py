@@ -161,3 +161,26 @@ class CompanyShortNameTests(unittest.TestCase):
                     self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
                     self.assertEqual(fields['inn'], '1234567890')
                     self.assertEqual(fields['kpp'], '123456789')
+
+    def test_supplier_bank_section_after_delivery_is_preserved(self):
+        for heading in ('Банковские реквизиты поставщика', 'Банковские реквизиты',
+                        'Реквизиты продавца:', 'Платёжные реквизиты исполнителя'):
+            with self.subTest(heading=heading):
+                card = ('Полное наименование: ООО «Продавец»\nИНН: 1234567890\n'
+                        'Грузополучатель: он же\n' + heading +
+                        '\nР/с: 40702810900000000001\nК/с: 30101810400000000225\nБИК: 044525225')
+                for fields in (parse_requisites(card), _heuristic_extract(card)):
+                    self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
+                    self.assertEqual(fields['inn'], '1234567890')
+                    self.assertEqual(fields['bankAccount'], '40702810900000000001')
+                    self.assertEqual(fields['corrAccount'], '30101810400000000225')
+                    self.assertEqual(fields['bik'], '044525225')
+
+    def test_explicit_delivery_bank_requisites_are_not_supplier_bank(self):
+        card = ('Полное наименование: ООО «Продавец»\nИНН: 1234567890\n'
+                'Грузополучатель: ООО «Склад»\nБанк грузополучателя: АО «Банк»\n'
+                'Банковские реквизиты получателя груза\nР/с: 40702810900000000001\nБИК: 044525225')
+        for fields in (parse_requisites(card), _heuristic_extract(card)):
+            self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
+            self.assertEqual(fields['bankAccount'], '')
+            self.assertEqual(fields['bik'], '')
