@@ -7,7 +7,7 @@ import { invoiceImageAccept, normalizeInvoiceImageFiles } from '../../utils/invo
 import { createWarehouseInvoiceItemForm } from '../../features/warehouse/warehouseInitialForms';
 import { invoiceSupplierOptions } from '../../utils/supplierUtils';
 import { identifiedInvoiceLines, isInvoiceLineIndex } from '../../utils/warehouseInvoiceSource';
-import { canPrintReceiptOrder, buildReceiptOrder } from '../../utils/print/receiptOrder';
+import ReceiptOrderAction from './ReceiptOrderAction';
 import { formatRub } from '../../utils/formatMoney';
 import FormErrorNotice from '../common/FormErrorNotice';
 import { receiptRecoveryTarget } from '../../utils/receiptRecovery';
@@ -569,12 +569,8 @@ export function WarehouseInvoiceCard({
                 В выдачу
               </button>
             )}
-            {showPreview && !invoiceRows.reconstructed && canPrintReceiptOrder(inv, companyContext) && (
-              <button type="button" aria-label="Приходный ордер М-4" title="Печать приходного ордера М-4"
-                onClick={() => showPreview(buildReceiptOrder(inv, companyContext), 'Приходный ордер М-4')} style={btnB}>
-                Приходный ордер М-4
-              </button>
-            )}
+            <ReceiptOrderAction invoice={inv} companyContext={companyContext} reconstructed={invoiceRows.reconstructed}
+              showPreview={showPreview} buttonStyle={btnB} mutedColor={C.textMuted} />
             <button aria-label="Печать" onClick={() => showPreview(buildInvoiceContent(inv),'Накладная № '+inv.number)} style={btnB} title="Печать"><Eye size={13}/></button>
             <button aria-label="QR-код накладной — отсканировав, можно быстро открыть на телефоне на стройке" onClick={() => setShowQRModal({title:'QR накладной №'+inv.number,data:window.location.origin+'/?invoice='+inv.id})} style={btnG} title="QR-код накладной — отсканировав, можно быстро открыть на телефоне на стройке"><QrCode size={13}/></button>
           </div>

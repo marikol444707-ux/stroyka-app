@@ -15,25 +15,50 @@ const quantity = value => {
 };
 
 // A physical-only projection or a package-filtered list is not a full receipt.
-export function canPrintReceiptOrder(inv, context) {
+// A hidden action for the wrong scope is different from a visible, blocked
+// action on an authorized finance user's own invoice.
+export function receiptOrderAvailability(inv, context, {reconstructed = false} = {}) {
   const company = context?.selectedCompany;
   const id = context?.selectedCompanyId;
-  if (context?.mode !== 'company' || !positiveId(id) || !positiveId(inv?.id)
-    || String(id) !== String(inv.companyId) || (company?.id != null && String(company.id) !== String(id))
-    || !isFinanceUser(company)
-    || !['Принята','К оплате','Частично оплачена','Оплачена'].includes(inv.status) || inv.receiptAccepted === false || inv.accountingRequired === false
-    || inv.documentParties?.reviewRequired || !Array.isArray(inv.items) || !inv.items.length
-    || identifiedInvoiceLines(inv.items).length !== inv.items.length) return false;
-
-  return inv.items.every((row, i) => row.invoiceLineIndex === i
-    && (row.companyId == null || String(row.companyId) === String(id))
-    && (row.invoiceId == null || String(row.invoiceId) === String(inv.id))
-    && String(row.name || row.materialName || '').trim() && String(row.unit || '').trim()
-    && quantity(row.quantity) != null && row.conversionStatus !== 'needs_review'
+  const ownerMatches = values => values.filter(value => value != null)
+    .every(value => positiveId(value) && String(value) === String(id));
+  const membershipIds = [company?.companyId, company?.company_id, company?.id];
+  const invoiceIds = [inv?.companyId, inv?.company_id];
+  if (context?.mode !== 'company' || context.loading || context.error
+    || !positiveId(id) || !positiveId(inv?.id)
+    || !membershipIds.some(value => value != null) || !ownerMatches(membershipIds)
+    || !invoiceIds.some(value => value != null) || !ownerMatches(invoiceIds)
+    || company?.active === false || company?.companyActive === false || !isFinanceUser(company)) {
+    return {visible:false, reason:''};
+  }
+  const blocked = reason => ({visible:true, reason});
+  if (!['Принята','К оплате','Частично оплачена','Оплачена'].includes(inv.status)
+    || inv.receiptAccepted === false) return blocked('Нет подтверждённого прихода на склад.');
+  if (inv.accountingRequired === false || inv.accounting_required === false)
+    return blocked('Нет бухгалтерского основания для этого прихода.');
+  if (inv.documentParties?.reviewRequired) return blocked('Требуется сверка сторон исходного документа.');
+  if (reconstructed || !Array.isArray(inv.items) || !inv.items.length)
+    return blocked('Нет сохранённых строк исходной накладной.');
+  if (identifiedInvoiceLines(inv.items).length !== inv.items.length
+    || !inv.items.every((row, i) => row.invoiceLineIndex === i
+      && ownerMatches([row.companyId, row.company_id])
+      && [row.invoiceId, row.invoice_id].every(value => value == null || String(value) === String(inv.id))))
+    return blocked('Исходные строки неполные или не совпадают с накладной.');
+  if (!inv.items.every(row => String(row.name || row.materialName || '').trim()
+    && String(row.unit || '').trim() && quantity(row.quantity) != null
+    && row.conversionStatus !== 'needs_review'
     && (row.documentQuantity == null || quantity(row.documentQuantity) != null)
     && (row.conversionStatus !== 'confirmed' || (row.documentUnit && quantity(row.documentQuantity) > 0
-      && quantity(row.packageContentQuantity) > 0)))
-    && inv.items.some(row => quantity(row.quantity) > 0);
+      && quantity(row.packageContentQuantity) > 0))))
+    return blocked('Требуется сверка материала, количества или упаковок.');
+  if (!inv.items.some(row => quantity(row.quantity) > 0))
+    return blocked('Нет принятого количества.');
+  return {visible:true, reason:''};
+}
+
+export function canPrintReceiptOrder(inv, context) {
+  const {visible, reason} = receiptOrderAvailability(inv, context);
+  return visible && !reason;
 }
 
 const headers = ['Материал, марка, размер','Ном. №','Код ОКЕИ','Ед. изм.','По док-ту','Принято',
