@@ -359,6 +359,30 @@ def _identifiers_before_recipient(prefix):
     return result
 
 
+def _identifiers_before_supplier(prefix):
+    """Use a pre-heading generic field only in an unambiguous header."""
+    seller_owners = {"поставщика", "продавца", "исполнителя", "подрядчика", "контрагента"}
+    matches = list(_PARTY_IDENTIFIER.finditer(prefix))
+    competing = any(pattern.match(line) for line in prefix.splitlines() for pattern in (
+        _BANK_NAME_LINE, _BUYER_LINE, _RECIPIENT_LINE, _DELIVERY_RECIPIENT_LINE,
+    )) or any(owner and owner.casefold() not in seller_owners
+              for _, owner, _ in (match.groups() for match in matches))
+    explicit, generic = {}, {}
+    for match in matches:
+        key, owner, value = match.groups()
+        key = key.upper()
+        if owner and owner.casefold() in seller_owners:
+            explicit.setdefault(key, set()).add(value)
+        elif not owner and not competing:
+            generic.setdefault(key, set()).add(value)
+    result = []
+    for key in ("ИНН", "КПП", "ОГРН", "ОГРНИП"):
+        values = explicit.get(key, generic.get(key, set()))
+        if len(values) == 1:
+            result.append(f"{key}: {next(iter(values))}")
+    return result
+
+
 def _restore_identity_columns(text):
     """Align a complete OCR label/value column before removing its bank cells.
 
@@ -465,6 +489,8 @@ def counterparty_name_source(text):
         supplier_tail = raw[supplier.end():]
         separator = "\n" if supplier_tail.startswith("\n") else " "
         supplier_source = raw[supplier.start():supplier.end()] + separator + _before_other_party(supplier_tail)
+        earlier_ids = _identifiers_before_supplier(raw[:supplier.start()])
+        supplier_source += "\n" + "\n".join(earlier_ids)
         # Only supplement missing seller identity from a positively matched
         # payment recipient. The explicit seller block has priority.
         seller_key = _identity_name_key(supplier_source)

@@ -289,3 +289,29 @@ class CompanyShortNameTests(unittest.TestCase):
         for fields in (parse_requisites(card), _heuristic_extract(card)):
             self.assertEqual(fields['counterpartyName'], 'Общество с ограниченной ответственностью «Я»')
             self.assertEqual(fields['counterpartyShortName'], 'ООО «Я»')
+
+    def test_seller_identifiers_before_heading(self):
+        for heading in ('Продавец: ', 'Поставщик ', 'Исполнитель:\n'):
+            card = ('ИНН: 1234567890\nКПП: 123456789\nОГРН: 1234567890123\n'
+                    + heading + 'ООО «Продавец»')
+            for fields in (parse_requisites(card), _heuristic_extract(card)):
+                self.assertEqual(fields['inn'], '1234567890')
+                self.assertEqual(fields['kpp'], '123456789')
+                self.assertEqual(fields['ogrn'], '1234567890123')
+
+    def test_seller_heading_does_not_restore_competing_prefix(self):
+        for prefix in ('Банк: АО «Банк»', 'Покупатель: ООО «Другой»',
+                       'Получатель: ООО «Другой»', 'ИНН покупателя: 5555555555'):
+            card = (prefix + '\nИНН: 5555555555\nКПП: 555555555\n'
+                    'ОГРН продавца: 1234567890123\nПродавец: ООО «Продавец»')
+            for fields in (parse_requisites(card), _heuristic_extract(card)):
+                self.assertEqual(fields['inn'], '')
+                self.assertEqual(fields['kpp'], '')
+                self.assertEqual(fields['ogrn'], '1234567890123')
+
+    def test_seller_heading_prioritizes_own_ids_and_rejects_ambiguous_prefix(self):
+        card = ('ИНН: 1111111111\nИНН: 2222222222\nКПП: 111111111\n'
+                'Поставщик: ООО «Продавец»\nКПП: 123456789')
+        for fields in (parse_requisites(card), _heuristic_extract(card)):
+            self.assertEqual(fields['inn'], '')
+            self.assertEqual(fields['kpp'], '123456789')

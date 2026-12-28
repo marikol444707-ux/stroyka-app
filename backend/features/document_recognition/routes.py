@@ -235,7 +235,12 @@ def _heuristic_extract(text):
             if payment:
                 party += "\n" + header[payment.start():]
     requisites = parse_requisites(party)
-    identity_source = counterparty_name_source(party)
+    identity_source = counterparty_name_source(party_source)
+    if supplier:
+        # The full source retains unambiguous seller IDs before the heading.
+        identity_requisites = parse_requisites(party_source)
+        for key in ("counterpartyName", "counterpartyShortName", "inn", "kpp", "ogrn"):
+            requisites[key] = identity_requisites[key]
     fields["counterpartyName"] = requisites.get("counterpartyName") or _extract_counterparty(identity_source)
     # An explicit abbreviation belongs to the same parsed party; never borrow
     # a short name from the other party when the header chose a different name.
