@@ -1,4 +1,4 @@
-"""Existing stock-only main-warehouse receipt requires an owned inventory act.
+"""Stock-only main-warehouse receipt requires a reviewed or confirmed manual act.
 
 Real authenticated public API and PostgreSQL; no supplier identity is fabricated
 for internal stock. The act is a reviewed original, not a payment document.
@@ -91,6 +91,32 @@ class InventoryAdmissionPostgresTests(unittest.TestCase):
     def test_no_original_is_not_an_inventory_exception(self):
         payload=self.act_payload();payload['originalUrls']=[]
         self.reject(payload)
+
+    def test_confirmed_manual_act_adds_stock_once_without_supplier_or_debt(self):
+        payload = self.act_payload()
+        payload.update(originalUrls=[], manualQuantityConfirmed=True)
+        before = self.state()
+        result = self.api('director', 'POST', '/warehouse-invoices', payload)
+        self.assertTrue(result['inventoryOnly'])
+        self.assertFalse(result['accountingRequired'])
+        self.assertEqual(self.sql('SELECT company_id,quantity FROM warehouse_main WHERE name=%s',
+                                  (payload['items'][0]['name'],)), [(2,2)])
+        after = self.state()
+        for table in ('suppliers','supplier_invoices','project_payments','supplier_payment_operations','supply_deliveries','materials'):
+            self.assertEqual(after[table], before[table], table)
+        self.reject(payload, expected=409)
+
+    def test_manual_act_permission_and_original_checks_still_apply(self):
+        payload = self.act_payload()
+        foreign = upload_receipt_document(self, 'stranger', 3, '', payload['receiptDocument'])
+        self.reject({**payload, 'manualQuantityConfirmed':True, 'originalUrls':[foreign]}, expected=403)
+        manual = {**payload, 'originalUrls':[], 'manualQuantityConfirmed':True}
+        self.reject(manual, actor='foreman', expected=403)
+        self.reject({**manual, 'physicalReceiptConfirmed':False})
+        self.reject({**manual, 'newDocumentConfirmed':False})
+        self.reject({**manual, 'sourceSupplierInvoiceId':self.invoice})
+        self.reject({**manual, 'project':self.fixture['project'],
+                     'location':self.fixture['project'], 'warehouseTarget':'object'})
 
     def test_physical_confirmation_is_required_for_inventory_act(self):
         payload=self.act_payload();payload['physicalReceiptConfirmed']=False

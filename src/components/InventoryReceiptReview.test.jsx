@@ -87,3 +87,18 @@ test.each(['number','date'])('edited inventory act cannot save with empty actual
   fireEvent.click(screen.getByRole('button',{name:'Сохранить'}));
   await waitFor(()=>expect(save).not.toHaveBeenCalled());
 });
+
+test('explicit manual stock act without file is passed as confirmed manual inventory, not OCR', async () => {
+  const next=jest.fn();
+  render(<UnifiedReceiptReview API="/api" scan={{...scan, originalUrls:[], manualEntry:true,
+    parsed:{...parsed,documentType:'inventory_act'}}} onNewDocument={next}/>);
+  expect(await screen.findByText(/Для ручного прихода без поставщика/)).toHaveTextContent('файл не обязателен');
+  fireEvent.click(screen.getByText('Подтвердить приёмку'));
+  expect(next).toHaveBeenCalledWith(expect.objectContaining({
+    inventoryOnly:true, selectedAction:'receive_stock_without_supplier', accountingRequired:false,
+    syncSupplierInvoice:false, originalUrls:[], manualQuantityConfirmed:true,
+    physicalReceiptConfirmed:true,newDocumentConfirmed:true,
+    receiptDocument:expect.objectContaining({documentType:'inventory_act'}),
+  }));
+  expect(fetch).not.toHaveBeenCalled();
+});
