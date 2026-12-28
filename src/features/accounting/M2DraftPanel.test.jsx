@@ -7,7 +7,7 @@ const projects=[project,{companyId:3,id:8,name:'Школа'}];
 const supplier={id:10,companyId:2,name:'Поставка'};
 const staff=[{id:20,companyId:2,name:'Сотрудник'},{id:21,companyId:3,name:'Чужой сотрудник'}];
 const invoice={id:5,companyId:2,projectId:7,supplierId:10,number:'Свой',
-  items:[{name:'Кирпич',unit:'шт',quantity:6,documentQuantity:8,price:999}]};
+  items:[{name:'Кирпич',unit:'шт',quantity:6,documentQuantity:8,documentUnit:'упак',price:999}]};
 const invoices=[invoice,{...invoice,id:6,companyId:3,number:'Чужой'},
   {...invoice,id:7,projectId:8,number:'Другой объект'},
   {...invoice,id:8,supplierId:11,number:'Другой поставщик'},
@@ -35,7 +35,7 @@ test('source and recipient are explicitly scoped, rows are editable and only qua
   expect(screen.getAllByRole('option',{name:/Накладная склада/}).map(x=>x.textContent)).toEqual(['Накладная склада № Свой · без даты']);
   change('Источник материалов М-2','Накладная склада:5');
   expect(screen.getByLabelText('Наименование 1')).toHaveValue('Кирпич');
-  expect(screen.getByLabelText('Количество 1')).toHaveValue('8');
+  expect(screen.getByLabelText('Количество 1')).toHaveValue('6');
   change('Количество 1','3,5');
   fireEvent.click(button);
   expect(preview).toHaveBeenCalledWith(supplier,[{name:'Кирпич',unit:'шт',quantity:'3.5',qtyText:''}],
@@ -77,4 +77,20 @@ test('supplier change clears copied lines and a disappearing source blocks previ
   change('Поставщик М-2','11');
   expect(screen.getByLabelText('Наименование 1')).toHaveValue('');
   expect(preview).not.toHaveBeenCalled();
+});
+
+
+test('supplier invoice copies actual receipt rows, preserving normalized quantity and unit',()=>{
+  const preview=jest.fn();
+  const supplierInvoices=[{id:30,companyId:2,supplierId:10,projectName:'Школа',invoiceNumber:'С-30',
+    warehouseInvoiceItems:[{name:'Цемент',quantity:500,unit:'кг',documentQuantity:20,documentUnit:'меш'}]},
+    {id:31,companyId:3,supplierId:10,projectName:'Школа',invoiceNumber:'Чужой',warehouseInvoiceItems:[{name:'Чужой'}]}];
+  render(<M2DraftPanel {...props} supplierInvoices={supplierInvoices} onPreview={preview}/>);
+  selectParties();
+  expect(screen.getAllByRole('option',{name:/Счёт поставщика/}).map(x=>x.textContent)).toEqual(['Счёт поставщика № С-30 · без даты']);
+  change('Источник материалов М-2','Счёт поставщика:30');
+  expect(screen.getByLabelText('Количество 1')).toHaveValue('500');
+  expect(screen.getByLabelText('Ед. изм. 1')).toHaveValue('кг');
+  fireEvent.click(screen.getByRole('button',{name:'Предпросмотр М-2'}));
+  expect(preview.mock.calls[0][1]).toEqual([{name:'Цемент',unit:'кг',quantity:'500',qtyText:''}]);
 });

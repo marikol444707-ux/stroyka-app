@@ -15,6 +15,8 @@ function activeParties(rows, owner) {
     !['Уволен','Отключён'].includes(row.status));
 }
 
+const sourceRows = (kind, doc) => kind === 'Счёт поставщика' ? doc.warehouseInvoiceItems : doc.items;
+
 function sourceDocuments(project, projects, supplierId, invoiceGroups) {
   const owner = company(project);
   if (!owner || !positiveId(supplierId)) return [];
@@ -24,18 +26,18 @@ function sourceDocuments(project, projects, supplierId, invoiceGroups) {
       doc.accountingRequired !== false && !['Аннулирован','Аннулирована','Отменён','Отменена'].includes(doc.status) &&
       doc.location !== 'Основной склад' &&
       journalRowMatchesProject({...doc, project:doc.projectName ?? doc.project_name ?? doc.project ?? doc.location}, project, projects) &&
-      Array.isArray(doc.items) && doc.items.length > 0)
+      Array.isArray(sourceRows(kind, doc)) && sourceRows(kind, doc).length > 0)
     .map(doc => ({
       id:kind + ':' + doc.id,
       label:kind + ' № ' + (doc.invoiceNumber || doc.number || doc.id) + ' · ' + (doc.invoiceDate || doc.date || 'без даты'),
-      items:doc.items,
+      items:sourceRows(kind, doc),
     })));
 }
 
 function copyRows(items) {
   return items.map(item => ({
     name:text(item?.name ?? item?.materialName), unit:text(item?.unit),
-    quantity:text(item?.documentQuantity ?? item?.quantity), qtyText:'',
+    quantity:text(item?.quantity), qtyText:'',
   }));
 }
 
