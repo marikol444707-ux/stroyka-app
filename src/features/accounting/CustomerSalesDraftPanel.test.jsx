@@ -8,7 +8,7 @@ const profile={companyId:2,fullName:'Учебная компания',inn:'12345
 const response=data=>({ok:true,json:async()=>data});
 const props={project,companyId:2,card:{},button:{},showPreview:jest.fn()};
 const change=(label,value)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
-const open=()=>fireEvent.click(screen.getByRole('button',{name:'Счёт / акт заказчику'}));
+const open=()=>fireEvent.click(screen.getByRole('button',{name:'Счёт / акт / накладная заказчику'}));
 beforeEach(()=>{props.showPreview.mockClear();global.fetch=jest.fn().mockResolvedValue(response(profile));});
 afterEach(()=>jest.restoreAllMocks());
 
@@ -52,7 +52,7 @@ test('mismatched profile is rejected and does not expose another company',async(
 });
 test('project with a different company cannot open the draft',()=>{
   render(<CustomerSalesDraftPanel {...props} companyId={4}/>);
-  expect(screen.queryByRole('button',{name:'Счёт / акт заказчику'})).not.toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Счёт / акт / накладная заказчику'})).not.toBeInTheDocument();
   expect(fetch).not.toHaveBeenCalled();
 });
 test('closing a pending draft abandons profile response',async()=>{
@@ -65,4 +65,38 @@ test('closing a pending draft abandons profile response',async()=>{
   expect(signal.aborted).toBe(true);
   await act(async()=>finish(response(profile)));
   expect(screen.queryByText(/Учебная компания/)).not.toBeInTheDocument();
+});
+
+test('TORG-12 has explicit parties, net price, no write, and resets prices when switching VAT price basis',async()=>{
+  render(<CustomerSalesDraftPanel {...props}/>);
+  open();
+  await screen.findByText(/Учебная компания/);
+  change('Номер документа','1');
+  change('ИНН заказчика','1234567890');
+  change('Адрес заказчика','Учебный адрес');
+  change('Наименование 1','Товар');
+  change('Ед. изм. 1','шт');
+  change('Количество 1','2');
+  change('Цена за единицу с НДС, ₽ 1','122');
+  change('Ставка НДС 1','22');
+  change('Вид расчётного документа','torg12');
+  expect(screen.getByLabelText('Цена за единицу без НДС, ₽ 1')).toHaveValue('');
+  change('Цена за единицу без НДС, ₽ 1','100');
+  const preview=screen.getByRole('button',{name:'Предпросмотр документа заказчику'});
+  expect(preview).toBeDisabled();
+  change('Грузоотправитель','seller');
+  change('Грузополучатель','other');
+  change('Грузополучатель: наименование','Учебный склад');
+  change('Плательщик','buyer');
+  expect(preview).toBeDisabled();
+  change('Грузополучатель: адрес и реквизиты','Адрес склада');
+  change('Код ОКЕИ 1','796');
+  expect(preview).toBeEnabled();
+  fireEvent.click(preview);
+  expect(props.showPreview).toHaveBeenLastCalledWith(expect.stringContaining('244,00'),'Товарная накладная ТОРГ-12 · черновик');
+  expect(props.showPreview.mock.calls.at(-1)[0]).toContain('Учебный склад');
+  expect(fetch).toHaveBeenCalledTimes(1);
+  change('Вид расчётного документа','invoice');
+  expect(screen.getByLabelText('Цена за единицу с НДС, ₽ 1')).toHaveValue('');
+  expect(preview).toBeDisabled();
 });
