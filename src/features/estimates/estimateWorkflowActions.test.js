@@ -33,7 +33,7 @@ describe('estimate workflow detail loading', () => {
       sections: [],
     });
 
-    expect(fetchFn).toHaveBeenCalledWith('https://example.test/estimates?ids=7', undefined);
+    expect(fetchFn).toHaveBeenCalledWith('https://example.test/estimates?summary=false&ids=7', undefined);
     expect(result.sectionsLoaded).toBe(true);
     expect(result.sections[0].items[0]).toMatchObject({
       name: 'Цемент',
@@ -41,6 +41,20 @@ describe('estimate workflow detail loading', () => {
       quantity: 100,
     });
     expect(setEstimatesList).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not mark a summary response as loaded or overwrite the existing list', async () => {
+    const setEstimatesList = jest.fn();
+    const fetchFn = jest.fn().mockResolvedValue({
+      ok: true, json: async () => [{id: 7, sectionsLoaded: false, sections: [], summaryTotal: 100}],
+    });
+    const actions = createEstimateWorkflowActions({
+      API: 'https://example.test', setEstimatesList, setSelectedEstimate: jest.fn(),
+      setEstimateReconciliations: jest.fn(), fetchFn,
+    });
+    await expect(actions.loadEstimateDetail({id: 7, sectionsLoaded: false, sections: []}))
+      .rejects.toThrow('Сервер не вернул полные разделы');
+    expect(setEstimatesList).not.toHaveBeenCalled();
   });
 
   it('does not request details that are already loaded', async () => {
@@ -83,7 +97,7 @@ describe('estimate workflow detail loading', () => {
       { id: 8, sectionsLoaded: false, sections: [] },
     ]);
 
-    expect(fetchFn).toHaveBeenCalledWith('https://example.test/estimates?ids=7%2C8', undefined);
+    expect(fetchFn).toHaveBeenCalledWith('https://example.test/estimates?summary=false&ids=7%2C8', undefined);
     expect(loaded.map(estimate => estimate.sectionsLoaded)).toEqual([true, true]);
     expect(setEstimatesList).toHaveBeenCalledTimes(1);
   });
@@ -125,7 +139,7 @@ describe('estimate workflow detail loading', () => {
       { id: 8, sectionsLoaded: false, sections: [], summaryTotal: 1200 },
     )).resolves.toBe(true);
 
-    expect(fetchFn).toHaveBeenCalledWith('https://example.test/estimates?ids=7%2C8', undefined);
+    expect(fetchFn).toHaveBeenCalledWith('https://example.test/estimates?summary=false&ids=7%2C8', undefined);
     expect(buildEstimateDiffDocContent).toHaveBeenCalledWith(expect.objectContaining({
       diff: expect.objectContaining({
         impact: 200,
@@ -165,7 +179,7 @@ describe('estimate workflow detail loading', () => {
       { base: { id: 9, sectionsLoaded: false }, next: { id: 10, sectionsLoaded: false } },
     ])).resolves.toBe(true);
 
-    expect(fetchFn).toHaveBeenCalledWith('https://example.test/estimates?ids=7%2C8%2C9%2C10', undefined);
+    expect(fetchFn).toHaveBeenCalledWith('https://example.test/estimates?summary=false&ids=7%2C8%2C9%2C10', undefined);
     expect(buildProjectEstimateDiffSummaryDocContent).toHaveBeenCalledWith(expect.objectContaining({
       projectName: 'Лицей',
       packageCount: 2,
@@ -242,7 +256,7 @@ describe('estimate workflow detail loading', () => {
       sections: [{ name: 'Стены', items: [{ name: 'Штукатурка', quantity: 90 }] }],
     };
     const fetchFn = jest.fn(async (url, options = {}) => {
-      if (url.endsWith('/estimates?ids=7%2C8')) {
+      if (url.endsWith('/estimates?summary=false&ids=7%2C8')) {
         return { ok: true, json: async () => [fullBase, fullNext] };
       }
       if (url.endsWith('/estimates/8/status') && options.method === 'PUT') {
@@ -278,7 +292,7 @@ describe('estimate workflow detail loading', () => {
     await expect(actions.setEstimateStatusRemote(nextSummary, 'Активная')).resolves.toBe(true);
 
     expect(fetchFn.mock.calls.map(([url]) => url)).toEqual([
-      'https://example.test/estimates?ids=7%2C8',
+      'https://example.test/estimates?summary=false&ids=7%2C8',
       'https://example.test/estimates/8/status',
       'https://example.test/estimate-reconciliations',
       'https://example.test/estimate-reconciliations/44',

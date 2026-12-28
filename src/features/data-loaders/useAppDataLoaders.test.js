@@ -311,7 +311,7 @@ test('refreshing the warehouse reloads tools, tool history and inventory', async
 
   const paths = global.fetch.mock.calls.map(([url]) => url);
   expect(paths).toEqual(expect.arrayContaining(['/api/tools', '/api/tool-history', '/api/inventory']));
-  expect(setEstimatesList).toHaveBeenCalledWith([{id: '/api/estimates'}]);
+  expect(setEstimatesList).toHaveBeenCalledWith([{id: '/api/estimates?summary=false'}]);
   expect(setTools).toHaveBeenCalledWith([{id: '/api/tools'}]);
   expect(setToolHistory).toHaveBeenCalledWith([{id: '/api/tool-history'}]);
   expect(setInventory).toHaveBeenCalledWith([{id: '/api/inventory'}]);
@@ -826,7 +826,7 @@ test('project overview loads full estimate lines needed for totals instead of tr
   const full = {id:7,revision:3,sectionsLoaded:true,sections:[{name:'Основная',items:[{id:'work',name:'Монтаж',quantity:100,priceWork:100,doneQuantity:3}]}]};
   const setEstimatesList=jest.fn();
   global.fetch=jest.fn(async url=>({ok:true,headers:snapshotHeaders,json:async()=>
-    url==='/api/estimates'?[full]:url.startsWith('/api/estimates?')?[{id:7,revision:3,sectionsLoaded:false,sections:[]}]:[]}));
+    url==='/api/estimates?summary=false'?[full]:url.startsWith('/api/estimates?')?[{id:7,revision:3,sectionsLoaded:false,sections:[]}]:[]}));
   const {result}=renderHook(()=>useJournalHarness(company(2),{
     user:{id:6,role:'прораб'},activePage:'projects',setEstimatesList,
     roleFlagsForUser:()=>({role:'прораб',isWarehouseRole:true,isInternalRole:true,canSeeProjectDocs:true}),

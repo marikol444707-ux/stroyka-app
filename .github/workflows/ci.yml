@@ -114,6 +114,7 @@ jobs:
           python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
             backend.features.customer_cabinet.test_hidden_acts_postgres.CustomerHiddenActTests \
             backend.features.customer_cabinet.test_advances_postgres.AdvanceTests \
+            backend.features.customer_cabinet.test_progress_authenticated_postgres.CustomerProgressApiTest.test_confirmed_work_matches_customer_estimate_by_public_work_key \
             backend.features.supplier_payments.test_return_postgres.TestGoodsReturns \
             backend.features.supplier_payments.test_claim_fulfilment_postgres.ClaimFulfilmentTests \
             backend.features.material_traceability.test_stock_chain_postgres.StockChainPostgresTests \

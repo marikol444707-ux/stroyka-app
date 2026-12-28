@@ -86,3 +86,91 @@ class ProjectionTests(unittest.TestCase):
             load.return_value = []
             self.assertEqual(signed_line_keys(cur, 2, 10), set())
             cur.execute.assert_not_called()
+
+
+class EstimateSummaryDefaultTests(unittest.TestCase):
+    def make_client(self, actors):
+        import json
+        from unittest.mock import MagicMock
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from .calculations import (_estimate_response_payload_from_row,
+                                   _estimate_sections_total_for_summary)
+        from .routes import register_estimate_read_module
+
+        # Exact response tuples use different companies/roles to ensure the
+        # SQL projection never suppresses a financial membership's totals.
+        sections = json.dumps([{"name":"Works","items":[
+            {"id":"work","name":"Work","quantity":2,"priceWork":137.35,"priceMaterial":10}
+        ]}])
+        rows = [(i, i, "Site", "Estimate", "1", sections, "Заказчик", "Основная",
+                 False, "Активная", None, 1, None, actor["companyId"], 1, actor["id"])
+                for i, actor in enumerate(actors, 1)]
+        conn = MagicMock()
+        cur = conn.cursor.return_value
+        queries = []
+        def select(sql, params):
+            queries.append((sql, params))
+            skip = set(params[0]) if "CASE WHEN e.company_id = ANY(%s)" in sql else set()
+            cur.fetchall.return_value = [row[:5] + (None,) + row[6:]
+                                         if row[13] in skip else row for row in rows]
+        cur.execute.side_effect = select
+        normalize = MagicMock(side_effect=lambda sections: (sections, False))
+        app = FastAPI()
+        register_estimate_read_module(app, {
+            "PACKAGE_LIMIT_ROLES": (),
+            "WORKER_EXECUTION_ROLES": (),
+            "_estimate_response_payload_from_row": _estimate_response_payload_from_row,
+            "_estimate_sections_total_for_summary": _estimate_sections_total_for_summary,
+            "_normalize_estimate_adjustment_rows": normalize,
+            "_resolve_work_company_context": lambda *args, **kwargs: {},
+            "_sanitize_worker_estimate_sections": lambda sections, *args, **kwargs: sections,
+            "_worker_allowed_estimate_items_for_scopes": lambda *args: {},
+            "effective_company_actors": lambda *args: actors,
+            "get_current_user": lambda: {"id": 1},
+            "get_db": lambda: conn,
+        })
+        return TestClient(app), queries, normalize
+
+    def test_default_and_explicit_summary_skip_json_only_for_zero_total_memberships(self):
+        roles = ["директор", "бухгалтер", "прораб", "сметчик"]
+        actors = [{"companyId": n, "role": role, "id": n, "assignedProjects": ["Site"]}
+                  for n, role in enumerate(roles, 1)]
+        client, queries, normalize = self.make_client(actors)
+        default = client.get("/estimates")
+        self.assertEqual(default.status_code, 200)
+        data = default.json()
+        self.assertEqual([x["companyId"] for x in data], [1,2,3,4])
+        self.assertEqual([x["summaryTotal"] for x in data], [294.7,0,0,294.7])
+        self.assertTrue(all(x["sections"] == [] and x["sectionsLoaded"] is False for x in data))
+        self.assertTrue(data[3]["ownEstimate"])
+        sql, params = queries[0]
+        self.assertIn("CASE WHEN e.company_id = ANY(%s) THEN NULL ELSE e.sections_json END", sql)
+        self.assertEqual(params[0], [2,3])
+        self.assertEqual(normalize.call_count, 2)
+        self.assertEqual(client.get("/estimates?summary=true").json(), data)
+        self.assertEqual(client.get("/estimates-summary").json(), data)
+
+        explicit = client.get("/estimates?summary=false").json()
+        self.assertNotIn("CASE WHEN e.company_id", queries[-1][0])
+        self.assertTrue(explicit[0]["sectionsLoaded"])
+        self.assertEqual(explicit[0]["sections"][0]["items"][0]["priceWork"], 137.35)
+        self.assertFalse(explicit[1]["sectionsLoaded"])
+        self.assertTrue(explicit[2]["sectionsLoaded"])
+        self.assertNotIn("priceWork", explicit[2]["sections"][0]["items"][0])
+        self.assertEqual([x["summaryTotal"] for x in explicit], [294.7,0,0,294.7])
+
+    def test_statement_detail_requires_explicit_full_and_uses_existing_signed_scope(self):
+        from unittest.mock import patch
+        client, queries, _ = self.make_client([{"companyId": 2, "role": "бухгалтер", "id": 2}])
+        headers = {"X-Company-Mode": "company", "X-Company-Id": "2"}
+        with patch(__package__ + ".statement_lines.signed_line_keys", return_value={(1, "work")}) as keys:
+            summary = client.get("/estimates?ids=1&statement_project_id=1", headers=headers).json()
+            self.assertFalse(summary[0]["sectionsLoaded"])
+            keys.assert_not_called()
+            explicit = client.get("/estimates?summary=false&ids=1&statement_project_id=1", headers=headers).json()
+            keys.assert_called_once()
+            self.assertTrue(explicit[0]["sectionsLoaded"])
+            self.assertEqual(explicit[0]["sections"][0]["items"][0]["priceWork"],137.35)
+            self.assertEqual(explicit[0]["summaryTotal"],0)
+            self.assertNotIn("CASE WHEN e.company_id",queries[-1][0])

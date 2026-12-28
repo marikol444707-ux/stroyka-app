@@ -89,7 +89,7 @@ export function createDirectorDashboardActions({
     const allEstimateSectionsLoaded = safeEstimateList.every(estimate => estimate?.sectionsLoaded !== false);
     if (safeEstimateList.length && allEstimateSectionsLoaded) return safeEstimateList;
     try {
-      const res = await fetch(API + '/estimates');
+      const res = await fetch(API + '/estimates?summary=false');
       if (!res.ok) return safeEstimateList;
       const data = await res.json();
       const list = Array.isArray(data) ? data : [];

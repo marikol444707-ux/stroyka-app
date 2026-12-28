@@ -11,6 +11,7 @@ import { workMaterialAccountingEnabled } from '../work-material-accounting/mater
 import { timesheetMapFromRows } from '../../utils/appRuntimeUtils';
 
 const ESTIMATES_SUMMARY_PATH = '/estimates?summary=true';
+const ESTIMATES_FULL_PATH = '/estimates?summary=false';
 const PEOPLE_DATA_ROLES = ['директор', 'зам_директора', 'бухгалтер', 'прораб', 'главный_инженер', 'сметчик', 'кладовщик', 'снабженец', 'стройконтроль'];
 const USER_DIRECTORY_ROLES = ['директор', 'зам_директора', 'бухгалтер', 'прораб', 'главный_инженер', 'сметчик'];
 const ACCOUNTING_DATA_ROLES = ['директор', 'зам_директора', 'бухгалтер', 'прораб', 'главный_инженер'];
@@ -472,7 +473,7 @@ export const useAppDataLoaders = (ctx) => {
         const supplyReader = isSupplyRole || canViewSupply;
         const isWorkerRole = ['мастер','субподрядчик','бригадир'].includes(role);
         const canLoadEstimates = canLoadEstimatesForUser();
-        const estimatesLoadPath = isWorkerRole ? '/estimates' : ESTIMATES_SUMMARY_PATH;
+        const estimatesLoadPath = isWorkerRole ? ESTIMATES_FULL_PATH : ESTIMATES_SUMMARY_PATH;
         const shouldLoadPeopleAtBoot = canLoadPeopleDataForRole(role);
         const shouldLoadUsersAtBoot = canLoadUserDirectoryForRole(role) || isLeadershipRole;
         const shouldLoadAccountingAtBoot = canLoadAccountingDataForRole(role) || isFinanceRole;
@@ -559,7 +560,7 @@ export const useAppDataLoaders = (ctx) => {
     const canLoadBrigadeData = canLoadPeopleData || canLoadAccountingData || isWorkerRole;
     const canLoadBrigadePayments = isFinanceRole || isWorkerRole;
     const canLoadEstimates = canLoadEstimatesForUser();
-    const estimatesLoadPath = (isWorkerRole || ['projects', 'site'].includes(page)) ? '/estimates' : ESTIMATES_SUMMARY_PATH;
+    const estimatesLoadPath = (isWorkerRole || ['projects', 'site'].includes(page)) ? ESTIMATES_FULL_PATH : ESTIMATES_SUMMARY_PATH;
     if (page === 'project-list') {
       const rows = role === 'поставщик' ? [] : await getApi('/projects',null);
       if (Array.isArray(rows)) setProjects(rows);
@@ -796,7 +797,7 @@ export const useAppDataLoaders = (ctx) => {
         (isWarehouseRole || isFinanceRole) ? getApi('/inventory') : Promise.resolve([]),
         (isWarehouseRole || isFinanceRole || isSupplyRole) ? getApi('/suppliers') : Promise.resolve([]),
         (isLeadershipRole || isFinanceRole) ? getApi('/clients') : Promise.resolve([]),
-        isWarehouseRole ? getApi('/estimates', null) : Promise.resolve(null),
+        isWarehouseRole ? getApi(ESTIMATES_FULL_PATH, null) : Promise.resolve(null),
       ]);
       if (isWarehouseRole) {
         applyLoadedEstimates(warehouseEstimates);

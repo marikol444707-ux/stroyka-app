@@ -189,7 +189,7 @@ def register_estimate_read_module(app, deps):
 
     @router.get("/estimates")
     def get_estimates(
-        summary: bool = False,
+        summary: bool = True,
         ids: Optional[str] = None,
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
@@ -198,8 +198,10 @@ def register_estimate_read_module(app, deps):
     ):
         try:
             from backend.features.estimate_access.service import estimate_visibility_filter
+            from backend.features.estimates.calculations import LIMITED_ROLES, project_sections
         except ModuleNotFoundError:
             from features.estimate_access.service import estimate_visibility_filter
+            from features.estimates.calculations import LIMITED_ROLES, project_sections
         requested_ids = []
         if ids:
             try:
@@ -231,13 +233,31 @@ def register_estimate_read_module(app, deps):
             ("заказчик",),
             ("прораб",),
         )
-        base_cols = """e.id,e.project_id,e.project_name,e.name,e.version,e.sections_json,
+        actors_by_company = {
+            int(actor.get("companyId") or actor.get("company_id")): actor
+            for actor in company_actors
+            if actor.get("companyId") or actor.get("company_id")
+        }
+        # The existing role projection removes every price/total for limited
+        # roles; the accountant summary is also always zero. For these effective
+        # memberships only, avoid fetching/decompressing the JSON at all.
+        # Full requests (including signed accountant statement rows) and other
+        # roles retain their existing calculation and visibility paths.
+        summary_without_sections = sorted(
+            company_id for company_id, actor in actors_by_company.items()
+            if summary and (actor.get("role") in LIMITED_ROLES or actor.get("role") == "бухгалтер")
+        )
+        sections_column = (
+            "CASE WHEN e.company_id = ANY(%s) THEN NULL ELSE e.sections_json END"
+            if summary_without_sections else "e.sections_json"
+        )
+        base_cols = f"""e.id,e.project_id,e.project_name,e.name,e.version,{sections_column},
                        COALESCE(e.smeta_type,'Заказчик'),COALESCE(e.work_package,'Основная'),COALESCE(e.is_template,FALSE),e.status,e.created_at,
                        (SELECT COUNT(*) FROM estimate_versions ev WHERE ev.estimate_id=e.id) as version_count,
                        (SELECT MAX(ev.created_at) FROM estimate_versions ev WHERE ev.estimate_id=e.id) as latest_version_at,
                        e.company_id,e.revision,e.creator_user_id"""
         where_sql = visibility_sql
-        query_params = list(visibility_params)
+        query_params = ([summary_without_sections] if summary_without_sections else []) + list(visibility_params)
         if requested_ids:
             where_sql = f"({visibility_sql}) AND e.id = ANY(%s)"
             query_params.append(requested_ids)
@@ -246,11 +266,7 @@ def register_estimate_read_module(app, deps):
             query_params,
         )
         rows = cur.fetchall()
-        actors_by_company = {
-            int(actor.get("companyId") or actor.get("company_id")): actor
-            for actor in company_actors
-            if actor.get("companyId") or actor.get("company_id")
-        }
+        summary_without_sections = set(summary_without_sections)
         worker_allowed_items_by_scope = {}
         for company_id, actor in actors_by_company.items():
             if actor.get("role") not in WORKER_EXECUTION_ROLES:
@@ -299,6 +315,11 @@ def register_estimate_read_module(app, deps):
             row_company_id = int(r[13] or 0)
             row_actor = actors_by_company.get(row_company_id, {})
             role = row_actor.get("role") or ""
+            if row_company_id in summary_without_sections:
+                result.append(_estimate_response_payload_from_row(
+                    r, [], sections_loaded=False, total_override=0,
+                ))
+                continue
             try:
                 sections = prepared[r[0]] if r[0] in prepared else (j.loads(r[5]) if r[5] else [])
             except:
@@ -322,10 +343,6 @@ def register_estimate_read_module(app, deps):
                     sections = []
                 else:
                     sections = customer_estimate_sections(sections)
-            try:
-                from backend.features.estimates.calculations import project_sections
-            except ModuleNotFoundError:
-                from features.estimates.calculations import project_sections
             sections = project_sections(role, sections)
             summary_total = _estimate_sections_total_for_summary(sections)
             sections_loaded = not summary
