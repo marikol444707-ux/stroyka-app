@@ -28,6 +28,36 @@ def prepare_email_status(current, email, configured, skip):
     return EMAIL_QUEUED
 
 
+def prepare_guest_email_for_new_offer(cur, request_id, company_id, supplier_id):
+    """Reset only the delivery state for a newly reopened, explicit guest RFQ.
+
+    The caller holds the request and recipient locks in the same transaction
+    that reopens the offer. Keep the old attempts as audit evidence. Do not
+    reopen while the previous SMTP result is ambiguous.
+    """
+    cur.execute("""SELECT email_notification_status FROM supply_request_recipients
+        WHERE request_id=%s AND company_id=%s AND target_supplier_id=%s
+          AND supplier_id=%s AND allow_guest_quote=TRUE
+          AND supplier_user_id IS NULL AND visible_to_supplier=FALSE FOR UPDATE""",
+        (request_id, company_id, supplier_id, supplier_id))
+    row = cur.fetchone()
+    if not row:
+        raise ValueError("Получатель запроса КП изменился")
+    current = (row["email_notification_status"] or "").strip()
+    if current in _RECHECKABLE:
+        return
+    if current not in ("Отправлено", EMAIL_REJECTED):
+        raise ValueError("Результат предыдущей отправки КП не подтверждён. Сначала проверьте отправку")
+    cur.execute("""UPDATE supply_request_recipients
+        SET email_notification_status=%s, email_sent_at=NULL
+        WHERE request_id=%s AND company_id=%s AND target_supplier_id=%s
+          AND supplier_id=%s AND allow_guest_quote=TRUE
+          AND supplier_user_id IS NULL AND visible_to_supplier=FALSE""",
+        (EMAIL_QUEUED, request_id, company_id, supplier_id, supplier_id))
+    if cur.rowcount != 1:
+        raise ValueError("Получатель запроса КП изменился")
+
+
 def dispatch_recipient_email(get_db, request_id, company_id, recipient_id, *,
                              configured, skip_email, context, text, send, quote_url=None, guest_contact=None):
     """Called only after RFQ commit. Never raise into the already saved response."""

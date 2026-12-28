@@ -264,6 +264,12 @@ def _create_supplier_offer_requests(cur, request_id: int, supplier_ids, ai_ids=N
                         if invoice['company_id'] != company_id:
                             raise HTTPException(409, 'Компания счёта КП требует сверки')
                         _require_unmanaged_payment_document(cur, 'invoice', invoice['id'])
+                if target.get("guest_email"):
+                    from ..supplier_access.email_attempts import prepare_guest_email_for_new_offer
+                    try:
+                        prepare_guest_email_for_new_offer(cur, request_id, company_id, supplier_id)
+                    except ValueError as exc:
+                        raise HTTPException(409, str(exc)) from exc
                 cur.execute(
                     "UPDATE supplier_offers SET supplier_id=%s, company_id=%s, status=%s, price_per_unit=NULL, total_price=NULL, delivery_days=NULL, "
                     "notes=NULL, payment_terms=%s, vat_included=TRUE, pdf_url=NULL, valid_until=NULL, "

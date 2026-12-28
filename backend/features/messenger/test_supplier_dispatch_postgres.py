@@ -71,6 +71,11 @@ class SupplierDispatchPostgresTests(unittest.TestCase):
         self.assertEqual(send.call_count,1)
 
     def test_email_recovery_sends_only_currently_authorized_guest_rfq(self):
+        # The shared legacy supply fixture intentionally predates migration 0186.
+        # Apply its actual SQL in this isolated case, not in unrelated fixture suites.
+        from importlib import import_module
+        from psycopg2.extras import RealDictCursor
+        self.sql(import_module("migrations.versions.0186_receipt_quality_docs").SCHEMA_SQL)
         _, rid = self.queued()
         guest_id = self.sql("""INSERT INTO suppliers(name,email,status)
             VALUES('Учебный гость','synthetic-guest@example.com','Активный') RETURNING id""")[0][0]
@@ -93,6 +98,34 @@ class SupplierDispatchPostgresTests(unittest.TestCase):
             smtp.assert_called_once()
             self.assertEqual(smtp.call_args.args[0], 'synthetic-guest@example.com')
             self.assertIn('/app?rfq=1#', smtp.call_args.args[2])
+            first_message = smtp.call_args.args[2]
+            history = self.sql("SELECT id,outcome FROM supplier_email_attempts WHERE recipient_id=%s ORDER BY id", (recipient,))
+            self.assertEqual([row[1] for row in history], ["accepted"])
+            self.sql("UPDATE supplier_offers SET status='Отклонено' WHERE request_id=%s", (rid,))
+            conn = self.main.get_db()
+            conn.autocommit = False
+            try:
+                with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                    target = dict(target_id=guest_id, scope_ids=[guest_id], guest_email="synthetic-guest@example.com")
+                    self.assertEqual(len(self.main._create_supplier_offer_requests(cur, rid, [guest_id], company_id=2,
+                                                                                  targets=[target])), 1)
+                    # Repeating the same request must not open another generation.
+                    self.assertEqual(self.main._create_supplier_offer_requests(cur, rid, [guest_id], company_id=2,
+                                                                               targets=[target]), [])
+                conn.commit()
+            finally:
+                conn.close()
+            self.assertEqual(self.sql("SELECT email_notification_status,email_sent_at FROM supply_request_recipients WHERE id=%s",
+                                      (recipient,)), [("В очереди email", None)])
+            self.assertEqual(self.sql("SELECT id,outcome FROM supplier_email_attempts WHERE recipient_id=%s ORDER BY id",
+                                      (recipient,)), history)
+            endpoint(limit=5, _bot={})
+            endpoint(limit=5, _bot={})
+            self.assertEqual(smtp.call_count, 2)
+            self.assertNotEqual(smtp.call_args.args[2], first_message)
+            attempts = self.sql("SELECT id,outcome FROM supplier_email_attempts WHERE recipient_id=%s ORDER BY id", (recipient,))
+            self.assertEqual(attempts[:1], history)
+            self.assertEqual([row[1] for row in attempts], ["accepted", "accepted"])
         self.assertEqual(self.sql("SELECT email_notification_status FROM supply_request_recipients WHERE id=%s",
                                   (recipient,)), [('Отправлено',)])
 
