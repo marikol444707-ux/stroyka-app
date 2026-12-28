@@ -1,0 +1,110 @@
+"""Functional checks for RFQ access limited to an emailed recipient."""
+from datetime import datetime, timedelta, timezone
+from unittest import TestCase
+from unittest.mock import MagicMock, Mock, patch
+
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
+
+from ..route_access.inventory import collect_routes, load_inventory
+from . import email_quote as quote
+
+
+class EmailQuoteTests(TestCase):
+    def setUp(self):
+        self.cursor = Mock()
+        self.offer = {
+            "id": 11, "request_id": 13, "company_id": 2, "supplier_id": 5,
+            "project": "Учебный объект", "status": "Ожидает ответа", "responded_at": None,
+            "buyer_name": "Компания заказчика", "supplier_name": "Поставщик",
+            "request_status": "КП запрошены", "recipient_id": 19, "supplier_user_id": 23,
+            "generation": "1.25", "recipient_email": "supplier@example.test",
+            "company_active": True, "link_status": "Активный",
+            "response_due_at": datetime.now(timezone.utc) + timedelta(hours=2),
+        }
+        self.lines = [
+            {"materialName": "Цемент", "quantity": 3, "unit": "кг", "workPackage": "Основная"},
+        ]
+
+    def token(self):
+        with patch.object(quote, "_find", return_value=self.offer):
+            url = quote.issue_email_quote_url(self.cursor, 13, 2, 19, "supplier@example.test")
+        self.assertIn("/app?rfq=1#", url)
+        self.assertNotIn("supplier@example.test", url)
+        return url.split("#", 1)[1]
+
+    def test_scoped_link_returns_only_assigned_lines(self):
+        claims = quote._claims(self.token())
+        with (patch.object(quote, "_find", return_value=self.offer) as find,
+              patch.object(quote, "offer_scope", return_value={"requested": self.lines})):
+            issued_offer, scope, lines = quote._open(self.cursor, claims)
+        find.assert_called_once_with(self.cursor, 19, 13, 2, lock=False)
+        self.assertEqual((issued_offer["id"], scope["requested"], lines), (11, self.lines, self.lines))
+
+    def test_changed_recipient_and_used_offer_reject_old_link(self):
+        claims = quote._claims(self.token())
+        for change in ({"company_id": 8}, {"supplier_id": 99}, {"id": 50},
+                       {"recipient_email": "other@example.test"}, {"generation": "2.50"},
+                       {"status": "Получено"}, {"request_status": "Отменена"},
+                       {"link_status": "Архивный"}, {"company_active": False},
+                       {"response_due_at": datetime.now(timezone.utc) - timedelta(seconds=1)}):
+            with self.subTest(change=change), patch.object(quote, "_find", return_value=dict(self.offer, **change)):
+                with self.assertRaises(HTTPException) as error:
+                    quote._open(self.cursor, claims)
+                self.assertEqual(error.exception.status_code, 401)
+
+    def test_unrelated_token_returns_generic_error_without_database(self):
+        get_db = Mock()
+        app = FastAPI()
+        quote.register_email_quote_routes(app, get_db)
+        token = quote._signed_flow_token({"purpose": "2fa_login"})
+        with TestClient(app) as client:
+            response = client.post("/supplier-offers/email-quote/access", json={"token": token})
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json(), {"detail": quote.INVALID_LINK})
+        self.assertNotIn(token, response.text)
+        get_db.assert_not_called()
+
+    def test_price_and_total_use_server_quantity(self):
+        data = quote.QuoteResponse(
+            token=self.token(), prices=["12.51"], deliveryDays=1, paymentTerms="Постоплата", vatIncluded=False,
+        )
+        payload = quote._quote_payload(data, self.lines)
+        self.assertEqual(payload["totalPrice"], 37.53)
+        self.assertEqual(payload["itemsKp"][0]["quantity"], 3)
+        self.assertFalse(payload["vatIncluded"])
+        for prices in (["NaN"], ["0"], ["1.001"], ["0.01", "2"]):
+            with self.subTest(prices=prices), self.assertRaises(HTTPException):
+                quote._quote_payload(data.model_copy(update={"prices": prices}), self.lines)
+
+    def test_submit_writes_only_the_recipient_offer_in_the_guarded_transaction(self):
+        conn = MagicMock()
+        cursor = conn.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = {"transaction_isolation": "read committed"}
+        cursor.fetchall.return_value = [{"id": 31, "company_id": 2}]
+        app = FastAPI()
+        quote.register_email_quote_routes(app, lambda: conn)
+        token = self.token()
+        with (TestClient(app) as client,
+              patch.object(quote, "_find", return_value=self.offer) as find,
+              patch.object(quote, "offer_scope", return_value={"requested": self.lines}),
+              patch.object(quote, "ledger_available", return_value=True),
+              patch.object(quote, "require_unmanaged_document") as ledger,
+              patch.object(quote, "save_response") as save):
+            response = client.post("/supplier-offers/email-quote/respond", json={
+                "token": token, "prices": ["12.51"], "deliveryDays": 2, "paymentTerms": "Постоплата",
+                "vatIncluded": False,
+            })
+        self.assertEqual(response.json(), {"ok": True})
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        find.assert_called_once_with(cursor, 19, 13, 2, lock=True)
+        ledger.assert_called_once_with(cursor, "invoice", 31)
+        self.assertEqual(save.call_args.args[:3], (cursor, 11, 2))
+        self.assertEqual(save.call_args.kwargs["recipient_id"], 19)
+        conn.commit.assert_called_once()
+
+    def test_registered_route_inventory_matches_email_quote_handlers(self):
+        app = FastAPI()
+        quote.register_email_quote_routes(app, Mock())
+        expected = [entry for entry in load_inventory()["routes"] if "/email-quote/" in entry["path"]]
+        self.assertEqual([entry for entry in collect_routes(app) if "/email-quote/" in entry["path"]], expected)

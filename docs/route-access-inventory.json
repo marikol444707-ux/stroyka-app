@@ -8371,6 +8371,20 @@
       "path": "/supplier-offers"
     },
     {
+      "dependencies": [],
+      "methods": [
+        "POST"
+      ],
+      "path": "/supplier-offers/email-quote/access"
+    },
+    {
+      "dependencies": [],
+      "methods": [
+        "POST"
+      ],
+      "path": "/supplier-offers/email-quote/respond"
+    },
+    {
       "dependencies": [
         {
           "callable": "_dep",

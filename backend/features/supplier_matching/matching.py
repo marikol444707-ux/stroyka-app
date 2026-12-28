@@ -1025,7 +1025,7 @@ def _supply_request_notification_context(cur, request_id: int, supplier_id=None)
 def _supply_request_notification_text(request_context: dict, supplier_name: str = "") -> tuple:
     from backend.features.supplier_access.rfq_email_content import build_rfq_email
     context = {**(request_context or {})}
-    context["publicUrl"] = _supply_kp_public_url(int(context.get("id") or 0))
+    context.setdefault("publicUrl", _supply_kp_public_url(int(context.get("id") or 0)))
     return build_rfq_email(context, supplier_name)
 
 
@@ -1036,9 +1036,11 @@ def _send_rfq_email(to_email, subject, text, sender_name='', reply_to=''):
         tls=SMTP_TLS, sender_name=sender_name, reply_to=reply_to)
 
 def _dispatch_supply_recipient_email(request_id, company_id, recipient_id):
+    from ..supplier_offers.email_quote import issue_email_quote_url
+
     dispatch_recipient_email(
         get_db, request_id, company_id, recipient_id,
         configured=_smtp_configured, skip_email=_should_skip_supplier_notification_email,
         context=_supply_request_notification_context, text=_supply_request_notification_text,
-        send=_send_rfq_email,
+        send=_send_rfq_email, quote_url=issue_email_quote_url,
     )

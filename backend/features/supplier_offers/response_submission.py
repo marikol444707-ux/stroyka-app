@@ -62,7 +62,7 @@ def log_response(cur, offer_id, status_from, actor, data, identity):
 
 
 def save_response(cur, offer_id, company_id, offer_access, item_scope, current, data, actor, identity,
-                  *, json_list_or_empty, float_or_zero):
+                  *, json_list_or_empty, float_or_zero, recipient_id=None):
     """Save an authorized response with the request and ledger already locked."""
     require_current_response(data, current)
     current_status = current['status'] or ''
@@ -145,6 +145,14 @@ def save_response(cur, offer_id, company_id, offer_access, item_scope, current, 
          data.get('supplierMessage') or '',
          items_kp_json,
          dt.datetime.now(dt.timezone.utc).replace(tzinfo=None), offer_id))
+    if recipient_id is not None:
+        cur.execute("""UPDATE supply_request_recipients SET status=%s,responded_at=NOW()
+            WHERE id=%s AND request_id=%s AND company_id=%s AND target_supplier_id=%s""",
+            ("КП получено", recipient_id, offer_access["request_id"], company_id, offer_access["supplier_id"]))
+        if cur.rowcount != 1:
+            raise HTTPException(409, "Получатель запроса КП изменился")
+        log_response(cur, offer_id, current_status, actor, data, identity)
+        return
     cur.execute("""
         UPDATE supply_request_recipients
            SET status=%s, responded_at=(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')

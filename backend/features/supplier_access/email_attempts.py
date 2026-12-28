@@ -29,7 +29,7 @@ def prepare_email_status(current, email, configured, skip):
 
 
 def dispatch_recipient_email(get_db, request_id, company_id, recipient_id, *,
-                             configured, skip_email, context, text, send):
+                             configured, skip_email, context, text, send, quote_url=None):
     """Called only after RFQ commit. Never raise into the already saved response."""
     conn = None
     try:
@@ -76,6 +76,10 @@ def dispatch_recipient_email(get_db, request_id, company_id, recipient_id, *,
                 request_context = context(cur, request_id, recipient['target_supplier_id'])
                 if not request_context or request_context.get('companyId') != company_id:
                     return
+                if quote_url:
+                    link = quote_url(cur, request_id, company_id, recipient_id, email)
+                    if link:
+                        request_context = dict(request_context, publicUrl=link)
                 message = text(request_context, recipient['supplier_name'])
                 status = EMAIL_UNCONFIRMED
                 cur.execute('''INSERT INTO supplier_email_attempts(company_id,request_id,recipient_id)

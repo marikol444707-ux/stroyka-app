@@ -85,6 +85,8 @@ def _invoice_event(cur, offer_id, event_type, status_from, status_to, actor, dat
 def register_supplier_offers_module(app, deps):
     bindings_enabled = bool(deps.get("contract_bindings_enabled", False))
     get_db = deps["get_db"]
+    from .email_quote import register_email_quote_routes
+    register_email_quote_routes(app, get_db)
     get_current_user = deps["get_current_user"]
     require_roles = deps["require_roles"]
     SUPPLY_ROLES = deps["SUPPLY_ROLES"]
