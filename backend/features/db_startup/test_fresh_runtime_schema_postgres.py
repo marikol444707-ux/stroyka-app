@@ -1,5 +1,7 @@
 """Fresh-database init_db + Alembic coverage for expenses and budget adjustments."""
 import os
+import json
+from decimal import Decimal
 import unittest
 from importlib import import_module
 
@@ -74,6 +76,71 @@ class FreshRuntimeSchemaPostgresTests(unittest.TestCase):
             ),
             [("numeric", 14, 2)],
         )
+
+    def test_fresh_assignment_keeps_exact_source_and_original_price(self):
+        # The real isolated init_db has not applied the separately guarded E3.2
+        # migration. A brand new catalog must already support its runtime writers.
+        from psycopg2.extras import Json
+        company = self.fixture["companyId"]
+        project_id = self.fixture["projectId"]
+        project = self.fixture["project"]
+        package = self.fixture["workPackage"]
+
+        master_id = self.sql(
+            """INSERT INTO users(name,email,password,role,active,company_id,
+                   project_id,project_name,assigned_projects,assigned_packages,
+                   two_factor_required,two_factor_enabled)
+               VALUES(%s,%s,%s,'мастер',TRUE,%s,%s,%s,%s,%s,FALSE,FALSE)
+               RETURNING id""",
+            ("Fresh assignment master", "fresh-assignment@supply-chain.invalid",
+             self.main.hash_password("Synthetic-local-only!2026"), company,
+             project_id, project, Json([project]), Json([package])),
+        )[0][0]
+        self.sql(
+            """INSERT INTO user_company_roles(user_id,company_id,platform_account_id,
+                   role,assigned_projects,assigned_packages,active,is_default)
+               VALUES(%s,%s,1,'мастер',%s,%s,TRUE,TRUE)""",
+            (master_id, company, Json([project]), Json([package])),
+        )
+        estimate = self.fixture["estimateId"]
+        sections = json.loads(self.sql(
+            "SELECT sections_json FROM estimates WHERE id=%s AND company_id=%s",
+            (estimate, company),
+        )[0][0])
+        sections[0]["items"].append({
+            "name": "Synthetic assignment work", "type": "work", "itemType": "work",
+            "unit": "м2", "quantity": 12, "priceWork": 200,
+            "estimateItemKey": "fresh-work", "workPackage": package,
+        })
+        self.sql("UPDATE estimates SET sections_json=%s WHERE id=%s AND company_id=%s",
+                 (json.dumps(sections, ensure_ascii=False), estimate, company))
+        payload = {
+            "assignee": {"contractorId": master_id, "brigadeName": "Fresh assignment master",
+                         "contractorType": "Мастер",
+                         "contractorRef": {"type": "user", "id": master_id}},
+            "priceMode": "coefficient", "coefficient": 0.6,
+            "items": [{"sectionIndex": 0, "itemIndex": 1, "estimateItemKey": "fresh-work"}],
+        }
+        path = f"/estimates/{estimate}/work-assignment"
+        first = self.api("director", "POST", path, payload)
+        self.assertEqual(first["inserted"], 1)
+        repeated = self.api("director", "POST", path, dict(payload, coefficient=0.8))
+        self.assertEqual((repeated["inserted"], repeated["reused"]), (0, 1))
+        self.assertEqual(first["contractId"], repeated["contractId"])
+        rows = self.sql(
+            """SELECT i.source_type,v.estimate_id,i.source_section_index,i.source_item_index,
+                      i.source_item_key,i.price_brigade,v.sections_sha256,c.company_id,c.project_id
+                 FROM brigade_contract_items i
+                 JOIN estimate_versions v ON v.id=i.source_estimate_version_id
+                 JOIN brigade_contracts c ON c.id=i.contract_id
+                WHERE i.contract_id=%s""",
+            (first["contractId"],),
+        )
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row[:6], ("estimate", estimate, 0, 1, "fresh-work", Decimal("120.00")))
+        self.assertRegex(row[6], r"^[0-9a-f]{64}$")
+        self.assertEqual(row[7:], (company, project_id))
 
     def test_director_and_accountant_can_list_and_create_company_expenses(self):
         self.assertEqual(self.api("director", "GET", "/expenses"), [])

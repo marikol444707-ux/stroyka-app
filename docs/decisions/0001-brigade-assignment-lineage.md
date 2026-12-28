@@ -122,6 +122,18 @@ be removed before E3.4 strict enforcement. If the first additive phase commits
 and the guarded assignment phase fails, the intermediate schema is
 fail-closed and the same command is safe to retry after a new dry-run.
 
+### Fresh test catalogs
+
+A newly created `brigade_contract_items` table includes the five nullable E3.2
+columns in its original CREATE TABLE declaration, including the compatibility
+`legacy` default. The existing `estimate_versions.sections_sha256` startup
+column is unchanged. This makes fresh installations compatible with the
+already-cut-over runtime writers. It does not add columns to an existing
+`brigade_contract_items` table or classify any existing rows at startup.
+For an already-created catalog missing these columns, the guarded E3.2
+migration described above remains the route; do not bypass its audit or
+infer source coordinates. Strict E3.4 remains a separate decision.
+
 ## Third delivery slice
 
 E3.3.1 adds no route or background-task integration. It centralizes

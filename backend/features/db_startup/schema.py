@@ -1466,7 +1466,14 @@ def init_db():
             price_smeta NUMERIC(14,2) DEFAULT 0,
             price_brigade NUMERIC(14,2) DEFAULT 0,
             done_quantity FLOAT DEFAULT 0,
-            status VARCHAR(50) DEFAULT 'Не начато'
+            status VARCHAR(50) DEFAULT 'Не начато',
+            -- E3.2 nullable storage contract for NEW catalogs only (ADR-0001).
+            -- Existing tables still use the separate guarded lineage migration.
+            source_type VARCHAR(20) DEFAULT 'legacy',
+            source_estimate_version_id INT,
+            source_section_index INT,
+            source_item_index INT,
+            source_item_key VARCHAR(255)
         );
         CREATE TABLE IF NOT EXISTS brigade_payments (
             id SERIAL PRIMARY KEY,
