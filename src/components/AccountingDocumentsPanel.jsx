@@ -307,7 +307,7 @@ export default function AccountingDocumentsPanel({
           </p>}
         </details>)}
         {vatCompanyId>0 && Number(vatCompanyId)===Number(selectedProject.companyId??selectedProject.company_id)
-          && scope && <CustomerReconciliationPanel key={vatScope+'/'+scope} companyId={vatCompanyId} project={selectedProject}
+          && scope && <CustomerReconciliationPanel key={'reconciliation/'+vatScope+'/'+scope} companyId={vatCompanyId} project={selectedProject}
             card={card} button={btnB} showPreview={showPreview}/>}
         {journalError?.project === selectedProject && <p role="alert" style={{ color: C.warning }}>{journalError.message}</p>}
 
