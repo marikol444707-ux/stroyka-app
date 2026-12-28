@@ -1,4 +1,5 @@
 import React from 'react';
+import { quantityWords } from '../../utils/print/quantityWords';
 import { journalRowMatchesProject } from '../work-journal/journalProjectMatch';
 
 const positiveId = value => {
@@ -50,7 +51,7 @@ const fieldStyle={display:'block',width:'100%',minWidth:0,boxSizing:'border-box'
 const gridStyle={display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(150px,100%),1fr))',gap:10};
 
 export default function M2DraftPanel({project, projects, suppliers, staff, supplierInvoices, invoices,
-  onPreview, onClose, card, C, button}) {
+  onPreview, onClose, card, C, button, busy=false}) {
   const owner=company(project);
   const partners=activeParties(suppliers,owner);
   const employees=activeParties(staff,owner);
@@ -65,7 +66,7 @@ export default function M2DraftPanel({project, projects, suppliers, staff, suppl
   const source=sources.find(row=>row.id===sourceId);
   const invalidSource=Boolean(sourceId && !source);
   const valid=Boolean(supplier && employee && passport.trim() && !invalidSource && rows.length &&
-    rows.every(row=>text(row.name) && text(row.unit) && validQuantity(row.quantity)));
+    rows.every(row=>text(row.name) && text(row.unit) && validQuantity(row.quantity) && (text(row.qtyText) || quantityWords(row.quantity))));
   const updateRow=(index,key,value)=>setRows(previous=>previous.map((row,i)=>i===index?{...row,[key]:value}:row));
   const selectSource=value=>{
     setSourceId(value);
@@ -73,13 +74,14 @@ export default function M2DraftPanel({project, projects, suppliers, staff, suppl
     setRows(selected?copyRows(selected.items):[emptyRow()]);
   };
   const submit=()=>{
-    if(!valid) return;
+    if(!valid || busy) return;
     onPreview(supplier,rows.map(row=>({name:text(row.name),unit:text(row.unit),
-      quantity:text(row.quantity).replace(',','.'),qtyText:text(row.qtyText)})),project.name,employee.name,passport.trim());
+      quantity:text(row.quantity).replace(',','.'),qtyText:text(row.qtyText)||quantityWords(row.quantity)})),project.name,employee.name,passport.trim());
   };
 
   return <section aria-label="Черновик доверенности М-2" style={{...card,marginTop:12,padding:12,border:'1px solid '+(C.border||'#ddd'),borderRadius:8}}>
     <h3 style={{fontSize:15,margin:'0 0 12px'}}>Доверенность М-2</h3>
+    <fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
     <div style={gridStyle}>
       <label>Поставщик<select aria-label="Поставщик М-2" style={fieldStyle} value={partnerId}
         onChange={event=>{setPartnerId(event.target.value);setSourceId('');setRows([emptyRow()]);}}>
@@ -106,14 +108,16 @@ export default function M2DraftPanel({project, projects, suppliers, staff, suppl
       <div style={gridStyle}>
         {[['name','Наименование'],['unit','Ед. изм.'],['quantity','Количество'],['qtyText','Количество прописью']].map(([key,label])=>
           <label key={key}>{label}<input style={fieldStyle} aria-label={label+' '+(i+1)} inputMode={key==='quantity'?'decimal':undefined}
-            value={row[key]} onChange={event=>updateRow(i,key,event.target.value)}/></label>)}
+            placeholder={key==='qtyText'?quantityWords(row.quantity):undefined} value={row[key]} onChange={event=>updateRow(i,key,event.target.value)}/></label>)}
       </div>
       <button style={{...button,marginTop:8}} type="button" onClick={()=>setRows(prev=>prev.filter((_,index)=>index!==i))}>Удалить материал {i+1}</button>
     </fieldset>)}
     <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
       <button type="button" style={button} onClick={()=>setRows(prev=>[...prev,emptyRow()])}>Добавить материал</button>
-      <button type="button" style={button} disabled={!valid} onClick={submit}>Предпросмотр М-2</button>
-      <button type="button" style={button} onClick={onClose}>Отмена М-2</button>
+      <button type="button" style={button} disabled={!valid || busy} onClick={submit}>{busy?'Проверяем реквизиты…':'Предпросмотр М-2'}</button>
     </div>
+    <p style={{fontSize:12}}>Количество прописью заполняется автоматически для обычных чисел. Проверьте текст или введите свой вариант.</p>
+    </fieldset>
+    <button type="button" style={button} onClick={onClose}>Отмена М-2</button>
   </section>;
 }

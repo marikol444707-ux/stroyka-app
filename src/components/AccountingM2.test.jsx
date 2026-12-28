@@ -10,6 +10,12 @@ test.each([false,true])('М-2 uses the selected company directory and cancels on
     projectPlanDone:()=>({plan:0,done:0}),materialControlSummaryForProject:()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[]}),
     projectPayments:[],interimActs:[],buildM2Content,showPreview:jest.fn(),badge:()=>({})};
   const view=id=><><AccountingDocumentsPanel {...props} projects={[{id,companyId:2,name:'Школа'}]}/></>;
+  const profile={companyId:2,fullName:'ООО Учебное',inn:'1234567890'};
+  const oldFetch=global.fetch;
+  let settle;
+  const response=new Promise(resolve=>{settle=resolve;});
+  global.fetch=jest.fn(()=>response);
+  try {
   const {rerender}=render(view(11));
   const group=screen.queryByText('Материалы и учёт');
   if(group) fireEvent.click(group);
@@ -25,12 +31,17 @@ test.each([false,true])('М-2 uses the selected company directory and cancels on
   fireEvent.change(modal.getByLabelText('Ед. изм. 1'),{target:{value:'кг'}});
   fireEvent.change(modal.getByLabelText('Количество 1'),{target:{value:'50'}});
   expect(preview).toBeEnabled();
-  if(switched) {
-    rerender(view(12));
-    expect(screen.queryByRole('region',{name:'Черновик доверенности М-2'})).not.toBeInTheDocument();
-    expect(buildM2Content).not.toHaveBeenCalled();
-  } else {
-    await act(async()=>fireEvent.click(preview));
-    expect(buildM2Content).toHaveBeenCalledWith(supplier,[{name:'Цемент',unit:'кг',quantity:'50',qtyText:''}],'Школа','Иван','0000 000000');
-  }
+  fireEvent.click(preview);
+  expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/company-requisites'),
+    expect.objectContaining({headers:{'X-Company-Mode':'company','X-Company-Id':'2'},cache:'no-store'}));
+  expect(buildM2Content).not.toHaveBeenCalled();
+  if(switched) rerender(view(12));
+  await act(async()=>settle({ok:true,json:async()=>profile}));
+  expect(screen.queryByRole('region',{name:'Черновик доверенности М-2'})).not.toBeInTheDocument();
+  expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(switched);
+  expect(buildM2Content.mock.calls).toEqual(switched?[]:[
+    [supplier,[{name:'Цемент',unit:'кг',quantity:'50',qtyText:'пятьдесят'}],'Школа','Иван','0000 000000',profile],
+  ]);
+  expect(props.showPreview.mock.calls).toEqual(switched?[]:[['<p>Тест</p>','М-2 Доверенность']]);
+  } finally {global.fetch=oldFetch;}
 });

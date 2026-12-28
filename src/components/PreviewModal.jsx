@@ -118,10 +118,11 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
     }
   };
   const isEstimateSummary = safeContent.includes('class="eps-table"');
+  const landscape = /data-print-layout="(?:torg12|upd)-landscape"/.test(safeContent);
 
   return (
     <div className="document-preview-overlay" style={{position:'fixed',top:0,left:0,right:0,bottom:0,backgroundColor:'rgba(0,0,0,0.6)',display:'flex',justifyContent:'center',alignItems:'center',zIndex:3000}}>
-      <div className="document-preview-modal" role="dialog" aria-modal="true" aria-label={title} style={{backgroundColor:'white',borderRadius:'16px',width:'820px',maxWidth:'95%',maxHeight:'90vh',display:'flex',flexDirection:'column',boxShadow:'0 20px 60px rgba(0,0,0,0.2)'}}>
+      <div className="document-preview-modal" role="dialog" aria-modal="true" aria-label={title} style={{backgroundColor:'white',borderRadius:'16px',width:landscape?'1180px':'820px',maxWidth:'95%',maxHeight:'90vh',display:'flex',flexDirection:'column',boxShadow:'0 20px 60px rgba(0,0,0,0.2)'}}>
         <div className="document-preview-header" style={{padding:'16px 24px',borderBottom:'1px solid #e5e7eb',display:'flex',justifyContent:'space-between',alignItems:'center',backgroundColor:'#f9fafb',borderRadius:'16px 16px 0 0'}}>
           <b style={{color:'#111827',fontSize:'15px'}}>{isEstimateSummary ? 'Изменения сметы' : '📄 '+title}</b>
           <div className="document-preview-actions" style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'10px'}}>
@@ -142,10 +143,10 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
         {needsProfileCheck && profileCheck?.companyId===companyId && profileCheck.unavailable &&
           <p role="status">Не удалось проверить актуальные реквизиты компании. Сверьте данные документа.</p>}
         {downloadError && <p role="alert">{downloadError}</p>}
-        <div className="document-preview-body" style={{flex:1,overflowY:'auto',padding:'24px',backgroundColor:'white',borderRadius:'0 0 16px 16px',colorScheme:'light'}}>
+        <div className="document-preview-body" style={{flex:1,overflowY:'auto',overflowX:'auto',padding:'24px',backgroundColor:'white',borderRadius:'0 0 16px 16px',colorScheme:'light'}}>
           {blocked || stale
             ? <div role="alert">Предпросмотр устарел. Обновите данные и сформируйте документ заново.</div>
-            : <>{isEstimateSummary && <MobileEstimateSummary content={safeContent}/>}<div className={isEstimateSummary ? 'estimate-summary-print-view' : undefined} style={{fontFamily:'Arial',fontSize:'12px',lineHeight:'1.6',color:'#111827'}} dangerouslySetInnerHTML={{__html:safeContent}}/></>}
+            : <>{isEstimateSummary && <MobileEstimateSummary content={safeContent}/>}<div className={isEstimateSummary ? 'estimate-summary-print-view' : landscape ? 'document-wide-scroll' : undefined} role={landscape?'region':undefined} aria-label={landscape?'Широкая таблица документа — горизонтальная прокрутка':undefined} tabIndex={landscape?0:undefined} style={{fontFamily:'Arial',fontSize:'12px',lineHeight:'1.6',color:'#111827'}} dangerouslySetInnerHTML={{__html:safeContent}}/></>}
         </div>
       </div>
     </div>

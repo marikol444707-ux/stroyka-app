@@ -1,6 +1,6 @@
 import { fireEvent } from '@testing-library/react';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import AccountingDocumentsPanel from './AccountingDocumentsPanel';
 
 function show(payments) {
@@ -137,7 +137,7 @@ test('object accounting loads summary estimate rows before showing the plan', as
 });
 
 
-test('М-2 opens material draft and passes chosen material rows, switching project closes draft', () => {
+test('М-2 opens material draft and passes chosen material rows, switching project closes draft', async () => {
   const project={id:7,companyId:2,name:'Секция'};
   const other={id:8,companyId:2,name:'Этаж'};
   const supplier={id:1,companyId:2,name:'Поставка'};
@@ -148,6 +148,10 @@ test('М-2 opens material draft and passes chosen material rows, switching proje
     materialControlSummaryForProject:()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[]}),
     suppliers:[supplier],staff:[{id:2,companyId:2,name:'Кладовщик'}],
     buildM2Content:build,showPreview:preview};
+  const profile={companyId:2,fullName:'ООО Учебное',inn:'1234567890'};
+  const oldFetch=global.fetch;
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>profile}));
+  try {
   const view=render(<AccountingDocumentsPanel {...props} accountingDocProject={project.name}/>);
   fireEvent.click(screen.getByRole('button',{name:/М-2.*Доверенность/}));
   for(const [label,value] of [['Поставщик М-2','1'],['Сотрудник М-2','2'],
@@ -156,12 +160,15 @@ test('М-2 opens material draft and passes chosen material rows, switching proje
     fireEvent.change(screen.getByLabelText(label),{target:{value}});
   }
   fireEvent.click(screen.getByRole('button',{name:'Предпросмотр М-2'}));
-  expect(build).toHaveBeenCalledWith(supplier,[{name:'Кирпич',unit:'шт',quantity:'3',qtyText:''}],
-    'Секция','Кладовщик','0000 000000');
+  await waitFor(()=>expect(build).toHaveBeenCalledWith(supplier,[{name:'Кирпич',unit:'шт',quantity:'3',qtyText:'три'}],
+    'Секция','Кладовщик','0000 000000',profile));
+  expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/company-requisites'),
+    expect.objectContaining({headers:{'X-Company-Mode':'company','X-Company-Id':'2'},cache:'no-store'}));
   expect(preview).toHaveBeenCalledWith('<p>М-2</p>','М-2 Доверенность');
   fireEvent.click(screen.getByRole('button',{name:/М-2.*Доверенность/}));
   view.rerender(<AccountingDocumentsPanel {...props} accountingDocProject={other.name}/>);
   expect(screen.queryByRole('region',{name:'Черновик доверенности М-2'})).not.toBeInTheDocument();
+  }finally{global.fetch=oldFetch;}
 });
 
 test('customer sales draft is only available in the explicitly selected finance company and resets on project change',()=>{
@@ -183,5 +190,25 @@ test('customer sales draft is only available in the explicitly selected finance 
     rerender(view(2,2));
     expect(signal.aborted).toBe(true);
     expect(screen.queryByRole('region',{name:'Черновик расчётного документа'})).not.toBeInTheDocument();
+  }finally{global.fetch=oldFetch;}
+});
+
+test.each([2,3])('M-29 uses the loaded profile only for the selected company (%s)',async profileOwner=>{
+  const project={id:7,companyId:2,name:'Секция'};
+  const profile={companyId:profileOwner,fullName:'ООО Учебное',inn:'1234567890'};
+  const journal=[{companyId:2,projectId:7}];
+  const build=jest.fn(()=>'<p>М-29</p>'),preview=jest.fn();
+  const oldFetch=global.fetch;
+  global.fetch=jest.fn(async url=>({ok:true,json:async()=>url.includes('company-requisites')?profile:journal}));
+  try{
+    render(<AccountingDocumentsPanel C={{}} card={{}} btnO={{}} btnG={{}} btnB={{}}
+      accountingDocProject={project.name} projects={[project]} projectPlanDone={()=>({done:0})}
+      materialControlSummaryForProject={()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[]})}
+      badge={()=>null} showPreview={preview} buildM29Content={build}/>);
+    fireEvent.click(screen.getByRole('button',{name:/М-29.*Расход материалов/}));
+    await waitFor(()=>expect(preview).toHaveBeenCalledTimes(profileOwner===2?1:0));
+    await waitFor(()=>expect(screen.queryByRole('alert')?.textContent?.includes('Печать М-29 недоступна')||false).toBe(profileOwner!==2));
+    expect(build.mock.calls).toEqual(profileOwner===2?[[project,expect.any(String),expect.any(String),journal,profile]]:[]);
+    for(const [,o] of global.fetch.mock.calls) expect(o.headers).toEqual({'X-Company-Mode':'company','X-Company-Id':'2'});
   }finally{global.fetch=oldFetch;}
 });

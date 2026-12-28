@@ -80,3 +80,15 @@ describe('PreviewModal HTML boundary', () => {
     expect(onPrint.mock.calls[0][0]).not.toMatch(/<script|onerror/i);
   });
 });
+
+test.each(['torg12','upd'])('wide %s document has a keyboard-focusable independent scrolling area; print stays intact', layout=>{
+  const print=jest.fn();
+  const content='<section data-print-layout="'+layout+'-landscape"><table class="'+layout+'-table"><tbody><tr><td>Последняя графа</td></tr></tbody></table></section>';
+  render(<PreviewModal content={content} title="Документ" onPrint={print}/>);
+  const region=screen.getByRole('region',{name:/горизонтальная прокрутка/});
+  expect(region).toHaveAttribute('tabindex','0');
+  expect(region).toContainElement(screen.getByText('Последняя графа'));
+  fireEvent.click(screen.getByRole('button',{name:'Распечатать'}));
+  expect(print).toHaveBeenCalledWith(expect.stringContaining('Последняя графа'));
+  expect(print).toHaveBeenCalledWith(expect.stringContaining('data-print-layout'));
+});

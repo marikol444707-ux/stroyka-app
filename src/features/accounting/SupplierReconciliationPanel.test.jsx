@@ -97,3 +97,13 @@ test('refreshing ledger keeps primary inputs but invalidates prior review',async
   expect(screen.getByLabelText('Начальное сальдо, ₽')).toHaveValue('50');
   expect(screen.getByText('Предпросмотр акта сверки с поставщиком')).toBeDisabled();
 });
+
+test('unavailable ledger explicitly blocks the reconciliation rather than treating it as empty',async()=>{
+  fetch.mockImplementation(async url=>url.includes('/supplier-payments?')?{ok:false,status:404}:
+    response(url.endsWith('/suppliers')?suppliers:profile));
+  render(<SupplierReconciliationPanel {...props}/>);
+  await loadParties();
+  change('Поставщик для сверки','10');fireEvent.click(screen.getByText('Загрузить журнал оплат поставщика'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Журнал подтверждённых оплат недоступен (404)');
+  expect(screen.queryByText('Предпросмотр акта сверки с поставщиком')).not.toBeInTheDocument();
+});

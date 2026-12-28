@@ -26,13 +26,20 @@ function Draft({API,companyId,card,button,showPreview}) {
     const read=async path=>{
       const response=await fetch(API+path,{headers:{'X-Company-Mode':'company','X-Company-Id':String(companyId)},
         signal:controller.signal,cache:'no-store'});
-      if(!response.ok) throw new Error('Не удалось загрузить источник.');
+      if(!response.ok) {
+        if(response.status===404 && path.includes('/supplier-payments?')) throw new Error('ledger unavailable');
+        throw new Error('Не удалось загрузить источник.');
+      }
       const result=await response.json();
       if(controller.signal.aborted) throw new Error('abort');
       return result;
     };
     try { await work(read,controller.signal); }
-    catch {if(!controller.signal.aborted) setError('Не удалось полностью проверить источник. Предпросмотр недоступен; повторите загрузку.');}
+    catch(error) {
+      if(!controller.signal.aborted) setError(error.message==='ledger unavailable'
+        ? 'Журнал подтверждённых оплат недоступен (404). Возможно, модуль оплат не включён на этом стенде. Предпросмотр недоступен; обратитесь к администратору. Отсутствие журнала не означает нулевой долг.'
+        : 'Не удалось полностью проверить источник. Предпросмотр недоступен; повторите загрузку.');
+    }
     finally {if(pending.current===controller){pending.current=null;setBusy(false);}}
   };
   const loadParties=()=>run(async(read,signal)=>{
