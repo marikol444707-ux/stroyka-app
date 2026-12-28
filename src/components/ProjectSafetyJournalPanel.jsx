@@ -132,7 +132,7 @@ export default function ProjectSafetyJournalPanel({
         <b style={{color: C.text}}>Журнал ТБ</b>
         {notice && <span role="alert">{notice}</span>}
         {!!projectEntries.length && <button style={btnB} type="button" onClick={()=>
-          showPreview(projectEntries.map(entry=>buildTBContent(entry)).join('<div style="break-before:page"></div>'),'Журнал ТБ')}>Печать журнала</button>}
+          showPreview(profile => projectEntries.map(entry=>buildTBContent(entry, profile)).join('<div style="break-before:page"></div>'),'Журнал ТБ', project)}>Печать журнала</button>}
         <button onClick={() => setShowForm(formOpen ? false : 'tb')} style={btnO}>
           <Plus size={14}/>Добавить
         </button>
@@ -261,7 +261,7 @@ export default function ProjectSafetyJournalPanel({
               </p>
             </div>
             <Attendance {...{entry,user,change,updating,btnG}}/>
-            <button onClick={() => showPreview(buildTBContent(entry), 'Журнал ТБ')} style={btnB}>
+            <button onClick={() => showPreview(profile => buildTBContent(entry, profile), 'Журнал ТБ', entry)} style={btnB}>
               <Eye size={14}/>ЖТБ
             </button>
           </div>

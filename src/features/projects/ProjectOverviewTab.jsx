@@ -278,7 +278,8 @@ export default function ProjectOverviewTab({
         <button onClick={() => {
           setJournalError(null);
           try {
-            showPreview(buildJPRContent(p), 'ЖПР — ' + p.name);
+            showPreview(profile => buildJPRContent(p, profile), 'ЖПР — ' + p.name, p,
+              message => setJournalError({project:p, message}));
           } catch (error) {
             setJournalError({ project: p, message: error?.message || 'Данные журнала не подтверждены. Печать недоступна.' });
           }

@@ -143,7 +143,8 @@ export default function AccountingDocumentsPanel({
     if (doc === 'ЖПР') {
       setJournalError(null);
       try {
-        showPreview(buildJPRContent(project), 'ЖПР');
+        await showPreview(profile => buildJPRContent(project, profile), 'ЖПР', project,
+          message => setJournalError({project, message}));
       } catch (error) {
         setJournalError({ project, message: error?.message || 'Данные журнала не подтверждены. Печать недоступна.' });
       }
@@ -190,11 +191,11 @@ export default function AccountingDocumentsPanel({
         }
       }
     }
-    if (doc === 'АОСК') showPreview(buildAOSKContent(project), 'АОСК — ' + project.name);
-    if (doc === 'КС-11') showPreview(buildKS11Content(project), 'КС-11 — ' + project.name);
-    if (doc === 'КС-14') showPreview(buildKS14Content(project), 'КС-14 — ' + project.name);
+    if (doc === 'АОСК') showPreview(profile => buildAOSKContent(project, profile), 'АОСК — ' + project.name, project);
+    if (doc === 'КС-11') showPreview(profile => buildKS11Content(project, profile), 'КС-11 — ' + project.name, project);
+    if (doc === 'КС-14') showPreview(profile => buildKS14Content(project, profile), 'КС-14 — ' + project.name, project);
     if (doc === 'ИГД') showPreview(buildIGDContent(project.name), 'ИГД — ' + project.name);
-    if (doc === '📦 Пакет') showPreview(buildExecPackageContent(project), 'Пакет исполнительной — ' + project.name);
+    if (doc === '📦 Пакет') showPreview(profile => buildExecPackageContent(project, profile), 'Пакет исполнительной — ' + project.name, project);
     if (doc === 'М-2' && scope && !m2Request.current) {setM2Error(false);setM2Scope(scope);}
     if (doc === 'М-8') {
       const today = new Date();

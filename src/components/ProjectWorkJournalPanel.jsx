@@ -148,7 +148,7 @@ export default function ProjectWorkJournalPanel({
           <button onClick={() => setShowJournalTableModal(project)} style={btnB}>
             <FileText size={14}/>📋 Таблица КС-6а
           </button>
-          <button onClick={() => showPreview(buildJPRContent(project), 'ЖПР — ' + projectName)} style={btnG}>
+          <button onClick={() => showPreview(profile => buildJPRContent(project, profile), 'ЖПР — ' + projectName, project)} style={btnG}>
             <ScrollText size={14}/>ЖПР
           </button>
           {canPrepareStatement(companyContext?.selectedCompany?.role || user?.role) && <button onClick={() => showStatement('КС-2',project)} style={btnG}>

@@ -244,7 +244,10 @@ export default function ProjectWorkJournalEditModal({
 
         <div style={modalFooterStyle(C)}>
           <div style={footerActionsStyle()}>
-            <button onClick={() => showPreview(buildWorkJournalContent([journal], journal.project, journal.date, journal.date), 'Запись журнала')} style={btnB}>
+            <button onClick={() => showPreview(profile => buildWorkJournalContent([journal], {
+              id:journal.projectId, project_id:journal.project_id,
+              companyId:journal.companyId, company_id:journal.company_id,
+            }, journal.date, journal.date, profile), 'Запись журнала', journal)} style={btnB}>
               <Eye size={14}/>🖨️ Печать
             </button>
             {journal.hiddenWork && (

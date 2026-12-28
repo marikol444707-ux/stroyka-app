@@ -4,6 +4,7 @@ import { buildInvoicePrintPayload } from '../../utils/accountingInvoices';
 import { qualityJournalLoadIssue, resolveQualityJournalProject } from '../../utils/qualityJournalScope';
 import { createAppPrintBuilders, createPrintDocContext } from '../../utils/appPrintBuilders';
 import { displayedProjectBudget } from '../../utils/projectBudgetDisplay';
+import { qualityJournalOwnerId } from '../../utils/projectObjectLinksUtils';
 import {
   buildBrigadeActDocContent,
   buildCableJournalDocContent,
@@ -127,9 +128,9 @@ export const createDocumentActions = ({
     workJournal,
   });
 
-  const buildJPRContent = (projectName) => buildJPRDocContent(requireJournalSnapshot(projectName), {
-    companyRequisites,
-    companyName,
+  const buildJPRContent = (projectName, profile) => buildJPRDocContent(requireJournalSnapshot(projectName), {
+    companyRequisites: profile || companyRequisites,
+    companyName: profile ? '' : companyName,
     projects,
     users,
     workJournal,
@@ -173,15 +174,34 @@ export const createDocumentActions = ({
     return warning ? '<div style="border:1px solid #f59e0b;background:#fff7ed;padding:10px 12px;margin-bottom:12px;border-radius:8px;color:#92400e"><b>Внимание:</b> ' + warning + '</div>' + body : body;
   };
 
-  const buildHiddenActContent = (act) => buildHiddenActDocContent(act, {
-    companyRequisites,
-    companyName,
+  const buildHiddenActContent = (act, profile) => buildHiddenActDocContent(act, {
+    companyRequisites: profile || companyRequisites,
+    companyName: profile ? '' : companyName,
     projects,
   });
 
-  const buildWorkJournalContent = (records, projectName, dateFrom, dateTo) => buildWorkJournalDocContent(records, projectName, dateFrom, dateTo, {
-    companyRequisites,
-    companyName,
+  // The row editor supplies project identity, not a complete project card.
+  // Resolve only within the authorized project list, never by display name.
+  const requireWorkJournalPrintProject = (identity, profile) => {
+    const companyId = qualityJournalOwnerId(identity, 'companyId', 'company_id');
+    const projectId = qualityJournalOwnerId(identity, 'id', 'projectId', 'project_id');
+    if (!companyId || !projectId || companyContext?.mode !== 'company'
+      || companyContext.loading || companyContext.error
+      || companyId !== Number(companyContext.selectedCompanyId)
+      || qualityJournalOwnerId(profile, 'companyId', 'company_id') !== companyId) {
+      throw new Error('Не подтверждена принадлежность объекта выбранной компании.');
+    }
+    const matches = (projects || []).filter(project =>
+      qualityJournalOwnerId(project, 'companyId', 'company_id') === companyId
+      && qualityJournalOwnerId(project, 'id', 'projectId', 'project_id') === projectId);
+    if (matches.length !== 1) throw new Error('Не удалось однозначно определить объект записи журнала. Обновите список объектов.');
+    return matches[0];
+  };
+
+  const buildWorkJournalContent = (records, projectName, dateFrom, dateTo, profile) => buildWorkJournalDocContent(records,
+    profile ? requireWorkJournalPrintProject(projectName, profile) : projectName, dateFrom, dateTo, {
+    companyRequisites: profile || companyRequisites,
+    companyName: profile ? '' : companyName,
     projects,
     customerAmountCompanyId: user?.id && companyContext?.mode==='company' && !companyContext.loading && !companyContext.error
       && Number(companyContext.selectedCompany?.companyId)===Number(companyContext.selectedCompanyId)
@@ -209,9 +229,9 @@ export const createDocumentActions = ({
     project: projects.find(p => p.name === pr.projectName) || {},
   });
 
-  const buildTBContent = (entry) => buildTBContentDoc(entry, {
-    companyRequisites,
-    companyName,
+  const buildTBContent = (entry, profile) => buildTBContentDoc(entry, {
+    companyRequisites: profile || companyRequisites,
+    companyName: profile ? '' : companyName,
   });
 
   const buildPricelistContent = (pl, items) => buildPricelistDocContent(pl, items, {
@@ -259,7 +279,7 @@ export const createDocumentActions = ({
 
   return {
     ...appPrintBuilders,
-    buildExecPackageContent: project => appPrintBuilders.buildExecPackageContent(requireJournalSnapshot(project)),
+    buildExecPackageContent: (project, profile) => appPrintBuilders.buildExecPackageContent(requireJournalSnapshot(project), profile),
     buildActContent,
     buildBrigadeActContent,
     buildCableJournalContent,
