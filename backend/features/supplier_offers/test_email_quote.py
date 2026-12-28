@@ -53,6 +53,25 @@ class EmailQuoteTests(TestCase):
                     quote._open(self.cursor, claims)
                 self.assertEqual(error.exception.status_code, 401)
 
+    def test_guest_quote_is_tied_to_the_unclaimed_card_and_email(self):
+        guest = dict(self.offer, supplier_user_id=None, email_notification_status="В очереди email")
+        self.cursor.fetchmany.side_effect = [[], [guest], [guest]]
+        found = quote._find(self.cursor, 19, 13, 2, lock=True)
+        self.assertEqual(found["supplier_user_id"], None)
+        sql, params = self.cursor.execute.call_args.args
+        self.assertEqual(params, (19, 13, 2))
+        self.assertIn("allow_guest_quote", sql)
+        self.assertIn("other.id<>l.id", sql)
+        recipient = quote.load_guest_email_recipient(self.cursor, 13, 2, 19)
+        self.assertEqual(recipient["email"], "supplier@example.test")
+        self.assertEqual(recipient["target_supplier_id"], 5)
+        with patch.object(quote, "_find", return_value=guest):
+            self.assertIsNone(quote.issue_email_quote_url(self.cursor, 13, 2, 19, "other@example.test"))
+            url = quote.issue_email_quote_url(self.cursor, 13, 2, 19, "supplier@example.test")
+        claims = quote._claims(url.split("#", 1)[1])
+        with patch.object(quote, "_find", return_value=self.offer), self.assertRaises(HTTPException):
+            quote._open(self.cursor, claims)
+
     def test_unrelated_token_returns_generic_error_without_database(self):
         get_db = Mock()
         app = FastAPI()

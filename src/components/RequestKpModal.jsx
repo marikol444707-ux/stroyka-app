@@ -26,7 +26,8 @@ export default function RequestKpModal({
   const track=!!origin && origin.requestId===showRequestKpModal && selectedSupplierIds.includes(origin.supplierId);
   const [sending,setSending]=React.useState(false);
   const [sendError,setSendError]=React.useState('');
-  React.useEffect(()=>{if(showRequestKpModal) {setConsent(null);setResponseDueAt(defaultResponseDeadline());setSupplierItems({});setSendError('');}},[showRequestKpModal]);
+  const [allowGuestQuote, setAllowGuestQuote] = React.useState(false);
+  React.useEffect(()=>{if(showRequestKpModal) {setConsent(null);setResponseDueAt(defaultResponseDeadline());setSupplierItems({});setSendError('');setAllowGuestQuote(false);}},[showRequestKpModal]);
   const validDeadline=Boolean(responseDueAt) && Date.parse(responseDueAt+':00+03:00')>Date.now();
   const suggestedSupplierGroups = React.useMemo(
     () => suggestedSuppliers?.suppliers || [],
@@ -54,6 +55,24 @@ export default function RequestKpModal({
   const items = req ? parseSupplyItems(req) : [];
   const selectedPositions = id => supplierItems[id] ?? items.map((_,index)=>index);
   const validPositions = selectedSupplierIds.every(id => selectedPositions(id).length > 0);
+
+  async function sendRequest() {
+    setSending(true);
+    setSendError('');
+    const positions = Object.fromEntries(selectedSupplierIds.map(id => [id, selectedPositions(id)]));
+    const deadline = responseDueAt + ':00+03:00';
+    const source = track && consent === origin ? origin : undefined;
+    try {
+      const result = allowGuestQuote
+        ? await sendKpRequest(deadline, positions, source, true)
+        : await sendKpRequest(deadline, positions, ...(source ? [source] : []));
+      if (result?.error) setSendError(result.error);
+    } catch {
+      setSendError('Не удалось отправить запрос. Проверьте соединение и повторите.');
+    } finally {
+      setSending(false);
+    }
+  }
 
   const renderTitleMeta = () => {
     if (!req) return null;
@@ -99,6 +118,11 @@ export default function RequestKpModal({
             <input type="datetime-local" aria-label="Ответить на КП до (МСК)" value={responseDueAt} onChange={event=>setResponseDueAt(event.target.value)} style={{display:'block',maxWidth:'100%',padding:8,marginTop:6}}/>
           </label>
           <p style={{fontSize:12,color:C.textSec}}>По умолчанию — следующий будний день в это же время. Праздники не учитываются. Срок применяется только к новым запросам КП.</p>
+          <label style={{display:'flex',gap:8,marginBottom:12,color:C.text,fontSize:13}}>
+            <input type="checkbox" checked={allowGuestQuote} disabled={sending}
+              onChange={event => setAllowGuestQuote(event.target.checked)} />
+            Разрешить выбранным поставщикам ответить по email без аккаунта
+          </label>
           {!validDeadline && <p role="alert" style={{color:C.danger}}>Укажите дату и время в будущем.</p>}
           {suggestedSupplierGroups.length===0 && (
             <div style={{padding:'30px',textAlign:'center',color:C.textMuted,fontSize:'13px'}}>
@@ -141,7 +165,7 @@ export default function RequestKpModal({
           </label>}
           <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'14px',justifyContent:'flex-end'}}>
             <button onClick={()=>setShowRequestKpModal(null)} style={btnG}><X size={14}/>Отмена</button>
-            <button onClick={async()=>{setSending(true);setSendError('');try {const result=await sendKpRequest(responseDueAt+':00+03:00',Object.fromEntries(selectedSupplierIds.map(id=>[id,selectedPositions(id)])),...(track && consent===origin?[origin]:[]));if(result?.error)setSendError(result.error);} catch (error) {setSendError('Не удалось отправить запрос. Проверьте соединение и повторите.');} finally {setSending(false);}}} disabled={sending || selectedSupplierIds.length===0 || !validDeadline || !validPositions} style={{...btnO,opacity:selectedSupplierIds.length===0?0.5:1}}>
+            <button onClick={sendRequest} disabled={sending || selectedSupplierIds.length===0 || !validDeadline || !validPositions} style={{...btnO,opacity:selectedSupplierIds.length===0?0.5:1}}>
               <Check size={14}/>Отправить ({selectedSupplierIds.length})
             </button>
           </div>

@@ -15,7 +15,8 @@ it('keeps distinct supplier IDs and changes selection only on an explicit checkb
       ] }} selectedSupplierIds={ids} setSelectedSupplierIds={setIds} sendKpRequest={send} />;
   }
   render(<Fixture />);
-  expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+  expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+  expect(screen.getByRole('checkbox', {name:/ответить по email без аккаунта/})).not.toBeChecked();
   expect(screen.getByRole('button', { name: 'Отправить (0)' })).toBeDisabled();
   fireEvent.click(screen.getByRole('checkbox', { name: 'Второй' }));
   expect(screen.getByRole('checkbox', { name: 'Второй' })).toBeChecked();
@@ -28,6 +29,19 @@ it('keeps distinct supplier IDs and changes selection only on an explicit checkb
   expect(send).toHaveBeenCalledTimes(1);
   expect(send).toHaveBeenCalledWith('2099-09-21T14:00:00+03:00', {'2':[0]});
   expect(await screen.findByText('Проверьте повторяющиеся материалы')).toBeInTheDocument();
+});
+
+it('requests guest email access only for the chosen supplier and positions', async () => {
+  const send = jest.fn().mockResolvedValue({error:'Тест завершён'});
+  render(<RequestKpModal showRequestKpModal={7} setShowRequestKpModal={jest.fn()}
+    C={{}} card={{}} btnG={{}} btnO={{}} badge={() => null}
+    supplyRequests={[{id:7}]} parseSupplyItems={() => [{materialName:'Труба', quantity:2, unit:'м'}]}
+    renderSupplyRequestOrigin={() => null} suggestedSuppliers={{suppliers:[{id:2, name:'Завод'}]}}
+    selectedSupplierIds={[2]} setSelectedSupplierIds={jest.fn()} sendKpRequest={send} />);
+  fireEvent.click(screen.getByRole('checkbox', {name:/ответить по email без аккаунта/}));
+  fireEvent.click(screen.getByRole('button', {name:'Отправить (1)'}));
+  expect(send).toHaveBeenCalledWith(expect.any(String), {'2':[0]}, undefined, true);
+  expect(await screen.findByText('Тест завершён')).toBeInTheDocument();
 });
 
 it('sends different overlapping item sets to suppliers and blocks empty sets', () => {

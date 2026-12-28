@@ -1,4 +1,4 @@
-"""Keep certificates and quality passports separate from receipt originals."""
+"""Store receipt quality documents and explicit email-only RFQ permissions."""
 from alembic import op
 
 revision = "0186_receipt_quality_docs"
@@ -8,6 +8,8 @@ depends_on = None
 
 SCHEMA_SQL = """
 ALTER TABLE public.supply_deliveries ADD COLUMN IF NOT EXISTS receipt_quality_documents JSONB;
+ALTER TABLE IF EXISTS public.supply_request_recipients
+    ADD COLUMN IF NOT EXISTS allow_guest_quote BOOLEAN NOT NULL DEFAULT FALSE;
 DO $$
 BEGIN
     IF NOT EXISTS (

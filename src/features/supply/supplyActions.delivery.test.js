@@ -58,6 +58,14 @@ describe('supplier notification evidence', () => {
     expect(deps.notify).toHaveBeenCalledWith(expect.stringContaining('Статусы уведомлений неизвестны'), 'supply');
   });
 
+  it('sends the guest email permission only on explicit request', async () => {
+    global.fetch.mockResolvedValue(response({ok: true, created: 0, notifications: []}));
+    await createSupplyActions(context()).sendKpRequest('2099-09-21T14:00:00+03:00', {'51':[0]}, undefined, true);
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual(expect.objectContaining({
+      allowGuestQuote: true, supplierItems: {'51':[0]}, companyId: 4,
+    }));
+  });
+
   it('does not dispatch a newly created request before approval', async () => {
     global.fetch.mockResolvedValue(response({ id: 31, status: 'Новая' }));
     const deps = context();

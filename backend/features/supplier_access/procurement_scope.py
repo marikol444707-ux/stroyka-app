@@ -5,8 +5,10 @@ from contextlib import contextmanager
 from fastapi import HTTPException
 import psycopg2.extras
 
+from .guest_quote_scope import GUEST_CARD, guest_email
 
-def explicit_supplier_targets(cursor, company_id, supplier_ids):
+
+def explicit_supplier_targets(cursor, company_id, supplier_ids, *, allow_guest=False):
     """Lock the exact selected relationships and direct portal identities through dispatch."""
     # Directory writers lock company before relationship; use the same order.
     cursor.execute('SELECT id FROM companies WHERE id=%s FOR SHARE', (company_id,))
@@ -21,11 +23,21 @@ def explicit_supplier_targets(cursor, company_id, supplier_ids):
             AND COALESCE(to_jsonb(link)->'profile'->>'portalInviteRequired', 'false') = 'false'
             AND COALESCE(s.status,'Активный') IN ('Активный','')
         ORDER BY link.supplier_id FOR SHARE OF link,company,s,u''', (company_id, supplier_ids))
-    rows = cursor.fetchall()
+    rows = list(cursor.fetchall())
+    missing = sorted(set(supplier_ids) - {row['supplier_id'] for row in rows})
+    if missing and allow_guest:
+        cursor.execute('''SELECT s.id AS supplier_id,s.email FROM company_supplier_links l
+            JOIN companies c ON c.id=l.company_id AND c.platform_account_id=l.platform_account_id
+            JOIN suppliers s ON s.id=l.supplier_id WHERE l.company_id=%s AND l.supplier_id=ANY(%s)
+            AND COALESCE(c.active,TRUE) AND ''' + GUEST_CARD + ' ORDER BY s.id FOR SHARE OF l,c,s',
+            (company_id, missing))
+        rows.extend(dict(supplier_id=row['supplier_id'], user_id=None, guest_email=guest_email(row['email']))
+                    for row in cursor.fetchall() if guest_email(row['email']))
     if {row['supplier_id'] for row in rows} != set(supplier_ids):
         raise HTTPException(409, 'Проверьте, что поставщик активен и принял приглашение вашей компании')
     return [dict(requested_id=row['supplier_id'], target_id=row['supplier_id'],
-                 scope_ids=[row['supplier_id']], user_id=row['user_id'], ai_recommended=False)
+                 scope_ids=[row['supplier_id']], user_id=row['user_id'], ai_recommended=False,
+                 **({'guest_email': row['guest_email']} if row.get('guest_email') else {}))
             for row in rows]
 
 

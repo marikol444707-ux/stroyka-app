@@ -23,7 +23,8 @@ def _upsert_supply_request_recipients(cur, request_id: int, company_id: int, sup
         scope_ids = _normalize_supplier_ids(target.get("scope_ids") or [target_id])
         if not supplier_id or not target_id:
             continue
-        visibility = ({'visible': True, 'user_id': target['user_id'], 'reason': ''}
+        guest = bool(target.get('guest_email'))
+        visibility = ({'visible': not guest, 'user_id': target['user_id'], 'reason': ''}
                       if targets is not None else _supplier_visibility_for_scope(cur, scope_ids))
         row = {
             "companyId": company_id,
@@ -54,11 +55,19 @@ def _upsert_supply_request_recipients(cur, request_id: int, company_id: int, sup
             company_id, request_id, supplier_id, target_id, row["supplierUserId"],
             scope_ids, row["visibleToSupplier"], row["problemReason"], status,
         ))
+        if guest:
+            cur.execute('''UPDATE supply_request_recipients SET allow_guest_quote=TRUE
+                WHERE request_id=%s AND company_id=%s AND target_supplier_id=%s
+                AND supplier_user_id IS NULL AND visible_to_supplier=FALSE''',
+                (request_id, company_id, target_id))
+            if cur.rowcount != 1:
+                raise HTTPException(409, 'Получатель запроса КП изменился')
+            row['guestQuote'] = True
         rows.append(row)
     return rows
 
 def _recipient_visibility_error(rows: list) -> str:
-    invisible = [row for row in rows if not row.get("visibleToSupplier")]
+    invisible = [row for row in rows if not row.get("visibleToSupplier") and not row.get("guestQuote")]
     if not invisible:
         return ""
     labels = []
@@ -74,7 +83,7 @@ def _add_supply_recipient_link_hint(row: dict) -> dict:
     row["linkSupplierId"] = target_id
     row["linkSupplierName"] = row.get("targetSupplierName") or row.get("supplierName") or ""
     row["linkUserEmail"] = row.get("targetSupplierEmail") or row.get("supplierEmail") or ""
-    row["linkAction"] = "" if row.get("visibleToSupplier") else "link_supplier_user"
+    row["linkAction"] = "" if row.get("visibleToSupplier") or row.get("guestQuote") else "link_supplier_user"
     return row
 
 def _queue_supply_request_max_notification(cur, recipient: dict, request_context: dict, offer_id=None, *, ensure_schema=True) -> tuple:
@@ -177,7 +186,8 @@ def _notify_supply_request_recipients(cur, request_id: int, company_id: int = No
           LEFT JOIN suppliers s ON s.id=r.target_supplier_id
           LEFT JOIN users u ON u.id=r.supplier_user_id
          WHERE r.request_id=%s
-           AND COALESCE(r.visible_to_supplier,FALSE)=TRUE
+           AND (COALESCE(r.visible_to_supplier,FALSE)=TRUE
+                OR to_jsonb(r)->>'allow_guest_quote'='true')
     """ + recipient_company_sql + """
          ORDER BY r.id
     """, recipient_params)
@@ -541,6 +551,7 @@ def register_supply_request_read_module(app, deps):
                    r.supplier_user_id AS "supplierUserId",
                    r.supplier_group_ids AS "supplierGroupIds",
                    r.visible_to_supplier AS "visibleToSupplier",
+                   COALESCE(to_jsonb(r)->>'allow_guest_quote'='true',FALSE) AS "guestQuote",
                    r.problem_reason AS "problemReason",
                    r.email_notification_status AS "emailNotificationStatus",
                    r.email_sent_at AS "emailSentAt",
@@ -1666,7 +1677,17 @@ def register_supply_request_write_module(app, deps):
                 status_code=409,
                 detail="Не удалось зафиксировать реквизиты заказчика и объекта для запроса КП",
             ) from exc
-        targets = explicit_supplier_targets(cur, company_id, supplier_ids)
+        allow_guest = data.get('allowGuestQuote', False)
+        if type(allow_guest) is not bool:
+            raise HTTPException(422, 'Укажите, можно ли ответить по email без аккаунта')
+        if allow_guest and not ledger_present:
+            raise HTTPException(409, 'Ответ по email без аккаунта временно недоступен')
+        targets = (explicit_supplier_targets(cur, company_id, supplier_ids, allow_guest=True)
+                   if allow_guest else explicit_supplier_targets(cur, company_id, supplier_ids))
+        guests = [target for target in targets if target.get('guest_email')]
+        if guests and (not _smtp_configured() or any(
+                _should_skip_supplier_notification_email(target['guest_email']) for target in guests)):
+            raise HTTPException(409, 'Проверьте почту поставщиков и доступность отправки email')
         from backend.features.supplier_offers.item_scopes import dispatch_scopes, persist_scopes
         item_scopes = dispatch_scopes(req, supplier_ids, data.get('supplierItems'))
         selected_scope_ids = supplier_ids

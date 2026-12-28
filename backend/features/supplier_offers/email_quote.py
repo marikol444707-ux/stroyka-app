@@ -15,6 +15,7 @@ try:
 except ModuleNotFoundError:
     from auth import _signed_flow_token, _verify_signed_flow_token
     from config import APP_PUBLIC_URL, AUTH_SECRET
+from ..supplier_access.guest_quote_scope import GUEST_CARD, guest_email
 from ..supplier_payments.guards import ledger_available, require_unmanaged_document
 from .item_scopes import offer_scope, request_lines, rows, validate_response_items
 from .response_submission import save_response
@@ -31,8 +32,8 @@ _SCOPE = """
            r.project,c.name AS buyer_name,s.name AS supplier_name,
            c.active AS company_active, l.status AS link_status,
            extract(epoch FROM o.requested_at)::text AS generation,
-           rr.id AS recipient_id,rr.supplier_user_id,
-           COALESCE(NULLIF(s.email,''),NULLIF(u.email,''),'') AS recipient_email
+           rr.id AS recipient_id,rr.supplier_user_id,rr.email_notification_status,
+           {email} AS recipient_email
       FROM supply_request_recipients rr
       JOIN supply_requests r ON r.id=rr.request_id AND r.company_id=rr.company_id
       JOIN supplier_offers o ON o.request_id=r.id AND o.company_id=r.company_id
@@ -41,15 +42,28 @@ _SCOPE = """
       JOIN company_supplier_links l ON l.company_id=c.id AND l.platform_account_id=c.platform_account_id
                                     AND l.supplier_id=o.supplier_id
       JOIN suppliers s ON s.id=o.supplier_id
-      JOIN users u ON u.id=rr.supplier_user_id AND u.id=s.user_id
-                  AND u.role='поставщик' AND COALESCE(u.active,TRUE)
+      {user_join}
      WHERE rr.id=%s AND rr.request_id=%s AND rr.company_id=%s
-       AND rr.supplier_id=rr.target_supplier_id AND rr.visible_to_supplier=TRUE
+       AND rr.supplier_id=rr.target_supplier_id AND ({eligible})
        AND COALESCE(s.status,'Активный') IN ('Активный','')
        AND COALESCE(l.profile->>'portalInviteRequired','false')='false'
        AND COALESCE(l.profile->>'mergedIntoSupplierId','')=''
        AND r.prorab_confirmed_at IS NOT NULL AND r.director_approved_at IS NOT NULL
 """
+
+
+_LINKED_SCOPE = _SCOPE.format(
+    email="COALESCE(NULLIF(s.email,''),NULLIF(u.email,''),'')",
+    user_join="JOIN users u ON u.id=rr.supplier_user_id AND u.id=s.user_id "
+              "AND u.role='поставщик' AND COALESCE(u.active,TRUE)",
+    eligible="rr.visible_to_supplier=TRUE",
+)
+_GUEST_SCOPE = _SCOPE.format(
+    email="COALESCE(s.email,'')",
+    user_join="",
+    eligible="to_jsonb(rr)->>'allow_guest_quote'='true' AND rr.supplier_user_id IS NULL "
+             "AND rr.visible_to_supplier=FALSE AND " + GUEST_CARD,
+)
 
 
 class LinkAccess(BaseModel):
@@ -81,12 +95,28 @@ def _identity(offer):
 
 
 def _find(cursor, recipient, request, company, *, lock=False):
-    cursor.execute(
-        _SCOPE + (" FOR UPDATE OF o,r,rr FOR SHARE OF c,l,s,u" if lock else ""),
-        (recipient, request, company),
-    )
+    for scope, lock_user in ((_LINKED_SCOPE, ",u"), (_GUEST_SCOPE, "")):
+        cursor.execute(scope + (" FOR UPDATE OF o,r,rr FOR SHARE OF c,l,s" + lock_user if lock else ""),
+                       (recipient, request, company))
+        candidates = cursor.fetchmany(2)
+        if candidates:
+            return dict(candidates[0]) if len(candidates) == 1 else None
+    return None
+
+
+def load_guest_email_recipient(cursor, request, company, recipient):
+    cursor.execute(_GUEST_SCOPE + " FOR SHARE OF c,l,s", (recipient, request, company))
     candidates = cursor.fetchmany(2)
-    return dict(candidates[0]) if len(candidates) == 1 else None
+    if len(candidates) != 1:
+        return None
+    offer = candidates[0]
+    email = guest_email(offer["recipient_email"])
+    if not email or not _active(offer, datetime.now(timezone.utc)):
+        return None
+    return {
+        "email": email, "supplier_name": offer["supplier_name"], "target_supplier_id": offer["supplier_id"],
+        "email_notification_status": offer["email_notification_status"],
+    }
 
 
 def _utc(value):
@@ -97,7 +127,8 @@ def _active(offer, now):
     if (not offer or offer["company_active"] is False or offer["link_status"] != "Активный"
             or offer["request_status"] not in ("Утверждена", "КП запрошены")
             or offer["status"] != "Ожидает ответа"
-            or not offer["generation"] or not offer["recipient_email"].strip()):
+            or not offer["generation"] or not offer["recipient_email"].strip()
+            or (offer["supplier_user_id"] is None and not guest_email(offer["recipient_email"]))):
         return False
     due = offer["response_due_at"]
     return not due or _utc(due) > now

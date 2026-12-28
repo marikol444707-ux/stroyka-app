@@ -29,7 +29,7 @@ def prepare_email_status(current, email, configured, skip):
 
 
 def dispatch_recipient_email(get_db, request_id, company_id, recipient_id, *,
-                             configured, skip_email, context, text, send, quote_url=None):
+                             configured, skip_email, context, text, send, quote_url=None, guest_contact=None):
     """Called only after RFQ commit. Never raise into the already saved response."""
     conn = None
     try:
@@ -67,6 +67,9 @@ def dispatch_recipient_email(get_db, request_id, company_id, recipient_id, *,
                       AND COALESCE(o.status,'') NOT IN ('Отклонено','Отозвано'))
                 FOR SHARE OF u,s''', (recipient_id, request_id, company_id))
             recipient = cur.fetchone()
+            guest = not recipient and guest_contact is not None
+            if guest:
+                recipient = guest_contact(cur, request_id, company_id, recipient_id)
             if not recipient or recipient['email_notification_status'] != EMAIL_QUEUED:
                 return
             email = recipient['email'].strip()
@@ -80,6 +83,8 @@ def dispatch_recipient_email(get_db, request_id, company_id, recipient_id, *,
                     link = quote_url(cur, request_id, company_id, recipient_id, email)
                     if link:
                         request_context = dict(request_context, publicUrl=link)
+                    elif guest:
+                        return
                 message = text(request_context, recipient['supplier_name'])
                 status = EMAIL_UNCONFIRMED
                 cur.execute('''INSERT INTO supplier_email_attempts(company_id,request_id,recipient_id)

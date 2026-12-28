@@ -306,6 +306,7 @@ export function RecipientDiagnosticsPanel({ C, badge, btnB, rows, onOpenSupplier
         const visible = Boolean(row.visibleToSupplier);
         const accessConfirmed = visible && row.approvalComplete === true;
         const accountLinked = Boolean(row.supplierUserId || visible);
+        const guestQuote = !accountLinked && row.guestQuote === true;
         const supplierName = row.targetSupplierName || row.supplierName || 'Поставщик без названия';
         const groupIds = Array.isArray(row.supplierGroupIds) ? row.supplierGroupIds.filter(Boolean) : [];
         const offerStatuses = Array.isArray(row.offerStatuses) ? row.offerStatuses : [];
@@ -315,16 +316,16 @@ export function RecipientDiagnosticsPanel({ C, badge, btnB, rows, onOpenSupplier
           <div key={row.id || supplierName} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px', padding: '5px 0', borderTop: '1px solid ' + C.border }}>
             <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               <p style={{ color: C.text, margin: 0, fontSize: '11px', fontWeight: 700 }}>{supplierName}</p>
-              <p style={{ color: accountLinked ? C.textMuted : C.danger, margin: '2px 0 0', fontSize: '10px' }}>
+              <p style={{ color: accountLinked || guestQuote ? C.textMuted : C.danger, margin: '2px 0 0', fontSize: '10px' }}>
                 {accountLinked
                   ? 'Кабинет найден' + (row.supplierUserId ? ' · пользователь #' + row.supplierUserId : '')
-                  : (row.problemReason || 'Кабинет поставщика не связан')}
+                  : (guestQuote ? 'Кабинет не требуется для ответа' : (row.problemReason || 'Кабинет поставщика не связан'))}
                 {groupIds.length > 1 ? ' · группа карточек: ' + groupIds.join(', ') : ''}
               </p>
               {row.approvalComplete === false && (
                 <p style={{ color: C.warning, margin: '3px 0 0', fontSize: '11px' }}>{row.approvalBlockReason || 'Заявка ещё не утверждена. Доступ к запросу закрыт.'}</p>
               )}
-              <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '11px' }}>Доступ к запросу: {accessConfirmed ? 'разрешён' : 'не подтверждён'}</p>
+              <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '11px' }}>Доступ к запросу: {guestQuote && row.approvalComplete === true ? 'по ссылке из письма' : accessConfirmed ? 'разрешён' : 'не подтверждён'}</p>
               <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '11px' }}>Email: {supplierEmailNotificationLabel(row)}</p>
               <SupplierEmailAttempts key={String(row.companyId) + ':' + row.id} row={row} API={API} onRefresh={onRefresh} canRetry={canRetry} />
               {row.emailSentAt && <p style={{ color: C.textMuted, margin: '2px 0 0', fontSize: '10px' }}>{row.emailNotificationStatus === 'Отправлено' ? 'Дата передачи SMTP' : 'Сохранённая отметка email'}: <time dateTime={row.emailSentAt}>{companyStamp(row.emailSentAt,zone)}</time></p>}
@@ -339,12 +340,12 @@ export function RecipientDiagnosticsPanel({ C, badge, btnB, rows, onOpenSupplier
               {statusSummary && (
                 <p style={{ color: C.textMuted, margin: '2px 0 0', fontSize: '10px' }}>КП: {statusSummary}</p>
               )}
-              {!accountLinked && (
+              {!accountLinked && !guestQuote && (
                 <p style={{ color: C.warning, margin: '3px 0 0', fontSize: '10px', lineHeight: 1.35 }}>
                   Нужно связать карточку поставщика #{row.targetSupplierId || row.supplierId} с пользователем роли поставщик в разделе «Поставщики».
                 </p>
               )}
-              {!accountLinked && linkAction && typeof onOpenSupplierLink === 'function' && (
+              {!accountLinked && !guestQuote && linkAction && typeof onOpenSupplierLink === 'function' && (
                 <button
                   onClick={(event) => {
                     event.stopPropagation();
