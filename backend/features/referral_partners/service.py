@@ -1,8 +1,14 @@
 """Registration attribution and aggregate partner statistics."""
+from datetime import date
 from decimal import Decimal
 import re
 
 from fastapi import HTTPException
+
+from ..client_account.subscription_state import billing_state
+
+
+ACTIVE_SUBSCRIPTIONS = frozenset({"trial_active", "trial_expiring", "active", "payment_expiring"})
 
 
 def normalized_code(value):
@@ -38,20 +44,28 @@ def stats(cur, partner_id):
         """SELECT
                (SELECT COUNT(*) FROM public.referral_company_attributions
                 WHERE partner_id=%s) AS referred,
-               (SELECT COUNT(*) FROM public.referral_company_attributions a
-                JOIN public.companies c ON c.id=a.company_id
-                WHERE a.partner_id=%s AND c.active IS TRUE
-                  AND c.payment_access_status='active') AS active,
                COALESCE(SUM(amount),0) AS accrued,
                COALESCE(SUM(amount) FILTER (WHERE paid_at IS NOT NULL),0) AS paid,
                COALESCE(SUM(amount) FILTER (WHERE paid_at IS NULL),0) AS outstanding
            FROM public.referral_commissions
            WHERE partner_id=%s""",
-        (partner_id, partner_id, partner_id),
+        (partner_id, partner_id),
     )
     row = cur.fetchone()
+    cur.execute(
+        """SELECT c.plan, c.trial_until, c.plan_expires_at, c.payment_status, c.suspended_at
+           FROM public.referral_company_attributions a
+           JOIN public.companies c ON c.id=a.company_id
+           WHERE a.partner_id=%s AND c.active IS TRUE AND c.payment_access_status='active'""",
+        (partner_id,),
+    )
+    today = date.today()
+    active = sum(
+        billing_state(company, today=today)["status"] in ACTIVE_SUBSCRIPTIONS
+        for company in cur.fetchall()
+    )
     return {
         "referred": row["referred"],
-        "active": row["active"],
+        "active": active,
         **{key: format(Decimal(row[key]), ".2f") for key in ("accrued", "paid", "outstanding")},
     }
