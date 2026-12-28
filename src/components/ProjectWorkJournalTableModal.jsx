@@ -84,7 +84,7 @@ export default function ProjectWorkJournalTableModal({
                   <option>Подтверждено</option>
                   <option>Отклонено</option>
                 </select>
-                <button onClick={() => showPreview(buildWorkJournalContent(filtered, selectedProject, journalFilter.from, journalFilter.to), 'КС-6а — ' + selectedProjectName)} style={{...btnB, fontSize: '11px', padding: '7px 10px'}}>
+                <button onClick={() => showPreview(profile => buildWorkJournalContent(filtered, selectedProject, journalFilter.from, journalFilter.to, profile), 'КС-6а — ' + selectedProjectName, selectedProject)} style={{...btnB, fontSize: '11px', padding: '7px 10px'}}>
                   <Eye size={12}/>🖨 Печать данных для КС-6а
                 </button>
               </div>

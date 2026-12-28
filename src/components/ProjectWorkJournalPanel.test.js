@@ -180,7 +180,10 @@ describe('ProjectWorkJournalPanel protected photo preview', () => {
     fireEvent.click(screen.getByRole('button', {name: /Таблица КС-6а/}));
     expect(props.setShowJournalTableModal).toHaveBeenCalledWith(project);
     fireEvent.click(screen.getByRole('button', {name: /^ЖПР$/}));
-    expect(props.buildJPRContent).toHaveBeenCalledWith(project);
+    expect(props.showPreview).toHaveBeenCalledWith(expect.any(Function), 'ЖПР — Лицей', project);
+    const profile={companyId:4,fullName:'ООО Подрядчик',inn:'1234567890'};
+    props.showPreview.mock.calls[0][0](profile);
+    expect(props.buildJPRContent).toHaveBeenCalledWith(project, profile);
   });
 });
 

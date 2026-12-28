@@ -18,6 +18,7 @@ import { useAppBusinessRuntime } from './features/app-shell/useAppBusinessRuntim
 import { useAppCoreRuntime } from './features/app-shell/useAppCoreRuntime';
 import { useAppMainState } from './features/app-shell/useAppMainState';
 import usePreviewInvalidation from './hooks/usePreviewInvalidation';
+import useDocumentPreview from './hooks/useDocumentPreview';
 import { useAuthEntryState, useDarkModeState, useResponsiveLayout, useShellOverlayState } from './features/app-shell/useAppShellState';
 import { useAiAssistantState } from './features/ai-assistant/useAiAssistantState';
 import { useCompanyContext } from './features/company-context';
@@ -159,10 +160,12 @@ function App() {
   }, [clearAssignmentLink, clearRecordFocus, user?.id, user?.role, companyContext.mode, companyContext.selectedCompanyId]);
   const sidebarRef = useRef(null);
   const chatEndRef = useRef(null);
-  const showPreview = (content, title) => {
-    setPreviewContent(content);
-    setPreviewTitle(title);
-  };
+  const showPreview = useDocumentPreview({API, user, companyContext,
+    screenKey: JSON.stringify([appMainState.activePage, appMainState.activeProjectTab,
+      appMainState.expandedProject, appMainState.accountingTab, appMainState.accountingDocProject,
+      appMainState.editingAct?.id, appMainState.editingJournal?.id, appMainState.showJournalTableModal?.id]),
+    setPreviewContent, setPreviewTitle,
+  });
   const appCoreRuntime = useAppCoreRuntime({
     API,
     ROLES,

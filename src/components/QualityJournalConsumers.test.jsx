@@ -66,20 +66,30 @@ test('switching company immediately hides the previous inspection snapshot', () 
 });
 
 const Icon = () => null;
+const profile = {companyId: project.companyId, fullName: 'ООО Подрядчик', inn:'1234567890'};
+const scopedPreview = () => {
+  const opened = jest.fn();
+  const preview = jest.fn((build, title, source, onError) => {
+    try { opened(build(profile), title); } catch (error) { onError(error.message); }
+  });
+  preview.opened = opened;
+  return preview;
+};
 const makeOverviewContext = buildJPRContent => ({ C: {}, FileText: Icon, ScrollText: Icon, QrCode: Icon, Plus: Icon, X: Icon,
-  ProjectObjectLinksPanel: Icon, projectObjectLinks: () => [], buildJPRContent, showPreview: jest.fn(),
+  ProjectObjectLinksPanel: Icon, projectObjectLinks: () => [], buildJPRContent, showPreview: scopedPreview(),
   brigadeContracts: [], estimatesList: [], visibleEstimatesForCurrentUser: rows => rows,
   projectPlanDone: () => ({ plan: 0 }), workJournal: [], newTask: '', user: null });
 const makeAccountingProps = buildJPRContent => ({ C: {}, projects: [project], accountingDocProject: project.name,
   projectPlanDone: () => ({ plan: 0, done: 0 }), materialControlSummaryForProject: () => ({ outsideRows: [], stockMismatchRows: [], toBuyRows: [] }),
-  projectPayments: [], interimActs: [], buildJPRContent, showPreview: jest.fn(), badge: () => ({}) });
+  projectPayments: [], interimActs: [], buildJPRContent, showPreview: scopedPreview(), badge: () => ({}) });
 
 test('overview JPR passes the selected project object unchanged', () => {
   const ctx = makeOverviewContext(jest.fn(() => 'HTML'));
   render(<ProjectOverviewTab project={project} ctx={ctx} />);
   fireEvent.click(screen.getByRole('button', { name: 'ЖПР' }));
-  expect(ctx.buildJPRContent).toHaveBeenCalledWith(project);
-  expect(ctx.showPreview).toHaveBeenCalledWith('HTML', 'ЖПР — Школа');
+  expect(ctx.buildJPRContent).toHaveBeenCalledWith(project, profile);
+  expect(ctx.showPreview).toHaveBeenCalledWith(expect.any(Function), 'ЖПР — Школа', project, expect.any(Function));
+  expect(ctx.showPreview.opened).toHaveBeenCalledWith('HTML', 'ЖПР — Школа');
 });
 
 test('overview shows guard failure and does not open a preview; retry clears the message', () => {
@@ -87,10 +97,10 @@ test('overview shows guard failure and does not open a preview; retry clears the
   render(<ProjectOverviewTab project={project} ctx={ctx} />);
   fireEvent.click(screen.getByRole('button', { name: 'ЖПР' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Журнал не загружен');
-  expect(ctx.showPreview).not.toHaveBeenCalled();
+  expect(ctx.showPreview.opened).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'ЖПР' }));
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  expect(ctx.showPreview).toHaveBeenCalledTimes(1);
+  expect(ctx.showPreview.opened).toHaveBeenCalledTimes(1);
 });
 
 test('accounting JPR passes the resolved project object unchanged', () => {
@@ -98,8 +108,9 @@ test('accounting JPR passes the resolved project object unchanged', () => {
   render(<AccountingDocumentsPanel {...accountingProps} />);
   fireEvent.click(screen.getByText('Исполнительные документы'));
   fireEvent.click(screen.getByRole('button', { name: /ЖПР.*Журнал производства работ/ }));
-  expect(accountingProps.buildJPRContent).toHaveBeenCalledWith(project);
-  expect(accountingProps.showPreview).toHaveBeenCalledWith('HTML', 'ЖПР');
+  expect(accountingProps.buildJPRContent).toHaveBeenCalledWith(project, profile);
+  expect(accountingProps.showPreview).toHaveBeenCalledWith(expect.any(Function), 'ЖПР', project, expect.any(Function));
+  expect(accountingProps.showPreview.opened).toHaveBeenCalledWith('HTML', 'ЖПР');
 });
 
 test('accounting shows guard failure without opening preview; retry clears the message', () => {
@@ -108,10 +119,10 @@ test('accounting shows guard failure without opening preview; retry clears the m
   fireEvent.click(screen.getByText('Исполнительные документы'));
   fireEvent.click(screen.getByRole('button', { name: /ЖПР.*Журнал производства работ/ }));
   expect(screen.getByRole('alert')).toHaveTextContent('Область журнала не подтверждена');
-  expect(accountingProps.showPreview).not.toHaveBeenCalled();
+  expect(accountingProps.showPreview.opened).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: /ЖПР.*Журнал производства работ/ }));
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  expect(accountingProps.showPreview).toHaveBeenCalledTimes(1);
+  expect(accountingProps.showPreview.opened).toHaveBeenCalledTimes(1);
 });
 
 test('legacy rows are unconfirmed rather than inferred by name', () => {
