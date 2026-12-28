@@ -12,7 +12,10 @@ from fastapi import HTTPException
 
 from . import test_billing_chain_postgres as chain
 from . import test_payment_commands_postgres as pay
-from .module_billing import JEV_AVAILABLE, line_items
+from .module_billing import JEV_AVAILABLE, line_items, ai_module_paid
+from .company_ai import AI_FEATURE_CODE, company_ai_is_enabled
+from .tariffs import STARTER_PLAN, AI_MODULE_CODE
+from calendar import monthrange
 from ..company_limits.service import purchased_capacity, require_project_capacity, user_capacity
 
 JEV = dict(code='jev_procurement', price='150.12', quantity=1)
@@ -59,6 +62,31 @@ class ModuleSales(unittest.TestCase):
     def base(self):
         return self.sql("""SELECT plan_expires_at, payment_access_status, payment_status, active
                            FROM companies WHERE id IN (2,3) ORDER BY id""")
+
+    def test_ai_addon_payment_is_exact_company_and_period(self):
+        old = self.sql("SELECT plan FROM companies WHERE id=2")[0][0]
+        self.sql("UPDATE companies SET plan=%s WHERE id=2",(STARTER_PLAN,))
+        self.addCleanup(self.sql,"UPDATE companies SET plan=%s WHERE id=2",(old,))
+        today = date.today()
+        start = today.replace(day=1)
+        end = today.replace(day=monthrange(today.year,today.month)[1])
+        def entitlement():
+            conn = self.main.get_db()
+            try:
+                with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                    return ai_module_paid(cur,2), ai_module_paid(cur,3), company_ai_is_enabled(cur,2)
+            finally:
+                conn.close()
+        # The fixture has no director acknowledgement for this company.
+        self.sql("DELETE FROM platform_company_features WHERE company_id=2 AND feature_code=%s",(AI_FEATURE_CODE,))
+        self.assertEqual(entitlement(), (False,False,False))
+        line = dict(code=AI_MODULE_CODE,quantity=1,price='3000.00')
+        doc = self.invoice([line],'3000.00',periodStart=str(start),periodEnd=str(end))['document']
+        self.assertEqual(entitlement(), (False,False,False))
+        self.api(self.operator,'POST','/system/payments',self.body(invoiceNumber=doc['number'],amount='3000.00'))
+        self.assertEqual(entitlement(), (True,False,False))
+        self.sql("UPDATE platform_billing_documents SET period_start=CURRENT_DATE-2,period_end=CURRENT_DATE-1 WHERE id=%s",(doc['id'],))
+        self.assertEqual(entitlement(), (False,False,False))
 
     def test_manual_bundle_and_isolation(self):
         before = self.base()

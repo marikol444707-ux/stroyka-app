@@ -87,3 +87,16 @@ test('the owner can turn a blocked quote into a new invoice draft without changi
   expect(screen.getByPlaceholderText('Сумма ₽ *')).toHaveValue(17412.5);
   expect(writes).toEqual(['/system/tariffs/2/preview']);
 });
+
+test('standard annual tariff opens an explicit draft action and never writes a payment',async()=>{
+  const newTariff={id:'starter_v2',name:'Старт',monthlyFee:6900,annualFee:66240,maxUsers:5,maxProjects:3};
+  const proposed={...quote,after:{...current,plan:'starter_v2',monthlyFee:'6900.00'}};
+  global.fetch=jest.fn(async url=>report(url));
+  const send=jest.fn().mockResolvedValue(ok(proposed));
+  const draft=jest.fn();
+  render(<CompanyPlans {...props} tariffs={[...tariffs,newTariff]} sendJson={send} draftInvoice={draft}/>);
+  fireEvent.click(await screen.findByText('Сравнить условия'));
+  fireEvent.click(await screen.findByText(/Подготовить счёт на год/));
+  expect(draft).toHaveBeenCalledWith(proposed,12);
+  expect(send).toHaveBeenCalledTimes(1);
+});

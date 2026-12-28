@@ -190,7 +190,7 @@ class CompanyAiFlagTests(unittest.TestCase):
         self.assertEqual(saved["acknowledgementVersion"], AI_ACK_VERSION)
         self.assertEqual(saved["acknowledgedBy"], "Анна")
         self.assertFalse(saved["autoMigrated"])
-        insert = cursor.calls[-1]
+        insert = next(call for call in cursor.calls if call[0].startswith("INSERT"))
         self.assertIn("company_ai", insert[1])
         stored = insert[1][3]
         stored = getattr(stored, "adapted", stored)
