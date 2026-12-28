@@ -25,13 +25,18 @@ it('does not add a rejected imported row to the displayed catalog', async () => 
     expect(screen.getByText(/Автозагрузка прайса по ссылке отключена/)).toBeInTheDocument();
     const file = new File([bytes], 'price.xlsx');
     fireEvent.change(screen.getByLabelText('Файл каталога'), { target: { files: [file] } });
-    const confirm = await screen.findByRole('button', { name: /Импортировать/ });
+    // FileReader and the lazy XLSX parser can exceed RTL's default 1s wait
+    // when other test suites are running. Wait for the actionable preview.
+    const confirm = await waitFor(() => {
+      const button = screen.getByRole('button', { name: /Импортировать 1 позиций/ });
+      expect(button).toBeEnabled();
+      return button;
+    }, { timeout: 5000 });
     fireEvent.click(confirm);
-    await waitFor(() => {
-      expect(global.fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(true);
-    });
-    await screen.findByText(/Подтверждено сохранений: 0/);
-    expect(JSON.parse(global.fetch.mock.calls.find(([, options])=>options?.method==='POST')[1].body).supplierId).toBe(12);
+    await screen.findByText(/Подтверждено сохранений: 0.*Нет доступа к каталогу/, {}, { timeout: 5000 });
+    const writes = global.fetch.mock.calls.filter(([, options]) => options?.method === 'POST');
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(writes[0][1].body).supplierId).toBe(12);
     expect(setSupplierCatalog).not.toHaveBeenCalled();
   } finally { global.fetch = originalFetch; alert.mockRestore(); }
-});
+}, 15000);
