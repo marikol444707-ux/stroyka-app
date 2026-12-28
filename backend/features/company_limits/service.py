@@ -34,12 +34,35 @@ def require_project_capacity(cur, company_id):
         raise HTTPException(409,'Достигнут лимит активных объектов компании. Обратитесь к владельцу платформы для изменения тарифа.')
 
 
-def active_user_ids(cur, company_id):
+# Login identities, not staff/payroll records. A MAX account is also registered
+# with email/password in the existing registration flow. Do not select password values.
+ACTIVE_LOGIN_SQL = """u.deleted_at IS NULL AND COALESCE(u.active,TRUE)
+    AND NULLIF(BTRIM(u.email),'') IS NOT NULL AND COALESCE(u.password,'')<>''
+    AND COALESCE(u.role,'') NOT IN ('system_owner','platform_admin','platform_support','billing_admin')"""
+
+def active_company_user_roles(cur, company_id):
     # Explicit memberships supersede legacy company_id, including revoked access.
-    cur.execute('''SELECT u.id FROM users u WHERE u.deleted_at IS NULL AND COALESCE(u.active,TRUE) AND (
-        EXISTS(SELECT 1 FROM user_company_roles m WHERE m.user_id=u.id AND m.company_id=%s AND m.active)
-        OR (u.company_id=%s AND NOT EXISTS(SELECT 1 FROM user_company_roles m WHERE m.user_id=u.id)))''',
+    cur.execute(f"""SELECT u.id, COALESCE(m.role,u.role,'без роли') AS role
+        FROM users u LEFT JOIN user_company_roles m ON m.user_id=u.id AND m.company_id=%s
+        WHERE {ACTIVE_LOGIN_SQL} AND (
+            (m.user_id IS NOT NULL AND COALESCE(m.active,TRUE))
+            OR (u.company_id=%s AND NOT EXISTS(SELECT 1 FROM user_company_roles r WHERE r.user_id=u.id)))""",
         (company_id,company_id))
+    return {row['id']: row.get('role') or 'без роли' for row in cur.fetchall()}
+
+def active_user_ids(cur, company_id):
+    return set(active_company_user_roles(cur, company_id))
+
+def active_account_user_ids(cur, account_id):
+    """Deduplicate shared logins in the exact account; never count other accounts' memberships."""
+    cur.execute(f"""SELECT DISTINCT u.id FROM users u WHERE {ACTIVE_LOGIN_SQL} AND (
+        (u.platform_account_id=%s AND u.role IN ('account_owner','account_admin'))
+        OR EXISTS (
+            SELECT 1 FROM companies c WHERE c.platform_account_id=%s AND c.active IS NOT FALSE AND c.id<>1 AND (
+                EXISTS (SELECT 1 FROM user_company_roles m WHERE m.user_id=u.id AND m.company_id=c.id AND COALESCE(m.active,TRUE))
+                OR (u.company_id=c.id AND NOT EXISTS (SELECT 1 FROM user_company_roles m WHERE m.user_id=u.id))
+            )
+        ))""", (account_id,account_id))
     return {row['id'] for row in cur.fetchall()}
 
 

@@ -9,6 +9,15 @@ function cents(raw) {
   return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
 }
 
+export function calendarMonths(start, end) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) return 0;
+  const [sy,sm,sd] = start.split('-').map(Number);
+  const [ey,em,ed] = end.split('-').map(Number);
+  if (sm<1 || sm>12 || em<1 || em>12 || sd!==1 || ed!==new Date(Date.UTC(ey,em,0)).getUTCDate()) return 0;
+  const count = (ey-sy)*12+em-sm+1;
+  return count>=1 && count<=12 ? count : 0;
+}
+
 async function command(send, path, body, method='POST') {
   const res = await send(path, {method, body: JSON.stringify(body)});
   const data = await res.json().catch(() => ({}));
@@ -44,7 +53,7 @@ export function ModuleBuilder({ company, contracts = [], API, sendJson, onReload
     && String(row.platform_account_id) === String(company.platformAccountId));
   const lines = (catalog?.products || []).filter(p => draft[p.code] && !p.unavailable).map(p => {
     const d = draft[p.code];
-    return {code:p.code, name:p.name, quantity:Number(d.quantity), price:cents(d.price), maximum:p.maximum};
+    return {code:p.code, name:p.name, quantity:Number(d.quantity), price:p.calendarMonths ? 100*Number(p.monthlyFee)*calendarMonths(start,end) : cents(d.price), maximum:p.maximum};
   });
   const total = lines.reduce((sum, line) => sum + line.quantity * line.price, 0);
   const ready = start && end && start <= end && lines.length > 0 && total <= 9999999999
@@ -93,8 +102,11 @@ export function ModuleBuilder({ company, contracts = [], API, sendJson, onReload
             {d && <div className="module-fields">
               {p.maximum > 1 && <label>Количество · {p.unit}<input type="number" min="1" max={p.maximum} value={d.quantity}
                 onChange={event => update({quantity:event.target.value})}/></label>}
-              <label>Цена за единицу, ₽<input inputMode="decimal" placeholder="0,00" value={d.price}
-                onChange={event => update({price:event.target.value})}/></label>
+              {p.calendarMonths ? <p>{formatRub(p.monthlyFee)} / месяц · {p.vatLabel}. Выберите 1–12 полных календарных месяцев.
+                {calendarMonths(start,end)>0 && <> За период: {formatRub(p.monthlyFee*calendarMonths(start,end))}.</>}
+                 После оплаты подключение действует в оплаченный период; согласие директора на ИИ отдельно.</p>
+              : <label>Цена за единицу, ₽<input inputMode="decimal" placeholder="0,00" value={d.price}
+                onChange={event => update({price:event.target.value})}/></label>}
             </div>}
           </div>;
         })}

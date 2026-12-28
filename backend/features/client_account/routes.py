@@ -6,11 +6,12 @@ import psycopg2.extras
 from fastapi import Depends, HTTPException
 
 try:
-    from backend.features.platform_admin.routes import SYSTEM_TARIFFS
+    from backend.features.platform_admin.tariffs import SYSTEM_TARIFFS, get_platform_tariff
 except ModuleNotFoundError:
-    from features.platform_admin.routes import SYSTEM_TARIFFS
+    from features.platform_admin.tariffs import SYSTEM_TARIFFS, get_platform_tariff
 
 from .subscription_state import billing_state as _billing_state
+from ..company_limits.service import active_user_ids, active_account_user_ids
 
 
 CLIENT_ACCOUNT_ROLES = ("account_owner", "account_admin")
@@ -116,7 +117,7 @@ def _iso_date(value):
 
 def _tariff(plan):
     plan_key = (plan or "demo").strip()
-    return next((item for item in SYSTEM_TARIFFS if item.get("id") == plan_key), SYSTEM_TARIFFS[0])
+    return get_platform_tariff(plan_key)
 
 
 def _tariff_public(item):
@@ -130,6 +131,7 @@ def _tariff_public(item):
         "ocrPages": item.get("ocrPages"),
         "storageGb": item.get("storageGb"),
         "features": item.get("features") or [],
+        **{key: item[key] for key in ("annualDiscountPercent", "annualMonthlyFee", "annualFee", "vatLabel", "trialDays", "retired") if key in item},
     }
 
 
@@ -371,6 +373,9 @@ def register_client_account_routes(app, deps):
                            ORDER BY COALESCE(c.active,TRUE) DESC, c.name""",
                 (list(PLATFORM_STAFF_ROLES), account_id))
             companies = [_company_row(row) for row in cur.fetchall()]
+            for company in companies:
+                company["activeUsersCount"] = len(active_user_ids(cur, company["id"]))
+                company["usersCount"] = max(company["usersCount"], company["activeUsersCount"])
 
             cur.execute("""SELECT u.id, u.name, u.email, u.role, COALESCE(u.active,TRUE) AS active,
                                   u.company_id, u.platform_account_id AS user_platform_account_id,
@@ -421,7 +426,7 @@ def register_client_account_routes(app, deps):
                 "activeCompanies": sum(1 for item in companies if item.get("active")),
                 "projects": sum(int(item.get("projectsCount") or 0) for item in companies),
                 "totalUsers": len(users),
-                "activeUsers": sum(1 for item in users if item.get("active")),
+                "activeUsers": len(active_account_user_ids(cur, account_id)),
                 "billingDocuments": len(billing_documents),
                 "openFollowups": len(followups),
                 "activeSupportSessions": sum(1 for item in support_sessions if item.get("status") == "active"),
@@ -449,6 +454,7 @@ def register_client_account_routes(app, deps):
                     "platformAccountId": account_id,
                 },
                 "tariff": _tariff_public(tariff),
+                "tariffCatalog": [_tariff_public(item) for item in SYSTEM_TARIFFS],
                 "usage": usage,
                 "limitWarnings": _limit_warnings(tariff, usage),
                 "companies": companies,

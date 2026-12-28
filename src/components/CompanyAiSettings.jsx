@@ -68,7 +68,8 @@ export default function CompanyAiSettings({ API, C, btnO, btnG, card, companyId,
   };
 
   if (!state) return <div style={card} role={error ? 'alert' : 'status'}>{error || 'Проверяем состояние ИИ…'}</div>;
-  const enabled = state.enabled;
+  const enabled = state.consentEnabled ?? state.enabled;
+  const available = state.commerciallyAvailable !== false;
   const ackText = state?.acknowledgementText || FALLBACK_ACK;
   const hint = state?.hint || 'Функция ИИ выключена. Включить её может только директор в разделе «Настройки».';
 
@@ -76,7 +77,7 @@ export default function CompanyAiSettings({ API, C, btnO, btnG, card, companyId,
     <div style={{ ...card, padding: '20px', marginTop: '16px' }}>
       <h3 style={{ color: C.text, margin: '0 0 8px', fontSize: '16px' }}>ИИ для компании</h3>
       <p style={{ color: C.textSec, fontSize: '13px', margin: '0 0 12px' }}>
-        {enabled ? 'ИИ включён: распознавание документов и помощник доступны этой компании.' : hint}
+        {enabled && available ? 'ИИ включён: распознавание документов и помощник доступны этой компании.' : hint}
       </p>
       {state?.autoMigrated && enabled && (
         <p style={{ color: C.textMuted, fontSize: '12px', margin: '0 0 12px' }}>
@@ -101,7 +102,7 @@ export default function CompanyAiSettings({ API, C, btnO, btnG, card, companyId,
           onClick={() => save(!enabled)}
           style={{ ...(enabled ? btnG : btnO), marginTop: '12px' }}
         >
-          {enabled ? 'Выключить ИИ' : 'Включить ИИ'}
+          {enabled ? 'Выключить ИИ' : available ? 'Включить ИИ' : 'Подтвердить согласие на ИИ'}
         </button>
       )}
       {!director && !enabled && (

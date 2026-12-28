@@ -348,6 +348,7 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
       const totalUsers = Number(c.users_count ?? activeUsers);
       group.companies.push(c);
       group.users += activeUsers;
+      if (Number.isInteger(c.account_users_active_count)) group.accountActiveUsers = c.account_users_active_count;
       group.usersTotal += totalUsers;
       (c.users_by_role || []).forEach(roleInfo => {
         const role = roleInfo.role || 'без роли';
@@ -361,16 +362,13 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
     });
     return Array.from(byAccount.values()).map(group => ({
       ...group,
+      users: group.accountActiveUsers ?? group.users,
       usersByRole: Array.from(group.usersByRole.values()).sort((a,b)=>b.active-a.active || a.role.localeCompare(b.role,'ru')),
     }));
   }, [companies]);
 
   const tariffOptions = useMemo(() => tariffs.length ? tariffs : [
-    {id:'demo', name:'Демо', monthlyFee:0, maxProjects:1, maxUsers:5, includedCompanies:1, ocrPages:50, storageGb:2, trialDays:14, features:['Базовая ERP', 'Сметы', 'Склад объекта']},
-    {id:'starter', name:'Старт', monthlyFee:19900, maxProjects:3, maxUsers:15, includedCompanies:1, ocrPages:200, storageGb:10, features:['Объекты', 'Сметы', 'Склад', 'Финансы']},
-    {id:'pro', name:'Компания', monthlyFee:49900, maxProjects:10, maxUsers:40, includedCompanies:2, ocrPages:1000, storageGb:50, features:['Бухгалтерия', 'Снабжение', 'OCR', 'Роли']},
-    {id:'group', name:'Группа', monthlyFee:99000, maxProjects:30, maxUsers:100, includedCompanies:5, ocrPages:3000, storageGb:150, features:['Общий кабинет группы', 'Переключатель компаний', 'Аудит']},
-    {id:'enterprise', name:'Enterprise', monthlyFee:150000, maxProjects:null, maxUsers:null, includedCompanies:null, ocrPages:null, storageGb:null, features:['Индивидуальные лимиты', 'Домен', 'API', 'SLA']},
+    {id:'demo', name:'Демо', monthlyFee:0, maxProjects:1, maxUsers:5, includedCompanies:1, trialDays:14, features:[]},
   ], [tariffs]);
 
   const tariffById = useMemo(() => {
@@ -705,13 +703,22 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
     setPricingCompany(company.id);
     setTab('tariffs');
   };
-  const prepareTariffInvoice = quote => {
+  const prepareTariffInvoice = (quote, months=1) => {
     const target = quote.after;
+    const template = tariffById[target.plan];
+    const annual = months === 12 && template?.annualFee > 0 && Number(target.monthlyFee) === template.monthlyFee;
+    const today = new Date().toISOString().slice(0,10);
+    // Prepare a draft only; select a full year after the current paid period, not a payment.
+    const start = new Date((target.paidUntil && target.paidUntil >= today ? target.paidUntil : today)+'T00:00:00Z');
+    if (target.paidUntil && target.paidUntil >= today) start.setUTCDate(start.getUTCDate()+1);
+    const end = new Date(start);
+    end.setUTCFullYear(end.getUTCFullYear()+1);
+    end.setUTCDate(end.getUTCDate()-1);
     setNewBillingDocument({
       companyId:target.companyId, clientContractId:'', documentType:'invoice', status:'draft',
-      amount:target.monthlyFee, issueDate:new Date().toISOString().split('T')[0], dueDate:'',
-      periodStart:'', periodEnd:'', paymentProvider:'manual', paymentUrl:'', fileUrl:'',
-      notes:'Тариф «'+tariffById[target.plan].name+'» за один месяц. Скидка '+quote.discount+'%.',
+      amount:annual ? String(template.annualFee) : target.monthlyFee, issueDate:today, dueDate:'',
+      periodStart:annual ? start.toISOString().slice(0,10) : '', periodEnd:annual ? end.toISOString().slice(0,10) : '', paymentProvider:'manual', paymentUrl:'', fileUrl:'',
+      notes:'Тариф «'+(template?.name || target.plan)+'» '+(annual ? 'на 12 месяцев, скидка 20% при оплате за год.' : 'за один месяц. Скидка '+quote.discount+'%.'),
     });
     setShowNewBillingDocument(true);
     setTab('payments');
@@ -1269,7 +1276,7 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
                 <input placeholder='Телефон' value={newCompany.contactPhone} onChange={e=>setNewCompany({...newCompany,contactPhone:e.target.value})} style={{...inp,marginBottom:0}}/>
                 <input placeholder='Email' value={newCompany.contactEmail} onChange={e=>setNewCompany({...newCompany,contactEmail:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}/>
 	                <select value={newCompany.plan} onChange={e=>applyTariffToForm(e.target.value)} style={{...inp,marginBottom:0}}>
-	                  {tariffOptions.map(t=><option key={t.id} value={t.id}>{t.name}{t.monthlyFee ? ' · '+formatRub(Number(t.monthlyFee)) + '/мес' : ' · демо'}</option>)}
+	                  {tariffOptions.filter(t=>!t.retired).map(t=><option key={t.id} value={t.id}>{t.name}{t.monthlyFee ? ' · '+formatRub(Number(t.monthlyFee)) + '/мес' : ' · демо'}</option>)}
 	                </select>
 	                {newCompany.plan==='demo' ? (
 	                  <input type='number' placeholder='Дней триала' value={newCompany.trialDays} onChange={e=>setNewCompany({...newCompany,trialDays:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -1656,7 +1663,7 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
 	            <span style={badge(C.warning,C.warningLight,C.warningBorder)}>Условия тарифов</span>
 	          </div>
 	          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(240px,1fr))',gap:'12px'}}>
-	            {tariffOptions.map(t=>{
+	            {tariffOptions.filter(t=>!t.retired).map(t=>{
 	              const isCustom = t.id === 'enterprise';
 	              return (<div key={t.id} style={{...card,padding:'16px',border:t.id==='group'?'1.5px solid '+C.accent:card.border}}>
 	                <div style={{display:'flex',justifyContent:'space-between',gap:'8px',alignItems:'flex-start',marginBottom:'10px'}}>
@@ -1664,11 +1671,13 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
 	                    <b style={{color:C.text,fontSize:'15px',display:'block'}}>{t.name}</b>
 	                    <p style={{color:C.textMuted,fontSize:'11px',margin:'4px 0 0'}}>{t.audience || 'Тариф платформы'}</p>
 	                  </div>
-	                  <b style={{color:C.success,fontSize:'16px',whiteSpace:'nowrap'}}>{isCustom?'от ':''}{formatRub(Number(t.monthlyFee || 0))}</b>
+	                  <b style={{color:C.success,fontSize:'16px',whiteSpace:'nowrap'}}>{isCustom?'от ':''}{formatRub(Number(t.monthlyFee || 0))}{t.id==='demo'?' / 14 дн.':' / мес.'}</b>
 	                </div>
+                    {t.annualFee > 0 && <p style={{color:C.textSec,fontSize:'12px'}}>За год: {formatRub(t.annualFee)} · {formatRub(t.annualMonthlyFee)}/мес. (−20%)</p>}
+                    {t.vatLabel && <small>{t.vatLabel}</small>}
 	                <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'10px'}}>
 	                  <div style={{padding:'8px',border:'1px solid '+C.border,borderRadius:'8px'}}><span style={{color:C.textMuted,fontSize:'10px',display:'block'}}>Компании</span><b style={{color:C.text,fontSize:'13px'}}>{t.includedCompanies ?? 'инд.'}</b></div>
-	                  <div style={{padding:'8px',border:'1px solid '+C.border,borderRadius:'8px'}}><span style={{color:C.textMuted,fontSize:'10px',display:'block'}}>Объекты</span><b style={{color:C.text,fontSize:'13px'}}>{t.maxProjects ?? 'инд.'}</b></div>
+	                  <div style={{padding:'8px',border:'1px solid '+C.border,borderRadius:'8px'}}><span style={{color:C.textMuted,fontSize:'10px',display:'block'}}>Объекты</span><b style={{color:C.text,fontSize:'13px'}}>{t.maxProjects ?? 'Без лимита'}</b></div>
 	                  <div style={{padding:'8px',border:'1px solid '+C.border,borderRadius:'8px'}}><span style={{color:C.textMuted,fontSize:'10px',display:'block'}}>Пользователи</span><b style={{color:C.text,fontSize:'13px'}}>{t.maxUsers ?? 'инд.'}</b></div>
 	                  <div style={{padding:'8px',border:'1px solid '+C.border,borderRadius:'8px'}}><span style={{color:C.textMuted,fontSize:'10px',display:'block'}}>OCR/мес</span><b style={{color:C.text,fontSize:'13px'}}>{t.ocrPages ?? 'инд.'}</b></div>
 	                </div>

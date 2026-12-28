@@ -11,7 +11,11 @@ import psycopg2.extras
 from fastapi import Depends, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
+from .tariffs import STARTER_PLAN
+from .module_billing import ai_module_paid
+
 AI_FEATURE_CODE = "company_ai"
+AI_MODULE_REQUIRED_DETAIL = "Для тарифа «Старт» подключите 12 ИИ-помощников на оплаченный период. Согласие на передачу данных оформляется отдельно."
 AI_ACK_TEXT = "Ознакомлен: данные передаются ООО „Яндекс.Облако“ (РФ) по поручению"
 AI_ACK_VERSION = "yandex-cloud-ack-v1"
 AI_DISABLED_CODE = "company_ai_disabled"
@@ -98,6 +102,22 @@ def _enabled_value(row):
     return bool(row[0])
 
 
+def company_ai_entitled(cur, company_id):
+    """Legacy/included plans retain existing access; new Starter requires paid period."""
+    cur.execute("SELECT plan FROM public.companies WHERE id=%s", (int(company_id),))
+    company = cur.fetchone()
+    if not company:
+        return False
+    plan = company.get("plan") if isinstance(company, dict) else company[0]
+    if plan != STARTER_PLAN:
+        return True
+    try:
+        return ai_module_paid(cur, int(company_id))
+    except Exception:
+        # A billing-schema or connection error cannot grant a paid module.
+        return False
+
+
 def company_ai_is_enabled(cur, company_id):
     """False when the company has no switch row. A missing table keeps today's behaviour."""
     if not company_id:
@@ -107,7 +127,7 @@ def company_ai_is_enabled(cur, company_id):
             WHERE company_id=%s AND feature_code=%s""",
         (int(company_id), AI_FEATURE_CODE),
     )
-    return _enabled_value(cur.fetchone())
+    return _enabled_value(cur.fetchone()) and company_ai_entitled(cur, company_id)
 
 
 def platform_ai_switches(cur, company_ids):
@@ -153,18 +173,20 @@ def company_ai_enabled_connection(get_db, company_id):
                 pass
 
 
-def company_ai_public(row, *, can_manage):
+def company_ai_public(row, *, can_manage, entitled=True):
     settings = _settings((row or {}).get("settings"))
     enabled = bool((row or {}).get("enabled"))
     return {
-        "enabled": enabled,
+        "enabled": enabled and entitled,
+        "consentEnabled": enabled,
+        "commerciallyAvailable": bool(entitled),
         "autoMigrated": bool(settings.get("autoMigrated")),
         "canManage": bool(can_manage),
         "acknowledgementText": AI_ACK_TEXT,
         "acknowledgementVersion": AI_ACK_VERSION,
         "acknowledgedAt": settings.get("acknowledgedAt"),
         "acknowledgedBy": settings.get("acknowledgedBy") or "",
-        "hint": "" if enabled else AI_DISABLED_DETAIL,
+        "hint": AI_MODULE_REQUIRED_DETAIL if not entitled else ("" if enabled else AI_DISABLED_DETAIL),
     }
 
 
@@ -255,6 +277,7 @@ def register_company_ai(app, deps):
             return company_ai_public(
                 row,
                 can_manage=company_role == DIRECTOR_ROLE,
+                entitled=company_ai_entitled(cur, company_id),
             )
         finally:
             cur.close()
@@ -279,6 +302,7 @@ def register_company_ai(app, deps):
             cur.execute("SELECT id FROM public.companies WHERE id=%s", (company_id,))
             if cur.fetchone() is None:
                 raise HTTPException(status_code=404, detail="Компания не найдена")
+            entitled = company_ai_entitled(cur, company_id)
             previous = _load_ai_row(cur, company_id) or {"enabled": False, "settings": {}}
             settings = dict(_settings(previous.get("settings")))
             was_enabled = bool(previous.get("enabled"))
@@ -316,7 +340,7 @@ def register_company_ai(app, deps):
             saved = cur.fetchone()
             if not conn.autocommit:
                 conn.commit()
-            return {"ok": True, **company_ai_public(saved, can_manage=True)}
+            return {"ok": True, **company_ai_public(saved, can_manage=True, entitled=entitled)}
         except HTTPException:
             if not conn.autocommit:
                 conn.rollback()

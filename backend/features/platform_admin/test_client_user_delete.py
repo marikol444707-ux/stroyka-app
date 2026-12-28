@@ -359,7 +359,14 @@ class ClientUserDeleteTests(unittest.TestCase):
         platform = inspect.getsource(register_platform_admin_routes)
         account_usage = inspect.getsource(platform_routes._system_account_usage)
         company = inspect.getsource(register_company_users)
-        self.assertGreaterEqual((platform + account_usage).count("deleted_at IS NULL"), 3)
+        # The account and company's quota counts now share a filtered login query.
+        from backend.features.company_limits.service import ACTIVE_LOGIN_SQL, active_company_user_roles, active_account_user_ids
+        self.assertGreaterEqual(platform.count("deleted_at IS NULL"), 2)
+        self.assertIn("active_company_user_roles", platform)
+        self.assertIn("active_account_user_ids", account_usage)
+        self.assertIn("u.deleted_at IS NULL", ACTIVE_LOGIN_SQL)
+        self.assertIn("ACTIVE_LOGIN_SQL", inspect.getsource(active_company_user_roles))
+        self.assertIn("ACTIVE_LOGIN_SQL", inspect.getsource(active_account_user_ids))
         self.assertIn("u.deleted_at IS NULL", company)
         self.assertIn("u.deleted_at IS NULL", _SUMMARY_SQL)
 
