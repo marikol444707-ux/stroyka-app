@@ -82,10 +82,16 @@ class EmailQuoteTests(TestCase):
         quote.register_email_quote_routes(app, get_db)
         token = quote._signed_flow_token({"purpose": "2fa_login"})
         with TestClient(app) as client:
-            response = client.post("/supplier-offers/email-quote/access", json={"token": token})
-        self.assertEqual(response.status_code, 401)
-        self.assertEqual(response.json(), {"detail": quote.INVALID_LINK})
-        self.assertNotIn(token, response.text)
+            for endpoint, payload in (
+                ("access", {"token": token}),
+                ("respond", {"token": token, "prices": ["12.51"], "deliveryDays": 2,
+                             "paymentTerms": "Постоплата", "vatIncluded": False}),
+            ):
+                with self.subTest(endpoint=endpoint):
+                    response = client.post("/supplier-offers/email-quote/" + endpoint, json=payload)
+                    self.assertEqual(response.status_code, 401)
+                    self.assertEqual(response.json(), {"detail": quote.INVALID_LINK})
+                    self.assertNotIn(token, response.text)
         get_db.assert_not_called()
 
     def test_price_and_total_use_server_quantity(self):
