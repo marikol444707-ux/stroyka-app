@@ -1,6 +1,7 @@
 import React, {useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {API} from '../api';
 import {statementFile} from '../utils/print/statementExport';
+import {waybillCompanyId} from '../utils/print/waybillDraft';
 import {localEstimateCompanyAllows} from '../features/estimates/localEstimateDraft';
 import { Printer, X } from 'lucide-react';
 import {sanitizeDocumentHtml} from '../utils/safeHtml';
@@ -45,7 +46,7 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
     };
   }, [opened, stale]);
   const print = () => {
-    if (localEstimateBlocked || invalid.current || opened.scope !== journalScopeKey() || opened.revision !== getQualityJournalRevision()) {
+    if (documentScopeBlocked || invalid.current || opened.scope !== journalScopeKey() || opened.revision !== getQualityJournalRevision()) {
       invalid.current = true;
       setBlocked(true);
       close.current?.();
@@ -62,15 +63,22 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
     const root = new DOMParser().parseFromString(safeContent, 'text/html').querySelector('section.local-estimate-draft');
     return root ? {companyId:root.dataset.companyId, estimateType:root.dataset.estimateKind} : null;
   }, [safeContent]);
-  const localEstimateBlocked = Boolean(localEstimate && !localEstimateCompanyAllows(
-    companyContext, localEstimate.companyId, localEstimate.estimateType
-  ));
+  const waybill = useMemo(() => {
+    if (!safeContent.includes('data-waybill-company-id=')) return null;
+    const root = new DOMParser().parseFromString(safeContent, 'text/html').querySelector('section[data-waybill-company-id]');
+    return root ? {companyId:root.dataset.waybillCompanyId} : null;
+  }, [safeContent]);
+  const waybillId = waybillCompanyId(companyContext);
+  const documentScopeBlocked = Boolean(
+    (localEstimate && !localEstimateCompanyAllows(companyContext, localEstimate.companyId, localEstimate.estimateType))
+    || (waybill && (!waybillId || String(waybillId) !== waybill.companyId))
+  );
   useLayoutEffect(() => {
-    if (!localEstimateBlocked) return;
+    if (!documentScopeBlocked) return;
     invalid.current = true;
     setBlocked(true);
     close.current?.();
-  }, [localEstimateBlocked]);
+  }, [documentScopeBlocked]);
   const statement = safeContent.includes('<section class="signed-statement"') ||
     safeContent.startsWith('<section class="brigade-export">');
   // Some forms contain the confirmed party snapshot or their own requisites
@@ -108,11 +116,11 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
   const [downloadError,setDownloadError]=useState('');
   const latest=useRef(null);
   useLayoutEffect(()=>{
-    latest.current=localEstimateBlocked ? null : safeContent;
+    latest.current=documentScopeBlocked ? null : safeContent;
     return ()=>{latest.current=null;};
-  },[safeContent,localEstimateBlocked]);
+  },[safeContent,documentScopeBlocked]);
   const download=async format=>{
-    if (localEstimateBlocked || blocked || stale || invalid.current || downloading) return;
+    if (documentScopeBlocked || blocked || stale || invalid.current || downloading) return;
     setDownloading(true);
     setDownloadError('');
     try {
@@ -142,10 +150,10 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
           <b style={{color:'#111827',fontSize:'15px'}}>{isEstimateSummary ? 'Изменения сметы' : '📄 '+title}</b>
           <div className="document-preview-actions" style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'10px'}}>
             {(statement || localEstimate) && ['pdf','xlsx'].map(format=><button key={format} type="button"
-              aria-label={'Скачать '+format.toUpperCase()} disabled={localEstimateBlocked || blocked || stale || downloading}
+              aria-label={'Скачать '+format.toUpperCase()} disabled={documentScopeBlocked || blocked || stale || downloading}
               onClick={()=>download(format)} style={{minWidth:56,borderRadius:8,border:'1px solid #94a3b8',
                 backgroundColor:'white',color:'#154c70',fontWeight:700,cursor:'pointer'}}>{format.toUpperCase()}</button>)}
-            <button aria-label="Распечатать" disabled={localEstimateBlocked || blocked || stale} onClick={print} style={{padding:'8px 20px',background:'linear-gradient(135deg,#f97316,#ea580c)',color:'white',border:'none',borderRadius:'8px',cursor:'pointer',fontSize:'14px',fontWeight:'600',display:'flex',alignItems:'center',gap:'6px'}}>
+            <button aria-label="Распечатать" disabled={documentScopeBlocked || blocked || stale} onClick={print} style={{padding:'8px 20px',background:'linear-gradient(135deg,#f97316,#ea580c)',color:'white',border:'none',borderRadius:'8px',cursor:'pointer',fontSize:'14px',fontWeight:'600',display:'flex',alignItems:'center',gap:'6px'}}>
               <Printer size={14}/><span>Распечатать</span>
             </button>
             <button aria-label="Закрыть" onClick={onClose} style={{padding:'8px 16px',backgroundColor:'#6b7280',color:'white',border:'none',borderRadius:'8px',cursor:'pointer',display:'flex',alignItems:'center',gap:'6px'}}>
@@ -159,7 +167,7 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
           <p role="status">Не удалось проверить актуальные реквизиты компании. Сверьте данные документа.</p>}
         {downloadError && <p role="alert">{downloadError}</p>}
         <div className="document-preview-body" style={{flex:1,overflowY:'auto',overflowX:'auto',padding:'24px',backgroundColor:'white',borderRadius:'0 0 16px 16px',colorScheme:'light'}}>
-          {localEstimateBlocked || blocked || stale
+          {documentScopeBlocked || blocked || stale
             ? <div role="alert">Предпросмотр устарел. Обновите данные и сформируйте документ заново.</div>
             : <>{isEstimateSummary && <MobileEstimateSummary content={safeContent}/>}<div className={isEstimateSummary ? 'estimate-summary-print-view' : landscape ? 'document-wide-scroll' : undefined} role={landscape?'region':undefined} aria-label={landscape?'Широкая таблица документа — горизонтальная прокрутка':undefined} tabIndex={landscape?0:undefined} style={{fontFamily:'Arial',fontSize:'12px',lineHeight:'1.6',color:'#111827'}} dangerouslySetInnerHTML={{__html:safeContent}}/></>}
         </div>

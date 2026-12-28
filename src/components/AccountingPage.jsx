@@ -8,6 +8,7 @@ import AccountingPaymentsPanel from './AccountingPaymentsPanel';
 import AccountingExpenseReportsPanel from './AccountingExpenseReportsPanel';
 import AccountingAuditPanel from './AccountingAuditPanel';
 import AccountingDocumentsPanel from './AccountingDocumentsPanel';
+import WaybillPrintPanel from './WaybillPrintPanel';
 import AccountingIncomingDocumentsPanel from './AccountingIncomingDocumentsPanel';
 import AccountingSupplierDocumentsPanel from './AccountingSupplierDocumentsPanel';
 import AccountingSalaryPanel from './AccountingSalaryPanel';
@@ -417,6 +418,9 @@ export default function AccountingPage(props) {
       )}
 
       {accountingTab === 'documents' && (
+        <>
+        <WaybillPrintPanel API={API} companyContext={companyContext} user={user}
+          card={card} button={btnB} showPreview={showPreview}/>
         <AccountingDocumentsPanel staff={staff} canSeeProfit={['директор','бухгалтер','сметчик'].includes(companyContext?.selectedCompany?.role || user?.role)}
           expByCategory={props.expByCategory}
           projectPaymentInAmount={projectPaymentInAmount}
@@ -463,6 +467,7 @@ export default function AccountingPage(props) {
           interimActs={interimActs}
           buildActContent={buildActContent}
         />
+        </>
       )}
 
       {payrollAllowed && accountingTab === 'salary' && (
