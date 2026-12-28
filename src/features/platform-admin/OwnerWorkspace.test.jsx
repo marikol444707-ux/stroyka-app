@@ -2,7 +2,10 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import SystemOwnerCabinet from './SystemOwnerCabinet';
 
 const orig = global.fetch;
-afterEach(() => { global.fetch = orig; });
+afterEach(() => {
+  global.fetch = orig;
+  window.localStorage.clear();
+});
 const companies = [21,22].map(id => ({
   id, name:'Юг', inn:'1000'+id, platform_account_id:2, platform_account_name:'Строитель',
   plan:'starter', monthly_fee:19900, users_active_count:2, active:true,
@@ -21,9 +24,12 @@ async function start(role='system_owner', feature={}) {
         restore:{checked:true,ok:true,checkedAt:'2026-12-26T10:00:00Z',dumpName:'copy.dump',result:'Проверка копии пройдена'}},
     }[url] || []),
   }));
-  render(<SystemOwnerCabinet API="" user={{role, id:9, name:'Проверка'}} C={{}} badge={()=>({})} card={{}} btnG={{}} />);
+  const view = render(workspace(role));
   await screen.findByText('🏢 Активные компании');
+  return view;
 }
+const workspace = role => <SystemOwnerCabinet API="" user={{role, id:9, name:'Проверка'}}
+  C={{}} badge={()=>({})} card={{}} btnG={{}} />;
 function findCompany() {
   fireEvent.change(screen.getByRole('searchbox'), {target:{value:'100021'}});
   fireEvent.click(screen.getByRole('button', {name:/ИНН 100021/}));
@@ -52,6 +58,25 @@ test.each(['system_owner', 'platform_admin'])('opens referrals from the tariffs 
   expect(await screen.findByRole('heading', {name:'Партнёрская программа'})).toBeInTheDocument();
   expect(await screen.findByRole('option', {name:/Тестовый партнёр/})).toBeInTheDocument();
   expect(within(tariffs).getByRole('button', {name:'Партнёрская программа', pressed:true})).toBeInTheDocument();
+});
+
+test('restores referrals for the platform administrator after remount', async () => {
+  const view = await start('platform_admin');
+  const menu = screen.getByRole('navigation');
+  fireEvent.click(within(menu).getByRole('button', {name:/Все разделы/}));
+  fireEvent.click(within(menu).getByRole('button', {name:'Партнёрская программа'}));
+  await screen.findByRole('option', {name:/Тестовый партнёр/});
+  view.unmount();
+  render(workspace('platform_admin'));
+  expect(await screen.findByRole('heading', {name:'Партнёрская программа'})).toBeInTheDocument();
+  expect(await screen.findByRole('option', {name:/Тестовый партнёр/})).toBeInTheDocument();
+});
+
+test('falls back to the dashboard if the remembered tab is unavailable to the role', async () => {
+  window.localStorage.setItem('stroyka.platformTab:9::platform_support', 'payments');
+  await start('platform_support');
+  expect(screen.queryByRole('button', {name:/Платежи/})).not.toBeInTheDocument();
+  expect(global.fetch.mock.calls.some(([url]) => url.includes('/system/payments'))).toBe(false);
 });
 
 test('support cannot issue invoices or change products from shortcuts', async () => {
