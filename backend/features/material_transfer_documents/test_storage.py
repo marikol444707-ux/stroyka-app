@@ -44,12 +44,30 @@ class MaterialTransferDocumentStorageTest(unittest.TestCase):
     def test_freezes_issue_from_exact_company_project_and_people(self):
         cursor = Cursor([ROW])
         result = freeze_material_transfer_issue(cursor, 41, ISSUER)
+        self.assertEqual(result["documentKind"], "materialIssueM15")
         self.assertEqual(result["company"]["fullName"], "ООО Компания")
         self.assertEqual(result["project"], {"id": 17, "name": "Лицей"})
         self.assertEqual(result["sender"]["userId"], 5)
         self.assertEqual(result["intendedReceiver"]["userId"], 8)
         self.assertEqual(result["source"]["invoiceId"], 11)
         self.assertTrue(any("issue_party_snapshot_json=%s::jsonb" in sql for sql, _ in cursor.calls))
+
+    def test_internal_issue_keeps_its_original_form_and_receipt(self):
+        issue = freeze_material_transfer_issue(Cursor([dict(ROW, okpo="01234567")]), 41, ISSUER, "M11")
+        self.assertEqual(issue["documentKind"], "materialIssueM11")
+        self.assertEqual(issue["company"]["okpo"], "01234567")
+        row = dict(ROW, issue_party_snapshot_json=issue, issue_party_snapshot_hash=snapshot_digest(issue))
+        self.assertEqual(freeze_material_transfer_issue(Cursor([row]), 41, ISSUER, "M15"), issue)
+        receipt = freeze_material_transfer_receipt(Cursor([row]), 41, RECEIVER)
+        self.assertEqual(receipt["issueSnapshotHash"], snapshot_digest(issue))
+        self.assertEqual(receipt["receiver"]["userId"], 8)
+
+    def test_unknown_issue_form_is_not_saved(self):
+        cursor = Cursor([])
+        with self.assertRaises(HTTPException) as error:
+            freeze_material_transfer_issue(cursor, 41, ISSUER, "M99")
+        self.assertEqual(error.exception.status_code, 400)
+        self.assertEqual(cursor.calls, [])
 
     def test_receipt_reuses_valid_issue_and_freezes_actual_receiver(self):
         issue_cursor = Cursor([ROW])

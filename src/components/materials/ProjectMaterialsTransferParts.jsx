@@ -1,3 +1,4 @@
+import { proposedIssueForm, isInternalIssue } from '../../utils/materialIssueForm';
 import React from 'react';
 import { Check, Package, Trash2, X } from 'lucide-react';
 import { materialRecipientUserId } from '../../utils/materialPersonIdentity';
@@ -217,6 +218,7 @@ export function TransferRecipientSelect({
     ? 'user:' + materialRecipientUserId(person) : person.name;
   return (
     <select
+      aria-label="Кому передать"
       value={newTransfer.toUserId ? 'user:' + newTransfer.toUserId : newTransfer.toPerson}
       onChange={e => {
         const rawValue = e.target.value;
@@ -225,6 +227,7 @@ export function TransferRecipientSelect({
         const person = selected || requesterUser;
         setNewTransfer(prev => ({
           ...prev,
+          issueForm: undefined,
           toPerson: person ? person.name : rawValue,
           toPersonRole: person ? person.role : '',
           toUserId: materialRecipientUserId(person),
@@ -361,6 +364,19 @@ export function MaterialTransferForm({
           staff={staff}
         />
 
+        <label style={{gridColumn:'1 / -1',minWidth:0,fontSize:13}}>
+          Вид выдачи
+          <select value={proposedIssueForm(newTransfer)}
+            onChange={event => {
+              const issueForm = event.target.value;
+              setNewTransfer(prev=>({...prev,issueForm}));
+            }}
+            style={{...inp,width:'100%',maxWidth:'100%',marginBottom:0}}>
+            <option value="M11">Внутренняя выдача · М-11</option>
+            <option value="M15">Отпуск на сторону · М-15</option>
+          </select>
+        </label>
+
         {selectedTransferItems.length > 0 && (
           <div style={{gridColumn: 'span 2', padding: '10px 12px', backgroundColor: missingWorkPackage ? C.warningLight : C.infoLight, border: '1.5px solid ' + (missingWorkPackage ? C.warningBorder : C.infoBorder), borderRadius: '8px', fontSize: '12px', color: C.text}}>
             <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap'}}>
@@ -441,6 +457,8 @@ export function TransfersTable({
       </thead>
       <tbody>
         {transfers.map(t => {
+          const form = isInternalIssue(t) ? 'М-11' : 'М-15';
+          const printLabel = isInternalIssue(t) ? 'Печать М-11 (требование-накладная)' : 'Печать М-15 (накладная на отпуск)';
           const balance = personMaterialBalance(t.toPerson, t.materialName, t.workPackage || '', t.toUserId ?? t.to_user_id);
           return (
             <tr key={t.id}>
@@ -467,7 +485,11 @@ export function TransfersTable({
                     <Check size={11}/>Подписать
                   </button>
                 )}
-                <button aria-label="Печать М-15 (накладная на отпуск)" onClick={() => showPreview(buildM15Content(t), 'М-15 № ' + t.id)} style={{...btnB, padding: '4px 8px', marginLeft: '4px'}} title="Печать М-15 (накладная на отпуск)">🖨️</button>
+                {t.issueForm && !t.issuePartySnapshot
+                  ? <span>Обновите журнал для печати</span>
+                  : <button type="button" aria-label={printLabel} title={printLabel}
+                  onClick={() => showPreview(buildM15Content(t), form + ' № ' + t.id)}
+                  style={{...btnB, padding:'4px 8px',marginLeft:4}}>🖨️ {form}</button>}
                 {canCancel(t) ? (
                   <button disabled={busy} aria-label="Удалить неподписанную передачу и вернуть материал на склад" onClick={() => deleteTransfer(t)} style={{...btnR, padding: '4px 8px', marginLeft: '4px'}} title="Удалить неподписанную передачу и вернуть материал на склад">
                     <Trash2 size={11}/>
