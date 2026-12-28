@@ -188,6 +188,15 @@
     "methods": [
       "POST"
     ],
+    "path": "/site/referral-statistics",
+    "dependencies": [
+      "portal_stats"
+    ]
+  },
+  {
+    "methods": [
+      "POST"
+    ],
     "path": "/system/payment-webhooks/{provider}",
     "dependencies": [
       "system_payment_webhook"

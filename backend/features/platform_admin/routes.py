@@ -1792,6 +1792,8 @@ def register_platform_admin_routes(app, deps):
     from .client_user_access import register_client_user_access
     register_payment_access(app, {**deps, "billing_roles": PLATFORM_BILLING_ROLES})
     register_usage_routes(app, deps)
+    from ..referral_partners.routes import register_referral_partners
+    register_referral_partners(app, deps, PLATFORM_MANAGE_ROLES, _system_write_audit)
     register_client_user_access(app, deps)
     save_upload_file = deps.get("save_upload_file")
     save_upload_bytes = deps.get("save_upload_bytes")

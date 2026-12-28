@@ -13,7 +13,7 @@ class CrmSiteHandoffMigrationTests(unittest.TestCase):
         config = Config(str(ROOT / "alembic.ini"))
         config.set_main_option("script_location", str(ROOT / "migrations"))
         graph = ScriptDirectory.from_config(config)
-        self.assertEqual(graph.get_heads(), ["0184_ks_requisites"])
+        self.assertEqual(graph.get_heads(), ["0185_referral_partners"])
         revision = graph.get_revision("0180_crm_site_handoff")
         self.assertEqual(revision.down_revision, "0179_project_document_lifecycle")
         sql = (ROOT / "migrations" / "versions" / "0180_crm_site_handoff.py").read_text(encoding="utf-8")

@@ -4,6 +4,7 @@ import AppEntryRoutes from '../../components/AppEntryRoutes';
 import AppMasterCabinetRoute from '../../components/AppMasterCabinetRoute';
 import AppRoleCabinetRoutes from '../../components/AppRoleCabinetRoutes';
 import AppSupplierCabinetRoute from '../../components/AppSupplierCabinetRoute';
+import { PartnerStatisticsPage, ReferralCompanyPage } from '../referral-partners/PartnerPages';
 
 export function renderAppEarlyRoleRoute({
   constants = {},
@@ -48,6 +49,16 @@ export function renderAppEarlyRoleRoute({
     supplyWorkflowState,
     user,
   } = data;
+  if (typeof window !== 'undefined' && window.location.pathname === '/app') {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('partnerCabinet') === '1') {
+      return <PartnerStatisticsPage API={API} token={window.location.hash.slice(1)} />;
+    }
+    if (params.get('newCompany') === '1') {
+      return <ReferralCompanyPage API={API} initialCode={params.get('ref') || ''} />;
+    }
+  }
+
   const currentRole = user?.role || '';
   const isMasterRoleSafe = ['мастер', 'субподрядчик', 'бригадир'].includes(currentRole);
 
