@@ -83,7 +83,7 @@ class ModuleSales(unittest.TestCase):
         line = dict(code=AI_MODULE_CODE,quantity=1,price='3000.00')
         doc = self.invoice([line],'3000.00',periodStart=str(start),periodEnd=str(end))['document']
         self.assertEqual(entitlement(), (False,False,False))
-        self.api(self.operator,'POST','/system/payments',self.body(invoiceNumber=doc['number'],amount='3000.00'))
+        self.api(self.operator,'POST','/system/payments',self.body(invoiceNumber=doc['number'],amount='3000.00',paymentDate=str(today)))
         self.assertEqual(entitlement(), (True,False,False))
         self.sql("UPDATE platform_billing_documents SET period_start=CURRENT_DATE-2,period_end=CURRENT_DATE-1 WHERE id=%s",(doc['id'],))
         self.assertEqual(entitlement(), (False,False,False))
