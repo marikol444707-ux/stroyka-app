@@ -48,3 +48,18 @@ test('individual work journal print resolves the complete project by both IDs; n
     {name:'Школа'},{id:99,companyId:2}]) expect(()=>print(identity)).toThrow();
   expect(()=>action([project,{...project}])([journal],project,journal.date,journal.date,profile)).toThrow();
 });
+
+
+test('passport builder uses the selected company label before settings, never another profile',()=>{
+  const project={id:11,companyId:2,name:'Школа',client:'Заказчик',status:'В работе',budget:150};
+  const member={companyId:2,companyName:'ООО Кабинет & Строй',role:'директор'};
+  const companyContext={mode:'company',selectedCompanyId:2,selectedCompany:member,companies:[member]};
+  const actions=createDocumentActions({projects:[project],companyContext,estimatesList:[],
+    expByCategory:()=>({}),isFinanceRole:()=>true,
+    companyName:'Старое название',companyRequisites:{companyId:3,fullName:'Чужая организация'}});
+  const html=actions.buildPassportContent(project);
+  expect(html).toContain('ООО Кабинет &amp; Строй (название из кабинета; реквизиты не загружены)');
+  expect(html).not.toContain('Чужая организация');
+  expect(html).not.toContain('Старое название');
+  expect(html).toContain('<th>Бюджет</th>');
+});
