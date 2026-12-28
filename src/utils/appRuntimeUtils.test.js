@@ -70,4 +70,15 @@ describe('doPrint HTML boundary', () => {
     expect(frame.contentDocument.querySelector('script')).toBeNull();
     expect(frame.contentDocument.querySelector('img')).not.toHaveAttribute('onerror');
   });
+
+  test('applies landscape only to the marked TORG-12 preview', () => {
+    doPrint('<section data-print-layout="torg12-landscape">Накладная</section>');
+    let frame=document.querySelector('iframe');
+    expect(frame.contentDocument.head).toHaveTextContent('@page{size:A4 landscape');
+    frame.remove();
+    doPrint('<section>Счёт</section>');
+    frame=document.querySelector('iframe');
+    expect(frame.contentDocument.head).not.toHaveTextContent('@page');
+  });
+
 });

@@ -173,11 +173,11 @@ test('customer sales draft is only available in the explicitly selected finance 
   global.fetch=jest.fn(()=>new Promise(()=>{}));
   try{
     const {rerender}=render(view(1,null));
-    expect(screen.queryByRole('button',{name:'Счёт / акт заказчику'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button',{name:'Счёт / акт / накладная заказчику'})).not.toBeInTheDocument();
     rerender(view(1,3));
-    expect(screen.queryByRole('button',{name:'Счёт / акт заказчику'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button',{name:'Счёт / акт / накладная заказчику'})).not.toBeInTheDocument();
     rerender(view(1,2));
-    fireEvent.click(screen.getByRole('button',{name:'Счёт / акт заказчику'}));
+    fireEvent.click(screen.getByRole('button',{name:'Счёт / акт / накладная заказчику'}));
     expect(screen.getByRole('region',{name:'Черновик расчётного документа'})).toBeInTheDocument();
     const signal=global.fetch.mock.calls[0][1].signal;
     rerender(view(2,2));

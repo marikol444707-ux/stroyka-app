@@ -53,3 +53,52 @@ test('missing company, customer or bank details stop invoice',()=>{
     expect(()=>buildCustomerSaleDraft(invalid)).toThrow('Проверьте реквизиты');
   }
 });
+
+const torgDraft={...draft,shipperMode:'seller',consigneeMode:'other',consigneeName:'Склад <x>',
+  consigneeAddress:'Учебный адрес',transportNumber:'ТН-12',transportDate:'2026-12-27',
+  lines:[{name:'Товар <x>',unit:'шт',quantity:'2,5',price:'100',rate:'22',okei:'796',code:'А-1',packaging:'Ящик',perPack:'2,5',packs:'1',grossWeight:'3'},
+    {name:'Товар 2',unit:'м',quantity:'1,25',price:'10,01',rate:'10'},
+    {name:'Товар 3',unit:'шт',quantity:'1',price:'7',rate:'none'}]};
+const torgInput={...input,type:'torg12',draft:torgDraft};
+test('TORG-12 rounds net line and then exclusive VAT in cents, including fractional quantity and mixed rates',()=>{
+  const result=calculateSaleLines(torgDraft.lines,'torg12');
+  expect(result.rows.map(r=>[r.net,r.tax,r.gross])).toEqual([[25000,5500,30500],[1251,125,1376],[700,0,700]]);
+  expect(result).toMatchObject({net:26951,tax:5625,gross:32576});
+  expect(calculateSaleLines([{...torgDraft.lines[0],quantity:'99999999',price:'999999999999'}],'torg12')).toBeNull();
+});
+test('TORG-12 needs explicit cargo parties and transport document pair',()=>{
+  expect(validateSaleDraft(torgInput)).toBe(true);
+  for(const partial of [{shipperMode:''},{consigneeAddress:''},{transportDate:''},{transportDate:'2026-02-31'}]) {
+    expect(validateSaleDraft({...torgInput,draft:{...torgDraft,...partial}})).toBe(false);
+  }
+  expect(validateSaleDraft({...torgInput,profile:{...profile,companyId:9}})).toBe(false);
+});
+test('optional cargo metrics cannot be malformed and are not invented',()=>{
+  for(const partial of [{okei:'abcd'},{grossWeight:'-1'},{perPack:'abc'},{packs:'1,5'}]){
+    expect(calculateSaleLines([{...torgDraft.lines[0],...partial}],'torg12')).toBeNull();
+  }
+  expect(calculateSaleLines([torgDraft.lines[1]],'torg12').rows[0]).toMatchObject({code:'',okei:'',packs:'',grossWeight:''});
+});
+test('TORG-12 contains 15 columns, separate parties and blank signing fields; escaping and net figures are preserved',()=>{
+  const html=buildCustomerSaleDraft(torgInput);
+  const el=document.createElement('div');el.innerHTML=html;
+  expect(el.querySelector('section')).toHaveAttribute('data-print-layout','torg12-landscape');
+  expect(el.querySelector('thead tr').cells).toHaveLength(15);
+  expect(el.querySelector('tbody tr').cells).toHaveLength(15);
+  expect(html).toContain('Грузоотправитель');
+  expect(html).toContain('Грузополучатель');
+  expect(html).toContain('Склад &lt;x&gt;');
+  expect(html).toContain('Товар &lt;x&gt;');
+  expect(html).toContain('325,76');
+  expect(html).toContain('Груз получил грузополучатель');
+  expect(html).toContain('не подписан и не проведён');
+  expect(html).not.toContain('Склад <x>');
+});
+
+test('new TORG-12 payer is always the buyer even if obsolete separate payer input exists',()=>{
+  const html=buildCustomerSaleDraft({...torgInput,draft:{...torgDraft,payerMode:'other',payerName:'Несвязанный плательщик',payerAddress:'Другой адрес'}});
+  const el=document.createElement('div');el.innerHTML=html;
+  const payer=Array.from(el.querySelectorAll('p')).find(p=>p.textContent.startsWith('Плательщик:'));
+  expect(payer).toHaveTextContent('Учебный заказчик');
+  expect(html).not.toContain('Несвязанный плательщик');
+});
