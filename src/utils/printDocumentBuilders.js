@@ -2,6 +2,8 @@ import { isInternalIssue } from './materialIssueForm';
 import { weatherForDate } from '../features/weather/projectWeather';
 import {displayedProjectBudget} from './projectBudgetDisplay';
 import { selectRegulatoryRecords } from './regulatoryRecordScope';
+import { qualityJournalOwnerId } from './projectObjectLinksUtils';
+import { buildKS6MonthlyBreakdown } from './print/ks6Monthly';
 import { executiveDraftNote, executiveOrganization, executiveScopeWarning } from './print/executiveDraftScope';
 import { docEsc, normalizeDocDate, parseWorkMaterials, photoCount, workDocDate } from './documentFormatUtils';
 import { fmtMeasure } from './measureUtils';
@@ -357,7 +359,7 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
   html += '<tr><td>АОСР — акты освидетельствования скрытых работ</td><td>' + acts.length + ' (' + acts.filter((item) => item.status === 'Подписан').length + ' со статусом «Подписан»)</td><td>Приказ № 344/пр</td></tr>';
   html += '<tr><td>Журнал входного контроля материалов</td><td>' + inspections.length + '</td><td>СП 48.13330.2019</td></tr>';
   html += '<tr><td>Журнал кабельной продукции</td><td>' + cables.length + '</td><td>СП 76.13330, ПУЭ</td></tr>';
-  html += '<tr><td>Журнал инструктажей ТБ</td><td>' + tb.length + '</td><td>ГОСТ 12.0.004-2015</td></tr>';
+  html += '<tr><td>Журнал инструктажей ТБ</td><td>' + tb.length + '</td><td>ПП РФ от 24.12.2021 № 2464</td></tr>';
   html += '</table></div>';
   html += '<div class="jpr-section"><h3>Справочно: предписания из системы (не реестр государственного надзора)</h3>';
   if (prescs.length === 0) {
@@ -438,13 +440,19 @@ export const buildHiddenActDocContent = (act = {}, context = {}) => {
 };
 
 export const buildWorkJournalDocContent = (records = [], projectOrName, dateFrom, dateTo, context = {}) => {
-  const { companyRequisites = null, companyName = '', projects = [], generatedAt } = context;
+  const { companyRequisites = null, projects = [], generatedAt, customerAmountCompanyId = null } = context;
   const project = resolveQualityJournalProject(projectOrName, projects);
   const projectName = project.name;
-  const scopedRecords = selectQualityJournalRows(records, project);
-  const identity = journalExportIdentity('wj', project, companyRequisites, companyName, generatedAt);
+  const owner = qualityJournalOwnerId(project,'companyId','company_id');
+  const profileOwner = qualityJournalOwnerId(companyRequisites,'companyId','company_id');
+  if (owner === null || qualityJournalOwnerId(project,'id') === null) return executiveScopeWarning;
+  if ((companyRequisites?.companyId != null || companyRequisites?.company_id != null) && profileOwner !== owner) return executiveScopeWarning;
+  const scopedRecords = selectRegulatoryRecords(records, project).filter(row => !['Аннулирован','Аннулирована'].includes(row.status));
+  const identity = journalExportIdentity('wj', project, profileOwner===owner ? companyRequisites : null, '', generatedAt);
   const orgName = identity.orgName;
-  const sum = scopedRecords.reduce((total, record) => total + Number(record.total || 0), 0);
+  const sums=scopedRecords.map(record=>paymentKopecks(record.total));
+  const sum=sums.reduce((total, cents)=>total+(cents ?? 0),0);
+  const sumLabel=sums.some(cents=>cents===null) || !Number.isSafeInteger(sum) ? 'не подтверждено' : formatMoney(sum/100);
   let html = '<section><style>'
     + '.wj-meta{margin:6px 0;font-size:11px}'
     + '.wj-title{text-align:center;font-weight:700;font-size:14px;margin:14px 0 4px}'
@@ -462,37 +470,39 @@ export const buildWorkJournalDocContent = (records = [], projectOrName, dateFrom
     + '.wj-tbl th[style]{width:auto!important}.wj-tbl tr{break-inside:avoid}'
     + '</style>';
   html += identity.html;
+  if(profileOwner===owner && companyRequisites?.okpo) html += '<p class="wj-meta">ОКПО '+docEsc(companyRequisites.okpo)+'</p>';
   html += '<div class="wj-title">ЖУРНАЛ УЧЁТА ВЫПОЛНЕННЫХ РАБОТ</div>';
-  html += '<div class="wj-sub">Рабочая выгрузка для КС-6а (ОКУД 0322006)</div>';
+  html += '<div class="wj-sub">Рабочая выгрузка для КС-6а (ОКУД 0322006)</div><p class="wj-foot">Ориентир формы — Постановление Госкомстата России от 11.11.1999 № 100. Это не готовый акт или унифицированный бланк.</p>';
   html += '<div class="wj-info">';
   html += '<span>Заказчик:</span><b>' + docEsc(project.client || '____________') + '</b>';
   html += '<span>Подрядчик:</span><b>' + docEsc(orgName) + '</b>';
   html += '<span>Объект:</span><b>' + docEsc(projectName || '____________') + '</b>';
-  html += '<span>Период:</span><b>' + (dateFrom ? formatJournalDate(dateFrom) : '__.__.____') + ' — ' + (dateTo ? formatJournalDate(dateTo) : '__.__.____') + '</b>';
+  html += '<span>Период:</span><b>' + (dateFrom ? docEsc(formatJournalDate(dateFrom)) : '__.__.____') + ' — ' + (dateTo ? docEsc(formatJournalDate(dateTo)) : '__.__.____') + '</b>';
   html += '</div>';
   html += '<table class="wj-tbl"><thead><tr>';
-  html += '<th style="width:24px">№</th><th style="width:60px">Дата</th><th style="width:90px">Раздел сметы</th><th>Наименование работ</th><th style="width:36px">Ед.</th><th style="width:46px">Объём</th><th style="width:100px">Исполнитель</th><th style="width:100px">Ответств. ИТР</th><th style="width:80px">Погода</th><th style="width:90px">Качество</th><th style="width:80px">Стоимость, ₽</th>';
+  html += '<th style="width:24px">№</th><th style="width:60px">Дата</th><th style="width:90px">Раздел сметы</th><th>Наименование работ</th><th style="width:36px">Ед.</th><th style="width:46px">Объём</th><th style="width:100px">Исполнитель</th><th style="width:100px">Ответств. ИТР</th><th style="width:80px">Погода</th><th style="width:90px">Качество / статус</th><th style="width:80px">Сумма ЖПР, ₽</th>';
   html += '</tr></thead><tbody>';
   scopedRecords.forEach((record, index) => {
     html += '<tr>';
     html += '<td class="num">' + (index + 1) + '</td>';
-    html += '<td>' + formatJournalDate(record.date) + '</td>';
+    html += '<td>' + docEsc(formatJournalDate(record.date)) + '</td>';
     html += '<td>' + docEsc(record.sectionName || '—') + '</td>';
     html += '<td>' + docEsc(record.description || '') + (record.hiddenWork ? ' <b>🔒</b>' : '') + roomLabel(record.roomName) + '</td>';
     html += '<td>' + docEsc(record.unit || '') + '</td>';
-    html += '<td class="num">' + docEsc(record.quantity || 0) + '</td>';
+    html += '<td class="num">' + docEsc(record.quantity ?? '—') + '</td>';
     html += '<td>' + docEsc(record.masterName || '—') + '</td>';
     html += '<td>' + docEsc(record.responsibleItr || '—') + '</td>';
     html += '<td>' + docEsc(record.weather || '—') + '</td>';
-    html += '<td>' + docEsc(record.qualityStatus || record.status || '—') + '</td>';
-    html += '<td class="num">' + formatMoney(record.total || 0) + '</td>';
+    html += '<td>' + docEsc([record.qualityStatus,record.status].filter(Boolean).join(' · ') || '—') + '</td>';
+    html += '<td class="num">' + (sums[index]===null ? 'не подтверждено' : formatMoney(sums[index]/100)) + '</td>';
     html += '</tr>';
   });
-  html += '<tr><td colspan="10" style="text-align:right;font-weight:700">ИТОГО, ₽:</td><td class="num" style="font-weight:700">' + formatMoney(sum) + '</td></tr>';
+  html += '<tr><td colspan="10" style="text-align:right;font-weight:700">ИТОГО ЖПР ПО ВЫГРУЗКЕ (ВСЕ СТАТУСЫ), ₽:</td><td class="num" style="font-weight:700">' + sumLabel + '</td></tr>';
   html += '</tbody></table>';
   if (scopedRecords.some(row => Number(row.total || 0) === 0)) {
-    html += '<p class="wj-foot">Нулевая сумма означает, что стоимость в выгруженной строке равна нулю или не указана. Проверьте объём и расценку в журнале работ.</p>';
+    html += '<p class="wj-foot">Нулевая сумма может быть исходным нулевым значением, а не подтверждённой стоимостью. Проверьте объём и расценку в журнале работ.</p>';
   }
+  html += buildKS6MonthlyBreakdown(scopedRecords,dateFrom,dateTo,Number(customerAmountCompanyId)===owner);
   html += '<div class="wj-foot">Для оформления КС-6а сверьте договор, сметные позиции и накопительные итоги за каждый месяц.</div>';
   html += '<div class="wj-sigs">';
   html += '<div><div class="wj-sig-label">Должностное лицо, ответственное за совершение операций и правильность их оформления:</div><div class="wj-sig-line"></div><div class="wj-sig-sub">(должность, подпись, ФИО)</div></div>';

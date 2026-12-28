@@ -60,7 +60,7 @@ export default function ProjectJournalsHubTab({
         { label: 'вне/алиас', value: diagnostics.smetaOutsideRows.length + '/' + diagnostics.aliasNeededRows.length, color: diagnostics.smetaOutsideRows.length ? C.warning : C.textMuted },
       ],
     },
-    { tab: 'Журнал ТБ', icon: '🛡️', label: 'Техника безопасности', hint: 'Инструктажи сотрудников · ГОСТ 12.0.004-2015', count: selectRegulatoryRecords(tbJournal, project).length },
+    { tab: 'Журнал ТБ', icon: '🛡️', label: 'Техника безопасности', hint: 'Инструктажи сотрудников · ПП РФ № 2464', count: selectRegulatoryRecords(tbJournal, project).length },
     { tab: 'Погода', icon: '🌤', label: 'Погода', hint: 'Метеоусловия по дням', count: weatherRowsForProject(weatherLog,project).length },
     { tab: 'Предписания', icon: '⚠️', label: 'Предписания', hint: 'От технадзора и стройконтроля', count: (prescriptionsList || []).filter(item => Number(item.projectId) === Number(project.id) || String(item.projectName || '').trim() === String(project.name || '').trim()).length },
     { tab: 'Чат', icon: '💬', label: 'Чат проекта', hint: 'Переписка по объекту', count: null },

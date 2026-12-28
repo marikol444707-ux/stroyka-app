@@ -1,33 +1,45 @@
-import { POSITION_INSTRUCTIONS, TB_INSTRUCTIONS } from '../../constants/documentTemplates';
+import { POSITION_INSTRUCTIONS } from '../../constants/documentTemplates';
 import { EXPENSE_CATEGORIES } from '../../constants/catalogs';
 import { companyTitle, formatPrescriptionDate } from '../printDocumentShared';
 import { selectRegulatoryRecords } from '../regulatoryRecordScope';
+import { qualityJournalOwnerId } from '../projectObjectLinksUtils';
 import { docEsc } from '../documentFormatUtils';
 import { executiveDraftNote, executiveOrganization, executiveScopeWarning } from './executiveDraftScope';
 import { resolveQualityJournalProject, selectQualityJournalRows } from '../qualityJournalScope';
 import { formatMoney, formatRub } from '../formatMoney';
 
-export const buildKS14DocContent = (project = {}, context = {}) => {
-  const { companyRequisites = {}, companyName = '' } = context;
-  const orgName = companyTitle(companyRequisites, companyName);
-  let html = '<h3 style="text-align:center;margin:6px 0">Унифицированная форма № КС-14</h3>';
-  html += '<h2 style="text-align:center;margin:0 0 4px">АКТ ПРИЁМКИ ОБЪЕКТА ГОСУДАРСТВЕННОЙ ПРИЁМОЧНОЙ КОМИССИЕЙ</h2>';
-  html += '<p style="text-align:center;font-size:11px;color:#444">Утверждена Постановлением Госкомстата России от 30.10.1997 № 71а</p>';
-  html += `<p style="font-size:12px;margin:14px 0"><b>Объект:</b> ${project.name} · <b>Адрес:</b> ${project.address || project.city || '____________'}</p>`;
-  html += `<p style="font-size:12px"><b>Заказчик:</b> ${project.client || '____________'} · <b>Подрядчик:</b> ${orgName}</p>`;
-  html += '<p style="font-size:12px;margin:14px 0">Государственная приёмочная комиссия в составе:</p>';
-  html += '<ul style="font-size:12px"><li>Председатель комиссии (представитель заказчика)</li><li>Представитель государственного строительного надзора</li><li>Представитель пожарного надзора</li><li>Представитель санитарно-эпидемиологической службы</li><li>Представитель проектной организации</li>';
-  html += `<li>Представитель генподрядчика — ${orgName}</li></ul>`;
-  html += '<p style="font-size:12px;margin:14px 0">Произвела осмотр законченного строительством объекта и установила, что объект соответствует утверждённому проекту, требованиям технических регламентов и нормативной документации. Объект <b>принят</b> в эксплуатацию.</p>';
-  html += '<div style="margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:20px">';
-  html += '<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Председатель комиссии:</div><div style="border-bottom:1px solid #333;min-height:18px"></div></div>';
-  html += '<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Представитель ГСН:</div><div style="border-bottom:1px solid #333;min-height:18px"></div></div>';
-  html += '<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Представитель пожнадзора:</div><div style="border-bottom:1px solid #333;min-height:18px"></div></div>';
-  html += '<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Представитель СЭС:</div><div style="border-bottom:1px solid #333;min-height:18px"></div></div>';
-  html += '<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Проектная организация:</div><div style="border-bottom:1px solid #333;min-height:18px"></div></div>';
-  html += `<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Генподрядчик:</div><div style="border-bottom:1px solid #333;min-height:18px">${companyRequisites.directorName || orgName}</div></div>`;
-  html += '</div>';
+const confirmedDraftProfile = (source, profile) => {
+  const owner=qualityJournalOwnerId(source,'companyId','company_id');
+  const profileOwner=qualityJournalOwnerId(profile,'companyId','company_id');
+  return owner !== null && profileOwner === owner ? profile : null;
+};
+const draftText = value => docEsc(String(value ?? '').trim() || '____________');
+const acceptanceHeader = (project, context, form, code, title) => {
+  const profile=confirmedDraftProfile(project,context.companyRequisites);
+  if (qualityJournalOwnerId(project,'id')===null || qualityJournalOwnerId(project,'companyId','company_id')===null) return null;
+  let html = '<h3 style="text-align:center;margin:6px 0">Черновик по форме № '+form+' · ОКУД '+code+'</h3>';
+  html += '<h2 style="text-align:center;margin:0 0 4px">'+title+'</h2>';
+  html += '<p style="text-align:center;font-size:11px;color:#444">Ориентир формы: Постановление Госкомстата России от 30.10.1997 № 71а</p>'+executiveDraftNote;
+  html += '<p>№ документа: ____________ &nbsp; Дата составления: ____________ &nbsp; Дата подписания: ____________</p>';
+  html += '<p>Объект: '+draftText(project.name)+' · Адрес: '+draftText(project.address)+' · Населённый пункт: '+draftText(project.city)+'</p>';
+  html += '<p>Заказчик: '+draftText(project.client)+' · Подрядчик: '+draftText(profile?.fullName || profile?.shortName)
+    +' · ОКПО: '+draftText(profile?.okpo)+'</p>';
+  if (!profile) html += '<p role="status">Принадлежность реквизитов подрядчика не подтверждена — заполните их после проверки выбранной компании.</p>';
   return html;
+};
+
+export const buildKS14DocContent = (project = {}, context = {}) => {
+  let html=acceptanceHeader(project,context,'КС-14','0322004','АКТ ПРИЁМКИ ЗАКОНЧЕННОГО СТРОИТЕЛЬСТВОМ ОБЪЕКТА ПРИЁМОЧНОЙ КОМИССИЕЙ');
+  if (html===null) return executiveScopeWarning;
+  html += '<p>Основание назначения комиссии, номер и дата: __________________</p>';
+  html += '<p>Договор, проектная документация, разрешения (при применимости): __________________</p>';
+  html += '<p>Фактические сроки начала и окончания работ: __________________</p>';
+  html += '<p>Показатели объекта, результаты осмотра, испытаний, замечания и приложения: __________________</p>';
+  html += '<p>Стоимость по документам приёмки: __________________</p>';
+  html += '<p><b>Решение приёмочной комиссии:</b> __________________</p>';
+  html += '<p>Председатель комиссии — должность, ФИО, основание полномочий, подпись: __________________</p>';
+  html += '<p>Члены комиссии — должности, ФИО, основания полномочий, подписи: __________________</p>';
+  return html + '<p>Состав комиссии и решение заполняются по фактическим документам; разрешение на ввод этим черновиком не подтверждается.</p>';
 };
 
 export const buildIGDDocContent = (projectName, context = {}) => {
@@ -141,32 +153,24 @@ export const buildAOSKDocContent = (projectOrName, context = {}) => {
 };
 
 export const buildKS11DocContent = (project = {}, context = {}) => {
-  const { companyRequisites = {}, companyName = '', hiddenActs = [], projectPlanDone = () => ({ done: 0 }) } = context;
-  const orgName = companyTitle(companyRequisites, companyName);
-  const planDone = projectPlanDone(project);
-  const projectActs = hiddenActs.filter((act) => act.projectName === project.name);
-  const signedActs = projectActs.filter((act) => act.status === 'Подписан').length;
-  let html = '<style>.ks-tbl{border-collapse:collapse;width:100%;font-size:11px}.ks-tbl th,.ks-tbl td{border:1px solid #333;padding:5px 6px}.ks-tbl th{background:#f3f4f6}</style>';
-  html += '<h3 style="text-align:center;margin:6px 0">Унифицированная форма № КС-11</h3>';
-  html += '<h2 style="text-align:center;margin:0 0 4px">АКТ ПРИЁМКИ ЗАКОНЧЕННОГО СТРОИТЕЛЬСТВОМ ОБЪЕКТА</h2>';
-  html += '<p style="text-align:center;font-size:11px;color:#444">Утверждена Постановлением Госкомстата России от 30.10.1997 № 71а</p>';
-  html += `<p style="font-size:12px"><b>Объект:</b> ${project.name}</p>`;
-  html += `<p style="font-size:12px"><b>Адрес:</b> ${project.address || project.city || '____________'}</p>`;
-  html += `<p style="font-size:12px"><b>Заказчик:</b> ${project.client || '____________'}</p>`;
-  html += `<p style="font-size:12px"><b>Подрядчик:</b> ${orgName}</p>`;
-  html += `<p style="font-size:12px"><b>Дата подписания:</b> ${formatPrescriptionDate(new Date().toISOString().slice(0, 10))}</p>`;
-  html += '<h3 style="margin-top:14px;font-size:13px">1. Характеристики выполненных работ:</h3>';
-  html += `<table class="ks-tbl"><tr><td>Бюджет по договору</td><td>${formatRub(Number(project.budget || 0))}</td></tr>`;
-  html += `<tr><td>Выполнено по смете</td><td>${formatRub(planDone.done)}</td></tr>`;
-  html += `<tr><td>Срок строительства</td><td>${project.startDate || '____'} — ${project.deadline || '____'}</td></tr>`;
-  html += `<tr><td>АОСР подписанных / всего</td><td>${signedActs} / ${projectActs.length}</td></tr></table>`;
-  html += '<h3 style="margin-top:14px;font-size:13px">2. Заключение приёмочной комиссии:</h3>';
-  html += `<p style="font-size:12px">Объект <b>${project.name}</b> выполнен в соответствии с проектной документацией, техническими регламентами и условиями договора подряда. Все скрытые работы освидетельствованы и приняты согласно АОСР. Объект пригоден к эксплуатации.</p>`;
-  html += '<div style="margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:20px">';
-  html += `<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Заказчик:</div><div style="border-bottom:1px solid #333;min-height:18px">${project.client || ''}</div></div>`;
-  html += `<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Подрядчик:</div><div style="border-bottom:1px solid #333;min-height:18px">${companyRequisites.directorName || orgName}</div></div>`;
-  html += '</div>';
-  return html;
+  let html=acceptanceHeader(project,context,'КС-11','0322003','АКТ ПРИЁМКИ ЗАКОНЧЕННОГО СТРОИТЕЛЬСТВОМ ОБЪЕКТА');
+  if (html===null) return executiveScopeWarning;
+  const acts=selectRegulatoryRecords(context.hiddenActs,project).filter(act=>act.status!=='Аннулирован' && act.status!=='Аннулирована');
+  const signed=acts.filter(act=>act.status==='Подписан').length;
+  html += '<h3>Справочно по карточке объекта</h3>';
+  if (project.budget != null && String(project.budget).trim() && Number.isFinite(Number(project.budget)))
+    html += '<p>Бюджет объекта (не стоимость приёмки): '+formatRub(project.budget)+'</p>';
+  html += '<p>Плановые сроки из карточки: '+draftText(project.startDate)+' — '+draftText(project.deadline)+'</p>';
+  html += '<p>Загруженные АОСР со статусом «Подписан» / всего: '+signed+' / '+acts.length+' (не подтверждает полноту комплекта)</p>';
+  html += '<h3>Заполнение по договору и документам приёмки</h3>';
+  html += '<p>Договор, проектная документация, разрешения (при применимости): __________________</p>';
+  html += '<p>Фактические сроки начала и окончания работ: __________________</p>';
+  html += '<p>Характеристики и фактические показатели объекта, оборудование, испытания и приложения: __________________</p>';
+  html += '<p>Стоимость работ по документам приёмки: __________________</p>';
+  html += '<p><b>Результат приёмки, замечания сторон:</b> __________________</p>';
+  html += '<p>Заказчик — должность, ФИО, полномочия, подпись: __________________</p>';
+  html += '<p>Подрядчик — должность, ФИО, полномочия, подпись: __________________</p>';
+  return html + '<p>Не подтверждает готовность объекта к эксплуатации; заполните и подпишите по фактическим документам.</p>';
 };
 
 export const buildSpecJournalDocContent = (projectName, kind, context = {}) => {
@@ -268,7 +272,7 @@ export const buildExecPackageDocContent = (project = {}, context = {}) => {
     ['Акты освидетельствования ответственных конструкций (АОСК)', 'проверить отдельно', 'Приказ Минстроя России № 344/пр'],
     ['Журнал входного контроля материалов', inspections.length, 'СП 48.13330.2019'],
     ['Журнал кабельной продукции', cables.length, 'СП 76.13330'],
-    ['Журнал инструктажей ТБ', tb.length, 'ГОСТ 12.0.004-2015'],
+    ['Журнал инструктажей ТБ', tb.length, 'ПП РФ от 24.12.2021 № 2464'],
     ['Исполнительная геодезическая документация (ИГД)', 'см. ИГД', 'СП 126.13330'],
     ['Сертификаты и паспорта на материалы', 'см. журнал входного контроля', '—'],
     ['Акт КС-11 (приёмка законченного объекта)', 'по применимости и факту', 'Госкомстат № 71а'],
@@ -392,28 +396,40 @@ export const buildPrescriptionDocContent = (prescription = {}, context = {}) => 
 };
 
 export const buildTBContentDoc = (entry = {}, context = {}) => {
-  const { companyRequisites = {}, companyName = '' } = context;
-  const instruction = entry.instructionText
-    ? `<div style="white-space:pre-wrap">${docEsc(entry.instructionText)}</div>`
-    : TB_INSTRUCTIONS[entry.type] || '<p>Общие требования безопасности.</p>';
+  const profile=confirmedDraftProfile(entry,context.companyRequisites);
+  const otTypes=['Вводный инструктаж','Первичный инструктаж на рабочем месте','Повторный инструктаж','Внеплановый инструктаж','Целевой инструктаж'];
+  const introductory=entry.type==='Вводный инструктаж';
   let html = `<h2 style="text-align:center">${docEsc(String(entry.type || '').toUpperCase())}</h2>`;
-  html += `<p>Организация: ${docEsc(companyTitle(companyRequisites, companyName))}</p>`;
-  html += `<p>Объект: <b>${docEsc(entry.project)}</b> | Дата: <b>${docEsc(entry.date)}</b></p>`;
-  if (entry.program) html += `<p><b>Программа инструктажа:</b></p><div style="white-space:pre-wrap">${docEsc(entry.program)}</div>`;
-  html += instruction;
-  html += '<table><tr><th>N</th><th>ФИО</th><th>Должность</th><th>Подпись</th><th>Дата</th></tr>';
+  html += '<p><b>Рабочая запись — проверка и подписи необходимы.</b> Не подтверждает допуск к работе.</p>';
+  if(otTypes.includes(entry.type)) {
+    html += '<p>Регистрация инструктажа по охране труда: ПП РФ от 24.12.2021 № 2464, пп. '+(introductory?'86, 88':'87, 88')+'. Форма регистрации утверждается работодателем.</p>';
+    if(entry.type==='Целевой инструктаж') html += '<p>Для работ по наряду-допуску учитывается специальный порядок (п. 89).</p>';
+  } else html += '<p>Уточните применимый отдельный порядок регистрации данного вида инструктажа.</p>';
+  html += `<p>Организация: ${draftText(profile?.fullName || profile?.shortName)}</p>`;
+  html += `<p>Объект: <b>${docEsc(entry.project)}</b> | Дата: <b>${draftText(entry.date)}</b></p>`;
+  if(!profile) html += '<p>Реквизиты организации не подтверждены — заполните по выбранной компании.</p>';
+  if (entry.program) html += `<p><b>Сохранённая программа инструктажа:</b></p><div style="white-space:pre-wrap">${docEsc(entry.program)}</div>`;
+  if (!introductory) html += '<p>Наименование утверждённого локального акта (актов): __________________</p>';
+  if (['Внеплановый инструктаж','Целевой инструктаж'].includes(entry.type)) html += '<p>Причина инструктажа: __________________</p>';
+  html += entry.instructionText
+    ? `<div style="white-space:pre-wrap">${docEsc(entry.instructionText)}</div>`
+    : '<p>Текст проведённого инструктажа не сохранён. Не подставляется текущий шаблон.</p>';
+  html += '<table><tr><th>№</th><th>ФИО</th><th>Дата рождения</th><th>Профессия / должность</th>'
+    +(introductory?'<th>Подразделение</th>':'')
+    +'<th>Состояние ознакомления</th><th>Подпись работника</th><th>Дата отметки</th></tr>';
+  const registrationCells = '<td></td><td></td>'+(introductory?'<td></td>':'');
   (entry.participants || []).forEach((participant, index) => {
-    html += `<tr><td>${index + 1}</td><td>${docEsc(participant)}</td><td></td><td style="min-width:120px">Без электронного подтверждения</td><td>${docEsc(entry.date)}</td></tr>`;
+    html += `<tr><td>${index + 1}</td><td>${docEsc(participant)}</td>${registrationCells}<td>Без электронного подтверждения</td><td></td><td></td></tr>`;
   });
   (entry.attendance?.members||[]).forEach((m,i)=>{
     const signed = Boolean(m.confirmedAt);
-    html += `<tr><td>${(entry.participants||[]).length+i+1}</td><td>${docEsc(m.name)}</td><td></td><td>${signed ? 'Ознакомлен' : 'Не ознакомлен'}</td><td>${docEsc(signed ? m.confirmedAt : entry.date)}</td></tr>`;
+    html += `<tr><td>${(entry.participants||[]).length+i+1}</td><td>${docEsc(m.name)}</td>${registrationCells}<td>${signed ? 'Ознакомлен' : 'Не ознакомлен'}</td><td></td><td>${docEsc(signed ? m.confirmedAt : '')}</td></tr>`;
   });
   html+='</table>';
   if (entry.attendance?.cancelledAt) html+='<p>Аннулировано · '+docEsc(entry.attendance.reason)+'</p>';
   if (entry.attendance?.repeatOn) html+='<p>Повторный инструктаж · '+docEsc(entry.attendance.repeatOn)+'</p>';
-  html += `<div class="signatures"><div class="sig"><div class="sig-line">Инструктаж провёл: ${docEsc(entry.instructor)}</div></div></div>`;
-  return html;
+  html += `<p>Инструктаж провёл: ${draftText(entry.instructor)} · профессия / должность ____________ · подпись ____________</p>`;
+  return html+'<p>Незаполненные реквизиты необходимо подтвердить ответственному лицу. Отметка ознакомления не преобразуется в собственноручную подпись.</p>';
 };
 
 export const buildPricelistDocContent = (pricelist = {}, items = [], context = {}) => {

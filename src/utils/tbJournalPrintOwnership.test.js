@@ -37,3 +37,19 @@ test('safety print keeps date, activity, participants and signature state', () =
   expect(doc.body.textContent).toContain('Ознакомлен');
   expect(doc.body.textContent).toContain('Не ознакомлен');
 });
+
+test('current reference and missing compulsory details are explicit, not fabricated',()=>{
+  const html=buildTBContentDoc({companyId:2,type:'Внеплановый инструктаж',project:'Школа',date:'2026-12-01',
+    instructor:'Инженер',attendance:{members:[{name:'Работник',confirmedAt:'2026-12-01'}]}},
+    {companyRequisites:{companyId:2,fullName:'ООО Учебное'}});
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  expect(doc.body.textContent).toContain('ПП РФ от 24.12.2021 № 2464');
+  expect(doc.body.textContent).toContain('Наименование утверждённого локального акта');
+  expect(doc.body.textContent).toContain('Причина инструктажа');
+  expect(doc.body.textContent).toContain('Дата рождения');
+  expect(doc.body.textContent).toContain('Текст проведённого инструктажа не сохранён');
+  expect(doc.body.textContent).not.toContain('ГОСТ 12.0.004-2015');
+  const cells=Array.from(doc.querySelectorAll('tr')[1].cells,cell=>cell.textContent);
+  expect(cells).toEqual(['1','Работник','','','Ознакомлен','','2026-12-01']);
+  expect(buildTBContentDoc({companyId:2},{companyRequisites:{companyId:3,fullName:'CHUZHAYA'}})).not.toContain('CHUZHAYA');
+});

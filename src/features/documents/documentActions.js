@@ -183,6 +183,11 @@ export const createDocumentActions = ({
     companyRequisites,
     companyName,
     projects,
+    customerAmountCompanyId: user?.id && companyContext?.mode==='company' && !companyContext.loading && !companyContext.error
+      && Number(companyContext.selectedCompany?.companyId)===Number(companyContext.selectedCompanyId)
+      && companyContext.selectedCompany?.active!==false && companyContext.selectedCompany?.companyActive!==false
+      && ['директор','зам_директора','бухгалтер','сметчик','главный_инженер'].includes(companyContext.selectedCompany?.role)
+      ? companyContext.selectedCompanyId : null,
   });
 
   const buildMaterialInspectionContent = (records, projectName, dateFrom, dateTo) => buildMaterialInspectionDocContent(records, requireJournalSnapshot(projectName, ['inspections']), dateFrom, dateTo, {
