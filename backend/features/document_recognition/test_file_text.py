@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 import zipfile
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -99,6 +99,7 @@ class TenantFileRecognitionRouteTests(unittest.TestCase):
         self.files["/uploads/company-7/card.pdf"] = pdf
         self.cur.fetchone.side_effect = [
             {"enabled": True},
+            {"plan": "starter"},  # Existing plan: director consent remains sufficient.
             {
                 "id": 15,
                 "company_id": 7,
@@ -137,6 +138,7 @@ class TenantFileRecognitionRouteTests(unittest.TestCase):
     def test_cross_tenant_file_is_rejected(self):
         self.cur.fetchone.side_effect = [
             {"enabled": True},
+            {"plan": "starter"},
             None,
         ]
         response = self.client.post("/document-recognition/analyze", json={"fileUrl": "/tenant-files/99/content"})
@@ -147,6 +149,34 @@ class TenantFileRecognitionRouteTests(unittest.TestCase):
         sql, args = [call.args for call in self.cur.execute.call_args_list if "file_ownership" in call.args[0]][-1]
         self.assertEqual(args, (99, 7))
         self.assertNotIn("/uploads/", str(self.files))
+
+    def test_ai_recognition_respects_plan_payment_and_consent(self):
+        # Exercise the real entitlement decision while replacing only the external model.
+        cases = [
+            ("legacy", [{"enabled": True}, {"plan": "starter"}], True),
+            ("unpaid_start", [{"enabled": True}, {"plan": "starter_v2"}, {"paid": False}], False),
+            ("paid_start", [{"enabled": True}, {"plan": "starter_v2"}, {"paid": True}], True),
+            ("consent_off", [{"enabled": False}], False),
+        ]
+        for label, rows, model_allowed in cases:
+            with self.subTest(label=label):
+                # Fresh cursor per case: Python 3.11 reset_mock(return_value=True)
+                # resets magic __bool__ to a MagicMock instead of a bool.
+                self.cur = MagicMock()
+                self.conn.cursor.return_value = self.cur
+                self.cur.fetchone.side_effect = rows
+                with patch("backend.features.document_recognition.routes._ai_extract",
+                           return_value=({}, "")) as model:
+                    response = self.client.post("/document-recognition/analyze", json={"text": "ИНН 2632012345"})
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()["extracted"]["inn"], "2632012345")
+                self.assertEqual(model.called, model_allowed)
+                queries = [call.args for call in self.cur.execute.call_args_list]
+                plans = [(sql, args) for sql, args in queries if "SELECT plan" in sql]
+                payments = [(sql, args) for sql, args in queries if "platform_billing_documents" in sql]
+                self.assertEqual([args for _, args in plans], [] if label == "consent_off" else [(7,)])
+                self.assertEqual([args for _, args in payments],
+                                 [(7,)] if label in ("unpaid_start", "paid_start") else [])
 
     def test_parse_requires_constructor_or_crm_role(self):
         self.role = "заказчик"

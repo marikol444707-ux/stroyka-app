@@ -1,18 +1,21 @@
 """Separately priced service periods. The invoice is the immutable grant source."""
 from contextlib import closing
 from datetime import date
+from calendar import monthrange
 from decimal import Decimal
 
 import psycopg2.extras
 from fastapi import Depends, HTTPException
 
 from .payment_commands import money, optional_date
+from .tariffs import AI_MODULE_CODE, AI_MODULE_MONTHLY_FEE, STARTER_PLAN
 
 
 CATALOG = {
     "jev_procurement": ("Поиск заказов JEV", "подключение", 1),
     "extra_projects": ("Дополнительные объекты", "объект", 1000),
     "extra_users": ("Дополнительные сотрудники", "место", 1000),
+    AI_MODULE_CODE: ("12 ИИ-помощников", "подключение", 1),
 }
 PREFIX = "MOD-"
 
@@ -41,6 +44,27 @@ def line_items(raw, amount):
     return lines
 
 
+def ai_module_period_fee(start, end):
+    """Fixed monthly price for complete calendar months, inclusive endpoints."""
+    first, last = date.fromisoformat(str(start)), date.fromisoformat(str(end))
+    months = (last.year - first.year) * 12 + last.month - first.month + 1
+    if first.day != 1 or last.day != monthrange(last.year,last.month)[1] or not 1 <= months <= 12:
+        raise HTTPException(422, "Для 12 ИИ-помощников выберите от 1 до 12 полных календарных месяцев")
+    return money(Decimal(AI_MODULE_MONTHLY_FEE) * months)
+
+
+def ai_module_paid(cur, company_id):
+    cur.execute("""SELECT EXISTS (
+        SELECT 1 FROM platform_billing_documents d
+        JOIN companies c ON c.id=d.company_id AND c.platform_account_id=d.platform_account_id
+        WHERE d.company_id=%s AND d.status='closed' AND d.module_payment_id IS NOT NULL
+          AND CURRENT_DATE BETWEEN d.period_start AND d.period_end
+          AND d.module_lines @> '[{"code":"ai_assistants_12","quantity":1}]'
+    ) AS paid""", (company_id,))
+    row = cur.fetchone()
+    return bool(row and (row.get("paid") if isinstance(row, dict) else row[0]))
+
+
 def register_module_catalog(app, deps, roles):
     @app.get("/system/companies/{company_id}/module-catalog")
     def module_catalog(company_id: int, current_user: dict = Depends(deps["require_roles"](*roles))):
@@ -61,12 +85,13 @@ def register_module_catalog(app, deps, roles):
             feature = cur.fetchone()
             company['legacy_jev'] = feature and feature['enabled'] and not (feature['settings'] or {}).get('invoiceManaged')
             return {"companyId": company_id, "invoices": invoices, "products": [
-                dict(code=k, name=v[0], unit=v[1], maximum=v[2], unavailable=_unavailable(company,k))
+                dict(code=k, name=v[0], unit=v[1], maximum=v[2], unavailable=_unavailable(company,k),
+                     **({"monthlyFee": AI_MODULE_MONTHLY_FEE, "calendarMonths": True, "vatLabel":"Без НДС"} if k == AI_MODULE_CODE else {}))
                 for k, v in CATALOG.items()]}
 
 
 def _company(cur, company_id, lock=False):
-    cur.execute("""SELECT id,platform_account_id,active,is_demo,max_users,max_projects
+    cur.execute("""SELECT id,platform_account_id,active,is_demo,max_users,max_projects,plan
                    FROM companies WHERE id=%s""" + (" FOR UPDATE" if lock else ""), (company_id,))
     company = cur.fetchone()
     if not company:
@@ -79,6 +104,8 @@ def _company(cur, company_id, lock=False):
 def _unavailable(company, code):
     if not company['active']:
         return "Компания отключена"
+    if code == AI_MODULE_CODE and company.get("plan") != STARTER_PLAN:
+        return "Дополнение доступно для нового тарифа «Старт»; в Бизнес/Профи ИИ включён в тариф"
     if code == 'jev_procurement' and company.get('legacy_jev'):
         return "Уже подключено без ограничения срока"
     key = {"extra_users":"max_users", "extra_projects":"max_projects"}.get(code)
@@ -111,6 +138,8 @@ def prepare(cur, data, company_id, account_id, amount, actor):
         reason = _unavailable(company, line['code'])
         if reason:
             raise HTTPException(409, reason)
+        if line["code"] == AI_MODULE_CODE and money(line["price"]) != ai_module_period_fee(start, end):
+            raise HTTPException(422, "Цена 12 ИИ-помощников должна соответствовать 3000 ₽ за календарный месяц")
     codes = [line['code'] for line in lines]
     if 'jev_procurement' in codes:
         cur.execute("""SELECT enabled, settings FROM platform_company_features

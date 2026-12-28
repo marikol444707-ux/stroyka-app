@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import ClientContractsReadOnlyPanel from './ClientContractsReadOnlyPanel';
 import SubscriptionDocuments from './SubscriptionDocuments';
+import { formatRub } from '../../utils/formatMoney';
 import { AccountAccessButton } from '../account/AccountProfileModal';
 
 function ClientAccountCabinet(props) {
@@ -265,6 +266,19 @@ function AccountWorkspace({user, setUser, C, card, btnG, API, handleLogout}) {
         </section>
 
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(300px,100%),1fr))',gap:'14px'}}>
+          {dashboard?.tariffCatalog?.length > 0 && <section style={{...card,padding:'16px',marginBottom:'14px'}} aria-label="Новые тарифы">
+            <h2 style={sectionTitle}>Тарифная сетка</h2>
+            <p style={muted}>Новые предложения. Действующие договоры, оплаченные периоды и выставленные счета не меняются.</p>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(220px,100%),1fr))',gap:'10px'}}>
+              {dashboard.tariffCatalog.map(t => <article key={t.id} style={{border:'1px solid '+C.border,borderRadius:'8px',padding:'12px'}}>
+                <h3 style={{margin:'0 0 8px',color:C.text}}>{t.name}</h3>
+                <strong>{formatRub(t.monthlyFee)}{t.id==='demo'?' / '+t.trialDays+' дней':' / мес.'}</strong>
+                {t.annualFee > 0 && <p style={muted}>{formatRub(t.annualFee)} за 12 месяцев ({formatRub(t.annualMonthlyFee)}/мес., −20%)</p>}
+                <p style={muted}>{t.vatLabel} · до {t.maxUsers} пользователей с входом · {t.maxProjects == null ? 'Объекты без лимита' : 'Объекты: '+t.maxProjects}</p>
+                <ul style={{...muted,paddingLeft:'18px'}}>{(t.features||[]).map(f=><li key={f}>{f}</li>)}</ul>
+              </article>)}
+            </div>
+          </section>}
           <section id="account-documents" tabIndex={-1} style={{...card,padding:'16px'}}>
             {dashboard && <SubscriptionDocuments key={account.id} documents={dashboard.billingDocuments || []}
               C={C} btnG={btnG} sectionTitle={sectionTitle} muted={muted} chip={chip} formatDate={formatDate} />}

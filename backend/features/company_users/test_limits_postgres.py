@@ -23,6 +23,30 @@ class CompanyLimitsTests(unittest.TestCase):
             conn.commit()
         finally:conn.close()
 
+    def test_only_active_logins_count_and_revoked_memberships_do_not(self):
+        from backend.features.company_limits.service import active_user_ids
+        from psycopg2.extras import RealDictCursor
+        ids = {}
+        for label,password,active in [('login','fixture-password',True),('without-login','',True),('inactive','fixture-password',False)]:
+            uid = self.sql("""INSERT INTO users(name,email,password,role,company_id,active)
+                VALUES(%s,%s,%s,'бухгалтер',2,%s) RETURNING id""",
+                (label,label+'-limit@company.test',password,active))[0][0]
+            ids[label] = uid
+            self.addCleanup(self.sql,'DELETE FROM users WHERE id=%s',(uid,))
+        def current_ids():
+            conn = self.main.get_db()
+            try:
+                with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                    return active_user_ids(cur,2)
+            finally: conn.close()
+        self.assertIn(ids['login'],current_ids())
+        self.assertNotIn(ids['without-login'],current_ids())
+        self.assertNotIn(ids['inactive'],current_ids())
+        self.sql("""INSERT INTO user_company_roles(user_id,company_id,role,active)
+                    VALUES(%s,2,'бухгалтер',FALSE)""",(ids['login'],))
+        self.addCleanup(self.sql,'DELETE FROM user_company_roles WHERE user_id=%s',(ids['login'],))
+        self.assertNotIn(ids['login'],current_ids())
+
     def test_concurrent_project_creation_respects_single_remaining_slot(self):
         current=self.sql('SELECT COUNT(*) FROM projects WHERE company_id=2 AND NOT COALESCE(archived,FALSE)')[0][0]
         self.sql('UPDATE companies SET max_projects=%s WHERE id=2',(current+1,))

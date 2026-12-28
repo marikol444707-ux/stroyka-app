@@ -62,11 +62,12 @@ function Terms({ company, pricing, tariffs, sendJson, reload, draftInvoice }) {
       setQuote(null);
     } finally { setBusy(false); }
   };
+  const annualTemplate = quote && tariffs.find(t => t.id===quote.after.plan && t.annualFee>0 && Number(quote.after.monthlyFee)===t.monthlyFee);
   const comparison = quote && [
     ['Тариф',c => planLabel(c.plan, tariffs)],
     ['Цена в месяц',c => formatRub(c.monthlyFee)],
     ['Объекты · занято '+quote.usage.maxProjects,c => c.maxProjects > 0 ? c.maxProjects : 'Без лимита'],
-    ['Сотрудники · занято '+quote.usage.maxUsers,c => c.maxUsers > 0 ? c.maxUsers : 'Без лимита'],
+    ['Пользователи с входом · занято '+quote.usage.maxUsers,c => c.maxUsers > 0 ? c.maxUsers : 'Без лимита'],
     ...(quote.before.plan === 'demo' ? [['Демо до',c => c.plan === 'demo' ? showDate(c.trialUntil) : '—']] : []),
   ];
   return <div className="plan-edit">
@@ -74,7 +75,7 @@ function Terms({ company, pricing, tariffs, sendJson, reload, draftInvoice }) {
       <fieldset disabled={busy}>
         <legend>Настроить условия</legend>
         <label>Тариф компании<select value={draft.plan} onChange={e => choose(e.target.value)}>
-          {tariffs.filter(t => company.plan === 'demo' || t.id !== 'demo').map(t =>
+          {tariffs.filter(t => (!t.retired || t.id===company.plan) && (company.plan === 'demo' || t.id !== 'demo')).map(t =>
             <option key={t.id} value={t.id}>{t.name} · {formatRub(t.monthlyFee)}/мес.</option>)}
         </select></label>
         {demo ? <div>
@@ -93,7 +94,7 @@ function Terms({ company, pricing, tariffs, sendJson, reload, draftInvoice }) {
           <Capacity name="Лимит объектов" value={draft.maxProjects} change={maxProjects=>update({maxProjects})}/>
           <Capacity name="Лимит сотрудников" value={draft.maxUsers} change={maxUsers=>update({maxUsers})}/>
         </div>
-        <small>Указаны базовые лимиты. Оплаченные дополнения учитываются отдельно.</small>
+        <small>Указаны базовые лимиты. Лимит включает только активные учётные записи с входом. Оплаченные дополнения учитываются отдельно.</small>
         <button className="plan-primary" type="submit">{busy ? 'Сверяем…' : 'Сравнить условия'}</button>
       </fieldset>
     </form> : <div>
@@ -110,6 +111,7 @@ function Terms({ company, pricing, tariffs, sendJson, reload, draftInvoice }) {
         {!quote.blocked && <button className="plan-primary" disabled={busy} onClick={() => run(true)}>
           {busy ? 'Сохраняем…' : 'Применить к компании №' + company.companyId}</button>}
         {!demo && <button disabled={busy} onClick={() => draftInvoice(quote)}>Подготовить счёт на месяц</button>}
+        {annualTemplate && <button disabled={busy} onClick={() => draftInvoice(quote,12)}>Подготовить счёт на год · {formatRub(annualTemplate.annualFee)}</button>}
         {!demo && <small>Откроется черновик счёта. Он не изменит тариф и не отправится клиенту автоматически.</small>}
       </div>
     </div>}

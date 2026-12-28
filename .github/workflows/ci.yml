@@ -198,6 +198,11 @@ jobs:
             backend.features.invite_codes.test_company_registration_postgres.CompanyInvitationTests \
             backend.features.participant_support.test_directory_postgres.OrganizationDirectoryPostgresTests.test_invites_verified_purpose_scope_status_and_no_secrets
 
+      - name: Run PostgreSQL entitlement checks for paid AI assistants
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.platform_admin.test_module_billing_postgres.ModuleSales.test_ai_addon_payment_is_exact_company_and_period
+
       - name: Run project company link migration on PostgreSQL
         run: |
           export PATH="$(pg_config --bindir):$PATH"

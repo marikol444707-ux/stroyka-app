@@ -69,3 +69,24 @@ test('a retry uses the original payment identity and requires a bank receipt dat
     expect(window.crypto.randomUUID).toHaveBeenCalledTimes(1);
   } finally { window.crypto = previous; }
 });
+
+test('AI add-on uses the fixed price for full calendar months only',async()=>{
+  global.fetch = jest.fn(async()=>response({companyId:42,products:[{
+    code:'ai_assistants_12',name:'12 ИИ-помощников',maximum:1,monthlyFee:3000,calendarMonths:true,vatLabel:'Без НДС'
+  }],invoices:[]}));
+  const send = jest.fn(async()=>response({document:doc}));
+  render(<CompanyFeaturesPanel API="/api" data={{companies:[company],contracts}} sendJson={send}/>);
+  fireEvent.click(screen.getByText('Услуги и счета'));
+  fireEvent.click(await screen.findByLabelText('12 ИИ-помощников'));
+  edit('Начало периода','2032-01-02');
+  edit('Конец включительно','2032-02-29');
+  expect(screen.getByText('Проверить счёт')).toBeDisabled();
+  edit('Начало периода','2032-01-01');
+  expect(screen.queryByLabelText('Цена за единицу, ₽')).toBeNull();
+  fireEvent.click(screen.getByText('Проверить счёт'));
+  fireEvent.click(screen.getByText('Выставить счёт'));
+  expect(await screen.findByText(/Счёт MOD-11 выставлен/)).toBeInTheDocument();
+  expect(JSON.parse(send.mock.calls[0][1].body)).toMatchObject({
+    amount:'6000.00',moduleLines:[{code:'ai_assistants_12',quantity:1,price:'6000.00'}]
+  });
+});

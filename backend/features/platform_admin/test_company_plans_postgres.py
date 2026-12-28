@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from . import test_billing_chain_postgres as chain
 from . import test_payment_commands_postgres as pay
 from .company_plans import _calculate, _month, _totals
-from .routes import SYSTEM_TARIFFS
+from .tariffs import ALL_TARIFFS
 
 TERMS = dict(plan='starter', maxProjects=20, maxUsers=50, price='19900.01', discount='12.5', trialDays=0)
 TODAY = date.today()
@@ -20,7 +20,7 @@ class Pricing(unittest.TestCase):
         row = dict(id=2, platform_account_id=5, name='Строй', inn='', plan='pro', monthly_fee=49900,
                    max_projects=10, max_users=40, trial_until=None, plan_expires_at=None,
                    active=True, payment_status='active', payment_access_status='active', suspended_at=None)
-        return _calculate(row, dict(maxProjects=4, maxUsers=9), {**TERMS, **patch}, SYSTEM_TARIFFS, TODAY)
+        return _calculate(row, dict(maxProjects=4, maxUsers=9), {**TERMS, **patch}, ALL_TARIFFS, TODAY)
 
     def test_rounds_once_to_kopecks(self):
         self.assertEqual(self.quote()['after']['monthlyFee'], '17412.51')

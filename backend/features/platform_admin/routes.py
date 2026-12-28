@@ -101,81 +101,10 @@ CLIENT_USER_ROLE_LABELS = {
 }
 
 
-SYSTEM_TARIFFS = [
-    {
-        "id": "demo",
-        "name": "Демо",
-        "monthlyFee": 0,
-        "includedCompanies": 1,
-        "maxProjects": 1,
-        "maxUsers": 5,
-        "ocrPages": 50,
-        "storageGb": 2,
-        "trialDays": 14,
-        "audience": "Проверка системы на одном объекте.",
-        "features": ["Базовая ERP", "Сметы", "Склад объекта", "Ограниченный OCR"],
-    },
-    {
-        "id": "starter",
-        "name": "Старт",
-        "monthlyFee": 19900,
-        "includedCompanies": 1,
-        "maxProjects": 3,
-        "maxUsers": 15,
-        "ocrPages": 200,
-        "storageGb": 10,
-        "trialDays": 0,
-        "audience": "Одна небольшая строительная компания.",
-        "features": ["Объекты", "Сметы", "Склад", "Финансы", "Документы"],
-    },
-    {
-        "id": "pro",
-        "name": "Компания",
-        "monthlyFee": 49900,
-        "includedCompanies": 2,
-        "maxProjects": 10,
-        "maxUsers": 40,
-        "ocrPages": 1000,
-        "storageGb": 50,
-        "trialDays": 0,
-        "audience": "Рабочая стройкомпания с бухгалтерией и снабжением.",
-        "features": ["Бухгалтерия", "Снабжение", "OCR накладных", "Роли", "Сводки"],
-    },
-    {
-        "id": "group",
-        "name": "Группа",
-        "monthlyFee": 99000,
-        "includedCompanies": 5,
-        "maxProjects": 30,
-        "maxUsers": 100,
-        "ocrPages": 3000,
-        "storageGb": 150,
-        "trialDays": 0,
-        "audience": "Несколько юрлиц или строительных компаний в одном окне.",
-        "features": ["Общий кабинет группы", "Переключатель компаний", "Расширенный аудит", "Лимиты по аккаунту"],
-    },
-    {
-        "id": "enterprise",
-        "name": "Enterprise",
-        "monthlyFee": 150000,
-        "includedCompanies": None,
-        "maxProjects": None,
-        "maxUsers": None,
-        "ocrPages": None,
-        "storageGb": None,
-        "trialDays": 0,
-        "audience": "Крупный клиент с индивидуальными условиями.",
-        "features": ["Индивидуальные лимиты", "Домен", "API", "SLA", "Интеграции"],
-    },
-]
+from .tariffs import ALL_TARIFFS, SYSTEM_TARIFFS, get_platform_tariff
+from ..company_limits.service import active_account_user_ids, active_company_user_roles
 
-
-def _system_tariff(plan: str):
-    plan_key = (plan or "demo").strip()
-    return next((t for t in SYSTEM_TARIFFS if t["id"] == plan_key), SYSTEM_TARIFFS[0])
-
-
-get_platform_tariff = _system_tariff
+_system_tariff = get_platform_tariff
 
 
 def _system_days_left(value):
@@ -992,14 +921,7 @@ def _system_account_usage(cur, platform_account_id: int = None, fallback_plan: s
                        FROM companies
                        WHERE platform_account_id=%s AND active=TRUE""", (platform_account_id,))
         companies_count = int((cur.fetchone() or {}).get("companies_count") or 0)
-        cur.execute("""SELECT COUNT(*) AS users_count
-                       FROM users u
-                       LEFT JOIN companies c ON c.id=u.company_id
-                       WHERE COALESCE(u.platform_account_id,c.platform_account_id)=%s
-                         AND u.active=TRUE
-                         AND u.deleted_at IS NULL
-                         AND NOT (COALESCE(u.role,'') = ANY(%s))""", (platform_account_id, list(CLIENT_USER_EXCLUDED_ROLES)))
-        users_count = int((cur.fetchone() or {}).get("users_count") or 0)
+        users_count = len(active_account_user_ids(cur, platform_account_id))
         cur.execute("""SELECT COUNT(*) AS projects_count
                        FROM projects p
                        JOIN companies c ON c.id=p.company_id
@@ -1882,11 +1804,11 @@ def register_platform_admin_routes(app, deps):
     from ..marketing.pilot_config import pilot_run
     register_marketing(app, deps, PLATFORM_MANAGE_ROLES, _system_write_audit)
     from .company_plans import register_company_plans
-    register_company_plans(app, deps, SYSTEM_TARIFFS, PLATFORM_MANAGE_ROLES, PLATFORM_BILLING_ROLES, _system_write_audit)
+    register_company_plans(app, deps, ALL_TARIFFS, PLATFORM_MANAGE_ROLES, PLATFORM_BILLING_ROLES, _system_write_audit)
 
     @app.get("/system/tariffs")
     def system_tariffs_list(_current_user: dict = Depends(require_roles(*PLATFORM_VIEW_ROLES))):
-        return SYSTEM_TARIFFS
+        return ALL_TARIFFS
 
     @app.get("/system/companies")
     def system_companies_list(_current_user: dict = Depends(require_roles(*PLATFORM_VIEW_ROLES))):
@@ -1914,6 +1836,7 @@ def register_platform_admin_routes(app, deps):
             for company in rows:
                 company["ai_feature_state"] = switches[company["id"]]
         from .payment_access import payment_access_public
+        account_login_counts = {}
         for company in rows:
             cur.execute("""SELECT COALESCE(NULLIF(role,''),'без роли') AS role,
                                   COUNT(*) FILTER (WHERE COALESCE(active,TRUE)=TRUE) AS active_count,
@@ -1925,6 +1848,22 @@ def register_platform_admin_routes(app, deps):
                            ORDER BY active_count DESC, total_count DESC, role""",
                 (company["id"], list(CLIENT_USER_EXCLUDED_ROLES)))
             role_rows = [dict(row) for row in cur.fetchall()]
+            login_roles = active_company_user_roles(cur, company["id"])
+            login_counts = {}
+            for role in login_roles.values():
+                login_counts[role] = login_counts.get(role, 0) + 1
+            by_role = {row["role"]: row for row in role_rows}
+            for role, count in login_counts.items():
+                if role not in by_role:
+                    by_role[role] = {"role": role, "total_count": count}
+            for role, row in by_role.items():
+                row["active_count"] = login_counts.get(role, 0)
+                row["total_count"] = max(int(row["total_count"] or 0), row["active_count"])
+            role_rows = list(by_role.values())
+            account_id = company.get("platform_account_id")
+            if account_id and account_id not in account_login_counts:
+                account_login_counts[account_id] = len(active_account_user_ids(cur, account_id))
+            company["account_users_active_count"] = account_login_counts.get(account_id, len(login_roles))
             company["users_by_role"] = [
                 {"role": row["role"], "active": int(row["active_count"] or 0), "total": int(row["total_count"] or 0)}
                 for row in role_rows
