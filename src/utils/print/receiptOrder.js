@@ -136,6 +136,7 @@ export function buildReceiptOrder(inv, context, companyProfile) {
   const warehouse = inv.location === 'Основной склад' ? inv.location : inv.project || inv.location;
   return '<section class="document-owned-requisites" style="color:#172332;overflow-wrap:anywhere;font:12px Arial,sans-serif">'
     + '<p style="text-align:right">Типовая межотраслевая форма № М-4 · ОКУД 0315003</p>'
+    + (companyProfile ? '<p><strong>Черновик для сверки шапки ордера</strong></p>' : '')
     + '<h2 style="text-align:center;font-size:17px">ПРИХОДНЫЙ ОРДЕР № __________</h2>'
     + '<p>Организация — ' + field(header.name) + '　 ОКПО ' + field(header.okpo) + '</p>'
     + (header.supplemented ? '<p>Недостающие реквизиты дополнены из профиля компании.</p>' : '')
