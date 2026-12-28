@@ -72,7 +72,7 @@ export function validateSaleDraft({type,profile,companyId,project,draft}) {
     &&text(draft.customerAddress)&&text(draft.basis)
     &&(type!=='act'||(day(draft.from)&&day(draft.to)&&draft.from<=draft.to&&draft.to<=draft.date))
     &&(type!=='torg12'||(cargoPartyReady(draft,'shipper','seller')&&cargoPartyReady(draft,'consignee','buyer')
-      &&cargoPartyReady(draft,'payer','buyer')&&((!text(draft.transportNumber)&&!text(draft.transportDate)) ||
+      &&((!text(draft.transportNumber)&&!text(draft.transportDate)) ||
       (text(draft.transportNumber)&&day(draft.transportDate)))))
     &&calculateSaleLines(draft.lines,type));
 }
@@ -142,7 +142,7 @@ function buildTorg12({profile,project,draft,calc,title,seller,buyer,taxes}) {
     '<h2>'+docEsc(title)+'</h2>'+
     line('Поставщик',sellerDetails)+line('Грузоотправитель',cargo('shipper','seller',sellerDetails))+
     line('Покупатель',buyerDetails)+line('Грузополучатель',cargo('consignee','buyer',buyerDetails))+
-    line('Плательщик',cargo('payer','buyer',buyerDetails))+line('Структурное подразделение',draft.division)+
+    line('Плательщик',buyerDetails)+line('Структурное подразделение',draft.division)+
     line('Объект',project.name)+line('Основание',draft.basis)+
     (draft.transportNumber?line('Транспортная накладная',draft.transportNumber+' от '+formatDate(draft.transportDate)):'')+
     table+'<div style="text-align:right;margin:14px 0">'+line('Количество позиций',calc.rows.length)+

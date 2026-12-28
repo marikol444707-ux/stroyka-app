@@ -87,7 +87,8 @@ test('TORG-12 has explicit parties, net price, no write, and resets prices when 
   change('Грузоотправитель','seller');
   change('Грузополучатель','other');
   change('Грузополучатель: наименование','Учебный склад');
-  change('Плательщик','buyer');
+  expect(screen.queryByLabelText('Плательщик')).not.toBeInTheDocument();
+  expect(screen.getByText('Плательщик — покупатель. Грузополучателя и адрес доставки можно указать отдельно.')).toBeInTheDocument();
   expect(preview).toBeDisabled();
   change('Грузополучатель: адрес и реквизиты','Адрес склада');
   change('Код ОКЕИ 1','796');

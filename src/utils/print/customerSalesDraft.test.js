@@ -55,7 +55,7 @@ test('missing company, customer or bank details stop invoice',()=>{
 });
 
 const torgDraft={...draft,shipperMode:'seller',consigneeMode:'other',consigneeName:'Склад <x>',
-  consigneeAddress:'Учебный адрес',payerMode:'buyer',transportNumber:'ТН-12',transportDate:'2026-12-27',
+  consigneeAddress:'Учебный адрес',transportNumber:'ТН-12',transportDate:'2026-12-27',
   lines:[{name:'Товар <x>',unit:'шт',quantity:'2,5',price:'100',rate:'22',okei:'796',code:'А-1',packaging:'Ящик',perPack:'2,5',packs:'1',grossWeight:'3'},
     {name:'Товар 2',unit:'м',quantity:'1,25',price:'10,01',rate:'10'},
     {name:'Товар 3',unit:'шт',quantity:'1',price:'7',rate:'none'}]};
@@ -68,7 +68,7 @@ test('TORG-12 rounds net line and then exclusive VAT in cents, including fractio
 });
 test('TORG-12 needs explicit cargo parties and transport document pair',()=>{
   expect(validateSaleDraft(torgInput)).toBe(true);
-  for(const partial of [{shipperMode:''},{consigneeAddress:''},{payerMode:''},{transportDate:''},{transportDate:'2026-02-31'}]) {
+  for(const partial of [{shipperMode:''},{consigneeAddress:''},{transportDate:''},{transportDate:'2026-02-31'}]) {
     expect(validateSaleDraft({...torgInput,draft:{...torgDraft,...partial}})).toBe(false);
   }
   expect(validateSaleDraft({...torgInput,profile:{...profile,companyId:9}})).toBe(false);
@@ -93,4 +93,12 @@ test('TORG-12 contains 15 columns, separate parties and blank signing fields; es
   expect(html).toContain('Груз получил грузополучатель');
   expect(html).toContain('не подписан и не проведён');
   expect(html).not.toContain('Склад <x>');
+});
+
+test('new TORG-12 payer is always the buyer even if obsolete separate payer input exists',()=>{
+  const html=buildCustomerSaleDraft({...torgInput,draft:{...torgDraft,payerMode:'other',payerName:'Несвязанный плательщик',payerAddress:'Другой адрес'}});
+  const el=document.createElement('div');el.innerHTML=html;
+  const payer=Array.from(el.querySelectorAll('p')).find(p=>p.textContent.startsWith('Плательщик:'));
+  expect(payer).toHaveTextContent('Учебный заказчик');
+  expect(html).not.toContain('Несвязанный плательщик');
 });

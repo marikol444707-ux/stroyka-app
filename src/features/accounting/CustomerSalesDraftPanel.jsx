@@ -14,7 +14,7 @@ function Draft({companyId,project,card,button,showPreview,onClose}) {
     customerInn:'',customerKpp:'',customerAddress:'',
     basis:project.contractNumber||'',from:'',to:'',lines:[newSaleLine()],
     shipperMode:'',shipperName:'',shipperAddress:'',consigneeMode:'',consigneeName:'',consigneeAddress:'',
-    payerMode:'',payerName:'',payerAddress:'',buyerBank:'',division:'',transportNumber:'',transportDate:'',
+    buyerBank:'',division:'',transportNumber:'',transportDate:'',
   }));
   const [profile,setProfile]=React.useState(null);
   const [error,setError]=React.useState(false);
@@ -79,9 +79,9 @@ function Draft({companyId,project,card,button,showPreview,onClose}) {
     </div>
     {torg&&<section aria-label="Стороны отгрузки" style={{marginTop:12}}>
       <h4>Стороны отгрузки</h4>
+      <p>Плательщик — покупатель. Грузополучателя и адрес доставки можно указать отдельно.</p>
       <div style={grid}>
-        {[['shipper','Грузоотправитель','seller','Как поставщик'],['consignee','Грузополучатель','buyer','Как покупатель'],
-          ['payer','Плательщик','buyer','Как покупатель']].map(([key,title,same,sameTitle])=><div key={key} style={{minWidth:0}}>
+        {[['shipper','Грузоотправитель','seller','Как поставщик'],['consignee','Грузополучатель','buyer','Как покупатель']].map(([key,title,same,sameTitle])=><div key={key} style={{minWidth:0}}>
           <label>{title}<select style={field} value={draft[key+'Mode']} onChange={event=>change(key+'Mode',event.target.value)}>
             <option value="">Выберите</option><option value={same}>{sameTitle}</option><option value="other">Другая организация</option>
           </select></label>
