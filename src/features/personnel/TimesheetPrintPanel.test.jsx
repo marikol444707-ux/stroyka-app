@@ -1,0 +1,52 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import TimesheetPrintPanel from './TimesheetPrintPanel';
+const context={mode:'company',selectedCompanyId:2,selectedCompany:{role:'бухгалтер'}};
+const profile={companyId:2,fullName:'ООО Учебное',okpo:'12345678'};
+const staff=[{id:5,companyId:2,name:'Анна',role:'Рабочий'}];
+const marks=[{staffId:5,day:'2026-02-28',month:'2026-02'}];
+const props={API:'/api',companyContext:context,currentUser:{id:3},month:'2026-02'};
+const oldFetch=global.fetch;
+afterEach(()=>{global.fetch=oldFetch;});
+const response=data=>({ok:true,json:async()=>data});
+test('loads exactly the selected monthly data and never invents hours',async()=>{
+  global.fetch=jest.fn(async url=>response(url.endsWith('/staff')?staff:url.includes('/timesheet?')?marks:profile));
+  const preview=jest.fn();
+  render(<TimesheetPrintPanel {...props} showPreview={preview}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Черновик Т-13'}));
+  await waitFor(()=>expect(preview).toHaveBeenCalledTimes(1));
+  expect(preview.mock.calls[0][0]).toContain('✓');
+  expect(preview.mock.calls[0][0]).toContain('Пустая ячейка не означает неявку');
+  expect(preview.mock.calls[0][0]).toContain('12345678');
+  expect(global.fetch).toHaveBeenCalledTimes(3);
+  expect(global.fetch).toHaveBeenCalledWith('/api/timesheet?month=2026-02',expect.objectContaining({headers:{'X-Company-Mode':'company','X-Company-Id':'2'}}));
+});
+test('rejects a response with foreign staff',async()=>{
+  global.fetch=jest.fn(async url=>response(url.endsWith('/staff')?[{...staff[0],companyId:9}]:url.includes('/timesheet?')?marks:profile));
+  const preview=jest.fn();
+  render(<TimesheetPrintPanel {...props} showPreview={preview}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Черновик Т-12'}));
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(preview).not.toHaveBeenCalled();
+});
+test('old month response cannot open on new month',async()=>{
+  let resolve;
+  const waiting=new Promise(r=>{resolve=r;});
+  global.fetch=jest.fn(()=>waiting);
+  const preview=jest.fn();
+  const view=render(<TimesheetPrintPanel {...props} showPreview={preview}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Черновик Т-12'}));
+  view.rerender(<TimesheetPrintPanel {...props} month="2026-03" showPreview={preview}/>);
+  expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
+  resolve(response(profile));
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Черновик Т-12'})).toBeEnabled());
+  expect(preview).not.toHaveBeenCalled();
+});
+test('does not request print data from all-company or project roles',()=>{
+  global.fetch=jest.fn();
+  const view=render(<TimesheetPrintPanel {...props} companyContext={{...context,mode:'all_companies'}} showPreview={jest.fn()}/>);
+  expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  view.rerender(<TimesheetPrintPanel {...props} companyContext={{...context,selectedCompany:{role:'прораб'}}} showPreview={jest.fn()}/>);
+  expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  expect(global.fetch).not.toHaveBeenCalled();
+});

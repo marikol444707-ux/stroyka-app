@@ -9,6 +9,7 @@ import StaffLifecycleDialog from '../features/personnel/StaffLifecycleDialog';
 import { loadStaffLifecycle, staffIsFired } from '../features/personnel/staffLifecycle';
 import { Check, CheckCircle, ChevronDown, ChevronUp, Edit2, Eye, FileText, Plus, Search, Trash2, X } from 'lucide-react';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
+import TimesheetPrintPanel from '../features/personnel/TimesheetPrintPanel';
 import { canEditTimesheet } from '../features/personnel/personnelActions';
 import { daysInMonthFor, payrollMonthNow } from '../utils/appRuntimeUtils';
 import { useCompanyPdContext } from '../features/pd-consent/useCompanyPdContext';
@@ -1100,6 +1101,8 @@ export default function PersonnelPage({
             <label style={{color:C.textSec,fontSize:'12px'}} htmlFor="timesheet-month">Месяц табеля</label>
             <input id="timesheet-month" type="month" value={timesheetMonth} onChange={event => setTimesheetMonth(event.target.value)} style={{padding:'5px 8px',fontSize:'12px'}} />
           </div>
+          {typeof showPreview==='function' && <TimesheetPrintPanel API={API} companyContext={companyContext} currentUser={currentUser}
+            month={timesheetMonth} showPreview={showPreview} button={btnG}/> }
           {!timesheetEditable && (
             <p style={{color:C.textSec,margin:'-6px 0 14px',fontSize:'12px',lineHeight:1.45}}>
               Чтобы отметить день, выберите одну компанию вверху экрана. В режиме «Все компании» табель только для просмотра.
