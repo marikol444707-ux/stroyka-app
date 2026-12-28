@@ -272,3 +272,20 @@ class CompanyShortNameTests(unittest.TestCase):
         for fields in (parse_requisites(card), _heuristic_extract(card)):
             self.assertEqual(fields['inn'], '')
             self.assertNotEqual(fields['counterpartyName'], 'ООО «Другой»')
+
+    def test_explicit_supplier_name_preserves_punctuation_and_one_letter(self):
+        for heading in ('Поставщик: ', 'Продавец ', 'Исполнитель:\n', 'Подрядчик: '):
+            for name in ('ООО «Я»', 'ООО "Я"', 'ООО Рога, Копыта', 'ООО «Новый адрес»'):
+                with self.subTest(heading=heading, name=name):
+                    card = (heading + name + ' ИНН 1234567890\n'
+                            'Покупатель: ООО «Другой»\nИНН: 5555555555')
+                    for fields in (parse_requisites(card), _heuristic_extract(card)):
+                        self.assertEqual(fields['counterpartyName'], name)
+                        self.assertEqual(fields['inn'], '1234567890')
+
+    def test_explicit_full_name_field_remains_preferred_over_short_heading(self):
+        card = ('Поставщик: ООО «Я»\nПолное наименование: Общество с ограниченной '
+                'ответственностью «Я»\nКраткое наименование: ООО «Я»\nИНН: 1234567890')
+        for fields in (parse_requisites(card), _heuristic_extract(card)):
+            self.assertEqual(fields['counterpartyName'], 'Общество с ограниченной ответственностью «Я»')
+            self.assertEqual(fields['counterpartyShortName'], 'ООО «Я»')

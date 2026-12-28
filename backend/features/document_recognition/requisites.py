@@ -493,6 +493,35 @@ def counterparty_name_source(text):
     return "\n".join(lines)
 
 
+def _explicit_supplier_name(text):
+    """Read the entire explicit supplier name, not a generic company fragment.
+
+    The caller passes the already bounded supplier identity source. Explicit
+    full-name fields (including restored OCR columns) are parsed first.
+    """
+    supplier = _SUPPLIER_LINE.search(text or "")
+    if not supplier:
+        return ""
+    tail = text[supplier.end():]
+    name = tail.split("\n", 1)[0].strip()
+    if not name:
+        # Standalone supplier headings may be followed by the legal name,
+        # but not by an arbitrary heading, address or an incomplete card.
+        name = next((line.strip() for line in tail.splitlines() if line.strip()), "")
+        if not re.match(_LEGAL_PARTY_START, name, re.I):
+            return ""
+    if _LABEL_LINE_RE.match(name) or not re.search(r"[А-ЯЁA-Z]", name, re.I):
+        return ""
+    # Stop on separately marked requisites rather than punctuation inside a
+    # legal name ("ООО Рога, Копыта", "ООО «Я»").
+    name = re.split(
+        r"[ \t]+(?:ИНН|КПП|ОГРН(?:ИП)?)[ \t]*[:–-]?[ \t]*\d{9,15}\b|"
+        r"[ \t]+(?:юридический[ \t]+адрес|адрес)[ \t]*[:–-]",
+        name, maxsplit=1, flags=re.IGNORECASE,
+    )[0]
+    return _text(name.strip(" ,;"), 300)
+
+
 def parse_requisites(text):
     raw = without_delivery_recipient(text)
     fields = {key: "" for key in REQUISITE_KEYS}
@@ -541,6 +570,8 @@ def parse_requisites(text):
     if not fields["email"]:
         fields["email"] = _clean_value("email", raw)
     if not fields["counterpartyName"]:
+        fields["counterpartyName"] = _explicit_supplier_name(identity_source)
+    if not fields["counterpartyName"]:
         fields["counterpartyName"] = _first(
             r"^[ \t]*(" + _EXPANDED_LEGAL_NAME + r"[ \t]+[^\n]{2,220})[ \t]*$",
             identity_source,
@@ -549,7 +580,7 @@ def parse_requisites(text):
         # Quoted and unquoted names compete in the same search, preserving
         # document order rather than preferring a later quoted buyer name.
         fields["counterpartyName"] = _first(
-            r'\b((?:ООО|АО|ПАО|ЗАО|ОАО|ИП)[ \t]+(?:"[^"\n]{2,160}"|«[^»\n]{2,160}»|'
+            r'\b((?:ООО|АО|ПАО|ЗАО|ОАО|ИП)[ \t]+(?:"[^"\n]{1,160}"|«[^»\n]{1,160}»|'
             r'["«]?[^\n"»,;]{2,160}))',
             identity_source,
         )
