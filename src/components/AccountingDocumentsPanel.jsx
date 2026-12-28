@@ -1,5 +1,5 @@
 import VatBookPanel from './VatBookPanel';
-import { promptAction } from '../utils/actionDialogs';
+import M2DraftPanel from '../features/accounting/M2DraftPanel';
 import { API } from '../api';
 import React, { useState } from 'react';
 import {statementToday} from '../utils/print/signedStatements';
@@ -83,9 +83,11 @@ export default function AccountingDocumentsPanel({
 
   const [statement, setStatement] = useState({});
   const scope = selectedProject && [selectedProject.companyId ?? selectedProject.company_id,selectedProject.id].join('/');
+  const [m2Scope,setM2Scope] = useState(null);
   const currentScope = React.useRef(null);
   React.useLayoutEffect(()=>{
     currentScope.current=scope;
+    setM2Scope(null);
     return ()=>{currentScope.current=null;};
   },[scope]);
   const fields = statement.scope===scope ? statement : {scope, date:statementToday()};
@@ -159,27 +161,7 @@ export default function AccountingDocumentsPanel({
     if (doc === 'КС-14') showPreview(buildKS14Content(project), 'КС-14 — ' + project.name);
     if (doc === 'ИГД') showPreview(buildIGDContent(project.name), 'ИГД — ' + project.name);
     if (doc === '📦 Пакет') showPreview(buildExecPackageContent(project), 'Пакет исполнительной — ' + project.name);
-    if (doc === 'М-2') {
-      const ownerId=Number(project.companyId);
-      const active = rows => (rows || []).filter(row => ownerId>0 && Number(row.companyId ?? row.company_id)===ownerId &&
-        row.id && row.name && row.active !== false && !row.archived && !['Уволен','Отключён'].includes(row.status));
-      const partners = active(suppliers);
-      const employees = active(staff);
-      if (!partners.length || !employees.length) {
-        alert(!partners.length ? 'Сначала добавьте поставщика в справочник.' : 'Сначала добавьте сотрудника в разделе «Персонал».');
-        return;
-      }
-      const choices = items => items.map(row => ({value:String(row.id),label:[row.name,row.inn || row.role,'№'+row.id].filter(Boolean).join(' · ')}));
-      const answer = await promptAction({title:'Доверенность М-2',submitLabel:'Предпросмотр',fields:[
-        {name:'supplier',label:'Поставщик',options:choices(partners),required:true},
-        {name:'receiver',label:'Сотрудник',options:choices(employees),required:true},
-        {name:'passport',label:'Серия и номер паспорта получателя',required:true},
-      ]});
-      if (!answer || currentScope.current!==scope) return;
-      const supplier = partners.find(row => String(row.id)===answer.supplier);
-      const employee = employees.find(row => String(row.id)===answer.receiver);
-      if (supplier && employee) showPreview(buildM2Content(supplier, [], project.name, employee.name, answer.passport.trim()), 'М-2 Доверенность');
-    }
+    if (doc === 'М-2' && scope) setM2Scope(scope);
     if (doc === 'М-8') {
       const today = new Date();
       const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -309,6 +291,15 @@ export default function AccountingDocumentsPanel({
                 <FileText size={13}/><span>{doc}</span> · {label}
               </button>)}
           </div>
+          {category === 'Материалы и учёт' && m2Scope === scope && scope && <M2DraftPanel
+            key={scope} project={selectedProject} projects={projects} suppliers={suppliers} staff={staff}
+            supplierInvoices={supplierInvoices} invoices={invoices} C={C} card={card} button={btnB}
+            onClose={()=>setM2Scope(null)}
+            onPreview={(...args)=>{
+              if(currentScope.current!==scope) return;
+              showPreview(buildM2Content(...args), 'М-2 Доверенность');
+              setM2Scope(null);
+            }}/>}
           {category === 'Материалы и учёт' && loadingReport && <p role="status">Загружаем журнал за месяц…</p>}
           {category === 'Материалы и учёт' && reportError && <p role="alert">
             Не удалось проверить журнал за выбранный месяц. Печать М-29 недоступна. Повторите запрос.

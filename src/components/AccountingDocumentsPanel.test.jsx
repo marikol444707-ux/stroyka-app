@@ -1,3 +1,4 @@
+import { fireEvent } from '@testing-library/react';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import AccountingDocumentsPanel from './AccountingDocumentsPanel';
@@ -133,4 +134,32 @@ test('object accounting loads summary estimate rows before showing the plan', as
     materialControlSummaryForProject={()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[],planSum:587})} />);
   expect(loadEstimateDetails).toHaveBeenCalled();
   expect(loadEstimateDetails.mock.calls[0][0][0].id).toBe(11);
+});
+
+
+test('М-2 opens material draft and passes chosen material rows, switching project closes draft', () => {
+  const project={id:7,companyId:2,name:'Секция'};
+  const other={id:8,companyId:2,name:'Этаж'};
+  const supplier={id:1,companyId:2,name:'Поставка'};
+  const build=jest.fn(()=>'<p>М-2</p>');
+  const preview=jest.fn();
+  const props={C:{},card:{},btnO:{},btnG:{},btnB:{},projects:[project,other],
+    projectPlanDone:()=>({done:0}),badge:()=>null,
+    materialControlSummaryForProject:()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[]}),
+    suppliers:[supplier],staff:[{id:2,companyId:2,name:'Кладовщик'}],
+    buildM2Content:build,showPreview:preview};
+  const view=render(<AccountingDocumentsPanel {...props} accountingDocProject={project.name}/>);
+  fireEvent.click(screen.getByRole('button',{name:/М-2.*Доверенность/}));
+  for(const [label,value] of [['Поставщик М-2','1'],['Сотрудник М-2','2'],
+    ['Паспорт получателя М-2','0000 000000'],['Наименование 1','Кирпич'],
+    ['Ед. изм. 1','шт'],['Количество 1','3']]) {
+    fireEvent.change(screen.getByLabelText(label),{target:{value}});
+  }
+  fireEvent.click(screen.getByRole('button',{name:'Предпросмотр М-2'}));
+  expect(build).toHaveBeenCalledWith(supplier,[{name:'Кирпич',unit:'шт',quantity:'3',qtyText:''}],
+    'Секция','Кладовщик','0000 000000');
+  expect(preview).toHaveBeenCalledWith('<p>М-2</p>','М-2 Доверенность');
+  fireEvent.click(screen.getByRole('button',{name:/М-2.*Доверенность/}));
+  view.rerender(<AccountingDocumentsPanel {...props} accountingDocProject={other.name}/>);
+  expect(screen.queryByRole('region',{name:'Черновик доверенности М-2'})).not.toBeInTheDocument();
 });
