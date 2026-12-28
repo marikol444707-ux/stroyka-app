@@ -32,13 +32,9 @@ from ..supplier_payments.invoice_line_creation import (
 )
 
 try:
-    from backend.features.supplier_offers.response_submission import submission_identity, is_submission_replay, require_current_response, log_response
+    from backend.features.supplier_offers.response_submission import submission_identity, is_submission_replay, save_response
     from backend.features.supplier_access.service import (
         supplier_offer_visibility_filter,
-    )
-    from backend.features.supplier_access.offer_party_snapshot import (
-        OfferPartySnapshotError,
-        freeze_offer_party_snapshot,
     )
     from backend.features.company_context.service import (
         assert_rows_company_scope,
@@ -49,13 +45,9 @@ try:
     )
     from backend.features.supplier_offers.approval import OFFER_CHOICE_DENIED, can_choose_supplier_offer
 except ModuleNotFoundError:
-    from features.supplier_offers.response_submission import submission_identity, is_submission_replay, require_current_response, log_response
+    from features.supplier_offers.response_submission import submission_identity, is_submission_replay, save_response
     from features.supplier_access.service import (
         supplier_offer_visibility_filter,
-    )
-    from features.supplier_access.offer_party_snapshot import (
-        OfferPartySnapshotError,
-        freeze_offer_party_snapshot,
     )
     from features.company_context.service import (
         assert_rows_company_scope,
@@ -593,7 +585,7 @@ def register_supplier_offers_module(app, deps):
             approval_requested = action == 'select' or (
                 action not in ('respond', 'select', 'withdraw', 'reject')
                 and str(data.get('status') or '').strip() in ('Утверждено', 'Выбрано', 'Принято'))
-            from .item_scopes import offer_scope, validate_response_items, award
+            from .item_scopes import offer_scope, award
             from .selection import load_request_offers, selection_replay
             item_scope = offer_scope(cur, id)
             if approval_requested:
@@ -636,7 +628,6 @@ def register_supplier_offers_module(app, deps):
                         return result
                 except Exception:
                     raise
-                current_status = current['status'] or ''
 
             if ledger_present and (action in ('respond', 'select', 'withdraw', 'reject')
                                    or 'status' in data or 'deliveryStatus' in data):
@@ -737,107 +728,10 @@ def register_supplier_offers_module(app, deps):
                     raise HTTPException(status_code=400, detail="Нельзя утвердить КП с нулевой суммой")
 
             if action == 'respond':
-                # Поставщик отвечает на КП: цена, срок, условия, НДС, PDF, комментарий
-                import json as _json
-                require_current_response(data, current)
-                current_status = current['status'] or ''
-                try:
-                    freeze_offer_party_snapshot(cur, offer_access, actor_user)
-                except OfferPartySnapshotError as exc:
-                    raise HTTPException(
-                        status_code=409,
-                        detail="Не удалось зафиксировать стороны КП. Проверьте реквизиты покупателя и поставщика.",
-                    ) from exc
-                items_kp = data.get('itemsKp') or []
-                if item_scope.get('requested'):
-                    items_kp = validate_response_items(item_scope['requested'], items_kp)
-                # Если пришёл массив постатейного КП — считаем итог автоматически
-                items_kp_json = None
-                if items_kp and isinstance(items_kp, list):
-                    # Нормализация: каждый item должен иметь pricePerUnit и quantity
-                    normalized = []
-                    calc_total = 0.0
-                    for quote_position, it in enumerate(items_kp):
-                        if not isinstance(it, dict): continue
-                        p = float(it.get('pricePerUnit') or 0)
-                        q = float(it.get('quantity') or 0)
-                        line_total = round(p * q, 2) if item_scope.get('requested') else p * q
-                        normalized.append({
-                            **({'quotePosition': quote_position} if item_scope.get('requested') else {}),
-                            'materialName': it.get('materialName',''),
-                            'quantity': q,
-                            'unit': it.get('unit','шт'),
-                            'workPackage': (it.get('workPackage') or it.get('work_package') or '').strip(),
-                            'pricePerUnit': p,
-                            'totalPrice': line_total,
-                            'deliveryDays': int(it.get('deliveryDays') or 0) if it.get('deliveryDays') else None,
-                            'notes': it.get('notes','')
-                        })
-                        calc_total += line_total
-                    items_kp_json = _json.dumps(normalized, ensure_ascii=False)
-                    # Для совместимости: pricePerUnit = средневзвешенная, totalPrice = сумма
-                    total = float(calc_total if item_scope.get('requested') else (data.get('totalPrice') or calc_total))
-                    ppu = float(data.get('pricePerUnit') or (calc_total / max(1, len(normalized))))
-                else:
-                    # Старый путь — одна цена за единицу
-                    ppu = float(data.get('pricePerUnit') or 0)
-                    qty_for_total = float(data.get('quantity') or 0)
-                    total = float(data.get('totalPrice') or (ppu * qty_for_total))
-                    cur.execute("""SELECT items_json, material_name, quantity, unit, COALESCE(work_package,'Основная') AS work_package
-                                   FROM supply_requests WHERE id=%s""", (offer_access.get("request_id"),))
-                    req_line = cur.fetchone()
-                    req_items = _json_list_or_empty(req_line.get("items_json") if req_line else None)
-                    if not req_items and req_line:
-                        req_items = [{
-                            "materialName": req_line.get("material_name") or "",
-                            "quantity": req_line.get("quantity") or qty_for_total,
-                            "unit": req_line.get("unit") or "",
-                            "workPackage": req_line.get("work_package") or "Основная",
-                        }]
-                    if len(req_items) == 1:
-                        req_item = req_items[0]
-                        req_qty = _float_or_zero(req_item.get("quantity") or qty_for_total)
-                        items_kp_json = _json.dumps([{
-                            "materialName": req_item.get("materialName") or req_item.get("name") or "",
-                            "quantity": req_qty,
-                            "unit": req_item.get("unit") or "",
-                            "workPackage": (req_item.get("workPackage") or req_item.get("work_package") or (req_line.get("work_package") if req_line else "") or "Основная").strip(),
-                            "pricePerUnit": ppu,
-                            "totalPrice": round(ppu * req_qty, 2),
-                            "deliveryDays": int(data.get("deliveryDays") or 0) if data.get("deliveryDays") else None,
-                            "notes": data.get("supplierMessage") or "",
-                        }], ensure_ascii=False)
-                cur.execute(
-                    "UPDATE supplier_offers SET status=%s, price_per_unit=%s, total_price=%s, delivery_days=%s, "
-                    "payment_terms=%s, vat_included=%s, pdf_url=%s, valid_until=%s, supplier_message=%s, "
-                    "items_kp_json=COALESCE(%s, items_kp_json), responded_at=%s WHERE id=%s",
-                    ('Получено', ppu, total, int(data.get('deliveryDays') or 0),
-                     data.get('paymentTerms') or 'Постоплата',
-                     bool(data.get('vatIncluded', True)),
-                     data.get('pdfUrl') or None,
-                     data.get('validUntil') or None,
-                     data.get('supplierMessage') or '',
-                     items_kp_json,
-                     dt.datetime.now(dt.timezone.utc).replace(tzinfo=None), id))
-                cur.execute("""
-                    UPDATE supply_request_recipients
-                       SET status=%s, responded_at=(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
-                     WHERE request_id=%s
-                       AND company_id=%s
-                       AND (
-                            target_supplier_id=%s
-                         OR supplier_id=%s
-                         OR COALESCE(supplier_group_ids, '{}'::int[]) && %s::int[]
-                       )
-                """, (
-                    "КП получено",
-                    offer_access.get("request_id"),
-                    company_id,
-                    offer_access.get("supplier_id"),
-                    offer_access.get("supplier_id"),
-                    [offer_access.get("supplier_id")],
-                ))
-                log_response(cur, id, current_status, actor_user, data, identity)
+                save_response(
+                    cur, id, company_id, offer_access, item_scope, current, data, actor_user, identity,
+                    json_list_or_empty=_json_list_or_empty, float_or_zero=_float_or_zero,
+                )
             elif action == 'select':
                 _require_offer_choice()
                 _require_valid_supplier_offer_for_approval()
