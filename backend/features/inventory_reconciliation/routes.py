@@ -38,7 +38,12 @@ def register_inventory_reconciliation(app, deps, selected_actor):
         cur.execute('SELECT * FROM inventory_items WHERE inventory_id=%s AND company_id=%s ORDER BY id',
                     (inventory_id, actor['companyId']))
         rows = [{**dict(r), 'key': f'legacy:{r["id"]}', 'kind': 'material', 'name': r['material_name']} for r in cur.fetchall()]
-        return {'inventory': {**dict(row), 'legacy': True}, 'rows': rows, 'history': [], 'canCount': False, 'canDecide': False}
+        inventory = {**dict(row), 'legacy': True}
+        # Only an open, unsigned legacy inventory is a draft. Current profile
+        # details must never be attributed to an already closed inventory.
+        if row.get('status') == 'Открыта':
+            inventory['draftCompany'] = snapshot.company_profile(cur, actor['companyId'])
+        return {'inventory': inventory, 'rows': rows, 'history': [], 'canCount': False, 'canDecide': False}
 
     def run(user, company, mode, inventory_id=None, data=None):
         if inventory_id is not None and not 0 < inventory_id <= 2147483647:

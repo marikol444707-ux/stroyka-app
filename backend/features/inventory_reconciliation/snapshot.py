@@ -42,19 +42,27 @@ def lot_snapshot(cur, company_id, row):
     return result
 
 
-def capture(cur, actor, project_id, deps):
-    name = project(cur, project_id, actor, deps)
-    company_id = actor['companyId']
+def company_profile(cur, company_id):
     cur.execute('''SELECT c.id,
         COALESCE(NULLIF(r.full_name,''),NULLIF(c.name,''),'') AS full_name,
         COALESCE(NULLIF(r.short_name,''),NULLIF(c.short_name,''),'') AS short_name,
         COALESCE(NULLIF(r.inn,''),NULLIF(c.inn,''),'') AS inn,
+        COALESCE(to_jsonb(r)->>'okpo','') AS okpo,
         CASE WHEN r.id IS NULL THEN 'companies' ELSE 'company_requisites' END AS source
         FROM companies c LEFT JOIN company_requisites r ON r.company_id=c.id
         WHERE c.id=%s FOR SHARE OF c''', (company_id,))
     company = cur.fetchone()
     if not company:
         raise HTTPException(409, 'Карточка выбранной компании не найдена')
+    return {'id': company['id'], 'fullName': company['full_name'],
+            'shortName': company['short_name'], 'inn': company['inn'],
+            'okpo': company.get('okpo') or '', 'source': company['source']}
+
+
+def capture(cur, actor, project_id, deps):
+    name = project(cur, project_id, actor, deps)
+    company_id = actor['companyId']
+    company = company_profile(cur, company_id)
     table = 'materials' if project_id else 'warehouse_main'
     package = "coalesce(nullif(work_package,''),'Основная')" if project_id else "''"
     extra, args = (' AND project=%s', [name]) if project_id else ('', [])
@@ -93,8 +101,6 @@ def capture(cur, actor, project_id, deps):
     if not rows:
         raise HTTPException(409, 'В выбранном месте нет материалов или инструмента для сверки')
     return {
-        'company': {'id': company['id'], 'fullName': company['full_name'],
-                    'shortName': company['short_name'], 'inn': company['inn'],
-                    'source': company['source']},
+        'company': company,
         'projectId': project_id, 'project': name, 'rows': rows,
     }

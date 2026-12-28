@@ -734,11 +734,12 @@ export const buildMovementDocContent = (movement = {}, items = [], context = {})
   };
   const okpo = String(company.okpo ?? '').trim();
   const numbers = rows.map(item=>item.documentSnapshot?.document?.movementId ?? item.id).filter(Boolean);
-  let html = '<section style="overflow-wrap:anywhere"><p style="text-align:right">Типовая межотраслевая форма № М-11 · ОКУД 0315006</p>';
+  let html = '<section class="document-owned-requisites" style="overflow-wrap:anywhere"><p style="text-align:right">Типовая межотраслевая форма № М-11 · ОКУД 0315006</p>';
   html += '<h2 style="text-align:center">ТРЕБОВАНИЕ-НАКЛАДНАЯ № ' + field(numbers.join(', ')) + '</h2>';
   if (legacy) html += '<p><b>Историческая запись.</b> Реквизиты не зафиксированы. Текущие данные компании не подставлены.</p>';
   html += '<p>Организация — ' + field(company.fullName || company.shortName) + ' · ОКПО '
     + field(/^[0-9]{8}(?:[0-9]{2})?$/.test(okpo) ? okpo : '') + '</p>';
+  if (snapshot && !/^[0-9]{8}(?:[0-9]{2})?$/.test(okpo)) html += '<p>ОКПО не зафиксирован в снимке на дату перемещения.</p>';
   html += '<table style="width:100%;text-align:center;overflow-wrap:anywhere"><tr><th>Дата составления</th><th>Отправитель</th><th>Получатель</th><th>Пакет работ</th></tr><tr><td>'
     + field(formatRuDate(legacy ? movement.date : document.date)) + '</td><td>'
     + field(legacy ? movement.fromLocation : route.from?.name) + '</td><td>'

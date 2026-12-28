@@ -39,14 +39,14 @@ export default function InventoryFormButtons({ API, companyContext, inventoryId,
       window.addEventListener(PREVIEW_INVALIDATED, invalidate, {signal: controller.signal});
       setLoading(true);
       try {
-        const response = await fetch(API + '/inventory/' + inventoryId + '/items', {
+        const response = await fetch(API + '/inventory/' + inventoryId + '/reconciliation', {
           cache: 'no-store', signal: controller.signal,
           headers: { 'X-Company-Mode':'company', 'X-Company-Id': String(companyId) },
         });
         if (!response.ok || response.redirected) throw new Error();
-        const rows = await response.json();
+        const loaded = await response.json();
         if (controller.signal.aborted) return;
-        source = { inventory: { ...legacy, legacy: true }, rows };
+        source = loaded;
       } catch {
         if (!controller.signal.aborted) setMessage('Не удалось получить позиции ведомости. Повторите загрузку.');
         return;

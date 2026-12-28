@@ -1,3 +1,4 @@
+import { canPrintReceiptOrder, buildReceiptOrder } from '../utils/print/receiptOrder';
 import SubmitButton from './common/SubmitButton';
 import { confirmAction } from '../utils/actionDialogs';
 import { askText } from '../utils/actionDialogs';
@@ -561,6 +562,10 @@ export default function AccountingIncomingDocumentsPanel({
           onClick={() => setOpenedId(isOpened ? null : row.invoice.id)}
           style={{ ...btnB, padding: '6px 10px', fontSize: '11px' }}
         ><Eye size={12} />{isOpened ? 'Свернуть' : 'Открыть'}</button>
+        {showPreview && canPrintReceiptOrder(row.invoice, companyContext) &&
+          <button type="button" disabled={disabled}
+            onClick={()=>showPreview(buildReceiptOrder(row.invoice,companyContext),'Приходный ордер М-4')}
+            style={{...btnB,padding:'6px 10px',fontSize:11}}>Приходный ордер М-4</button>}
         {!row.invoice.settlementInvoiceId && row.photos.length === 0 && (
           <label style={{ ...btnG, padding: '6px 10px', fontSize: '11px', cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.6 : 1 }}>
             <Upload size={12} />Добавить фото

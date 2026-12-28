@@ -25,7 +25,7 @@ def snapshot_digest(snapshot):
 
 def freeze_warehouse_movement(cur, movement_id, actor):
     cur.execute("""SELECT wm.*,c.name AS company_name,r.full_name,r.short_name,r.inn,r.kpp,
-        r.ogrn,r.legal_address,r.actual_address,r.phone,r.email,
+        r.ogrn,r.legal_address,r.actual_address,r.phone,r.email,to_jsonb(r)->>'okpo' AS okpo,
         (SELECT p.id FROM projects p WHERE p.company_id=wm.company_id AND p.name=wm.from_location ORDER BY p.id LIMIT 1) AS from_project_id,
         (SELECT p.id FROM projects p WHERE p.company_id=wm.company_id AND p.name=wm.to_location ORDER BY p.id LIMIT 1) AS to_project_id
         FROM warehouse_movements wm JOIN companies c ON c.id=wm.company_id
@@ -53,6 +53,7 @@ def freeze_warehouse_movement(cur, movement_id, actor):
             "fullName": company_name,
             "shortName": _text(row.get("short_name")),
             "inn": _text(row.get("inn")),
+            "okpo": _text(row.get("okpo")),
             "kpp": _text(row.get("kpp")),
             "ogrn": _text(row.get("ogrn")),
             "legalAddress": _text(row.get("legal_address")),

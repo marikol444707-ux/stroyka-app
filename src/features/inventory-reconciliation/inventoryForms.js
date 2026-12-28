@@ -20,6 +20,7 @@ function checkScope(inventory, rows, companyId, inventoryId) {
   if (!positive(tenant) || !positive(inventoryId) || !inventory || !belongs(inventory.id)
     || (owner(inventory) != null && !same(owner(inventory)))
     || (inventory.company?.id != null && !same(inventory.company.id))
+    || (inventory.draftCompany && (!inventory.legacy || inventory.status !== 'Открыта' || !same(inventory.draftCompany.id)))
     || (inventory.legacy && !same(owner(inventory))) || !Array.isArray(rows)
     || rows.some(row => !row || (owner(row) != null && !same(owner(row)))
       || (row.inventory_id != null && !belongs(row.inventory_id))
@@ -126,7 +127,8 @@ export function buildInventoryForm(formId, data, companyId, inventoryId) {
   if (!form) throw new Error('Выберите форму инвентаризации.');
   const { inventory, rows } = data;
   checkScope(inventory, rows, companyId, inventoryId);
-  const company = inventory.company || {};
+  const activeLegacy = inventory.legacy && inventory.status === 'Открыта';
+  const company = inventory.company || (activeLegacy ? inventory.draftCompany : null) || {};
   const ordered = inventory.legacy ? [...rows].sort((a,b) => Number(a.id) - Number(b.id)) : rows;
   const materials = ordered.filter(row => row.kind === 'material' || (inventory.legacy && !row.kind))
     .map(row => quantities(row, inventory.legacy));
@@ -134,7 +136,7 @@ export function buildInventoryForm(formId, data, companyId, inventoryId) {
   const okpo = String(company.okpo || '');
   // The stored inventory snapshot contains no accounting prices or approved
   // accounting offsets. Leave those cells for the source documents.
-  return '<section style="color:#172332;overflow-wrap:anywhere;font:12px Arial,sans-serif">'
+  return '<section class="document-owned-requisites" style="color:#172332;overflow-wrap:anywhere;font:12px Arial,sans-serif">'
     + '<p style="text-align:right">Форма № ' + form.id + ' · ОКУД ' + form.code + '</p>'
     + '<h2 style="text-align:center;font-size:17px">' + form.title + '</h2>'
     + '<p style="margin:7px 0">Организация — ' + field(company.fullName || company.shortName) + ' · ОКПО ' + field(/^\d{8}(?:\d{2})?$/.test(okpo) ? okpo : '') + '</p>'
@@ -142,7 +144,9 @@ export function buildInventoryForm(formId, data, companyId, inventoryId) {
     + '<p style="margin:7px 0">Документ № __________ от __________　 Основание (приказ) № __________ от __________</p>'
     + '<p style="margin:7px 0">Начало __________　 Окончание __________　 Ведомость № ' + field(inventory.id) + ' от ' + field(formatRuDate(inventory.date)) + '</p>'
     + '<p style="margin:7px 0"><b>Статус исходной ведомости</b> — ' + field(inventory.status || (inventory.legacy ? 'Архивная ведомость' : 'Черновик')) + '</p>'
-    + (inventory.legacy ? '<p style="margin:7px 0">Прежняя ведомость. Включены только сохранённые строки пересчёта.</p>' : '')
+    + (activeLegacy ? '<p style="margin:7px 0">Открытая ведомость прежнего формата. Черновик по сохранённым строкам пересчёта. Реквизиты из текущей карточки компании, не зафиксированы при создании.</p>'
+      : inventory.legacy ? '<p style="margin:7px 0">Прежняя ведомость. Включены только сохранённые строки пересчёта.</p>' : '')
+    + (!inventory.legacy && !/^\d{8}(?:\d{2})?$/.test(okpo) ? '<p>ОКПО не зафиксирован на дату начала сверки.</p>' : '')
     + (materials.length ? '' : '<p style="margin:7px 0">Нет строк материалов. Бланк для ручного заполнения.</p>')
     + (incomplete ? '<p style="margin:7px 0"><b>Пересчёт не завершён.</b> Позиции без учёта или факта — ' + incomplete + '. Эти позиции не включены в расчёт расхождений.</p>' : '')
     + (rows.some(row => row.kind === 'tool') ? '<p style="margin:7px 0">Инструменты показаны отдельно в общей ведомости.</p>' : '')

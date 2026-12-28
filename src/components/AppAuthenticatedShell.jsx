@@ -165,6 +165,7 @@ export default function AppAuthenticatedShell({
       {safePreviewProps.content && (
         <PreviewModal
           companyRequisites={companyRequisites}
+          companyContext={headerProps?.companyContext}
           content={safePreviewProps.content}
           title={safePreviewProps.title}
           onClose={safePreviewProps.onClose}

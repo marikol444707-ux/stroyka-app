@@ -67,3 +67,18 @@ test('архивная опись и сличение сохраняют точ�
   expect(print('ИНВ-19').some(row => row[1] === 'В')).toBe(false);
   expect(() => printedForm('ИНВ-3',[{...material,actual:'1.2345678'}])).toThrow();
 });
+
+test('открытая ведомость прежнего формата печатается как черновик с текущими реквизитами',()=>{
+  const data={inventory:{id:41,company_id:5,legacy:true,status:'Открыта',
+    draftCompany:{id:5,fullName:'Тестовая организация',okpo:'00123456'}},
+    rows:[{inventory_id:41,company_id:5,material_name:'Блок',expected:2,actual:1}]};
+  for (const form of ['ИНВ-3','ИНВ-19']) {
+    const html=buildInventoryForm(form,data,5,41);
+    expect(html).toContain('Тестовая организация');
+    expect(html).toContain('00123456');
+    expect(html).toContain('не зафиксированы при создании');
+    expect(html).not.toContain('Прежняя ведомость.');
+    expect(()=>buildInventoryForm(form,{...data,inventory:{...data.inventory,draftCompany:{id:6}}},5,41)).toThrow();
+    expect(()=>buildInventoryForm(form,{...data,inventory:{...data.inventory,status:'Завершена'}},5,41)).toThrow();
+  }
+});

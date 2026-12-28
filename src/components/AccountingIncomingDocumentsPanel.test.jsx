@@ -279,6 +279,25 @@ test('archived invoices stay available, never inferred from an ambiguous site na
 
 jest.mock('../utils/actionDialogs', () => ({
   ...jest.requireActual('../utils/actionDialogs'),
-  confirmAction: (...args) => globalThis.confirm(...args),
-  askText: (...args) => globalThis.prompt(...args),
+  confirmAction: (...args) => global.confirm(...args),
+  askText: (...args) => global.prompt(...args),
 }));
+
+test.each(['директор','бухгалтер'])('приходный ордер для принятого и оплаченного поступления доступен %s',async role=>{
+  const showPreview=jest.fn();
+  renderPanel({showPreview,companyContext:{mode:'company',selectedCompanyId:5,selectedCompany:{id:5,role}},
+    supplierInvoices:[],invoices:[{id:14555,companyId:5,number:'П-1',date:'2026-12-01',
+      status:'Оплачена',accountingStatus:'Оплачена',accountingRequired:true,project:'Объект А',location:'Объект А',
+      items:[{invoiceLineIndex:0,name:'Краска',unit:'кг',quantity:1,price:100,lineTotal:100}],
+      supplierName:'Поставщик',totalWithVat:100,totalBase:100,totalVat:0,vat:'Без НДС'}]});
+  fireEvent.click(await screen.findByRole('button',{name:'Приходный ордер М-4'}));
+  expect(showPreview.mock.calls[0][0]).toContain('ПРИХОДНЫЙ ОРДЕР');
+  expect(showPreview.mock.calls[0][0]).toContain('Краска');
+});
+
+test('непринятый товар не получает приходный ордер в бухгалтерии',()=>{
+  renderPanel({showPreview:jest.fn(),companyContext:{mode:'company',selectedCompanyId:5,selectedCompany:{id:5,role:'бухгалтер'}},
+    supplierInvoices:[],invoices:[{id:14555,companyId:5,status:'К оплате',receiptAccepted:false,
+      accountingStatus:'К оплате',items:[{invoiceLineIndex:0,name:'Краска',unit:'кг',quantity:1}]}]});
+  expect(screen.queryByRole('button',{name:'Приходный ордер М-4'})).not.toBeInTheDocument();
+});

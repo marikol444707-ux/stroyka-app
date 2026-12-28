@@ -572,7 +572,7 @@ export function WarehouseInvoiceCard({
             {showPreview && !invoiceRows.reconstructed && canPrintReceiptOrder(inv, companyContext) && (
               <button type="button" aria-label="Приходный ордер М-4" title="Печать приходного ордера М-4"
                 onClick={() => showPreview(buildReceiptOrder(inv, companyContext), 'Приходный ордер М-4')} style={btnB}>
-                М-4
+                Приходный ордер М-4
               </button>
             )}
             <button aria-label="Печать" onClick={() => showPreview(buildInvoiceContent(inv),'Накладная № '+inv.number)} style={btnB} title="Печать"><Eye size={13}/></button>
