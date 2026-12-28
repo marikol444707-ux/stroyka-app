@@ -92,3 +92,25 @@ class CompanyShortNameTests(unittest.TestCase):
     def test_bank_heading_without_recipient_does_not_invent_company(self):
         card = 'Банк получателя\nАО «Учебный банк»\nБИК: 044525593'
         self.assertEqual(requisites_to_form(_heuristic_extract(card))['fullName'], '')
+
+    def test_recipient_identifiers_can_precede_name_without_crossing_bank_or_payer(self):
+        for card in (
+            'ИНН: 1234567890\nКПП: 123456789\nПолучатель: ООО «Подряд»',
+            'Банк получателя: АО «Банк»\nИНН банка: 1111111111\n'
+            'ИНН получателя: 1234567890 КПП получателя: 123456789\nПолучатель: ООО «Подряд»',
+            'Плательщик: ООО «Другой»\nИНН: 1111111111\n'
+            'Получатель: ООО «Подряд»\nИНН: 1234567890\nКПП: 123456789',
+        ):
+            with self.subTest(card=card):
+                for fields in (parse_requisites(card), _heuristic_extract(card)):
+                    self.assertEqual(fields['inn'], '1234567890')
+                    self.assertEqual(fields['kpp'], '123456789')
+                    self.assertEqual(fields['counterpartyName'], 'ООО «Подряд»')
+
+    def test_name_is_matched_in_document_order_not_quote_priority(self):
+        for expected in ('ИП Иванов Иван Иванович','ООО Восток','ООО «Восток»'):
+            with self.subTest(expected=expected):
+                card = expected + '\nИНН: 123456789012\nПокупатель: ООО «Заказчик»'
+                for fields in (parse_requisites(card), _heuristic_extract(card)):
+                    self.assertEqual(fields['counterpartyName'], expected)
+                    self.assertEqual(fields['inn'], '123456789012')

@@ -276,13 +276,41 @@ _BUYER_LINE = re.compile(
 )
 
 
+_PARTY_IDENTIFIER = re.compile(
+    r"\b(ИНН|КПП|ОГРН(?:ИП)?)(?:[ \t]+(получателя|банка|покупателя|плательщика))?"
+    r"[ \t]*[:–-]?[ \t]*(\d{9,15})(?!\d)",
+    re.IGNORECASE,
+)
+
+
+def _identifiers_before_recipient(prefix):
+    """Keep earlier requisites when there is no competing party, or the label is explicit."""
+    result = []
+    competing_party = False
+    for line in prefix.splitlines():
+        if _BANK_NAME_LINE.match(line) or _BUYER_LINE.match(line):
+            competing_party = True
+        for match in _PARTY_IDENTIFIER.finditer(line):
+            key, owner, value = match.groups()
+            if owner and owner.lower() != "получателя":
+                continue
+            if not owner and competing_party:
+                continue
+            result.append(f"{key}: {value}")
+    return result
+
+
 def counterparty_name_source(text):
     """Select the recipient identity, not its bank or the payer's identity."""
     raw = text or ""
     recipient = _RECIPIENT_LINE.search(raw) if not _SUPPLIER_LINE.search(raw) else None
     if recipient:
+        earlier_ids = _identifiers_before_recipient(raw[:recipient.start()])
         raw = recipient.group(1) + "\n" + raw[recipient.end():]
         raw = _BUYER_LINE.split(raw, maxsplit=1)[0]
+        # Prefer identifiers alongside/after the recipient name. Earlier ones
+        # are a fallback; never restore a generic identifier from a bank or payer block.
+        raw = raw + "\n" + "\n".join(earlier_ids)
     lines = []
     waiting_bank = False
     for line in raw.splitlines():
@@ -356,12 +384,11 @@ def parse_requisites(text):
             identity_source,
         )
     if not fields["counterpartyName"]:
-        # Preserve a matched pair of quotation marks where present.
+        # Quoted and unquoted names compete in the same search, preserving
+        # document order rather than preferring a later quoted buyer name.
         fields["counterpartyName"] = _first(
-            r'((?:ООО|АО|ПАО|ЗАО|ОАО|ИП)[ \t]+["«][^"»\n]{2,160}["»])',
-            identity_source,
-        ) or _first(
-            r"((?:ООО|АО|ПАО|ЗАО|ОАО|ИП)\s+[\"«]?[^\n\"»,;]{2,160})",
+            r'\b((?:ООО|АО|ПАО|ЗАО|ОАО|ИП)[ \t]+(?:"[^"\n]{2,160}"|«[^»\n]{2,160}»|'
+            r'["«]?[^\n"»,;]{2,160}))',
             identity_source,
         )
     if not fields["signerName"]:
