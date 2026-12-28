@@ -29,7 +29,7 @@ async function statementSources(project, basis, signal, role) {
       const batch=summaries.slice(i,i+50);
       if(batch.some(row=>!Number.isSafeInteger(Number(row.id)) || Number(row.id)<=0)) throw new Error('id');
       const scope=role==='бухгалтер'?'&statement_project_id='+Number(project.id):'';
-      const rows=await read('/estimates?ids='+batch.map(row=>Number(row.id)).join(',')+scope);
+      const rows=await read('/estimates?summary=false&ids='+batch.map(row=>Number(row.id)).join(',')+scope);
       const matches=new Map(rows.map(row=>[Number(row.id),row]));
       if(matches.size!==batch.length || rows.length!==batch.length || batch.some(summary=>{
         const row=matches.get(Number(summary.id));

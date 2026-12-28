@@ -203,7 +203,7 @@ class NamesakeProjects(unittest.TestCase):
         detail = self.api('foreman','GET',f'/estimates/{eid}')
         self.assertTrue(detail['sectionsLoaded'])
         self.assertTrue(detail['sections'][0]['items'])
-        for item in (detail, record('foreman','/estimates-summary',eid),record('foreman','/estimates',eid)):
+        for item in (detail, record('foreman','/estimates-summary',eid),record('foreman','/estimates?summary=false',eid)):
             self.assertEqual((item['total'],item['summaryTotal']), (0,0))
             for section in item['sections']:
                 for line in section['items']:

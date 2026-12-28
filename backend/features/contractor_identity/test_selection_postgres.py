@@ -256,7 +256,7 @@ class TypedContractorSelectionPostgresTests(unittest.TestCase):
             other_names = [name for name in work_names if name != work_names[index]]
             self.assertFalse(any(row['name'] in other_names for row in visible))
             sections = [
-                section for estimate_row in self.api(actor, 'GET', '/estimates')
+                section for estimate_row in self.api(actor, 'GET', '/estimates?summary=false')
                 for section in estimate_row.get('sections') or []
             ]
             self.assertIn(work_names[index], [item.get('name') for section in sections for item in section.get('items') or []])

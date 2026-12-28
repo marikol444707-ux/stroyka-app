@@ -52,7 +52,7 @@ describe('accepted master work photos in customer and supervisor cabinets', () =
     URL.createObjectURL = jest.fn(blob => blob === photoOne ? 'blob:work-one' : 'blob:work-two');
     URL.revokeObjectURL = jest.fn();
     global.fetch = jest.fn(async url => {
-      if (url.endsWith('/estimates')) return {ok: true, json: async () => []};
+      if (url.endsWith('/estimates?summary=false')) return {ok: true, json: async () => []};
       if (url.includes('/work-journal?')) return {ok: true, json: async () => journal};
       if (url === '/api/tenant-files/5/content' || url === '/api/tenant-files/6/content') {
         return rejectPhotos ? {ok: false, status: 403}

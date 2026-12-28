@@ -17,7 +17,7 @@ const acts=journal.map(({id})=>({id:3+id,companyId:2,project:project.name,totalA
 const source={
   '/interim-acts?statement_project_id=10':[...acts,{...acts[0],id:1,sourceType:'daily_work'},{...acts[0],id:2,status:'Аннулирован'},
     {...acts[0],id:3,companyId:9}],
-  '/work-journal?project_id=10':journal, '/unexpected-works':[], '/estimates?summary=true':estimates, '/estimates?ids=8':estimates,
+  '/work-journal?project_id=10':journal, '/unexpected-works':[], '/estimates?summary=true':estimates, '/estimates?summary=false&ids=8':estimates,
   '/project-documents':[],
 };
 const before=global.fetch;
@@ -65,10 +65,10 @@ test.each([
   {'/work-journal?project_id=10':[{...journal[0],estimateItemKey:'unknown'},...journal.slice(1)]},
   {'/interim-acts?statement_project_id=10':[...acts,{...acts[0],id:99}]},
   {'/interim-acts?statement_project_id=10':[{...acts[0],workJournalIds:'[1,1]'}]},
-  {'/estimates?ids=8':null},
-  {'/estimates?ids=8':[{...estimates[0],revision:4}]},
-  {'/estimates?ids=8':[{...estimates[0],projectId:88}]},
-  {'/estimates?ids=8':[{...estimates[0],smetaType:'Исполнитель'}]},
+  {'/estimates?summary=false&ids=8':null},
+  {'/estimates?summary=false&ids=8':[{...estimates[0],revision:4}]},
+  {'/estimates?summary=false&ids=8':[{...estimates[0],projectId:88}]},
+  {'/estimates?summary=false&ids=8':[{...estimates[0],smetaType:'Исполнитель'}]},
   {'/estimates?summary=true':[]},
 ])('missing or conflicting source %# blocks export and never falls back to internal cost',async override=>{
   const {open}=setup(override);
@@ -124,7 +124,7 @@ test('cannot reuse data across roles or company switches',async ()=>{
 test('fractional cumulative price across three periods never loses a cent',async ()=>{
   const changed=[{...estimates[0],sections:[{name:'Работы',items:[
     {name:'Работа',id:'work-1',unit:'м2',quantity:6,isImported:true,type:'work',lineTotal:100}]}]}];
-  const {open}=setup({'/estimates?ids=8':changed});
+  const {open}=setup({'/estimates?summary=false&ids=8':changed});
   for (const [index,amount] of ['33,33','33,34','33,33'].entries()) {
     const from=acts[index].periodStart;
     expect(await open('КС-2',{from,to:from})).toContain(amount+' ₽');
@@ -134,11 +134,11 @@ test('fractional cumulative price across three periods never loses a cent',async
 
 test('accountant gets only the scoped statement projection and never substitutes a full estimate',async ()=>{
   const accountant={...ctx,selectedCompany:{id:2,role:'бухгалтер'}};
-  const scoped='/estimates?ids=8&statement_project_id=10';
-  const {open}=setup({[scoped]:estimates,'/estimates?ids=8':null},accountant);
+  const scoped='/estimates?summary=false&ids=8&statement_project_id=10';
+  const {open}=setup({[scoped]:estimates,'/estimates?summary=false&ids=8':null},accountant);
   expect(await open()).toContain('824,10 ₽');
   expect(global.fetch.mock.calls.some(([url])=>url.endsWith(scoped))).toBe(true);
-  expect(global.fetch.mock.calls.some(([url])=>url.endsWith('/estimates?ids=8'))).toBe(false);
+  expect(global.fetch.mock.calls.some(([url])=>url.endsWith('/estimates?summary=false&ids=8'))).toBe(false);
   const missing=setup({[scoped]:[{...estimates[0],sections:[]}]},accountant);
   expect(await missing.open()).toContain('role="alert"');
   expect(await missing.open('КС-2',{},'performer')).toContain('240,00 ₽');
