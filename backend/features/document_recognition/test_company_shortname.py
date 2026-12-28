@@ -184,3 +184,46 @@ class CompanyShortNameTests(unittest.TestCase):
             self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
             self.assertEqual(fields['bankAccount'], '')
             self.assertEqual(fields['bik'], '')
+
+    def test_supplier_and_payment_recipient_before_standalone_buyer(self):
+        for heading in ('Покупатель', 'Покупатель ООО «Покупатель»', 'Заказчик',
+                        'Плательщик', 'Покупатель: ООО «Покупатель»'):
+            with self.subTest(heading=heading):
+                card = ('Получатель: ООО «Продавец»\nИНН: 1234567890\nКПП: 123456789\n'
+                        'Продавец\nООО «Продавец»\n' + heading +
+                        '\nООО «Покупатель»\nИНН: 5555555555\nКПП: 555555555')
+                for fields in (parse_requisites(card), _heuristic_extract(card)):
+                    self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
+                    self.assertEqual(fields['inn'], '1234567890')
+                    self.assertEqual(fields['kpp'], '123456789')
+
+    def test_repeated_seller_does_not_restore_bank_identity(self):
+        for recipient_id in ('ИНН: 1234567890\nКПП: 123456789\n', ''):
+            with self.subTest(recipient_id=recipient_id):
+                card = ('Банк получателя: АО «Банк»\nБИК: 044525593\n'
+                        'ИНН: 1111111111\nКПП: 111111111\n'
+                        'Получатель: ООО «Продавец»\n' + recipient_id +
+                        'Продавец: ООО «Продавец»')
+                for fields in (parse_requisites(card), _heuristic_extract(card)):
+                    self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
+                    self.assertEqual(fields['inn'], '1234567890' if recipient_id else '')
+                    self.assertEqual(fields['kpp'], '123456789' if recipient_id else '')
+                    self.assertEqual(fields['bik'], '044525593')
+
+    def test_different_payment_recipient_cannot_supply_seller_identifiers(self):
+        card = ('Банк получателя: АО «Банк»\nИНН: 1111111111\n'
+                'Получатель: ООО «Другое»\nИНН: 9876543210\nКПП: 987654321\n'
+                'Продавец: ООО «Продавец»\nПокупатель\nООО «Покупатель»\nИНН: 5555555555')
+        for fields in (parse_requisites(card), _heuristic_extract(card)):
+            self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
+            self.assertEqual(fields['inn'], '')
+            self.assertEqual(fields['kpp'], '')
+
+    def test_seller_identifiers_have_priority_over_repeated_recipient(self):
+        card = ('Получатель: ООО «Продавец»\nИНН: 9876543210\nКПП: 987654321\n'
+                'Продавец: ООО «Продавец»\nИНН: 1234567890\nКПП: 123456789\n'
+                'Покупатель\nООО «Покупатель»\nИНН: 5555555555')
+        for fields in (parse_requisites(card), _heuristic_extract(card)):
+            self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
+            self.assertEqual(fields['inn'], '1234567890')
+            self.assertEqual(fields['kpp'], '123456789')

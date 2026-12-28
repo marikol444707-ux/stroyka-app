@@ -310,6 +310,15 @@ def find_supplier_heading(text):
     return _SUPPLIER_LINE.search(text or "")
 
 
+def find_buyer_heading(text):
+    """Match the same standalone or inline buyer/payer boundary everywhere."""
+    return _BUYER_LINE.search(text or "")
+
+
+def before_buyer_heading(text):
+    return _BUYER_LINE.split(text or "", maxsplit=1)[0]
+
+
 def without_delivery_recipient(text):
     """Exclude the explicitly separate delivery party from requisites parsing.
 
@@ -350,17 +359,49 @@ def _identifiers_before_recipient(prefix):
     return result
 
 
+def _before_other_party(text, *, supplier=False):
+    """Keep identity fields before the next independently identified party."""
+    patterns = (_BUYER_LINE, _BANK_NAME_LINE, _SUPPLIER_LINE if supplier else _RECIPIENT_LINE)
+    # _BANK_NAME_LINE is intentionally line-local in the label reader.
+    bank = re.compile(_BANK_NAME_LINE.pattern, re.IGNORECASE | re.MULTILINE)
+    positions = [m.start() for pattern in (patterns[0], bank, patterns[2])
+                 if (m := pattern.search(text))]
+    return text[:min(positions)] if positions else text
+
+
+def _identity_name_key(text):
+    # A fallback from another header is valid only when both name the same
+    # legal party. Do not equate different parties by an absent/partial name.
+    name = _first(
+        r"((?:" + _EXPANDED_LEGAL_NAME + r"|ООО|АО|ПАО|ЗАО|ОАО|ИП)[ \t]+[^\n]+)",
+        text,
+    )
+    name = re.split(r"[ \t]+(?:ИНН|КПП|ОГРН|адрес)\b", name, maxsplit=1, flags=re.IGNORECASE)[0]
+    return re.sub(r'[\s«»"“”]+', "", short_company_name(name).casefold())
+
+
 def counterparty_name_source(text):
-    """Select the recipient identity, not its bank or the payer's identity."""
+    """Select seller and matching payment recipient, never bank or buyer IDs."""
     raw = without_delivery_recipient(text)
-    recipient = _RECIPIENT_LINE.search(raw) if not _SUPPLIER_LINE.search(raw) else None
+    supplier = _SUPPLIER_LINE.search(raw)
+    recipient = _RECIPIENT_LINE.search(raw)
+    recipient_source = ""
     if recipient:
         earlier_ids = _identifiers_before_recipient(raw[:recipient.start()])
-        raw = recipient.group(1) + "\n" + raw[recipient.end():]
-        raw = _BUYER_LINE.split(raw, maxsplit=1)[0]
-        # Prefer identifiers alongside/after the recipient name. Earlier ones
-        # are a fallback; never restore a generic identifier from a bank or payer block.
-        raw = raw + "\n" + "\n".join(earlier_ids)
+        recipient_source = recipient.group(1) + "\n" + _before_other_party(
+            raw[recipient.end():], supplier=True,
+        )
+        recipient_source += "\n" + "\n".join(earlier_ids)
+    if supplier:
+        supplier_source = raw[supplier.start():supplier.end()] + _before_other_party(raw[supplier.end():])
+        # Only supplement missing seller identity from a positively matched
+        # payment recipient. The explicit seller block has priority.
+        seller_key = _identity_name_key(supplier_source)
+        if seller_key and seller_key == _identity_name_key(recipient_source):
+            supplier_source += "\n" + recipient_source
+        raw = supplier_source
+    elif recipient:
+        raw = recipient_source
     lines = []
     waiting_bank = False
     for line in raw.splitlines():
@@ -388,7 +429,7 @@ def parse_requisites(text):
     # Re-read identity fields from a narrower source while keeping the bank
     # requisites from the original payment header.
     identity_source = counterparty_name_source(raw)
-    if _RECIPIENT_LINE.search(raw) and not _SUPPLIER_LINE.search(raw):
+    if _RECIPIENT_LINE.search(raw) or _SUPPLIER_LINE.search(raw):
         identity_fields = {key: "" for key in REQUISITE_KEYS}
         _apply_labeled_lines(identity_source, identity_fields)
         for key in ("counterpartyName", "counterpartyShortName", "inn", "kpp", "ogrn"):

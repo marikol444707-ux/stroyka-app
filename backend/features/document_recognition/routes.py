@@ -42,6 +42,8 @@ try:
         counterparty_name_source,
         without_delivery_recipient,
         find_supplier_heading,
+        find_buyer_heading,
+        before_buyer_heading,
         extract_document_date,
         normalize_authority_basis,
         normalize_document_date,
@@ -64,6 +66,8 @@ except ModuleNotFoundError:
         counterparty_name_source,
         without_delivery_recipient,
         find_supplier_heading,
+        find_buyer_heading,
+        before_buyer_heading,
         extract_document_date,
         normalize_authority_basis,
         normalize_document_date,
@@ -224,9 +228,9 @@ def _heuristic_extract(text):
     supplier = find_supplier_heading(party_source)
     if supplier:
         # Keep the supplier's name and requisites from the same party block.
-        party = re.split(r"(?im)^[ \t]*(?:заказчик|покупатель)[ \t]*[:\-]", party_source[supplier.start():], maxsplit=1)[0]
+        party = before_buyer_heading(party_source[supplier.start():])
         header = party_source[:supplier.start()]
-        if not re.search(r"(?im)^[ \t]*(?:заказчик|покупатель)[ \t]*[:\-]", header):
+        if not find_buyer_heading(header):
             payment = re.search(r"(?im)^[ \t]*(?:банк получателя|получатель|бик|р/с)\b", header)
             if payment:
                 party += "\n" + header[payment.start():]
