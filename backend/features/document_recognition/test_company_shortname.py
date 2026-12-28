@@ -252,3 +252,23 @@ class CompanyShortNameTests(unittest.TestCase):
             self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
             self.assertEqual(fields['inn'], '')
             self.assertEqual(fields['kpp'], '')
+
+    def test_explicit_supplier_columnar_card_preserves_full_and_short_name(self):
+        for heading in ('Поставщик:', 'Продавец', 'Получатель'):
+            with self.subTest(heading=heading):
+                card = (heading + '\nПолное наименование\nКраткое наименование\nБанк\nИНН\n'
+                        'Общество с ограниченной ответственностью «Учебное»\n'
+                        'ООО «УЧ»\nАО «Банк»\n1234567890\n'
+                        'Покупатель\nООО «Другой»\nИНН: 5555555555')
+                for fields in (parse_requisites(card), _heuristic_extract(card)):
+                    self.assertEqual(fields['counterpartyName'], 'Общество с ограниченной ответственностью «Учебное»')
+                    self.assertEqual(fields['counterpartyShortName'], 'ООО «УЧ»')
+                    self.assertEqual(fields['inn'], '1234567890')
+                    self.assertEqual(fields['bank'], 'АО «Банк»')
+
+    def test_incomplete_supplier_columns_do_not_borrow_buyer_values(self):
+        card = ('Поставщик:\nПолное наименование\nКраткое наименование\nБанк\nИНН\n'
+                'Покупатель\nООО «Другой»\nИНН: 5555555555')
+        for fields in (parse_requisites(card), _heuristic_extract(card)):
+            self.assertEqual(fields['inn'], '')
+            self.assertNotEqual(fields['counterpartyName'], 'ООО «Другой»')

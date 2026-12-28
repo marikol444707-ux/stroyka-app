@@ -236,7 +236,7 @@ def _heuristic_extract(text):
                 party += "\n" + header[payment.start():]
     requisites = parse_requisites(party)
     identity_source = counterparty_name_source(party)
-    fields["counterpartyName"] = (_extract_counterparty(identity_source) if supplier else "") or requisites.get("counterpartyName") or _extract_counterparty(identity_source)
+    fields["counterpartyName"] = requisites.get("counterpartyName") or _extract_counterparty(identity_source)
     # An explicit abbreviation belongs to the same parsed party; never borrow
     # a short name from the other party when the header chose a different name.
     if fields["counterpartyName"] == requisites.get("counterpartyName") and requisites.get("counterpartyShortName"):

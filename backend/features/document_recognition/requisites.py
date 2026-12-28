@@ -359,11 +359,64 @@ def _identifiers_before_recipient(prefix):
     return result
 
 
+def _restore_identity_columns(text):
+    """Align a complete OCR label/value column before removing its bank cells.
+
+    This deliberately requires a unique label run containing a company name
+    and a bank label, followed by a full, compatible value run. An incomplete
+    or ambiguous bank section is still handled by the ordinary party cutoff.
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    identity_labels = {
+        "counterpartyName": "Полное наименование",
+        "counterpartyShortName": "Краткое наименование",
+        "inn": "ИНН", "kpp": "КПП", "ogrn": "ОГРН",
+    }
+    numeric_lengths = {"inn": (10, 12), "kpp": (9,), "ogrn": (13, 15),
+                       "bik": (9,), "bankAccount": (20,), "corrAccount": (20,)}
+    i = 0
+    while i < len(lines):
+        start = i
+        keys = []
+        while i < len(lines):
+            match = _LABEL_LINE_RE.match(lines[i])
+            if not match or match.group("value").strip():
+                break
+            key = _label_key(match.group("label"))
+            if not key:
+                break
+            keys.append(key)
+            i += 1
+        values = lines[i:i + len(keys)]
+        if ("counterpartyName" in keys and "bank" in keys and len(keys) == len(set(keys))
+                and len(values) == len(keys)):
+            valid = True
+            for key, value in zip(keys, values):
+                if _LABEL_LINE_RE.match(value):
+                    valid = False
+                    break
+                if key in numeric_lengths and (not value.isdigit() or len(value) not in numeric_lengths[key]):
+                    valid = False
+                    break
+                if key in ("counterpartyName", "counterpartyShortName", "bank") and not re.search(r"[А-ЯЁA-Z]", value, re.I):
+                    valid = False
+                    break
+            if valid:
+                aligned = [f"{identity_labels[key]}: {value}" for key, value in zip(keys, values)
+                           if key in identity_labels]
+                lines[start:i + len(keys)] = aligned
+                i = start + len(aligned)
+                continue
+        if i == start:
+            i += 1
+    return "\n".join(lines)
+
+
 def _before_other_party(text, *, recipient=False):
     """Bound the selected party; after its bank only explicitly owned IDs count."""
     patterns = (_BUYER_LINE, _SUPPLIER_LINE if recipient else _RECIPIENT_LINE)
     positions = [m.start() for pattern in patterns if (m := pattern.search(text))]
-    bounded = text[:min(positions)] if positions else text
+    bounded = _restore_identity_columns(text[:min(positions)] if positions else text)
     bank = re.compile(_BANK_NAME_LINE.pattern, re.IGNORECASE | re.MULTILINE).search(bounded)
 
     def owned(match):
@@ -404,12 +457,14 @@ def counterparty_name_source(text):
     recipient_source = ""
     if recipient:
         earlier_ids = _identifiers_before_recipient(raw[:recipient.start()])
-        recipient_source = recipient.group(1) + "\n" + _before_other_party(
-            raw[recipient.end():], recipient=True,
+        recipient_source = _before_other_party(
+            recipient.group(1) + "\n" + raw[recipient.end():], recipient=True,
         )
         recipient_source += "\n" + "\n".join(earlier_ids)
     if supplier:
-        supplier_source = raw[supplier.start():supplier.end()] + _before_other_party(raw[supplier.end():])
+        supplier_tail = raw[supplier.end():]
+        separator = "\n" if supplier_tail.startswith("\n") else " "
+        supplier_source = raw[supplier.start():supplier.end()] + separator + _before_other_party(supplier_tail)
         # Only supplement missing seller identity from a positively matched
         # payment recipient. The explicit seller block has priority.
         seller_key = _identity_name_key(supplier_source)
@@ -498,6 +553,9 @@ def parse_requisites(text):
             r'["«]?[^\n"»,;]{2,160}))',
             identity_source,
         )
+    fields["counterpartyName"] = re.sub(
+        r"[ \t]+(?:ИНН|КПП|ОГРН(?:ИП)?)[ \t]*[:–-]?[ \t]*\d{9,15}\b.*$", "", fields["counterpartyName"], flags=re.IGNORECASE,
+    ).strip(" ,;")
     if not fields["signerName"]:
         fields["signerName"] = _first(
             r"(?:в лице|директор[а]?|генеральн(?:ый|ого)\s+директор[а]?)\s+"
