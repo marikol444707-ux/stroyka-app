@@ -6,6 +6,7 @@ import re
 
 REQUISITE_KEYS = (
     "counterpartyName",
+    "counterpartyShortName",
     "inn",
     "kpp",
     "ogrn",
@@ -23,8 +24,11 @@ REQUISITE_KEYS = (
 )
 
 _LABELS = (
+    ("counterpartyShortName", (
+        r"(?:краткое|сокращ[её]нное)\s+(?:фирменное\s+)?наименование(?:\s+организации)?",
+    )),
     ("counterpartyName", (
-        r"полное\s+наименование",
+        r"полное\s+(?:фирменное\s+)?наименование(?:\s+организации)?",
         r"наименование(?:\s+организации)?",
         r"организация",
         r"название(?:\s+организации)?",
@@ -289,6 +293,13 @@ def parse_requisites(text):
         fields["email"] = _clean_value("email", raw)
     if not fields["counterpartyName"]:
         fields["counterpartyName"] = _first(
+            r"^[ \t]*((?:общество\s+с\s+ограниченной\s+ответственностью|"
+            r"(?:публичное\s+|открытое\s+|закрытое\s+)?акционерное\s+общество|"
+            r"индивидуальный\s+предприниматель)[ \t]+[^\n]{2,220})[ \t]*$",
+            raw,
+        )
+    if not fields["counterpartyName"]:
+        fields["counterpartyName"] = _first(
             r"((?:ООО|АО|ПАО|ЗАО|ИП)\s+[\"«]?[^\n\"»,;]{2,160})",
             raw,
         )
@@ -318,13 +329,36 @@ def _first(pattern, text):
     return _text(match.group(1), 300) if match else ""
 
 
+_SHORT_FORMS = (
+    (r"общество\s+с\s+ограниченной\s+ответственностью", "ООО"),
+    (r"публичное\s+акционерное\s+общество", "ПАО"),
+    (r"открытое\s+акционерное\s+общество", "ОАО"),
+    (r"закрытое\s+акционерное\s+общество", "ЗАО"),
+    (r"акционерное\s+общество", "АО"),
+    (r"индивидуальный\s+предприниматель", "ИП"),
+)
+
+
+def short_company_name(full_name):
+    """Abbreviate only a recognized leading legal form; preserve the name."""
+    name = _text(full_name)
+    for pattern, short in _SHORT_FORMS:
+        match = re.fullmatch(pattern + r"\s+(.+)", name, re.IGNORECASE | re.DOTALL)
+        if match:
+            suffix = match.group(1).strip()
+            if suffix:
+                return short + " " + suffix
+    return name
+
+
 def requisites_to_form(fields):
     source = fields or {}
-    name = _text(source.get("counterpartyName") or source.get("companyName") or source.get("name"))
+    name = _text(source.get("counterpartyName") or source.get("fullName") or source.get("companyName") or source.get("name"))
+    short_name = _text(source.get("counterpartyShortName") or source.get("shortName")) or short_company_name(name)
     return {
         "name": name,
         "fullName": name,
-        "shortName": name,
+        "shortName": short_name,
         "inn": _text(source.get("inn")),
         "kpp": _text(source.get("kpp")),
         "ogrn": _text(source.get("ogrn")),
