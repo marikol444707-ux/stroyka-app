@@ -285,7 +285,7 @@ jest.mock('../utils/actionDialogs', () => ({
 
 test.each(['директор','бухгалтер'])('приходный ордер для принятого и оплаченного поступления доступен %s',async role=>{
   const showPreview=jest.fn();
-  renderPanel({showPreview,companyContext:{mode:'company',selectedCompanyId:5,selectedCompany:{id:5,role}},
+  renderPanel({showPreview,companyContext:{mode:'company',selectedCompanyId:5,selectedCompany:{companyId:5,company_id:5,role}},
     supplierInvoices:[],invoices:[{id:14555,companyId:5,number:'П-1',date:'2026-12-01',
       status:'Оплачена',accountingStatus:'Оплачена',accountingRequired:true,project:'Объект А',location:'Объект А',
       items:[{invoiceLineIndex:0,name:'Краска',unit:'кг',quantity:1,price:100,lineTotal:100}],
@@ -296,8 +296,20 @@ test.each(['директор','бухгалтер'])('приходный орд�
 });
 
 test('непринятый товар не получает приходный ордер в бухгалтерии',()=>{
-  renderPanel({showPreview:jest.fn(),companyContext:{mode:'company',selectedCompanyId:5,selectedCompany:{id:5,role:'бухгалтер'}},
+  renderPanel({showPreview:jest.fn(),companyContext:{mode:'company',selectedCompanyId:5,selectedCompany:{companyId:5,company_id:5,role:'бухгалтер'}},
     supplierInvoices:[],invoices:[{id:14555,companyId:5,status:'К оплате',receiptAccepted:false,
       accountingStatus:'К оплате',items:[{invoiceLineIndex:0,name:'Краска',unit:'кг',quantity:1}]}]});
+  expect(screen.getByRole('button',{name:'Приходный ордер М-4'})).toBeDisabled();
+  expect(screen.getByText('Нет подтверждённого прихода на склад.')).toBeVisible();
+});
+
+test.each([
+  {mode:'company',selectedCompanyId:5,selectedCompany:{companyId:5,role:'прораб'}},
+  {mode:'company',selectedCompanyId:6,selectedCompany:{companyId:6,role:'бухгалтер'}},
+])('unauthorized context does not get the M-4 action or availability details (%j)', companyContext => {
+  const invoice={id:14555,companyId:5,status:'К оплате',receiptAccepted:false,
+    accountingStatus:'К оплате',items:[{invoiceLineIndex:0,name:'Краска',unit:'кг',quantity:1}]};
+  renderPanel({showPreview:jest.fn(),companyContext,supplierInvoices:[],invoices:[invoice]});
   expect(screen.queryByRole('button',{name:'Приходный ордер М-4'})).not.toBeInTheDocument();
+  expect(screen.queryByText('Нет подтверждённого прихода на склад.')).not.toBeInTheDocument();
 });
