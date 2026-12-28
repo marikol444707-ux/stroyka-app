@@ -2,11 +2,49 @@ import React from 'react';
 import { formatRub } from '../../utils/formatMoney';
 
 const money = value => formatRub(Number(value));
+const cell = { padding: 8, minWidth: 130, textAlign: 'left', verticalAlign: 'top' };
+const header = { ...cell, minWidth: 90 };
 
-export default function CommercialComparison({ C, compareResult: result, hasSelectedOffer = false, onShowOffer }) {
+function minimum(rows, key) {
+  const values = rows.map(row => row[key]).filter(value => typeof value === 'number' && Number.isFinite(value));
+  return values.length > 1 ? Math.min(...values) : null;
+}
+
+function MarkedValue({ children, marked, label, colors }) {
+  return <div style={marked ? { color: colors.success, background: colors.successLight, padding: 4, borderRadius: 4 } : undefined}>
+    {children}
+    {marked && <strong style={{ display: 'block', fontSize: 11 }}>{label}</strong>}
+  </div>;
+}
+
+export default function CommercialComparison({
+  C, compareResult: result, hasSelectedOffer = false, onShowOffer, selectableOfferIds = [], onChooseOffer,
+}) {
   if (!result) return null;
   const ranking = result.ranking || [];
   const best = ranking.find(row => row.offerId === result.bestOfferId) || ranking[0];
+  const cheapest = minimum(ranking, 'totalPrice');
+  const fastest = minimum(ranking, 'deliveryDays');
+  const canChoose = !hasSelectedOffer && typeof onChooseOffer === 'function' && selectableOfferIds.length > 0;
+  const rows = [
+    { label: 'Сумма КП', show: offer => (
+      <MarkedValue marked={cheapest !== null && offer.totalPrice === cheapest} label="Лучшая цена" colors={C}>
+        {money(offer.totalPrice)}{offer.vatIncluded ? ' · с НДС' : ' · без НДС'}
+      </MarkedValue>
+    ) },
+    { label: 'Доставка', show: offer => (
+      <MarkedValue marked={fastest !== null && offer.deliveryDays === fastest} label="Самый короткий срок" colors={C}>
+        {offer.deliveryDays} дн.
+      </MarkedValue>
+    ) },
+    { label: 'Оплата', show: offer => offer.paymentTerms || 'Не указано' },
+    { label: 'Балл', show: offer => offer.score ?? '—' },
+    { label: 'Рейтинг', show: offer => offer.reliability ? <>
+      <strong>{offer.rating}/5</strong>
+      <small style={{ display: 'block' }}>В срок: {offer.reliability.onTimeCount} из {offer.reliability.sampleSize}</small>
+      <small style={{ display: 'block' }}>Приёмок с претензиями: {offer.reliability.withClaimsCount}</small>
+    </> : (offer.rating > 0 ? offer.rating + '/5' : '—') },
+  ];
   return <section aria-label="Сравнение предложений" style={{ padding: 16, background: C.bg, border: '1px solid '+C.border, borderRadius: 14, marginBottom: 12 }}>
     {result.error ? <p role="alert">{result.error}</p> : <>
       <div style={{ padding: 16, background: C.successLight, border: '1px solid '+C.successBorder, borderRadius: 12 }}>
@@ -22,18 +60,34 @@ export default function CommercialComparison({ C, compareResult: result, hasSele
       </div>
       <p style={{ fontSize: 13 }}>{result.aiText ? 'Почему этот вариант: '+result.aiText : 'Сравнение готово. Пояснение ИИ сейчас недоступно.'}</p>
       {ranking.length === 1 && <p style={{ fontSize: 13 }}>Из полученных предложений только это покрывает всю заявку.</p>}
-      <details>
-        <summary style={{ cursor: 'pointer', padding: '8px 0', fontWeight: 600 }}>Сравнить условия всех поставщиков ({ranking.length})</summary>
-        <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
-          <thead><tr>{['Поставщик', 'Сумма КП', 'Доставка', 'Оплата', 'Балл'].map(label => <th key={label} style={{ textAlign: 'left', padding: 8 }}>{label}</th>)}</tr></thead>
-          <tbody>{ranking.map(row => <tr key={row.offerId}>
-            <td style={{ padding: 8 }}>{row.supplier}{row.rating > 0 && ` · рейтинг ${row.rating}/5`}</td>
-            <td style={{ padding: 8, whiteSpace: 'nowrap' }}>{money(row.totalPrice)}{row.vatIncluded ? ' · с НДС' : ' · без НДС'}</td>
-            <td style={{ padding: 8 }}>{row.deliveryDays} дн.</td><td style={{ padding: 8 }}>{row.paymentTerms || 'Не указано'}</td><td style={{ padding: 8 }}>{row.score}</td>
-          </tr>)}</tbody>
-        </table></div>
+      {ranking.length > 0 && <>
+        <div tabIndex={0} role="region" aria-label="Условия по поставщикам" style={{ maxWidth: '100%', overflowX: 'auto' }}>
+          <table aria-label="Условия КП по поставщикам" style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+            <thead>
+              <tr><th scope="col" style={header}>Условия</th>
+                {ranking.map(offer => <th scope="col" key={offer.offerId} style={{ ...cell, overflowWrap: 'anywhere' }}>{offer.supplier}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(row => <tr key={row.label}>
+                <th scope="row" style={header}>{row.label}</th>
+                {ranking.map(offer => <td style={cell} key={offer.offerId}>{row.show(offer)}</td>)}
+              </tr>)}
+              {canChoose && <tr>
+                <th scope="row" style={header}>Выбор КП</th>
+                {ranking.map(offer => <td style={cell} key={offer.offerId}>
+                  {selectableOfferIds.includes(offer.offerId) && (
+                    <button type="button" aria-label={'Выбрать КП: ' + offer.supplier} onClick={() => onChooseOffer(offer.offerId)}>
+                      Выбрать
+                    </button>
+                  )}
+                </td>)}
+              </tr>}
+            </tbody>
+          </table>
+        </div>
         <p style={{ fontSize: 12, color: C.textSec }}>Сравниваем всю заявку: сумма — 40%, доставка, оплата и рейтинг — по 20%. Дополнительные расходы учитываются, если поставщик включил их в сумму. Оригинал КП проверьте перед выбором.</p>
-      </details>
+      </>}
       <p style={{ fontSize: 12, color: C.textSec }}>{hasSelectedOffer ? 'Поставщик уже выбран. Сравнение не меняет ваш выбор.' : 'Это рекомендация. Поставщик пока не выбран.'}</p>
     </>}
     {result.excludedOffers?.length > 0 && <div style={{ marginTop: 12 }}><strong>Не участвуют в сравнении</strong><ul>{result.excludedOffers.map(row => <li key={row.offerId}>{row.supplier}: {row.reason}</li>)}</ul></div>}

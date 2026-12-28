@@ -79,13 +79,15 @@ def compare_commercial_offers(request, offers, *, today=None):
                 raise ValueError('Проверьте срок доставки')
             if type(offer.get('vat_included')) is not bool:
                 raise ValueError('Не указано, включён ли НДС в цену')
-            rating = number(offer.get('rating') or 0)
+            reliability = offer.get('reliability')
+            rating = number(reliability['score'] if reliability else (offer.get('rating') or 0))
             if not 0 <= rating <= 5:
                 raise ValueError('Проверьте рейтинг поставщика')
             ranking.append(dict(offerId=offer['id'], supplier=supplier, rating=float(rating),
                 pricePerUnit=float(total/number(required[0]['quantity'])) if len(required) == 1 else None,
                 totalPrice=float(total), deliveryDays=int(days), paymentTerms=offer.get('payment_terms') or '',
-                vatIncluded=offer['vat_included'], validUntil=str(expiry) if expiry else None))
+                vatIncluded=offer['vat_included'], validUntil=str(expiry) if expiry else None,
+                **({'reliability': reliability} if reliability else {})))
         except (ValueError, TypeError, KeyError, InvalidOperation) as exc:
             excluded.append(dict(offerId=offer['id'], supplier=supplier,
                 reason=str(exc) if isinstance(exc, ValueError) else 'Проверьте заполнение КП'))
@@ -96,7 +98,7 @@ def compare_commercial_offers(request, offers, *, today=None):
     for row in ranking:
         terms = row['paymentTerms'].lower()
         risk = Decimal(0) if 'предоплат' in terms and '100' in terms else Decimal(1) if 'постоплат' in terms or 'отсрочк' in terms else Decimal('.5')
-        score = normalized(row['totalPrice'], prices)*Decimal('.4') + normalized(row['deliveryDays'], days)*Decimal('.2') + risk*Decimal('.2') + (number(row['rating'])/5 if row['rating'] else Decimal('.5'))*Decimal('.2')
+        score = normalized(row['totalPrice'], prices)*Decimal('.4') + normalized(row['deliveryDays'], days)*Decimal('.2') + risk*Decimal('.2') + (number(row['rating'])/5 if 'reliability' in row or row['rating'] else Decimal('.5'))*Decimal('.2')
         row['score'] = float((score*100).quantize(Decimal('.1')))
     ranking.sort(key=lambda row: (-row['score'], row['totalPrice'], row['deliveryDays'], row['offerId']))
     result = dict(bestOfferId=ranking[0]['offerId'] if ranking else None,

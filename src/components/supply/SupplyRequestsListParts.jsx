@@ -428,6 +428,26 @@ export function OffersBlock({
   const receivedOffers = activeOffers.filter(o => o.status === 'Получено' || o.status === 'Утверждено');
   const compareResult = restricted ? null : compareResultByReq[request.id];
   const compareLoading = compareLoadingReqId === request.id;
+  const selectableOffers = canChooseOffer && !restricted && !winner
+    ? receivedOffers.filter(offer => offer.status === 'Получено')
+    : [];
+
+  function showOffer(offerId) {
+    const card = document.getElementById(`request-${request.id}-offer-${offerId}`);
+    card?.scrollIntoView?.({ block: 'center' });
+    card?.focus({ preventScroll: true });
+  }
+
+  function chooseComparedOffer(offerId) {
+    const offer = selectableOffers.find(candidate => candidate.id === offerId);
+    if (!offer) return;
+    if (offer.requestedItemsJson) {
+      // Preserve the review of individual positions and their existing confirmation.
+      showOffer(offer.id);
+      return;
+    }
+    void selectSupplierOffer(offer.id);
+  }
   const offerCounterText = ['loading', 'error'].includes(recipientCheck.status) ? '—' : activeOffers.length + ' активн.' + (historyOffers.length ? ' · история ' + historyOffers.length : '');
 
   const renderOffer = (o, compact = false) => {
@@ -441,7 +461,7 @@ export function OffersBlock({
     const stBd = isWin ? C.successBorder : isRej ? C.dangerBorder : isWithdrawn ? C.border : isWait ? C.warningBorder : C.infoBorder;
 
     return (
-      <div id={`request-${request.id}-offer-${o.id}`} tabIndex={-1} key={o.id} style={{ padding: compact ? '8px' : '10px', backgroundColor: stBg, borderRadius: '6px', marginBottom: '6px', border: '1.5px solid ' + stBd, opacity: compact ? 0.92 : 1 }}>
+      <div id={`request-${request.id}-offer-${o.id}`} role="group" aria-label={`КП №${o.id}`} tabIndex={-1} key={o.id} style={{ padding: compact ? '8px' : '10px', backgroundColor: stBg, borderRadius: '6px', marginBottom: '6px', border: '1.5px solid ' + stBd, opacity: compact ? 0.92 : 1 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: '200px' }}>
             <b style={{ fontSize: compact ? '12px' : '13px', color: C.text }}>{offerPartyName(o, suppliers)}{isRecommended && <span style={{ marginLeft: '6px', fontSize: '12px', color: C.success }}>Лучшее по сравнению</span>}</b>
@@ -495,7 +515,8 @@ export function OffersBlock({
         )}
       </div>
       {!restricted && canChooseOffer && !winner && receivedOffers.length < 2 && <p style={{ color: C.textSec, fontSize: 12 }}>Для сравнения нужны ответы двух поставщиков. Получено: {receivedOffers.length} из 2.</p>}
-      <CommercialComparison C={C} compareResult={compareResult} hasSelectedOffer={Boolean(winner)} onShowOffer={id => { const card = document.getElementById(`request-${request.id}-offer-${id}`); card?.scrollIntoView({ block: 'center' }); card?.focus({ preventScroll: true }); }} />
+      <CommercialComparison C={C} compareResult={compareResult} hasSelectedOffer={Boolean(winner)}
+        onShowOffer={showOffer} selectableOfferIds={selectableOffers.map(offer => offer.id)} onChooseOffer={chooseComparedOffer} />
       {recipientCheck.status === 'loading' && <p role='status'>Обновляем КП и сведения об уведомлениях…</p>}
       {recipientCheck.error && (
         <div role='alert' style={{ padding: '8px 10px', backgroundColor: C.dangerLight, borderRadius: '6px', border: '1px solid ' + C.dangerBorder, marginBottom: '8px', fontSize: '11px', color: C.danger }}>

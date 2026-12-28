@@ -74,6 +74,15 @@ class CommercialComparisonTests(unittest.TestCase):
         self.assertIsNone(verified_explanation('{"bestOfferId":2,"explanation":"Другой"}', 1))
         self.assertEqual(verified_explanation('{"bestOfferId":1,"explanation":"Ниже сумма."}', 1), 'Ниже сумма.')
 
+    def test_observed_reliability_replaces_manual_rating_and_zero_is_not_missing(self):
+        unreliable = self.offer(1, rating=5, reliability={
+            "score": 0.0, "sampleSize": 2, "onTimeCount": 1, "withClaimsCount": 1,
+        })
+        result = compare_commercial_offers(self.request, [unreliable, self.offer(2, rating=2)])
+        self.assertEqual(result["bestOfferId"], 2)
+        self.assertEqual(result["ranking"][1]["rating"], 0)
+        self.assertEqual(result["ranking"][1]["reliability"]["sampleSize"], 2)
+
     def test_actual_provider_fenced_json_and_sentence_array_are_supported(self):
         for fence in ('```\n', '```json\n'):
             self.assertEqual(verified_explanation(fence+'{"bestOfferId":1,"explanation":["Ниже сумма.","Срок одинаковый."]}\n```', 1), 'Ниже сумма. Срок одинаковый.')
