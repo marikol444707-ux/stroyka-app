@@ -160,7 +160,10 @@ class TenantFileRecognitionRouteTests(unittest.TestCase):
         ]
         for label, rows, model_allowed in cases:
             with self.subTest(label=label):
-                self.cur.reset_mock(side_effect=True, return_value=True)
+                # Fresh cursor per case: Python 3.11 reset_mock(return_value=True)
+                # resets magic __bool__ to a MagicMock instead of a bool.
+                self.cur = MagicMock()
+                self.conn.cursor.return_value = self.cur
                 self.cur.fetchone.side_effect = rows
                 with patch("backend.features.document_recognition.routes._ai_extract",
                            return_value=({}, "")) as model:
