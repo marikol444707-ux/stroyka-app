@@ -262,8 +262,15 @@ _BANK_NAME_LINE = re.compile(
     r"(?=[ \t:–-]|$)[ \t]*[:–-]?[ \t]*(.*)$",
     re.IGNORECASE,
 )
+_DELIVERY_QUALIFIER = r"(?:груз(?:а|ов)|товар(?:а|ов)|поставки|доставки|материалов|продукции|работ|услуг)"
+_DELIVERY_RECIPIENT_LINE = re.compile(
+    r"^[ \t]*(?:грузополучатель|получатель[ \t]+"
+    + _DELIVERY_QUALIFIER + r")(?=[ \t:–-]|$)",
+    re.IGNORECASE | re.MULTILINE,
+)
 _RECIPIENT_LINE = re.compile(
-    r"^[ \t]*получатель(?:[ \t]+платежа)?(?:[ \t]*[:–-][ \t]*|[ \t]+(?=\S)|[ \t]*$)([^\n]*)",
+    r"^[ \t]*получатель(?![ \t]+" + _DELIVERY_QUALIFIER + r"(?=[ \t:–-]|$))"
+    r"(?:[ \t]+платежа)?(?:[ \t]*[:–-][ \t]*|[ \t]+(?=\S)|[ \t]*$)([^\n]*)",
     re.IGNORECASE | re.MULTILINE,
 )
 _SUPPLIER_LINE = re.compile(
@@ -281,6 +288,29 @@ _PARTY_IDENTIFIER = re.compile(
     r"[ \t]*[:–-]?[ \t]*(\d{9,15})(?!\d)",
     re.IGNORECASE,
 )
+
+
+def without_delivery_recipient(text):
+    """Exclude the explicitly separate delivery party from requisites parsing.
+
+    A delivery recipient is not the supplier or the payment recipient. Ignore
+    its labeled block until a distinct party/bank heading begins. Leave the
+    original document text intact for non-requisite extraction.
+    """
+    lines = []
+    skipping_delivery = False
+    for line in (text or "").splitlines():
+        if _DELIVERY_RECIPIENT_LINE.match(line):
+            skipping_delivery = True
+            continue
+        if skipping_delivery:
+            if not any(pattern.match(line) for pattern in (
+                _SUPPLIER_LINE, _BUYER_LINE, _BANK_NAME_LINE, _RECIPIENT_LINE,
+            )):
+                continue
+            skipping_delivery = False
+        lines.append(line)
+    return "\n".join(lines)
 
 
 def _identifiers_before_recipient(prefix):
@@ -302,7 +332,7 @@ def _identifiers_before_recipient(prefix):
 
 def counterparty_name_source(text):
     """Select the recipient identity, not its bank or the payer's identity."""
-    raw = text or ""
+    raw = without_delivery_recipient(text)
     recipient = _RECIPIENT_LINE.search(raw) if not _SUPPLIER_LINE.search(raw) else None
     if recipient:
         earlier_ids = _identifiers_before_recipient(raw[:recipient.start()])
@@ -332,7 +362,7 @@ def counterparty_name_source(text):
 
 
 def parse_requisites(text):
-    raw = text or ""
+    raw = without_delivery_recipient(text)
     fields = {key: "" for key in REQUISITE_KEYS}
     _apply_labeled_lines(raw, fields)
     # Re-read identity fields from a narrower source while keeping the bank

@@ -114,3 +114,39 @@ class CompanyShortNameTests(unittest.TestCase):
                 for fields in (parse_requisites(card), _heuristic_extract(card)):
                     self.assertEqual(fields['counterpartyName'], expected)
                     self.assertEqual(fields['inn'], '123456789012')
+
+    def test_delivery_recipient_is_not_payment_counterparty(self):
+        for heading in ('Получатель груза', 'Получатель товара', 'Грузополучатель', 'Получатель доставки'):
+            for with_inn in (True, False):
+                with self.subTest(heading=heading, with_inn=with_inn):
+                    card = ('Полное наименование: ООО «Продавец»\n' +
+                            ('ИНН: 1234567890\n' if with_inn else '') +
+                            heading + ': ООО «Склад»\nИНН: 9876543210\nКПП: 987654321')
+                    for fields in (parse_requisites(card), _heuristic_extract(card)):
+                        self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
+                        self.assertEqual(fields['inn'], '1234567890' if with_inn else '')
+                        self.assertEqual(fields['kpp'], '')
+
+    def test_delivery_block_before_true_payment_recipient_is_excluded(self):
+        card = ('Грузополучатель: ООО «Склад»\nИНН: 9876543210\nКПП: 987654321\n'
+                'Банк получателя: АО «Банк»\nБИК: 044525593\n'
+                'Получатель платежа: ООО «Подряд»\nИНН: 1234567890')
+        for fields in (parse_requisites(card), _heuristic_extract(card)):
+            self.assertEqual(fields['counterpartyName'], 'ООО «Подряд»')
+            self.assertEqual(fields['inn'], '1234567890')
+            self.assertEqual(fields['kpp'], '')
+            self.assertEqual(fields['bik'], '044525593')
+
+    def test_delivery_only_has_no_counterparty_identity(self):
+        card = 'Получатель груза\nООО «Склад»\nИНН: 9876543210'
+        for fields in (parse_requisites(card), _heuristic_extract(card)):
+            self.assertEqual(fields['counterpartyName'], '')
+            self.assertEqual(fields['inn'], '')
+
+    def test_explicit_supplier_after_delivery_is_preserved(self):
+        card = ('Грузополучатель: ООО «Склад»\nИНН: 9876543210\n'
+                'Поставщик: ООО «Продавец»\nИНН: 1234567890\n'
+                'Покупатель: ООО «Покупатель»\nИНН: 5555555555')
+        fields = _heuristic_extract(card)
+        self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
+        self.assertEqual(fields['inn'], '1234567890')

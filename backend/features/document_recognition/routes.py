@@ -40,6 +40,7 @@ try:
     )
     from backend.features.document_recognition.requisites import (
         counterparty_name_source,
+        without_delivery_recipient,
         extract_document_date,
         normalize_authority_basis,
         normalize_document_date,
@@ -60,6 +61,7 @@ except ModuleNotFoundError:
     )
     from features.document_recognition.requisites import (
         counterparty_name_source,
+        without_delivery_recipient,
         extract_document_date,
         normalize_authority_basis,
         normalize_document_date,
@@ -215,12 +217,13 @@ def _heuristic_extract(text):
     fields["documentTitle"] = _first_match(r"^\s*([^\n]{0,40}(?:договор|контракт|счет|счёт|акт|приложение|соглашение)[^\n]{0,120})", raw)
     fields["number"] = _first_match(r"(?:№\s*|N\s*|Nº\s*)([A-Za-zА-Яа-я0-9_./-]{1,50})", raw)
     fields["docDate"] = extract_document_date(raw)
-    party = raw
-    supplier = re.search(r"(?im)^[ \t]*(?:поставщик|подрядчик|исполнитель|контрагент)[ \t]*[:\-]", raw)
+    party_source = without_delivery_recipient(raw)
+    party = party_source
+    supplier = re.search(r"(?im)^[ \t]*(?:поставщик|подрядчик|исполнитель|контрагент)[ \t]*[:\-]", party_source)
     if supplier:
         # Keep the supplier's name and requisites from the same party block.
-        party = re.split(r"(?im)^[ \t]*(?:заказчик|покупатель)[ \t]*[:\-]", raw[supplier.start():], maxsplit=1)[0]
-        header = raw[:supplier.start()]
+        party = re.split(r"(?im)^[ \t]*(?:заказчик|покупатель)[ \t]*[:\-]", party_source[supplier.start():], maxsplit=1)[0]
+        header = party_source[:supplier.start()]
         if not re.search(r"(?im)^[ \t]*(?:заказчик|покупатель)[ \t]*[:\-]", header):
             payment = re.search(r"(?im)^[ \t]*(?:банк получателя|получатель|бик|р/с)\b", header)
             if payment:
