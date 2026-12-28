@@ -39,6 +39,8 @@ class ReleaseChecks(unittest.TestCase):
                 INSERT INTO api_errors(path) VALUES ('/before');
                 CREATE TABLE projects(id int PRIMARY KEY, name text, company_id int, pricelist_id int);
                 CREATE TABLE companies(id int PRIMARY KEY);
+                CREATE TABLE demo_requests(id serial PRIMARY KEY);
+                CREATE TABLE company_payments(id serial PRIMARY KEY,company_id int,amount numeric,status text);
                 CREATE TABLE users(id int PRIMARY KEY);
                 CREATE TABLE supply_deliveries(id int PRIMARY KEY);
                 CREATE TABLE warehouse_invoices(id int PRIMARY KEY);
@@ -179,7 +181,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertTrue(checked['rollback_verified'])
             self.assertEqual(checked['duplicate_groups'], 0)
             self.assertEqual(checked['missing_numbers'], 0)
-            self.assertEqual(sorted(int(step[:4]) for step in checked['seconds']), list(range(143, 185)))
+            self.assertEqual(sorted(int(step[:4]) for step in checked['seconds']), list(range(143, 186)))
             self.assertIn('0151_site_rate_money', checked['seconds'])
             self.assertIn('0152_hidden_act_review', checked['seconds'])
             self.assertIn('0153_customer_act_payments', checked['seconds'])
@@ -226,7 +228,7 @@ class ReleaseChecks(unittest.TestCase):
             upgrade()
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0184_ks_requisites')
+                self.assertEqual(cur.fetchone()[0],'0185_referral_partners')
                 cur.execute("SELECT count(*) FROM company_records WHERE company_id IS NULL")
                 self.assertEqual(cur.fetchone()[0], 0)
                 cur.execute("""SELECT p.company_id,p.amount::text,k.document_id FROM project_payments p

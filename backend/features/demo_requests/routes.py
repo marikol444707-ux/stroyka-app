@@ -7,8 +7,12 @@ The public landing-page POST stays unauthenticated.
 Platform audit writing comes from the platform_admin feature.
 """
 
+from contextlib import closing
+
 import psycopg2.extras
 from fastapi import Depends, HTTPException
+
+from ..referral_partners.service import find_partner_id, normalized_code
 
 try:
     from backend.features.platform_admin import (
@@ -46,16 +50,33 @@ def register_demo_requests_module(app, deps):
         contact = str(data.get("phone") or data.get("email") or "").strip()
         if not name or not contact:
             raise HTTPException(status_code=422, detail="Укажите имя и телефон или почту")
-        conn = get_db()
-        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("""INSERT INTO demo_requests (company_name, contact_name, phone, email,
-                                                    employees_count, projects_count, comment, source)
+        code = normalized_code(data.get("referralCode"))
+        onboarding = "referralCode" in data
+        if onboarding and data.get("contactConsent") is not True:
+            raise HTTPException(422, "Подтвердите согласие на обработку контактных данных")
+        values = (
+            data.get("companyName"), data.get("contactName"), data.get("phone"),
+            data.get("email"), data.get("employeesCount"), data.get("projectsCount"),
+            data.get("comment"), "company-onboarding" if onboarding else data.get("source") or "landing",
+        )
+        with closing(get_db()) as conn, closing(conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)) as cur:
+            if onboarding:
+                partner_id = find_partner_id(cur, code) if code else None
+                cur.execute(
+                    """INSERT INTO demo_requests (company_name, contact_name, phone, email,
+                                                   employees_count, projects_count, comment, source,
+                                                   referral_partner_id, onboarding_consent_at)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW()) RETURNING id""",
+                    (*values, partner_id),
+                )
+            else:
+                cur.execute(
+                    """INSERT INTO demo_requests (company_name, contact_name, phone, email,
+                                                   employees_count, projects_count, comment, source)
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-            (data.get('companyName'), data.get('contactName'), data.get('phone'),
-             data.get('email'), data.get('employeesCount'), data.get('projectsCount'),
-             data.get('comment'), data.get('source') or 'landing'))
-        new_id = cur.fetchone()['id']
-        conn.close()
+                    values,
+                )
+            new_id = cur.fetchone()["id"]
         return {"id": new_id, "ok": True, "message": "Заявка принята, с вами свяжутся в течение рабочего дня"}
 
     @app.put("/demo-requests/{id}")

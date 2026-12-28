@@ -51,6 +51,7 @@ class DemoRequestConvertTests(unittest.TestCase):
             "phone": "+70000000001",
             "email": "anna@client.example",
             "assigned_company_id": 42,
+            "referral_partner_id": 9,
             "status": "Обработана",
         }
         company = {"id": 42, "name": "ООО Заявка", "trial_until": "2026-12-25", "platform_account_id": 7}
@@ -63,7 +64,7 @@ class DemoRequestConvertTests(unittest.TestCase):
         self.assertTrue(result["alreadyCreated"])
         self.assertEqual(result["companyId"], 42)
         self.assertEqual(result["inviteCode"], "SAMECODE")
-        self.assertFalse(any("INSERT INTO companies" in sql for sql, _params in cursor.calls))
+        self.assertFalse(any(sql.startswith("INSERT") for sql, _params in cursor.calls))
         self.assertEqual(connection.rollbacks, 0)
 
     def test_create_marks_the_request_and_writes_audit_without_the_invite_secret(self):
@@ -74,6 +75,7 @@ class DemoRequestConvertTests(unittest.TestCase):
             "phone": "+70000000001",
             "email": "anna@client.example",
             "assigned_company_id": None,
+            "referral_partner_id": 9,
             "status": "Новая",
         }
         cursor = Cursor([request_row])
@@ -104,6 +106,8 @@ class DemoRequestConvertTests(unittest.TestCase):
         update = [item for item in cursor.calls if item[0].startswith("UPDATE demo_requests")]
         self.assertEqual(update[0][1][0], "Обработана")
         self.assertEqual(update[0][1][1], 77)
+        attribution = [params for sql, params in cursor.calls if sql.startswith("INSERT INTO public.referral_company_attributions")]
+        self.assertEqual(attribution, [(77, 9)])
         self.assertEqual(audit.call_args.kwargs["action"], "demo_request_company_created")
         rendered = str(audit.call_args)
         self.assertNotIn("SECRETCODE", rendered)

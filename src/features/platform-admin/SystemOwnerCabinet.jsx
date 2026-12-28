@@ -21,6 +21,7 @@ import { PROJECT_OBJECT_ROLES } from '../../constants/roles';
 import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import { AccountAccessButton } from '../account/AccountProfileModal';
 import DemoRequestsPanel from './DemoRequestsPanel';
+import ReferralPartnersPanel from './ReferralPartnersPanel';
 import SupportDataAccessPanel from './SupportDataAccessPanel';
 import MarketingEditor from './MarketingEditor';
 import CompanyPlans from './CompanyPlans';
@@ -220,6 +221,9 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
     payment_added: 'Зачислена оплата',
     company_payment_contract_linked: 'Платеж связан с договором',
     company_payment_contract_unlinked: 'Связь платежа с договором убрана',
+    referral_partner_created: 'Создан партнёр',
+    referral_portal_renewed: 'Обновлена ссылка кабинета партнёра',
+    referral_commission_paid: 'Отмечена выплата партнёру',
     demo_request_updated: 'Демо-заявка изменена',
     demo_request_company_created: 'Из демо-заявки создана компания',
     sample_demo_created: 'Создана учебная демо-компания',
@@ -985,6 +989,7 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
     {id:'tariffs', label:'💼 Тарифы'},
     canManageBilling && {id:'payments', label:'💰 Платежи'},
     canEditMarketing && {id:'marketing', label:'Маркетинг'},
+    canManagePlatform && {id:'referrals', label:'Партнёрская программа'},
     canUseFollowups && {id:'followups', label:'📞 Задачи'},
     canManagePlatform && {id:'demos', label:'🎁 Демо-заявки'},
     canUseSupport && {id:'support', label:'🛟 Поддержка'},
@@ -1082,6 +1087,7 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
             fetchJson={fetchJson}
           />
         )}
+        {tab === 'referrals' && canManagePlatform && <ReferralPartnersPanel sendJson={sendJson} />}
         {tab === 'marketing' && canEditMarketing && (
           <MarketingEditor pilot={dashboard?.marketingPilot===true && user.role==='system_owner'} dirtyRef={marketingDirty} key={[user.id, user.companyId, user.role].join('-')} sendJson={sendJson} />
         )}
