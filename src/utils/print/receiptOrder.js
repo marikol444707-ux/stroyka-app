@@ -21,7 +21,7 @@ export function canPrintReceiptOrder(inv, context) {
   if (context?.mode !== 'company' || !positiveId(id) || !positiveId(inv?.id)
     || String(id) !== String(inv.companyId) || (company?.id != null && String(company.id) !== String(id))
     || !isFinanceUser(company)
-    || inv.status !== 'Принята' || inv.receiptAccepted === false || inv.accountingRequired === false
+    || !['Принята','К оплате','Частично оплачена','Оплачена'].includes(inv.status) || inv.receiptAccepted === false || inv.accountingRequired === false
     || inv.documentParties?.reviewRequired || !Array.isArray(inv.items) || !inv.items.length
     || identifiedInvoiceLines(inv.items).length !== inv.items.length) return false;
 
@@ -76,7 +76,7 @@ export function buildReceiptOrder(inv, context) {
       noVat ? '0,00' : '', reconciled ? rubles(total) : '', row.passportNumber, row.stockCardNumber]) + '</tr>';
   }).join('');
   const warehouse = inv.location === 'Основной склад' ? inv.location : inv.project || inv.location;
-  return '<section style="color:#172332;overflow-wrap:anywhere;font:12px Arial,sans-serif">'
+  return '<section class="document-owned-requisites" style="color:#172332;overflow-wrap:anywhere;font:12px Arial,sans-serif">'
     + '<p style="text-align:right">Типовая межотраслевая форма № М-4 · ОКУД 0315003</p>'
     + '<h2 style="text-align:center;font-size:17px">ПРИХОДНЫЙ ОРДЕР № __________</h2>'
     + '<p>Организация — ' + field(parties?.buyer?.fullName || parties?.consignee?.companyName)

@@ -1,4 +1,5 @@
 import React, {useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {API} from '../api';
 import {statementFile} from '../utils/print/statementExport';
 import { Printer, X } from 'lucide-react';
 import {sanitizeDocumentHtml} from '../utils/safeHtml';
@@ -8,7 +9,10 @@ import { getQualityJournalRevision, QUALITY_JOURNAL_MUTATED } from '../utils/qua
 import MobileEstimateSummary from './MobileEstimateSummary';
 import './PreviewModal.css';
 
-export default function PreviewModal({content, title, onClose, onPrint, companyRequisites}) {
+const complete = profile => Boolean(String(profile?.inn || '').trim() &&
+  String(profile?.fullName || profile?.shortName || '').trim());
+
+export default function PreviewModal({content, title, onClose, onPrint, companyRequisites, companyContext}) {
   const [opened] = useState(() => ({ scope: journalScopeKey(), revision: getQualityJournalRevision() }));
   const [blocked, setBlocked] = useState(false);
   const invalid = useRef(false);
@@ -54,6 +58,37 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
   );
   const statement = safeContent.includes('<section class="signed-statement"') ||
     safeContent.startsWith('<section class="brigade-export">');
+  // Some forms contain the confirmed party snapshot or their own requisites
+  // warning. The current mutable profile is irrelevant to those documents.
+  const ownRequisites = statement || safeContent.includes('class="document-owned-requisites"');
+  const companyId = companyContext?.mode === 'company' ? Number(companyContext.selectedCompanyId) : null;
+  const scopedProfile = Number(companyRequisites?.companyId) === companyId ? companyRequisites : null;
+  const needsProfileCheck = !ownRequisites && companyId > 0 && !complete(scopedProfile);
+  const [profileCheck,setProfileCheck] = useState(null);
+  React.useEffect(()=>{
+    if (!needsProfileCheck) return undefined;
+    const controller = new AbortController();
+    setProfileCheck(null);
+    async function verify() {
+      try {
+        const response = await fetch(API+'/company-requisites',{
+          headers:{'X-Company-Mode':'company','X-Company-Id':String(companyId)},
+          signal:controller.signal,cache:'no-store',
+        });
+        if (!response.ok) throw new Error();
+        const profile = await response.json();
+        if (Number(profile?.companyId) !== companyId) throw new Error();
+        if (!controller.signal.aborted) setProfileCheck({companyId,missing:!complete(profile)});
+      } catch {
+        if (!controller.signal.aborted) setProfileCheck({companyId,unavailable:true});
+      }
+    }
+    verify();
+    return ()=>controller.abort();
+  },[companyId,needsProfileCheck]);
+  const missingRequisites = !ownRequisites && (companyContext
+    ? needsProfileCheck && profileCheck?.companyId===companyId && profileCheck.missing
+    : companyRequisites && !complete(companyRequisites));
   const [downloading,setDownloading]=useState(false);
   const [downloadError,setDownloadError]=useState('');
   const latest=useRef(null);
@@ -102,8 +137,10 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
             </button>
           </div>
         </div>
-        {!statement && companyRequisites && (!companyRequisites.inn || !(companyRequisites.fullName || companyRequisites.shortName)) &&
+        {missingRequisites &&
           <div role="alert" style={{background:'#fef3c7',color:'#78350f',padding:'10px 20px'}}>Заполните реквизиты компании в настройках перед печатью. Проверьте наименование и ИНН.</div>}
+        {needsProfileCheck && profileCheck?.companyId===companyId && profileCheck.unavailable &&
+          <p role="status">Не удалось проверить актуальные реквизиты компании. Сверьте данные документа.</p>}
         {downloadError && <p role="alert">{downloadError}</p>}
         <div className="document-preview-body" style={{flex:1,overflowY:'auto',padding:'24px',backgroundColor:'white',borderRadius:'0 0 16px 16px',colorScheme:'light'}}>
           {blocked || stale
