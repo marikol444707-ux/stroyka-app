@@ -12,6 +12,7 @@ async function start(role='system_owner', feature={}) {
     ok:true, json:async () => ({
       '/system/dashboard':{},
       '/system/companies':companies,
+      '/system/referral-partners?after=0':{partners:[{id:7,name:'Тестовый партнёр',code:'TESTPART01'}],next:null},
       '/system/company-features/jev':{companies:companies.map(c => ({
         companyId:c.id, companyName:c.name, enabled:c.id===21, monthlyFee:'1300', companyActive:true, inn:c.inn, ...feature,
       }))},
@@ -33,7 +34,7 @@ test('owner groups all tools and drills into one exact company including JEV', a
   expect(within(menu).getAllByRole('group')).toHaveLength(6);
   expect(within(menu).getByRole('group', {name:'Клиенты'})).toBeInTheDocument();
   expect(within(menu).getByRole('group', {name:'Сервис'})).toBeInTheDocument();
-  expect(within(menu).getAllByRole('button', {pressed:false})).toHaveLength(15);
+  expect(within(menu).getAllByRole('button', {pressed:false})).toHaveLength(16);
   findCompany();
   expect(screen.getByText('Включён')).toBeInTheDocument();
   fireEvent.click(screen.getByText('Управлять подключениями'));
@@ -42,8 +43,20 @@ test('owner groups all tools and drills into one exact company including JEV', a
   fireEvent.click(screen.getByText('Показать все компании'));
   expect(screen.getAllByRole('article')).toHaveLength(2);
 });
+test.each(['system_owner', 'platform_admin'])('opens referrals from the tariffs menu for %s', async role => {
+  await start(role);
+  const menu = screen.getByRole('navigation');
+  fireEvent.click(within(menu).getByRole('button', {name:/Все разделы/}));
+  const tariffs = within(menu).getByRole('group', {name:'Тарифы'});
+  fireEvent.click(within(tariffs).getByRole('button', {name:'Партнёрская программа'}));
+  expect(await screen.findByRole('heading', {name:'Партнёрская программа'})).toBeInTheDocument();
+  expect(await screen.findByRole('option', {name:/Тестовый партнёр/})).toBeInTheDocument();
+  expect(within(tariffs).getByRole('button', {name:'Партнёрская программа', pressed:true})).toBeInTheDocument();
+});
+
 test('support cannot issue invoices or change products from shortcuts', async () => {
   await start('platform_support');
+  expect(screen.queryByRole('button', {name:'Партнёрская программа'})).not.toBeInTheDocument();
   findCompany();
   expect(screen.queryByText('Счёт за тариф')).not.toBeInTheDocument();
   expect(screen.queryByText('Пригласить директора')).toBeNull();
