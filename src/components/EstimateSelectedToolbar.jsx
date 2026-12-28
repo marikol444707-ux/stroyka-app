@@ -25,6 +25,8 @@ export default function EstimateSelectedToolbar({
   onNormalize,
   onOpenWorkAssignment,
   onPreview,
+  onPreviewLocalEstimate,
+  localEstimateBusy,
   onCreateReconciliation,
   onShowDiff,
   onToggleIssuesOnly,
@@ -146,6 +148,12 @@ export default function EstimateSelectedToolbar({
             {hasDiff && onCreateReconciliation && (
               <button onClick={() => runMenuAction(onCreateReconciliation)} style={menuItemStyle}>
                 <GitBranch size={14}/>Создать сверку
+              </button>
+            )}
+            {onPreviewLocalEstimate && (
+              <button onClick={() => runMenuAction(onPreviewLocalEstimate)} disabled={localEstimateBusy}
+                title={localEstimateBusy ? 'Сначала сохраните изменения сметы' : undefined} style={menuItemStyle}>
+                <FileText size={14}/>ЛСР — черновик
               </button>
             )}
             <button onClick={() => runMenuAction(onExport)} style={menuItemStyle}><Download size={14}/>Excel</button>

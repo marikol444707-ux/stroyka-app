@@ -5,6 +5,7 @@ import {estimateProjectScope, estimateRegisterScope} from './estimateProjectScop
 import { canActivateEstimateForContext, canManageEstimateForContext, canSeeEstimateContractMoney, canSeeEstimateInternalMoney, estimateRoleForContext } from './estimateAccess';
 import EstimateExecutionPricingPanel from '../../components/EstimateExecutionPricingPanel';
 import { estimateInternalTotal } from '../../utils/estimateUtils';
+import { buildLocalEstimateDraft, localEstimateSource, LOCAL_ESTIMATE_DRAFT_TITLE } from './localEstimateDraft';
 
 export default function EstimatesPage({ ctx }) {
   const [importPreview, setImportPreview] = React.useState(null);
@@ -26,7 +27,7 @@ export default function EstimatesPage({ ctx }) {
     materialNormRuleForCalc, materialNorms, materialNormSearch, MaterialNormsHeader, MaterialNormsListPanel, materialNormsPage, materialNormSuggestionLoading, MaterialNormSuggestionsPanel,
     materialNormSupplyRequestExists, materialTitleForNormRule, mobileExpandedRenderLists, newEstimate, newEstimateItem, newEstimateSection, newMaterialNorm, nextEstimateVersionFor,
     openEstimateDetail, openEstimateDiffPreview, persistEstimate, projects, queueEstimateDiffReviewTask, queueEstimateNormReviewTask, queueEstimateQualityReviewTask, readApiResult, refreshData,
-    estimateSaveState,
+    estimateSaveState, hasUnsavedEstimateChanges,
     rejectMaterialNormSuggestion, resetMaterialNormForm, sameEstimateGroup, saveMaterialNorm, saveMaterialNormOverrideFromCoverage, selectedEstimate, setActivePage,
     setEstimateProjectFilter, setEstimateSearch, setEstimatesList, setEstimatesTab, setEstimateStatusRemote, setGenerateForm, setImportValidationWarnings,
     setMaterialNormCoverageProject, setMaterialNormNotice, setMaterialNormPreviewSuggestions, setMaterialNormSearch, setMobileExpandedRenderLists, setNewEstimate, setNewEstimateItem, setNewEstimateSection,
@@ -49,6 +50,14 @@ export default function EstimatesPage({ ctx }) {
   const draft = draftClosed ? {...newEstimate,projectId:'',projectName:''} : newEstimate;
   const previewClosed = scope.isClosed(importPreview?.est);
   const archivedSelection = scope.isClosed(selectedEstimate);
+  const canPrintLocalEstimate = Boolean(localEstimateSource(selectedEstimate, projects, companyContext));
+  const localEstimateBusy = hasUnsavedEstimateChanges
+    || (estimateSaveState && !['idle', 'saved'].includes(estimateSaveState.status));
+  const previewLocalEstimate = () => {
+    if (localEstimateBusy) return;
+    const content = buildLocalEstimateDraft({estimate:selectedEstimate, projects, companyContext});
+    if (content) showPreview(content, LOCAL_ESTIMATE_DRAFT_TITLE);
+  };
   const visibleEstimateList = currentTab === 'list'
     ? (visibleEstimatesForCurrentUser(estimatesList) || []).filter(e => !scope.isClosed(e))
     : [];
@@ -195,6 +204,8 @@ export default function EstimatesPage({ ctx }) {
                   onOpenWorkAssignment={handleOpenWorkAssignment}
                   onCreateReconciliation={()=>{const base=estimateDiffBaseFor(selectedEstimate);if(base)createEstimateReconciliation(base,selectedEstimate);}}
                   onPreview={handlePreviewSelectedEstimate}
+                  onPreviewLocalEstimate={canPrintLocalEstimate ? previewLocalEstimate : undefined}
+                  localEstimateBusy={Boolean(localEstimateBusy)}
                   onShowDiff={handleShowSelectedEstimateDiff}
                   onToggleIssuesOnly={()=>visibleIssues(selectedEstimate).length&&setShowEstimateIssuesOnly(v=>!v)}
                   onToggleTemplate={handleToggleSelectedEstimateTemplate}

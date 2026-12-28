@@ -4,7 +4,9 @@
 .document-preview-actions { flex-shrink:0; margin-left:auto; }
 .document-preview-body { min-height:0; min-width:0; overflow-x:auto; }
 .document-preview-body .document-wide-scroll { min-width:0; max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
-.document-preview-body .document-wide-scroll :is(.torg12-table,.upd-table) { display:table; max-width:none; }
+.document-preview-body .document-wide-scroll :is(.torg12-table,.upd-table,.local-estimate-table) { display:table; max-width:none; }
+.document-preview-body .local-estimate-table { min-width:780px; table-layout:auto !important; }
+.document-preview-body .local-estimate-table td,.document-preview-body .local-estimate-table th { padding:6px; border:1px solid #dbe2ea; overflow-wrap:anywhere; }
 .document-preview-body .contract-work-scroll { max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
 .document-preview-body .contract-work-table { display:table; width:100%; min-width:620px; table-layout:fixed; border-collapse:collapse; white-space:normal; }
 .document-preview-body .contract-work-table th,.document-preview-body .contract-work-table td { min-width:0; max-width:none; padding:7px 8px; overflow-wrap:anywhere; vertical-align:top; }

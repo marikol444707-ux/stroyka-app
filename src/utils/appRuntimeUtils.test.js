@@ -71,7 +71,7 @@ describe('doPrint HTML boundary', () => {
     expect(frame.contentDocument.querySelector('img')).not.toHaveAttribute('onerror');
   });
 
-  test('applies landscape only to the marked TORG-12 preview', () => {
+  test('applies landscape only to marked wide previews', () => {
     doPrint('<section data-print-layout="torg12-landscape">Накладная</section>');
     let frame=document.querySelector('iframe');
     expect(frame.contentDocument.head).toHaveTextContent('@page{size:A4 landscape');
@@ -80,6 +80,11 @@ describe('doPrint HTML boundary', () => {
     frame=document.querySelector('iframe');
     expect(frame.contentDocument.head).toHaveTextContent('@page{size:A4 landscape');
     expect(frame.contentDocument.head).toHaveTextContent('.upd-table');
+    frame.remove();
+    doPrint('<section data-print-layout="local-estimate-landscape">ЛСР</section>');
+    frame=document.querySelector('iframe');
+    expect(frame.contentDocument.head).toHaveTextContent('@page{size:A4 landscape');
+    expect(frame.contentDocument.head).toHaveTextContent('.local-estimate-table');
     frame.remove();
     doPrint('<section>Счёт</section>');
     frame=document.querySelector('iframe');

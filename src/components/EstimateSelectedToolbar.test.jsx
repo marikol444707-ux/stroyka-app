@@ -127,3 +127,23 @@ describe('EstimateSelectedToolbar', () => {
     expect(screen.queryByRole('button', {name: 'Добавить в шаблоны'})).not.toBeInTheDocument();
   });
 });
+
+
+test('offers the local estimate draft only when a caller provides access, and blocks dirty drafts', () => {
+  const onPreviewLocalEstimate = jest.fn();
+  const props = {
+    C:{bg:'#fff',text:'#111'}, badge:()=>style, btnB:style, btnG:style, btnGr:style, btnO:style,
+    estimateKind:()=> 'Заказчик', estimatePackage:()=> 'Основная', estimateStatusView:()=> ({label:'Активная'}),
+    estimateTypeIcon:()=> null, estimatesList:[], sameEstimateGroup:()=>false,
+    selectedEstimate:{name:'Смета',status:'Активная'},
+  };
+  const {rerender} = render(<EstimateSelectedToolbar {...props}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Ещё'}));
+  expect(screen.queryByRole('button',{name:'ЛСР — черновик'})).toBeNull();
+  rerender(<EstimateSelectedToolbar {...props} onPreviewLocalEstimate={onPreviewLocalEstimate} localEstimateBusy/>);
+  expect(screen.getByRole('button',{name:'ЛСР — черновик'})).toBeDisabled();
+  rerender(<EstimateSelectedToolbar {...props} onPreviewLocalEstimate={onPreviewLocalEstimate}/>);
+  fireEvent.click(screen.getByRole('button',{name:'ЛСР — черновик'}));
+  expect(onPreviewLocalEstimate).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button',{name:'ЛСР — черновик'})).toBeNull();
+});
