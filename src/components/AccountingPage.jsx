@@ -15,6 +15,7 @@ import AccountingActsPanel from './AccountingActsPanel';
 import AccountingContractsPanel from './AccountingContractsPanel';
 import AccountingPerformerClosingPanel from './AccountingPerformerClosingPanel';
 import AccountingSupplierContracts from '../features/supplier-payments/AccountingSupplierContracts';
+import SupplierReconciliationPanel from '../features/accounting/SupplierReconciliationPanel';
 import AccountingExceptionChecksPanel from '../features/accounting-exception-checks/AccountingExceptionChecksPanel';
 
 export default function AccountingPage(props) {
@@ -245,6 +246,8 @@ export default function AccountingPage(props) {
         <>
         <AccountingSupplierContracts API={API} companyContext={companyContext} user={user} C={C}
           suppliers={suppliers} supplierOffers={props.supplierOffers} supplyRequests={props.supplyRequests} projects={projects}/>
+        <SupplierReconciliationPanel API={API} companyContext={companyContext} user={user} role={accountingRole}
+          card={card} button={btnB} showPreview={showPreview}/>
         <AccountingSupplierDocumentsPanel
           companyContext={companyContext}
           user={user}
