@@ -305,6 +305,9 @@ class ProjectCompanyLinksPostgresTests(unittest.TestCase):
         # Simulate the ownership tool already installed on the minimal fixture.
         self.sql("CREATE TABLE api_errors(id serial primary key,owner_scope text,company_id int,project_id int)")
         self.sql("INSERT INTO api_errors(owner_scope,company_id) VALUES ('company',7)")
+        self.sql("""CREATE TABLE IF NOT EXISTS demo_requests(id serial PRIMARY KEY);
+                    CREATE TABLE IF NOT EXISTS company_payments(
+                       id serial PRIMARY KEY,company_id int,amount numeric,status text)""")
         with patch("sqlalchemy.create_engine", return_value=engine):
             command.upgrade(config, "head")
         self.assertEqual(self.sql("SELECT count(*) FROM supplier_goods_returns"), [(0,)])
@@ -312,7 +315,7 @@ class ProjectCompanyLinksPostgresTests(unittest.TestCase):
         self.assertEqual(self.sql("SELECT owner_scope,company_id FROM api_errors"),[('company',7)])
         self.assertEqual(
             self.sql("SELECT version_num FROM alembic_version"),
-            [("0184_ks_requisites",)],
+            [("0185_referral_partners",)],
 
         )
         self.assertEqual(self.sql("SELECT company_id,amount::text FROM project_payments"), [(7,"15.17")])

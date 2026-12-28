@@ -8,6 +8,8 @@ from datetime import datetime
 import psycopg2.extras
 from fastapi import HTTPException
 
+from ..referral_partners.service import attribute_new_company
+
 try:
     from backend.core.shared import log_audit
     from backend.features.platform_admin.routes import (
@@ -138,6 +140,9 @@ def convert_demo_request(get_db, actor, request_id, data):
 
         payload = _company_payload(request_row, data, _trial_days(data, tariff))
         created = provision_client_company(cur, payload, actor)
+        partner_id = request_row.get("referral_partner_id")
+        if partner_id:
+            attribute_new_company(cur, created["id"], partner_id)
         cur.execute(
             """UPDATE demo_requests
                   SET status=%s, assigned_company_id=%s, processed_at=%s
