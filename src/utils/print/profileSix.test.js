@@ -11,15 +11,17 @@ test.each([
  ['SupervisorMonthlyReport',[project,'','']],['Inventory',[{},[]]],['Prescription',[{}]],
  ['Pricelist',[{},[]]],['PositionInstruction',['мастер','Пример']],['Passport',[project]],
 ])('draft %s uses the company profile', (key,args)=>{
-  const html=forms['build'+key+'DocContent'](...args,context);
+  const scopedContext=['KS14','KS11'].includes(key) ? {...context,companyRequisites:{...context.companyRequisites,companyId:1}} : context;
+  const html=forms['build'+key+'DocContent'](...args,scopedContext);
   expect(html).toContain('Тестовая компания');
   expect(html).not.toContain('Старая подпись');
 });
 test.each([
  ['master',buildMasterActDocContent,[{}]],['brigade',buildBrigadeActDocContent,[{}]],
- ['TB',forms.buildTBContentDoc,[{}]],['norms',buildMaterialNormCoverageDocContent,[project.name,[]]],
-])('company name in %s',(_,build,args)=>{
-  expect(build(...args,context)).toContain('Тестовая компания');
+ ['TB',forms.buildTBContentDoc,[{companyId:1}]],['norms',buildMaterialNormCoverageDocContent,[project.name,[]]],
+])('company name in %s',(key,build,args)=>{
+  const scopedContext=key==='TB'?{...context,companyRequisites:{...context.companyRequisites,companyId:1}}:context;
+  expect(build(...args,scopedContext)).toContain('Тестовая компания');
 });
 
 test('draft VATBook uses the company profile',()=>{

@@ -82,7 +82,7 @@ describe('quality journal export ownership', () => {
   ])('%s is a clearly marked company-scoped export', (_name, builder, source) => {
     const html = builder(source, project, '2026-09-01', '2026-09-30', {
       projects: [project, other],
-      companyRequisites: {fullName: 'ООО Стройка', inn: '1234567890'},
+      companyRequisites: {companyId: 2, fullName: 'ООО Стройка', inn: '1234567890'},
       generatedAt: '2026-10-02T12:00:00+03:00',
     });
     expect(html).toContain('Рабочая выгрузка — не подписана');
@@ -102,7 +102,7 @@ describe('quality journal export ownership', () => {
     expect(html).toContain('Рабочая выгрузка для КС-6а (ОКУД 0322006)');
     expect(html).not.toContain('РД-11-05-2007');
     expect(html).toContain('OWN');
-    expect(html).toContain('LEGACY');
+    expect(html).not.toContain('LEGACY');
     expect(html).not.toContain('FOREIGN');
     expect(html).not.toContain('PARTIAL');
   });
