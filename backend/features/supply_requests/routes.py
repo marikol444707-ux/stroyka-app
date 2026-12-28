@@ -749,7 +749,10 @@ def register_supply_request_read_module(app, deps):
             if len(offers) > 100:
                 raise HTTPException(409, detail="Слишком много КП для одного сравнения")
             if len(offers) >= 2:
-                from ..supply_kp_comparison.reliability import load_supplier_reliability
+                try:
+                    from backend.features.supply_kp_comparison.reliability import load_supplier_reliability
+                except ModuleNotFoundError:
+                    from features.supply_kp_comparison.reliability import load_supplier_reliability
 
                 reliability = load_supplier_reliability(cur, company_id, (offer["supplier_id"] for offer in offers))
                 for offer in offers:
