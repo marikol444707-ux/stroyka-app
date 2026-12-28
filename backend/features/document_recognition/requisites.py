@@ -273,12 +273,15 @@ _RECIPIENT_LINE = re.compile(
     r"(?:[ \t]+платежа)?(?:[ \t]*[:–-][ \t]*|[ \t]+(?=\S)|[ \t]*$)([^\n]*)",
     re.IGNORECASE | re.MULTILINE,
 )
+_LEGAL_PARTY_START = r"(?:ООО|АО|ПАО|ЗАО|ОАО|ИП|" + _EXPANDED_LEGAL_NAME + r")(?=[ \t]|$)"
 _SUPPLIER_LINE = re.compile(
-    r"^[ \t]*(?:поставщик|подрядчик|исполнитель|контрагент)[ \t]*[:–-]",
+    r"^[ \t]*(?:поставщик|продавец|подрядчик|исполнитель|контрагент)"
+    r"(?:[ \t]*[:–-]|[ \t]*$|[ \t]+(?=" + _LEGAL_PARTY_START + r"))",
     re.IGNORECASE | re.MULTILINE,
 )
 _BUYER_LINE = re.compile(
-    r"^[ \t]*(?:покупатель|заказчик|плательщик)[ \t]*(?:[:–-]|$)",
+    r"^[ \t]*(?:покупатель|заказчик|плательщик)"
+    r"(?:[ \t]*[:–-]|[ \t]*$|[ \t]+(?=" + _LEGAL_PARTY_START + r"))",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -288,6 +291,11 @@ _PARTY_IDENTIFIER = re.compile(
     r"[ \t]*[:–-]?[ \t]*(\d{9,15})(?!\d)",
     re.IGNORECASE,
 )
+
+
+def find_supplier_heading(text):
+    """Match an explicit seller/supplier heading, including standalone labels."""
+    return _SUPPLIER_LINE.search(text or "")
 
 
 def without_delivery_recipient(text):

@@ -41,6 +41,7 @@ try:
     from backend.features.document_recognition.requisites import (
         counterparty_name_source,
         without_delivery_recipient,
+        find_supplier_heading,
         extract_document_date,
         normalize_authority_basis,
         normalize_document_date,
@@ -62,6 +63,7 @@ except ModuleNotFoundError:
     from features.document_recognition.requisites import (
         counterparty_name_source,
         without_delivery_recipient,
+        find_supplier_heading,
         extract_document_date,
         normalize_authority_basis,
         normalize_document_date,
@@ -196,7 +198,7 @@ def _extract_contract_subject(text):
 
 def _extract_counterparty(text):
     patterns = [
-        r"(?:исполнитель|подрядчик|поставщик|контрагент)[ \t]*[:\-][ \t]*([^\n]{3,180})",
+        r"(?:исполнитель|подрядчик|поставщик|продавец|контрагент)[ \t]*[:–\-][ \t]*([^\n]{3,180})",
         r"(?:заказчик|покупатель)[ \t]*[:\-][ \t]*([^\n]{3,180})",
         r"((?:ООО|АО|ПАО|ЗАО)\s+[\"«][^\"»\n]{2,140}[\"»])",
         r"((?:ООО|АО|ПАО|ЗАО|ИП)\s+[А-ЯЁA-Z][^,\n;]{2,160})",
@@ -219,7 +221,7 @@ def _heuristic_extract(text):
     fields["docDate"] = extract_document_date(raw)
     party_source = without_delivery_recipient(raw)
     party = party_source
-    supplier = re.search(r"(?im)^[ \t]*(?:поставщик|подрядчик|исполнитель|контрагент)[ \t]*[:\-]", party_source)
+    supplier = find_supplier_heading(party_source)
     if supplier:
         # Keep the supplier's name and requisites from the same party block.
         party = re.split(r"(?im)^[ \t]*(?:заказчик|покупатель)[ \t]*[:\-]", party_source[supplier.start():], maxsplit=1)[0]

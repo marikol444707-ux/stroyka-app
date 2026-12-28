@@ -150,3 +150,14 @@ class CompanyShortNameTests(unittest.TestCase):
         fields = _heuristic_extract(card)
         self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
         self.assertEqual(fields['inn'], '1234567890')
+
+    def test_seller_and_standalone_supplier_end_delivery_section(self):
+        for heading in ('Продавец: ООО «Продавец»', 'Поставщик\nООО «Продавец»',
+                        'Продавец ООО «Продавец»', 'Продавец\nООО «Продавец»'):
+            with self.subTest(heading=heading):
+                card = ('Грузополучатель: он же\n' + heading +
+                        '\nИНН: 1234567890\nКПП: 123456789')
+                for fields in (parse_requisites(card), _heuristic_extract(card)):
+                    self.assertEqual(fields['counterpartyName'], 'ООО «Продавец»')
+                    self.assertEqual(fields['inn'], '1234567890')
+                    self.assertEqual(fields['kpp'], '123456789')
