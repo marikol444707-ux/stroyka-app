@@ -33,6 +33,14 @@ export default function ProjectHiddenWorksActEditModal({
   const sectionStyle = {marginBottom: '14px'};
   const allSigned = !!(act.signedCustomer && act.signedSupervisor && act.signedContractor && act.signedSubcontractor);
   const absoluteUrl = url => fileSrc(url);
+  const knownAmount = value => value !== null && value !== undefined && String(value).trim() !== ''
+    && Number.isFinite(Number(value)) && Number(value) > 0;
+  // Zero can mean unpriced work or role-masked legacy data. Do not treat it
+  // as an AI-calculated price or infer current contract rates.
+  const hasPrice = knownAmount(act.pricePerUnit);
+  const hasTotal = knownAmount(act.total);
+  const hasAmountFields = act.pricePerUnit != null || act.total != null;
+
 
   const fillByAI = async () => {
     const token = Symbol('prefill');
@@ -171,7 +179,7 @@ export default function ProjectHiddenWorksActEditModal({
             {act.aiFilled && (
               <div style={aiNotice}>
                 <span style={aiNoticeIcon}>🤖</span>
-                <span style={aiNoticeText}><b>Черновик заполнен AI.</b> Проверьте формулировки перед подписью — при сохранении после правки метка снимется.</span>
+                <span style={aiNoticeText}><b>Черновик текста заполнен AI.</b> Проверьте формулировки перед подписью — при сохранении после правки метка снимется. ИИ не меняет стоимость работ.</span>
               </div>
             )}
 
@@ -180,8 +188,12 @@ export default function ProjectHiddenWorksActEditModal({
               <div><p style={labelStyle}>Работа</p><b style={{fontSize: '13px', color: C.text}}>{act.workName}</b></div>
               <div><p style={labelStyle}>Бригада</p><b style={{fontSize: '13px', color: C.text}}>{act.brigade || '—'}</b></div>
               <div><p style={labelStyle}>Объём</p><b style={{fontSize: '13px', color: C.text}}>{formatQuantity(act.quantity ?? NaN) + ' ' + (act.unit || '')}</b></div>
-              {act.pricePerUnit != null && <div><p style={labelStyle}>Цена за ед.</p><b style={{fontSize: '13px', color: C.text}}>{formatRub(Number(act.pricePerUnit || 0))}</b></div>}
-              {act.total != null && <div><p style={labelStyle}>Сумма</p><b style={{fontSize: '14px', color: C.accent}}>{formatRub(Number(act.total || 0))}</b></div>}
+              {hasPrice && <div><p style={labelStyle}>Цена за ед.</p><b style={{fontSize: '13px', color: C.text}}>{formatRub(Number(act.pricePerUnit))}</b></div>}
+              {hasTotal && <div><p style={labelStyle}>Сумма</p><b style={{fontSize: '14px', color: C.accent}}>{formatRub(Number(act.total))}</b></div>}
+              {hasAmountFields && <p style={{gridColumn:'1/-1',fontSize:12,margin:0,color:C.textSec}}>
+                {hasPrice && hasTotal ? 'Цена и сумма из сохранённого акта. ИИ их не пересчитывает.'
+                  : 'Цена или сумма в сохранённой карточке не задана либо равна нулю. Сверьте подтверждённую запись ЖПР; ИИ заполняет только текст.'}
+              </p>}
               <div><p style={labelStyle}>Дата работ</p><b style={{fontSize: '13px', color: C.text}}>{act.workDate || '—'}</b></div>
             </div>
 
