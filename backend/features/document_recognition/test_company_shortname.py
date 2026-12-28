@@ -54,3 +54,41 @@ class CompanyShortNameTests(unittest.TestCase):
         self.assertEqual(requisites_to_form({})['shortName'], '')
         self.assertEqual(requisites_to_form({'counterpartyName':'Общество с ограниченной ответственностью'})['shortName'],
                          'Общество с ограниченной ответственностью')
+
+
+    def test_expanded_bank_is_not_recipient(self):
+        for bank_line in ('Банк получателя\nАкционерное общество «АЛЬФА-БАНК»',
+                          'Наименование банка: Акционерное общество «АЛЬФА-БАНК»',
+                          'Банк: АО «АЛЬФА-БАНК»'):
+            with self.subTest(bank_line=bank_line):
+                card = bank_line + '\nБИК: 044525593\nИНН: 1111111111\nПолучатель\nООО «Учебный подряд»\nИНН: 1234567890'
+                for fields in (parse_requisites(card), _heuristic_extract(card)):
+                    form = requisites_to_form(fields)
+                    self.assertEqual(form['fullName'], 'ООО «Учебный подряд»')
+                    self.assertEqual(form['shortName'], 'ООО «Учебный подряд»')
+                    self.assertEqual(form['inn'], '1234567890')
+                    self.assertEqual(form['bik'], '044525593')
+
+    def test_inline_recipient_and_buyer_block(self):
+        for separator in (': ', ' ', '\n'):
+            with self.subTest(separator=separator):
+                card = ('Банк получателя: АО «Банк»\nБИК: 044525593\nПолучатель' + separator +
+                        'Общество с ограниченной ответственностью «Подряд»\nИНН: 1234567890\n'
+                        'Покупатель: ООО «Другой»\nИНН: 1111111111')
+                form = requisites_to_form(_heuristic_extract(card))
+                self.assertEqual(form['fullName'], 'Общество с ограниченной ответственностью «Подряд»')
+                self.assertEqual(form['shortName'], 'ООО «Подряд»')
+                self.assertEqual(form['inn'], '1234567890')
+
+    def test_company_card_label_value_columns_keep_alignment(self):
+        card = ('Полное наименование\nКраткое наименование\nБанк\nИНН\n'
+                'Общество с ограниченной ответственностью «Учебное»\nООО «УЧ»\n'
+                'АО «Банк»\n1234567890')
+        form = requisites_to_form(parse_requisites(card))
+        self.assertEqual(form['fullName'], 'Общество с ограниченной ответственностью «Учебное»')
+        self.assertEqual(form['shortName'], 'ООО «УЧ»')
+        self.assertEqual(form['inn'], '1234567890')
+
+    def test_bank_heading_without_recipient_does_not_invent_company(self):
+        card = 'Банк получателя\nАО «Учебный банк»\nБИК: 044525593'
+        self.assertEqual(requisites_to_form(_heuristic_extract(card))['fullName'], '')

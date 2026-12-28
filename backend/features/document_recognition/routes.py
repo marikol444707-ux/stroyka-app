@@ -39,6 +39,7 @@ try:
         tenant_file_id,
     )
     from backend.features.document_recognition.requisites import (
+        counterparty_name_source,
         extract_document_date,
         normalize_authority_basis,
         normalize_document_date,
@@ -58,6 +59,7 @@ except ModuleNotFoundError:
         tenant_file_id,
     )
     from features.document_recognition.requisites import (
+        counterparty_name_source,
         extract_document_date,
         normalize_authority_basis,
         normalize_document_date,
@@ -224,14 +226,15 @@ def _heuristic_extract(text):
             if payment:
                 party += "\n" + header[payment.start():]
     requisites = parse_requisites(party)
-    fields["counterpartyName"] = (_extract_counterparty(party) if supplier else "") or requisites.get("counterpartyName") or _extract_counterparty(party)
+    identity_source = counterparty_name_source(party)
+    fields["counterpartyName"] = (_extract_counterparty(identity_source) if supplier else "") or requisites.get("counterpartyName") or _extract_counterparty(identity_source)
     # An explicit abbreviation belongs to the same parsed party; never borrow
     # a short name from the other party when the header chose a different name.
     if fields["counterpartyName"] == requisites.get("counterpartyName") and requisites.get("counterpartyShortName"):
         fields["counterpartyShortName"] = requisites["counterpartyShortName"]
-    fields["inn"] = requisites.get("inn") or _digits(_first_match(r"\bИНН\b[^\d]{0,20}(\d{10,12})", party))[:12]
-    fields["kpp"] = requisites.get("kpp") or _digits(_first_match(r"\bКПП\b[^\d]{0,20}(\d{9})", party))[:9]
-    fields["ogrn"] = requisites.get("ogrn") or _digits(_first_match(r"\bОГРН(?:ИП)?\b[^\d]{0,20}(\d{13,15})", party))[:15]
+    fields["inn"] = requisites.get("inn") or _digits(_first_match(r"\bИНН\b[^\d]{0,20}(\d{10,12})", identity_source))[:12]
+    fields["kpp"] = requisites.get("kpp") or _digits(_first_match(r"\bКПП\b[^\d]{0,20}(\d{9})", identity_source))[:9]
+    fields["ogrn"] = requisites.get("ogrn") or _digits(_first_match(r"\bОГРН(?:ИП)?\b[^\d]{0,20}(\d{13,15})", identity_source))[:15]
     fields["bik"] = requisites.get("bik") or _digits(_first_match(r"\bБИК\b[^\d]{0,20}(\d{9})", party))[:9]
     fields["bankAccount"] = requisites.get("bankAccount") or _digits(_first_match(r"(?:р/с|расчетн(?:ый|ого|ом)?\s+счет|расч[её]тный\s+сч[её]т)[^\d]{0,30}(\d{20})", party))[:20]
     fields["corrAccount"] = requisites.get("corrAccount") or _digits(_first_match(r"(?:к/с|корр(?:еспондентский)?\.?\s+счет|корр\.?\s*сч[её]т)[^\d]{0,30}(\d{20})", party))[:20]
