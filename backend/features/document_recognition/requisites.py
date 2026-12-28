@@ -262,25 +262,84 @@ _BANK_NAME_LINE = re.compile(
     r"(?=[ \t:–-]|$)[ \t]*[:–-]?[ \t]*(.*)$",
     re.IGNORECASE,
 )
-_RECIPIENT_LINE = re.compile(
-    r"^[ \t]*получатель(?:[ \t]+платежа)?(?:[ \t]*[:–-][ \t]*|[ \t]+(?=\S)|[ \t]*$)([^\n]*)",
+_DELIVERY_QUALIFIER = r"(?:груз(?:а|ов)|товар(?:а|ов)|поставки|доставки|материалов|продукции|работ|услуг)"
+_DELIVERY_RECIPIENT_LINE = re.compile(
+    r"^[ \t]*(?:грузополучатель|получатель[ \t]+"
+    + _DELIVERY_QUALIFIER + r")(?=[ \t:–-]|$)",
     re.IGNORECASE | re.MULTILINE,
 )
+_REQUISITES_HEADING = r"(?:(?:банковские|плат[её]жные|расч[её]тные)[ \t]+)?реквизиты"
+_PAYMENT_PARTY_GENITIVE = r"(?:поставщика|продавца|исполнителя|подрядчика|контрагента|получателя[ \t]+платежа)"
+_PAYMENT_REQUISITES_LINE = re.compile(
+    r"^[ \t]*(?:" + _REQUISITES_HEADING + r"[ \t]+" + _PAYMENT_PARTY_GENITIVE
+    + r"|(?:банковские|плат[её]жные|расч[её]тные)[ \t]+реквизиты)[ \t]*(?:[:–-]|$)",
+    re.IGNORECASE | re.MULTILINE,
+)
+_DELIVERY_REQUISITES_LINE = re.compile(
+    r"^[ \t]*(?:банк|" + _REQUISITES_HEADING + r")[ \t]+"
+    r"(?:грузополучателя|получателя[ \t]+" + _DELIVERY_QUALIFIER + r")(?=[ \t:–-]|$)",
+    re.IGNORECASE | re.MULTILINE,
+)
+_RECIPIENT_LINE = re.compile(
+    r"^[ \t]*получатель(?![ \t]+" + _DELIVERY_QUALIFIER + r"(?=[ \t:–-]|$))"
+    r"(?:[ \t]+платежа)?(?:[ \t]*[:–-][ \t]*|[ \t]+(?=\S)|[ \t]*$)([^\n]*)",
+    re.IGNORECASE | re.MULTILINE,
+)
+_LEGAL_PARTY_START = r"(?:ООО|АО|ПАО|ЗАО|ОАО|ИП|" + _EXPANDED_LEGAL_NAME + r")(?=[ \t]|$)"
 _SUPPLIER_LINE = re.compile(
-    r"^[ \t]*(?:поставщик|подрядчик|исполнитель|контрагент)[ \t]*[:–-]",
+    r"^[ \t]*(?:поставщик|продавец|подрядчик|исполнитель|контрагент)"
+    r"(?:[ \t]*[:–-]|[ \t]*$|[ \t]+(?=" + _LEGAL_PARTY_START + r"))",
     re.IGNORECASE | re.MULTILINE,
 )
 _BUYER_LINE = re.compile(
-    r"^[ \t]*(?:покупатель|заказчик|плательщик)[ \t]*(?:[:–-]|$)",
+    r"^[ \t]*(?:покупатель|заказчик|плательщик)"
+    r"(?:[ \t]*[:–-]|[ \t]*$|[ \t]+(?=" + _LEGAL_PARTY_START + r"))",
     re.IGNORECASE | re.MULTILINE,
 )
 
 
 _PARTY_IDENTIFIER = re.compile(
-    r"\b(ИНН|КПП|ОГРН(?:ИП)?)(?:[ \t]+(получателя|банка|покупателя|плательщика))?"
+    r"\b(ИНН|КПП|ОГРН(?:ИП)?)(?:[ \t]+(получателя(?:[ \t]+платежа)?|поставщика|продавца|исполнителя|подрядчика|контрагента|банка|покупателя|заказчика|плательщика))?"
     r"[ \t]*[:–-]?[ \t]*(\d{9,15})(?!\d)",
     re.IGNORECASE,
 )
+
+
+def find_supplier_heading(text):
+    """Match an explicit seller/supplier heading, including standalone labels."""
+    return _SUPPLIER_LINE.search(text or "")
+
+
+def find_buyer_heading(text):
+    """Match the same standalone or inline buyer/payer boundary everywhere."""
+    return _BUYER_LINE.search(text or "")
+
+
+def before_buyer_heading(text):
+    return _BUYER_LINE.split(text or "", maxsplit=1)[0]
+
+
+def without_delivery_recipient(text):
+    """Exclude the explicitly separate delivery party from requisites parsing.
+
+    A delivery recipient is not the supplier or the payment recipient. Ignore
+    its labeled block until a distinct party/bank heading begins. Leave the
+    original document text intact for non-requisite extraction.
+    """
+    lines = []
+    skipping_delivery = False
+    for line in (text or "").splitlines():
+        if _DELIVERY_RECIPIENT_LINE.match(line) or _DELIVERY_REQUISITES_LINE.match(line):
+            skipping_delivery = True
+            continue
+        if skipping_delivery:
+            if not any(pattern.match(line) for pattern in (
+                _SUPPLIER_LINE, _BUYER_LINE, _BANK_NAME_LINE, _RECIPIENT_LINE, _PAYMENT_REQUISITES_LINE,
+            )):
+                continue
+            skipping_delivery = False
+        lines.append(line)
+    return "\n".join(lines)
 
 
 def _identifiers_before_recipient(prefix):
@@ -292,7 +351,7 @@ def _identifiers_before_recipient(prefix):
             competing_party = True
         for match in _PARTY_IDENTIFIER.finditer(line):
             key, owner, value = match.groups()
-            if owner and owner.lower() != "получателя":
+            if owner and not owner.lower().startswith("получателя"):
                 continue
             if not owner and competing_party:
                 continue
@@ -300,17 +359,146 @@ def _identifiers_before_recipient(prefix):
     return result
 
 
+def _identifiers_before_supplier(prefix):
+    """Use a pre-heading generic field only in an unambiguous header."""
+    seller_owners = {"поставщика", "продавца", "исполнителя", "подрядчика", "контрагента"}
+    matches = list(_PARTY_IDENTIFIER.finditer(prefix))
+    competing = any(pattern.match(line) for line in prefix.splitlines() for pattern in (
+        _BANK_NAME_LINE, _BUYER_LINE, _RECIPIENT_LINE, _DELIVERY_RECIPIENT_LINE,
+    )) or any(owner and owner.casefold() not in seller_owners
+              for _, owner, _ in (match.groups() for match in matches))
+    explicit, generic = {}, {}
+    for match in matches:
+        key, owner, value = match.groups()
+        key = key.upper()
+        if owner and owner.casefold() in seller_owners:
+            explicit.setdefault(key, set()).add(value)
+        elif not owner and not competing:
+            generic.setdefault(key, set()).add(value)
+    result = []
+    for key in ("ИНН", "КПП", "ОГРН", "ОГРНИП"):
+        values = explicit.get(key, generic.get(key, set()))
+        if len(values) == 1:
+            result.append(f"{key}: {next(iter(values))}")
+    return result
+
+
+def _restore_identity_columns(text):
+    """Align a complete OCR label/value column before removing its bank cells.
+
+    This deliberately requires a unique label run containing a company name
+    and a bank label, followed by a full, compatible value run. An incomplete
+    or ambiguous bank section is still handled by the ordinary party cutoff.
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    identity_labels = {
+        "counterpartyName": "Полное наименование",
+        "counterpartyShortName": "Краткое наименование",
+        "inn": "ИНН", "kpp": "КПП", "ogrn": "ОГРН",
+    }
+    numeric_lengths = {"inn": (10, 12), "kpp": (9,), "ogrn": (13, 15),
+                       "bik": (9,), "bankAccount": (20,), "corrAccount": (20,)}
+    i = 0
+    while i < len(lines):
+        start = i
+        keys = []
+        while i < len(lines):
+            match = _LABEL_LINE_RE.match(lines[i])
+            if not match or match.group("value").strip():
+                break
+            key = _label_key(match.group("label"))
+            if not key:
+                break
+            keys.append(key)
+            i += 1
+        values = lines[i:i + len(keys)]
+        if ("counterpartyName" in keys and "bank" in keys and len(keys) == len(set(keys))
+                and len(values) == len(keys)):
+            valid = True
+            for key, value in zip(keys, values):
+                if _LABEL_LINE_RE.match(value):
+                    valid = False
+                    break
+                if key in numeric_lengths and (not value.isdigit() or len(value) not in numeric_lengths[key]):
+                    valid = False
+                    break
+                if key in ("counterpartyName", "counterpartyShortName", "bank") and not re.search(r"[А-ЯЁA-Z]", value, re.I):
+                    valid = False
+                    break
+            if valid:
+                aligned = [f"{identity_labels[key]}: {value}" for key, value in zip(keys, values)
+                           if key in identity_labels]
+                lines[start:i + len(keys)] = aligned
+                i = start + len(aligned)
+                continue
+        if i == start:
+            i += 1
+    return "\n".join(lines)
+
+
+def _before_other_party(text, *, recipient=False):
+    """Bound the selected party; after its bank only explicitly owned IDs count."""
+    patterns = (_BUYER_LINE, _SUPPLIER_LINE if recipient else _RECIPIENT_LINE)
+    positions = [m.start() for pattern in patterns if (m := pattern.search(text))]
+    bounded = _restore_identity_columns(text[:min(positions)] if positions else text)
+    bank = re.compile(_BANK_NAME_LINE.pattern, re.IGNORECASE | re.MULTILINE).search(bounded)
+
+    def owned(match):
+        owner = (match.group(2) or "").lower()
+        return (owner.startswith("получателя") if recipient else owner in
+                ("поставщика", "продавца", "исполнителя", "подрядчика", "контрагента"))
+
+    def normalize(match):
+        if not match.group(2):
+            return match.group(0)
+        return f"{match.group(1)}: {match.group(3)}" if owned(match) else ""
+
+    # Retain explicitly owned identifiers after a bank heading but never its
+    # generic or bank-qualified identifiers. A buyer boundary ends this search.
+    if bank:
+        tail = [f"{m.group(1)}: {m.group(3)}" for m in _PARTY_IDENTIFIER.finditer(bounded[bank.start():])
+                if owned(m)]
+        bounded = bounded[:bank.start()] + "\n" + "\n".join(tail)
+    return _PARTY_IDENTIFIER.sub(normalize, bounded)
+
+
+def _identity_name_key(text):
+    # A fallback from another header is valid only when both name the same
+    # legal party. Do not equate different parties by an absent/partial name.
+    name = _first(
+        r"((?:" + _EXPANDED_LEGAL_NAME + r"|ООО|АО|ПАО|ЗАО|ОАО|ИП)[ \t]+[^\n]+)",
+        text,
+    )
+    name = re.split(r"[ \t]+(?:ИНН|КПП|ОГРН|адрес)\b", name, maxsplit=1, flags=re.IGNORECASE)[0]
+    return re.sub(r'[\s«»"“”]+', "", short_company_name(name).casefold())
+
+
 def counterparty_name_source(text):
-    """Select the recipient identity, not its bank or the payer's identity."""
-    raw = text or ""
-    recipient = _RECIPIENT_LINE.search(raw) if not _SUPPLIER_LINE.search(raw) else None
+    """Select seller and matching payment recipient, never bank or buyer IDs."""
+    raw = without_delivery_recipient(text)
+    supplier = _SUPPLIER_LINE.search(raw)
+    recipient = _RECIPIENT_LINE.search(raw)
+    recipient_source = ""
     if recipient:
         earlier_ids = _identifiers_before_recipient(raw[:recipient.start()])
-        raw = recipient.group(1) + "\n" + raw[recipient.end():]
-        raw = _BUYER_LINE.split(raw, maxsplit=1)[0]
-        # Prefer identifiers alongside/after the recipient name. Earlier ones
-        # are a fallback; never restore a generic identifier from a bank or payer block.
-        raw = raw + "\n" + "\n".join(earlier_ids)
+        recipient_source = _before_other_party(
+            recipient.group(1) + "\n" + raw[recipient.end():], recipient=True,
+        )
+        recipient_source += "\n" + "\n".join(earlier_ids)
+    if supplier:
+        supplier_tail = raw[supplier.end():]
+        separator = "\n" if supplier_tail.startswith("\n") else " "
+        supplier_source = raw[supplier.start():supplier.end()] + separator + _before_other_party(supplier_tail)
+        earlier_ids = _identifiers_before_supplier(raw[:supplier.start()])
+        supplier_source += "\n" + "\n".join(earlier_ids)
+        # Only supplement missing seller identity from a positively matched
+        # payment recipient. The explicit seller block has priority.
+        seller_key = _identity_name_key(supplier_source)
+        if seller_key and seller_key == _identity_name_key(recipient_source):
+            supplier_source += "\n" + recipient_source
+        raw = supplier_source
+    elif recipient:
+        raw = recipient_source
     lines = []
     waiting_bank = False
     for line in raw.splitlines():
@@ -331,14 +519,43 @@ def counterparty_name_source(text):
     return "\n".join(lines)
 
 
+def _explicit_supplier_name(text):
+    """Read the entire explicit supplier name, not a generic company fragment.
+
+    The caller passes the already bounded supplier identity source. Explicit
+    full-name fields (including restored OCR columns) are parsed first.
+    """
+    supplier = _SUPPLIER_LINE.search(text or "")
+    if not supplier:
+        return ""
+    tail = text[supplier.end():]
+    name = tail.split("\n", 1)[0].strip()
+    if not name:
+        # Standalone supplier headings may be followed by the legal name,
+        # but not by an arbitrary heading, address or an incomplete card.
+        name = next((line.strip() for line in tail.splitlines() if line.strip()), "")
+        if not re.match(_LEGAL_PARTY_START, name, re.I):
+            return ""
+    if _LABEL_LINE_RE.match(name) or not re.search(r"[А-ЯЁA-Z]", name, re.I):
+        return ""
+    # Stop on separately marked requisites rather than punctuation inside a
+    # legal name ("ООО Рога, Копыта", "ООО «Я»").
+    name = re.split(
+        r"[ \t]+(?:ИНН|КПП|ОГРН(?:ИП)?)[ \t]*[:–-]?[ \t]*\d{9,15}\b|"
+        r"[ \t]+(?:юридический[ \t]+адрес|адрес)[ \t]*[:–-]",
+        name, maxsplit=1, flags=re.IGNORECASE,
+    )[0]
+    return _text(name.strip(" ,;"), 300)
+
+
 def parse_requisites(text):
-    raw = text or ""
+    raw = without_delivery_recipient(text)
     fields = {key: "" for key in REQUISITE_KEYS}
     _apply_labeled_lines(raw, fields)
     # Re-read identity fields from a narrower source while keeping the bank
     # requisites from the original payment header.
     identity_source = counterparty_name_source(raw)
-    if _RECIPIENT_LINE.search(raw) and not _SUPPLIER_LINE.search(raw):
+    if _RECIPIENT_LINE.search(raw) or _SUPPLIER_LINE.search(raw):
         identity_fields = {key: "" for key in REQUISITE_KEYS}
         _apply_labeled_lines(identity_source, identity_fields)
         for key in ("counterpartyName", "counterpartyShortName", "inn", "kpp", "ogrn"):
@@ -379,6 +596,8 @@ def parse_requisites(text):
     if not fields["email"]:
         fields["email"] = _clean_value("email", raw)
     if not fields["counterpartyName"]:
+        fields["counterpartyName"] = _explicit_supplier_name(identity_source)
+    if not fields["counterpartyName"]:
         fields["counterpartyName"] = _first(
             r"^[ \t]*(" + _EXPANDED_LEGAL_NAME + r"[ \t]+[^\n]{2,220})[ \t]*$",
             identity_source,
@@ -387,10 +606,13 @@ def parse_requisites(text):
         # Quoted and unquoted names compete in the same search, preserving
         # document order rather than preferring a later quoted buyer name.
         fields["counterpartyName"] = _first(
-            r'\b((?:ООО|АО|ПАО|ЗАО|ОАО|ИП)[ \t]+(?:"[^"\n]{2,160}"|«[^»\n]{2,160}»|'
+            r'\b((?:ООО|АО|ПАО|ЗАО|ОАО|ИП)[ \t]+(?:"[^"\n]{1,160}"|«[^»\n]{1,160}»|'
             r'["«]?[^\n"»,;]{2,160}))',
             identity_source,
         )
+    fields["counterpartyName"] = re.sub(
+        r"[ \t]+(?:ИНН|КПП|ОГРН(?:ИП)?)[ \t]*[:–-]?[ \t]*\d{9,15}\b.*$", "", fields["counterpartyName"], flags=re.IGNORECASE,
+    ).strip(" ,;")
     if not fields["signerName"]:
         fields["signerName"] = _first(
             r"(?:в лице|директор[а]?|генеральн(?:ый|ого)\s+директор[а]?)\s+"

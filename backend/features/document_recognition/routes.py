@@ -40,6 +40,10 @@ try:
     )
     from backend.features.document_recognition.requisites import (
         counterparty_name_source,
+        without_delivery_recipient,
+        find_supplier_heading,
+        find_buyer_heading,
+        before_buyer_heading,
         extract_document_date,
         normalize_authority_basis,
         normalize_document_date,
@@ -60,6 +64,10 @@ except ModuleNotFoundError:
     )
     from features.document_recognition.requisites import (
         counterparty_name_source,
+        without_delivery_recipient,
+        find_supplier_heading,
+        find_buyer_heading,
+        before_buyer_heading,
         extract_document_date,
         normalize_authority_basis,
         normalize_document_date,
@@ -194,7 +202,7 @@ def _extract_contract_subject(text):
 
 def _extract_counterparty(text):
     patterns = [
-        r"(?:исполнитель|подрядчик|поставщик|контрагент)[ \t]*[:\-][ \t]*([^\n]{3,180})",
+        r"(?:исполнитель|подрядчик|поставщик|продавец|контрагент)[ \t]*[:–\-][ \t]*([^\n]{3,180})",
         r"(?:заказчик|покупатель)[ \t]*[:\-][ \t]*([^\n]{3,180})",
         r"((?:ООО|АО|ПАО|ЗАО)\s+[\"«][^\"»\n]{2,140}[\"»])",
         r"((?:ООО|АО|ПАО|ЗАО|ИП)\s+[А-ЯЁA-Z][^,\n;]{2,160})",
@@ -215,19 +223,25 @@ def _heuristic_extract(text):
     fields["documentTitle"] = _first_match(r"^\s*([^\n]{0,40}(?:договор|контракт|счет|счёт|акт|приложение|соглашение)[^\n]{0,120})", raw)
     fields["number"] = _first_match(r"(?:№\s*|N\s*|Nº\s*)([A-Za-zА-Яа-я0-9_./-]{1,50})", raw)
     fields["docDate"] = extract_document_date(raw)
-    party = raw
-    supplier = re.search(r"(?im)^[ \t]*(?:поставщик|подрядчик|исполнитель|контрагент)[ \t]*[:\-]", raw)
+    party_source = without_delivery_recipient(raw)
+    party = party_source
+    supplier = find_supplier_heading(party_source)
     if supplier:
         # Keep the supplier's name and requisites from the same party block.
-        party = re.split(r"(?im)^[ \t]*(?:заказчик|покупатель)[ \t]*[:\-]", raw[supplier.start():], maxsplit=1)[0]
-        header = raw[:supplier.start()]
-        if not re.search(r"(?im)^[ \t]*(?:заказчик|покупатель)[ \t]*[:\-]", header):
+        party = before_buyer_heading(party_source[supplier.start():])
+        header = party_source[:supplier.start()]
+        if not find_buyer_heading(header):
             payment = re.search(r"(?im)^[ \t]*(?:банк получателя|получатель|бик|р/с)\b", header)
             if payment:
                 party += "\n" + header[payment.start():]
     requisites = parse_requisites(party)
-    identity_source = counterparty_name_source(party)
-    fields["counterpartyName"] = (_extract_counterparty(identity_source) if supplier else "") or requisites.get("counterpartyName") or _extract_counterparty(identity_source)
+    identity_source = counterparty_name_source(party_source)
+    if supplier:
+        # The full source retains unambiguous seller IDs before the heading.
+        identity_requisites = parse_requisites(party_source)
+        for key in ("counterpartyName", "counterpartyShortName", "inn", "kpp", "ogrn"):
+            requisites[key] = identity_requisites[key]
+    fields["counterpartyName"] = requisites.get("counterpartyName") or _extract_counterparty(identity_source)
     # An explicit abbreviation belongs to the same parsed party; never borrow
     # a short name from the other party when the header chose a different name.
     if fields["counterpartyName"] == requisites.get("counterpartyName") and requisites.get("counterpartyShortName"):
