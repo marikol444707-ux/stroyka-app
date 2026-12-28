@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 from fastapi import HTTPException
 from .admission import require_standalone_receipt
+from .inventory_document import resolve_inventory_act, DUPLICATE_INVENTORY_ACT_MESSAGE
 
 
 class AdmissionTests(unittest.TestCase):
@@ -101,3 +102,32 @@ class AdmissionTests(unittest.TestCase):
             require_standalone_receipt(Mock(), data, {}, {}, {})
         self.assertEqual(error.exception.status_code, 403)
         self.retain.assert_not_called()
+
+    def test_registered_internal_act_has_specific_conflict_message(self):
+        data = {**self.data, 'receiptDocument': {'documentType':'inventory_act'},
+                'supplierInn':'', 'project':'', 'location':'Основной склад',
+                'inventoryOnly':True, 'manualQuantityConfirmed':True, 'originalUrls':[]}
+        cur = Mock()
+        cur.fetchall.return_value = [{'number':'NEW', 'date':'2026-10-18'}]
+
+        def inventory_preview(cursor, payload, *_):
+            return resolve_inventory_act(cursor, payload, payload['document'],
+                                         {'role':'директор'}, 2, '')
+
+        with patch('backend.features.warehouse_receipts.admission.resolve_receipt',
+                   side_effect=inventory_preview), self.assertRaises(HTTPException) as error:
+            require_standalone_receipt(cur, data, {'role':'директор'}, {}, {})
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertEqual(error.exception.detail, DUPLICATE_INVENTORY_ACT_MESSAGE)
+        self.retain.assert_not_called()
+
+    def test_other_review_messages_remain_generic(self):
+        for kind, reason in [('waybill', DUPLICATE_INVENTORY_ACT_MESSAGE),
+                             ('inventory_act', 'Неоднозначный документ')]:
+            data = {**self.data, 'receiptDocument': {'documentType':kind}}
+            with self.subTest(kind=kind), patch(
+                    'backend.features.warehouse_receipts.admission.resolve_receipt',
+                    return_value={'status':'review','reason':reason}), self.assertRaises(HTTPException) as error:
+                require_standalone_receipt(Mock(), data, {}, {}, {})
+            self.assertEqual(error.exception.status_code, 409)
+            self.assertIn('требует сверки', error.exception.detail)

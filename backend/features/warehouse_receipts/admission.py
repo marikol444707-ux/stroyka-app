@@ -3,6 +3,7 @@ from fastapi import HTTPException
 from .resolver import resolve_receipt
 from .document_lock import lock_physical_document
 from .originals import retain_originals
+from .inventory_document import DUPLICATE_INVENTORY_ACT_MESSAGE
 
 
 def require_standalone_receipt(cur, data, user, headers, deps):
@@ -32,6 +33,10 @@ def require_standalone_receipt(cur, data, user, headers, deps):
         'originalUrls': data.get('originalUrls'), 'companyId': data.get('companyId'),
         'project': data.get('project') or (data.get('location') if data.get('location') != 'Основной склад' else '') or '',
         'projectId': data.get('projectId')}, user, headers, deps)
+    if (document.get('documentType') == 'inventory_act'
+            and preview.get('status') == 'review'
+            and preview.get('reason') == DUPLICATE_INVENTORY_ACT_MESSAGE):
+        raise HTTPException(409, DUPLICATE_INVENTORY_ACT_MESSAGE)
     if preview.get('status') != 'no_match' or preview.get('requiresWaybill'):
         raise HTTPException(409, 'Документ связан с поставкой или требует сверки. Вернитесь к проверке оригинала')
     if document.get('documentType') == 'inventory_act':
