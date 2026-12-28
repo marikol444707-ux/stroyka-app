@@ -163,3 +163,25 @@ test('М-2 opens material draft and passes chosen material rows, switching proje
   view.rerender(<AccountingDocumentsPanel {...props} accountingDocProject={other.name}/>);
   expect(screen.queryByRole('region',{name:'Черновик доверенности М-2'})).not.toBeInTheDocument();
 });
+
+test('customer sales draft is only available in the explicitly selected finance company and resets on project change',()=>{
+  const base={C:{},card:{},btnB:{},accountingDocProject:'Объект',projectPlanDone:()=>({done:0}),
+    materialControlSummaryForProject:()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[]}),badge:()=>null};
+  const view=(id,company)=> <AccountingDocumentsPanel {...base} vatCompanyId={company} vatScope={String(company)}
+    projects={[{id,companyId:2,name:'Объект'}]}/>;
+  const oldFetch=global.fetch;
+  global.fetch=jest.fn(()=>new Promise(()=>{}));
+  try{
+    const {rerender}=render(view(1,null));
+    expect(screen.queryByRole('button',{name:'Счёт / акт заказчику'})).not.toBeInTheDocument();
+    rerender(view(1,3));
+    expect(screen.queryByRole('button',{name:'Счёт / акт заказчику'})).not.toBeInTheDocument();
+    rerender(view(1,2));
+    fireEvent.click(screen.getByRole('button',{name:'Счёт / акт заказчику'}));
+    expect(screen.getByRole('region',{name:'Черновик расчётного документа'})).toBeInTheDocument();
+    const signal=global.fetch.mock.calls[0][1].signal;
+    rerender(view(2,2));
+    expect(signal.aborted).toBe(true);
+    expect(screen.queryByRole('region',{name:'Черновик расчётного документа'})).not.toBeInTheDocument();
+  }finally{global.fetch=oldFetch;}
+});

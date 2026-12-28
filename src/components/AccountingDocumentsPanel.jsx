@@ -1,4 +1,5 @@
 import VatBookPanel from './VatBookPanel';
+import CustomerSalesDraftPanel from '../features/accounting/CustomerSalesDraftPanel';
 import M2DraftPanel from '../features/accounting/M2DraftPanel';
 import { API } from '../api';
 import React, { useState } from 'react';
@@ -276,6 +277,9 @@ export default function AccountingDocumentsPanel({
             <button style={btnO} onClick={()=>showStatement('КС-3',selectedProject,fields,'performer')}>Итоги по актам исполнителей</button>
           </div>
         </details>}
+        {vatCompanyId>0 && Number(vatCompanyId)===Number(selectedProject.companyId??selectedProject.company_id)
+          && scope && <CustomerSalesDraftPanel key={vatScope+'/'+scope} companyId={vatCompanyId} project={selectedProject}
+            card={card} button={btnB} showPreview={showPreview}/>}
         {DOC_GROUPS.map(([category,docs])=><details key={category} style={{...card,marginBottom:8,padding:12}}>
           <summary style={{cursor:'pointer',fontWeight:600}}>{category}</summary>
           {category === 'Материалы и учёт' && <label style={{display:'block',marginTop:10,fontSize:13}}>
