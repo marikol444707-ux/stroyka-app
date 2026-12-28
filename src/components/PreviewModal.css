@@ -51,3 +51,11 @@
   .mobile-estimate-summary { display:block; }
   .estimate-summary-print-view { display:none; }
 }
+
+/* Keep the informational performer registry readable on narrow screens. */
+.document-preview-body .performer-closing-scroll { max-width:100%; min-width:0; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+.document-preview-body .performer-closing-scroll .performer-closing-table { display:table; min-width:820px; max-width:none; table-layout:auto; }
+.document-preview-body .performer-closing-table :is(th,td) { min-width:0; white-space:normal; overflow-wrap:normal; }
+.document-preview-body .performer-closing-table :is(th,td):first-child { min-width:28px; max-width:none; }
+.document-preview-body .performer-closing-table :is(th,td):nth-child(2) { min-width:125px; }
+.document-preview-body .performer-closing-table :is(td,th):nth-child(n+7) { white-space:nowrap; }
