@@ -3,6 +3,7 @@ import { EXPENSE_CATEGORIES } from '../../constants/catalogs';
 import { companyTitle, formatPrescriptionDate } from '../printDocumentShared';
 import { selectRegulatoryRecords } from '../regulatoryRecordScope';
 import { docEsc } from '../documentFormatUtils';
+import { executiveDraftNote, executiveOrganization, executiveScopeWarning } from './executiveDraftScope';
 import { resolveQualityJournalProject, selectQualityJournalRows } from '../qualityJournalScope';
 import { formatMoney, formatRub } from '../formatMoney';
 
@@ -96,42 +97,47 @@ export const buildM2DocContent = (supplier, items = [], projectName, recipientNa
   return '<section style="overflow-wrap:anywhere">' + html + '</section>';
 };
 
-export const buildAOSKDocContent = (projectName, context = {}) => {
+export const buildAOSKDocContent = (projectOrName, context = {}) => {
   const { companyRequisites = {}, companyName = '', projects = [], hiddenActs = [] } = context;
-  const orgName = companyTitle(companyRequisites, companyName);
-  const project = projects.find((item) => item.name === projectName) || {};
-  const acts = hiddenActs.filter((act) => act.projectName === projectName);
-  const responsibleActs = acts.filter((act) => {
-    const workName = String(act.workName || '').toLowerCase();
-    return ['фундамент', 'арматур', 'бетон', 'каркас', 'несущ', 'перекрыт', 'колонн', 'балк'].some((keyword) => workName.includes(keyword));
+  const project = resolveQualityJournalProject(projectOrName, projects);
+  const orgName = executiveOrganization(project, companyRequisites, companyName);
+  if (orgName === null) return executiveScopeWarning;
+  const acts = selectRegulatoryRecords(hiddenActs, project).filter(act => act.status !== 'Аннулирован');
+  const val = value => docEsc(String(value ?? '').trim() || '________________');
+  let html = '<style>.aosk-title{text-align:center;font-weight:700;font-size:14px;margin:12px 0}.aosk-item{margin:8px 0;font-size:12px;line-height:1.55;overflow-wrap:anywhere}.aosk-tbl{border-collapse:collapse;width:100%;font-size:11px;margin:8px 0}.aosk-tbl th,.aosk-tbl td{border:1px solid #333;padding:4px 6px;overflow-wrap:anywhere}.aosk-sig{break-inside:avoid;margin:12px 0;font-size:11px}</style>';
+  html += '<div class="aosk-title">АКТ ОСВИДЕТЕЛЬСТВОВАНИЯ ОТВЕТСТВЕННЫХ КОНСТРУКЦИЙ № ______</div>';
+  html += executiveDraftNote + '<p>Рабочий шаблон по приложению № 4 к приказу Минстроя России № 344/пр.</p>';
+  html += '<div class="aosk-item"><b>Объект:</b> ' + val(project.name) + '<br>Адрес: ' + val(project.address || project.city) + '<br><b>Застройщик / технический заказчик:</b> ' + val(project.client) + '<br><b>Лицо, осуществляющее строительство:</b> ' + val(orgName) + (companyRequisites.inn ? ' · ИНН ' + docEsc(companyRequisites.inn) : '') + '<br><b>Лицо, подготовившее проектную документацию:</b> ________________</div>';
+  html += '<div class="aosk-item"><b>Место и дата акта:</b> __________________</div>';
+  html += '<div class="aosk-item"><b>1. Ответственные конструкции, предъявляемые к освидетельствованию:</b> __________________</div>';
+  html += '<div class="aosk-item"><b>2. Проектная и рабочая документация:</b> __________________</div>';
+  html += '<div class="aosk-item"><b>3. Реквизиты актов освидетельствования скрытых работ:</b> __________________<br>Ниже перечень записей АОСР по выбранному объекту для ручного отбора. Перечень не подтверждает связь с конкретной конструкцией или наличие подписанного оригинала.</div>';
+  html += '<table class="aosk-tbl"><tr><th>№ АОСР</th><th>Работа из записи</th><th>Объём</th><th>Дата работ</th><th>Статус записи</th></tr>';
+  acts.forEach(act => {
+    html += '<tr><td>' + val(act.actNumber) + '</td><td>' + val(act.workName) + '</td><td>' + docEsc(act.quantity ?? '') + ' ' + docEsc(act.unit || '') + '</td><td>' + docEsc(act.workDate || '') + '</td><td>' + docEsc(act.status || '') + '</td></tr>';
   });
-  let html = '<style>.aosk-title{text-align:center;font-weight:700;font-size:14px;margin:18px 0 4px}.aosk-sub{text-align:center;font-size:13px;margin:0 0 14px}.aosk-item{margin:8px 0;font-size:12px;line-height:1.5}.aosk-tbl{border-collapse:collapse;width:100%;font-size:11px;margin:8px 0}.aosk-tbl th,.aosk-tbl td{border:1px solid #333;padding:4px 6px}.aosk-tbl th{background:#f3f4f6}</style>';
-  html += `<div style="margin:6px 0;font-size:12px"><b>${orgName}</b></div>`;
-  html += '<div class="aosk-title">АКТ</div><div class="aosk-sub">освидетельствования ответственных конструкций</div>';
-  html += `<div class="aosk-item"><b>Объект:</b> ${projectName || ''}</div>`;
-  html += `<div class="aosk-item"><b>Заказчик:</b> ${project.client || '____________'}</div>`;
-  html += `<div class="aosk-item"><b>Подрядчик:</b> ${orgName}</div>`;
-  html += `<div class="aosk-item"><b>Дата:</b> ${formatPrescriptionDate(new Date().toISOString().slice(0, 10))}</div>`;
-  html += '<p style="font-size:12px;margin:14px 0 8px">Комиссия в составе представителей застройщика, технадзора, генподрядчика и субподрядчика провела освидетельствование следующих ответственных конструкций:</p>';
-  if (responsibleActs.length === 0) {
-    html += '<p style="text-align:center;color:#888;font-size:11px;padding:14px">Записей по ответственным конструкциям нет — ведутся через АОСР (СНиП 12-01-2004)</p>';
-  } else {
-    html += '<table class="aosk-tbl"><tr><th>№</th><th>Конструкция</th><th>Объём</th><th>Раздел сметы</th><th>Подписан</th><th>Связан с АОСР</th></tr>';
-    responsibleActs.forEach((act, index) => {
-      html += `<tr><td>${index + 1}</td><td>${act.workName || ''}</td><td>${act.quantity || 0} ${act.unit || ''}</td><td>${act.sectionName || '—'}</td><td>${act.status === 'Подписан' ? '✅' : `⏳ ${act.status || ''}`}</td><td>${act.actNumber}</td></tr>`;
-    });
-    html += '</table>';
-  }
-  html += '<p style="font-size:12px;margin:14px 0">При выполнении конструкций соблюдены требования: СНиП 3.03.01 (бетонные и железобетонные конструкции), ГОСТ 26633 (бетоны тяжёлые), ГОСТ 5781 (арматура).</p>';
-  html += '<p style="font-size:12px"><b>Заключение комиссии:</b> ответственные конструкции выполнены в соответствии с проектной документацией и техническими регламентами. Разрешается производство последующих работ.</p>';
-  html += '<div style="margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:20px">';
-  html += '<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Представитель застройщика (заказчика):</div><div style="border-bottom:1px solid #333;min-height:18px"></div><div style="font-size:9px;color:#555;margin-top:2px">(должность, ФИО, подпись)</div></div>';
-  html += '<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Представитель технического надзора:</div><div style="border-bottom:1px solid #333;min-height:18px"></div><div style="font-size:9px;color:#555;margin-top:2px">(должность, ФИО, подпись)</div></div>';
-  html += `<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Представитель генподрядчика:</div><div style="border-bottom:1px solid #333;min-height:18px">${companyRequisites.directorName || ''}</div><div style="font-size:9px;color:#555;margin-top:2px">(должность, ФИО, подпись)</div></div>`;
-  html += '<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Представитель проектной организации:</div><div style="border-bottom:1px solid #333;min-height:18px"></div><div style="font-size:9px;color:#555;margin-top:2px">(должность, ФИО, подпись)</div></div>';
-  html += '</div>';
-  html += '<p style="margin-top:20px;font-size:10px;color:#555;text-align:center">Форма соответствует СНиП 12-01-2004 (Приложение 4). Документ обязателен для приёмки несущих/ответственных конструкций.</p>';
-  return html;
+  if (!acts.length) html += '<tr><td colspan="5">Нет загруженных записей с подтверждённой принадлежностью объекту.</td></tr>';
+  html += '</table>';
+  [
+    '4. Применённые материалы и документы о качестве',
+    '5. Исполнительные геодезические схемы и другие документы о соответствии',
+    '6. Результаты испытаний конструкций',
+    '7. Даты начала и окончания работ',
+    '8. Соответствие конструкций установленным требованиям',
+    '9. Последующие работы, разрешаемые участниками',
+    'Дополнительные сведения',
+    'Приложения',
+    'Количество экземпляров',
+  ].forEach(label => { html += '<div class="aosk-item"><b>' + label + ':</b> __________________</div>'; });
+  [
+    'Представитель застройщика / технического заказчика',
+    'Представитель лица, осуществляющего строительство',
+    'Представитель строительного контроля застройщика / техзаказчика',
+    'Представитель строительного контроля лица, осуществляющего строительство',
+    'Представитель лица, подготовившего проектную документацию (при участии)',
+    'Представитель лица, выполнившего работы',
+  ].forEach(label => { html += '<div class="aosk-sig"><b>' + label + '</b><br>Должность, ФИО, полномочия, НРС (где применимо): __________________<br>Подпись: __________________</div>'; });
+  return html + '<p style="font-size:10px">Подписанный оригинал хранится отдельно в архиве выбранной компании («Настройки → Документы»).</p>';
 };
 
 export const buildKS11DocContent = (project = {}, context = {}) => {
@@ -242,36 +248,38 @@ export const buildExecPackageDocContent = (project = {}, context = {}) => {
     tbJournal = [],
     prescriptionsList = [],
   } = context;
-  const organization = companyTitle(context.companyRequisites || {}, context.companyName);
-  const acts = hiddenActs.filter((act) => act.projectName === project.name);
+  const organization = executiveOrganization(project, context.companyRequisites, context.companyName);
+  if (organization === null) return executiveScopeWarning;
+  const acts = selectRegulatoryRecords(hiddenActs, project).filter(act => act.status !== 'Аннулирован');
   const inspections = selectQualityJournalRows(materialInspections, project);
   const cables = selectQualityJournalRows(cableJournal, project);
   const tb = selectRegulatoryRecords(tbJournal, project);
-  const prescriptions = prescriptionsList.filter((item) => item.projectName === project.name);
+  const prescriptions = selectRegulatoryRecords(prescriptionsList, project);
   let html = '<h2 style="text-align:center;margin:8px 0">ПАКЕТ ИСПОЛНИТЕЛЬНОЙ ДОКУМЕНТАЦИИ</h2>';
   html += `<p>Организация: ${docEsc(organization)}</p>`;
-  html += '<p style="text-align:center;font-size:11px;color:#444">для сдачи объекта в Госстройнадзор</p>';
-  html += `<p style="font-size:12px;text-align:center;margin:14px 0"><b>${project.name}</b></p>`;
+  html += '<p style="text-align:center;font-size:11px;color:#444">Контрольный перечень для подготовки комплекта; не подтверждает его полноту</p>';
+  html += executiveDraftNote;
+  html += `<p style="font-size:12px;text-align:center;margin:14px 0"><b>${docEsc(project.name)}</b></p>`;
   html += '<h3 style="margin-top:14px;font-size:13px">Состав пакета:</h3>';
   html += '<table style="border-collapse:collapse;width:100%;font-size:11px"><tr style="background:#f3f4f6"><th style="border:1px solid #333;padding:5px 6px">№</th><th style="border:1px solid #333;padding:5px 6px">Документ</th><th style="border:1px solid #333;padding:5px 6px">Кол-во</th><th style="border:1px solid #333;padding:5px 6px">Норматив</th></tr>';
   const items = [
-    ['Общий журнал работ', '1', 'Приказ Минстроя России № 1026/пр'],
-    ['Акты освидетельствования скрытых работ (АОСР)', `${acts.length} (${acts.filter((act) => act.status === 'Подписан').length} подп.)`, 'СНиП 12-01-2004'],
-    ['Акты освидетельствования ответственных конструкций (АОСК)', 'см. АОСР', 'СНиП 12-01-2004'],
+    ['Общий журнал работ', 'проверить', 'Приказ Минстроя России № 1026/пр'],
+    ['Акты освидетельствования скрытых работ (АОСР)', `${acts.length} (${acts.filter((act) => act.status === 'Подписан').length} со статусом «Подписан»)`, 'Приказ Минстроя России № 344/пр'],
+    ['Акты освидетельствования ответственных конструкций (АОСК)', 'проверить отдельно', 'Приказ Минстроя России № 344/пр'],
     ['Журнал входного контроля материалов', inspections.length, 'СП 48.13330.2019'],
     ['Журнал кабельной продукции', cables.length, 'СП 76.13330'],
     ['Журнал инструктажей ТБ', tb.length, 'ГОСТ 12.0.004-2015'],
     ['Исполнительная геодезическая документация (ИГД)', 'см. ИГД', 'СП 126.13330'],
     ['Сертификаты и паспорта на материалы', 'см. журнал входного контроля', '—'],
-    ['Акт КС-11 (приёмка законченного объекта)', '1', 'Госкомстат № 71а'],
-    ['Акт КС-14 (госприёмка)', '1 (если ФЗ-44)', 'Госкомстат № 71а'],
+    ['Акт КС-11 (приёмка законченного объекта)', 'по применимости и факту', 'Госкомстат № 71а'],
+    ['Акт КС-14 (приёмка комиссией)', 'по применимости и факту', 'Госкомстат № 71а'],
     ['Предписания и ответы на них', prescriptions.length, 'МДС 12-46.2008'],
   ];
   items.forEach((item, index) => {
     html += `<tr><td style="border:1px solid #333;padding:5px 6px">${index + 1}</td><td style="border:1px solid #333;padding:5px 6px">${item[0]}</td><td style="border:1px solid #333;padding:5px 6px">${item[1]}</td><td style="border:1px solid #333;padding:5px 6px">${item[2]}</td></tr>`;
   });
   html += '</table>';
-  html += '<p style="font-size:11px;color:#666;margin-top:18px">⚠️ Перед сдачей в Госстройнадзор все журналы распечатать, прошить, пронумеровать страницы. АОСР должны быть подписаны 4 сторонами. Сертификаты на материалы — оригиналы или заверенные копии.</p>';
+  html += '<p style="font-size:11px;color:#666;margin-top:18px">Проверьте фактический состав, применимость форм, полномочия участников, подписи и оригиналы документов. Электронное или бумажное ведение — в соответствии с применимыми требованиями. Списки учитывают загруженные записи, а не наличие оригиналов.</p>';
   return html;
 };
 

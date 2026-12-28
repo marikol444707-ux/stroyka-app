@@ -4,6 +4,7 @@ from datetime import datetime
 from ..input_validation import internal_error
 from fastapi import APIRouter, Depends, HTTPException, Request
 import psycopg2
+import psycopg2.extras
 from . import review
 from .quantity import require_act_quantity
 
@@ -75,7 +76,12 @@ def register_hidden_works_module(app, deps):
                   conclusion, comments, materials_used, project_docs,
                   photos, certificates, city, ai_filled,
                   paid_status, paid_amount, paid_at, paid_by, paid_note,
-                  work_journal_id, COALESCE(NULLIF(work_package,''),'Основная') AS work_package, created_at"""
+                  work_journal_id, COALESCE(NULLIF(work_package,''),'Основная') AS work_package, created_at,
+                  company_id,
+                  (SELECT w.project_id FROM work_journal w
+                   JOIN projects p ON p.id=w.project_id AND p.company_id=w.company_id
+                   WHERE w.id=hidden_works_acts.work_journal_id
+                     AND w.company_id=hidden_works_acts.company_id) AS source_project_id"""
         allowed_projects = visible_project_names(current_user)
         role = current_user.get("role")
         if role not in ("директор", "зам_директора", "бухгалтер", "главный_инженер", "сметчик", "прораб", "стройконтроль", "технадзор", "заказчик", *WORKER_EXECUTION_ROLES):
@@ -135,7 +141,7 @@ def register_hidden_works_module(app, deps):
                  "paidStatus":"" if role in WORKER_EXECUTION_ROLES else (r[29] or "Не оплачен"),"paidAmount":paid_amount,
                  "paidAt":"" if role in WORKER_EXECUTION_ROLES else (str(r[31]) if r[31] else ""),"paidBy":"" if role in WORKER_EXECUTION_ROLES else (r[32] or ""),"paidNote":"" if role in WORKER_EXECUTION_ROLES else (r[33] or ""),
                  "workJournalId":r[34],
-                 "createdAt":str(r[36])})
+                 "createdAt":str(r[36]),"companyId":r[37],"projectId":r[38]})
             if r[0] in reviews:
                 result[-1]["internalReview"] = reviews[r[0]][0]
             if role in ("прораб", "стройконтроль", "технадзор"):

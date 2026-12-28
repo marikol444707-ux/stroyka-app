@@ -164,7 +164,7 @@ export default function ProjectHiddenWorksActsPanel({
                     <td style={tblC} onClick={event => event.stopPropagation()}>
                       <div style={{alignItems:'center',flexWrap:'wrap',display: 'flex', gap: '8px'}}>
                         <button aria-label="Открыть карточку" onClick={() => setEditingAct(act)} title="Открыть карточку" style={{...btnB, padding: '3px 7px'}}>✏️</button>
-                        <button aria-label="Печать по СНиП" onClick={() => showPreview(buildHiddenActContent(act), 'АОСР № ' + act.actNumber)} title="Печать по СНиП" style={{...btnG, padding: '3px 7px'}}>🖨️</button>
+                        <button aria-label="Печать черновика АОСР" onClick={() => showPreview(buildHiddenActContent(act), 'АОСР № ' + act.actNumber)} title="Рабочая форма по приказу № 344/пр" style={{...btnG, padding: '3px 7px'}}>🖨️</button>
                         {showDelete && (
                           <button aria-label="Удалить" onClick={() => deleteAct(act)} title="Удалить" style={{...btnR, padding: '3px 7px'}}>🗑️</button>
                         )}

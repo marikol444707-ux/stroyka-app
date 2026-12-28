@@ -8,6 +8,7 @@ import {
   buildWorkJournalDocContent,
   buildJPRDocContent,
   buildHiddenActDocContent,
+  buildAOSKDocContent,
   buildExecPackageDocContent,
 } from './printDocumentBuilders';
 
@@ -337,4 +338,89 @@ describe('N63 document preview after HTML sanitization', () => {
       expect(css).toContain('overflow-wrap:anywhere');
       if (prefix === 'wj') expect(fragment.textContent).toContain('Нулевая сумма');
     });
+});
+
+describe('DOC-04 executive draft forms', () => {
+  const project = {id: 11, companyId: 2, name: 'Школа', client: 'Заказчик'};
+  const profile = {companyId: 2, fullName: 'Наша организация', inn: '1234567890'};
+  const own = {companyId: 2, projectId: 11, actNumber: 'OWN-ACT', workName: 'Арматура',
+    workDate: '2026-12-01', status: 'Подписан'};
+  const foreign = {...own, companyId: 3, projectId: 12, actNumber: 'FOREIGN-ACT'};
+  const legacy = {projectName: 'Школа', actNumber: 'LEGACY-ACT'};
+  const annulled = {...own, actNumber: 'ANNULLED-ACT', status: 'Аннулирован'};
+  const context = {companyRequisites: profile, projects: [project, {...project, id: 12, companyId: 3}],
+    hiddenActs: [own, foreign, legacy, annulled]};
+  test('АОСР preserves data but does not invent an act date or permission', () => {
+    const html = buildHiddenActDocContent({...own, signedContractor: 'Сохранённое ФИО',
+      signedSupervisor: 'Технадзор', materialsUsed: 'Бетон <B>', photos: 'a,b'}, context);
+    expect(html).toContain('приложению № 3');
+    expect(html).toContain('Наша организация');
+    expect(html).toContain('Рабочая выгрузка — не подписана');
+    expect(html).toContain('Бетон &lt;B&gt;');
+    expect(html).toContain('Дата работ из карточки');
+    expect(html).toContain('Сохранённое ФИО');
+    expect(html).toContain('сторона не уточнена');
+    expect(html).not.toContain('Разрешается производство');
+    expect(html).not.toContain('Работы выполнены в соответствии');
+    expect(html).not.toContain('СНиП 12-01-2004');
+  });
+  test('АОСК is a separate unsigned form; AOSR records are candidates by exact ownership', () => {
+    const html = buildAOSKDocContent(project, context);
+    expect(html).toContain('приложению № 4');
+    expect(html).toContain('OWN-ACT');
+    for (const str of ['FOREIGN-ACT', 'LEGACY-ACT', 'ANNULLED-ACT', 'Разрешается производство', 'СНиП 12-01-2004']) {
+      expect(html).not.toContain(str);
+    }
+    expect(html).toContain('Результаты испытаний конструкций');
+    expect(html).toContain('Перечень не подтверждает связь');
+    expect(() => buildAOSKDocContent('Школа', context)).toThrow(/неоднознач/i);
+  });
+  test('ЖПР has seven sections and reports only confirmed ownership of acts and prescriptions', () => {
+    const html = buildJPRDocContent(project, {...context, prescriptionsList: [
+      {...own, issuedBy: 'OWN-PRESC', deadline: '2026-12-29'},
+      {...foreign, issuedBy: 'FOREIGN-PRESC'},
+      {projectName: 'Школа', issuedBy: 'LEGACY-PRESC'},
+    ]});
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const sections = [...doc.querySelectorAll('h3')].filter(el=>el.textContent.startsWith('Раздел'));
+    expect(sections).toHaveLength(7);
+    expect(sections[1].textContent).toContain('специальных журналов');
+    expect(sections[3].textContent).toContain('застройщика');
+    expect(sections[4].textContent).toContain('осуществляющего строительство');
+    expect(sections[5].textContent).toContain('исполнительной документации');
+    expect(sections[6].textContent).toContain('государственном строительном надзоре');
+    expect(html).toContain('OWN-ACT');
+    expect(html).toContain('OWN-PRESC');
+    for (const str of ['FOREIGN-ACT', 'LEGACY-ACT', 'ANNULLED-ACT', 'FOREIGN-PRESC', 'LEGACY-PRESC']) expect(html).not.toContain(str);
+    const presc = [...doc.querySelectorAll('tr')].find(row=>row.textContent.includes('OWN-PRESC'));
+    expect(presc.cells[1].textContent).toBe('');
+    expect(presc.cells[4].textContent).toBe('2026-12-29');
+  });
+  test('executive package is a checklist rather than a claim of acceptance', () => {
+    const html = buildExecPackageDocContent(project, context);
+    expect(html).toContain('не подтверждает его полноту');
+    expect(html).toContain('проверить отдельно');
+    expect(html).toContain('344/пр');
+    expect(html).not.toContain('если ФЗ-44');
+    expect(html).not.toContain('4 сторонами');
+    expect(html).not.toContain('СНиП 12-01-2004');
+  });
+  test.each([buildJPRDocContent, buildAOSKDocContent, buildExecPackageDocContent])('wrong company profile blocks printing', builder => {
+    const html = builder(project, {...context, companyRequisites: {...profile, companyId:3}});
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain(profile.fullName);
+    expect(html).not.toContain(own.actNumber);
+  });
+  test('АОСР with mismatched owner blocks printing and stored strings are literal', () => {
+    expect(buildHiddenActDocContent(foreign, context)).toContain('role="alert"');
+    const text = '<b>Текст</b>';
+    const htmls = [
+      buildHiddenActDocContent({...own, workName:text, conclusion:text, comments:text, signedCustomer:text}, context),
+      buildAOSKDocContent(project, {...context, hiddenActs:[{...own, workName:text}]}),
+    ];
+    for (const html of htmls) {
+      expect(html).toContain('&lt;b&gt;Текст&lt;/b&gt;');
+      expect(html).not.toContain(text);
+    }
+  });
 });

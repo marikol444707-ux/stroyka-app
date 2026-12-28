@@ -158,7 +158,7 @@ export default function AccountingDocumentsPanel({
         }
       }
     }
-    if (doc === 'АОСК') showPreview(buildAOSKContent(project.name), 'АОСК — ' + project.name);
+    if (doc === 'АОСК') showPreview(buildAOSKContent(project), 'АОСК — ' + project.name);
     if (doc === 'КС-11') showPreview(buildKS11Content(project), 'КС-11 — ' + project.name);
     if (doc === 'КС-14') showPreview(buildKS14Content(project), 'КС-14 — ' + project.name);
     if (doc === 'ИГД') showPreview(buildIGDContent(project.name), 'ИГД — ' + project.name);
