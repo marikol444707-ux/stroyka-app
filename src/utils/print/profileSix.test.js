@@ -7,7 +7,7 @@ const context={companyName:'Старая подпись',companyRequisites:{full
 test.each([
  ['KS14', [project]],['IGD',[project.name]],['M2',[{},[],project.name,'Пример','']],
  ['AOSK',[project.name]],['KS11',[project]],['SpecJournal',[project.name,'Общий']],
- ['SupplementaryAgreement',[{},project]],['ExecPackage',[project]],['VATBook',['','']],
+ ['SupplementaryAgreement',[{},project]],['ExecPackage',[project]],
  ['SupervisorMonthlyReport',[project,'','']],['Inventory',[{},[]]],['Prescription',[{}]],
  ['Pricelist',[{},[]]],['PositionInstruction',['мастер','Пример']],['Passport',[project]],
 ])('draft %s uses the company profile', (key,args)=>{
@@ -20,4 +20,13 @@ test.each([
  ['TB',forms.buildTBContentDoc,[{}]],['norms',buildMaterialNormCoverageDocContent,[project.name,[]]],
 ])('company name in %s',(_,build,args)=>{
   expect(build(...args,context)).toContain('Тестовая компания');
+});
+
+test('draft VATBook uses the company profile',()=>{
+  const sources={...context,companyId:1,companyRequisites:{...context.companyRequisites,companyId:1},
+    supplierInvoices:[],projectDocuments:[],rates:{}};
+  const html=forms.buildVATBookDocContent('2026-01-01','2026-03-31',sources);
+  expect(html).toContain('Тестовая компания');
+  expect(html).not.toContain('Старая подпись');
+  expect(html).not.toContain('role="alert"');
 });
