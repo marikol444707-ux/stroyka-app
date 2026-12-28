@@ -212,3 +212,29 @@ test.each([2,3])('M-29 uses the loaded profile only for the selected company (%s
     for(const [,o] of global.fetch.mock.calls) expect(o.headers).toEqual({'X-Company-Mode':'company','X-Company-Id':'2'});
   }finally{global.fetch=oldFetch;}
 });
+
+
+test('accounting KS buttons open signed originals and keep a separate draft action',async()=>{
+  const project={id:7,companyId:2,name:'Объект'};
+  const other={id:8,companyId:2,name:'Другой объект'};
+  const showStatement=jest.fn();
+  const base={C:{},card:{},btnB:{},btnO:{},projects:[project,other],projectPlanDone:()=>({done:0}),
+    materialControlSummaryForProject:()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[]}),badge:()=>null,
+    statementCompanyId:2,vatScope:'2/бухгалтер/9',fileSrc:url=>'/api'+url,showStatement};
+  const oldFetch=global.fetch;
+  global.fetch=jest.fn(()=>new Promise(()=>{}));
+  try{
+    const view=render(<AccountingDocumentsPanel {...base} accountingDocProject={project.name}/>);
+    fireEvent.click(screen.getByRole('button',{name:/КС-2.*Подписанные акты/}));
+    expect(screen.getByRole('region',{name:'Подписанные КС-2'})).toBeInTheDocument();
+    expect(showStatement).not.toHaveBeenCalled();
+    const signal=fetch.mock.calls[0][1].signal;
+    fireEvent.click(screen.getByRole('button',{name:'Черновик КС-2 для заказчика'}));
+    expect(showStatement).toHaveBeenCalledWith('КС-2',project,expect.any(Object));
+    view.rerender(<AccountingDocumentsPanel {...base} accountingDocProject={other.name}/>);
+    expect(signal.aborted).toBe(true);
+    expect(screen.queryByRole('region',{name:'Подписанные КС-2'})).not.toBeInTheDocument();
+    view.rerender(<AccountingDocumentsPanel {...base} statementCompanyId={3} accountingDocProject={other.name}/>);
+    expect(screen.getByRole('button',{name:/КС-2.*Подписанные акты/})).toBeDisabled();
+  }finally{global.fetch=oldFetch;}
+});
