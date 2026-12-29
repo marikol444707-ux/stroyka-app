@@ -388,7 +388,7 @@ test('closing comment remains separate from submitted versions and return reason
     expect(history).toHaveAttribute('open');
     expect(screen.getByText(/Комментарий при закрытии: Автор · № 33/)).toBeVisible();
     expect(screen.getByText('Проверено по ведомости')).toBeVisible();
-    expect(within(history).getByText(/Отчет: Мастер · № 32 · 2026-12-26/)).toBeVisible();
+    expect(within(history).getByText(/Отчет: Мастер · № 32 · 26\.12\.2026/)).toBeVisible();
     expect(within(history).getByText('Уточнённый объём')).toBeVisible();
     expect(within(history).getByText(/Причина возврата: Автор · № 31/)).toBeVisible();
     expect(within(history).getByText('Уточнить размер')).toBeVisible();
@@ -399,10 +399,31 @@ test('closing comment remains separate from submitted versions and return reason
   assertHistory();
   fireEvent.click(screen.getByRole('button',{name:'Открыть'}));
   expect(screen.getByText('Закрыл')).toBeVisible();
-  expect(screen.getByText('2026-12-26')).toBeVisible();
+  expect(screen.getByText('26.12.2026')).toBeVisible();
   fireEvent.click(screen.getByRole('button',{name:'В архив'}));
   await waitFor(()=>expect(closeAiTask).toHaveBeenCalledWith(21,{archive:true}));
   rerender(<AssignmentsPage {...props} aiTasks={[{...closed,archivedAt:'2026-12-26T08:00:00Z'}]}/>);
   fireEvent.click(screen.getByRole('button',{name:/1 Архив/}));
   assertHistory();
+  fireEvent.click(screen.getByRole('button', {name: 'Открыть'}));
+  expect(screen.getByText('В архиве с').nextElementSibling).toHaveTextContent('26.12.2026');
+});
+
+test.each([false, true])('даты поручения и просрочка используют один московский день, мобильный вид %s', isMobile => {
+  const task = {
+    id: 12, companyId: 2, title: 'Осмотр', status: 'Новое', assignedRole: 'прораб',
+    createdAt: '2026-12-29T21:05:00Z', dueDate: '2026-12-31T21:01:00Z',
+    description: 'Документ от 2026-12-25',
+  };
+  const view = row => <AssignmentsPage isMobile={isMobile} C={{}} user={{id: 3, role: 'прораб', companyId: 2}}
+    aiTasks={[row]} projects={[]} users={[]} />;
+  const {rerender} = render(view(task));
+  expect(isTaskOverdue(task, '2027-01-01')).toBe(false);
+  expect(screen.getByText('до 01.01.2027')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', {name: 'Открыть'}));
+  expect(screen.getByText('30.12.2026')).toBeVisible();
+  expect(screen.getByText('Документ от 2026-12-25')).toBeVisible();
+  rerender(view({...task, dueDate: '2027-01-15', createdAt: null}));
+  expect(screen.getByText('до 15.01.2027')).toBeVisible();
+  expect(screen.getByText('Дата не указана')).toBeVisible();
 });
