@@ -586,7 +586,8 @@ export default function DashboardPage({
     return (
       <div className="director-day" data-tone={darkMode ? 'dark' : 'light'}>
         <DashboardTopBar {...topBarProps} emerald/>
-        <EstimatorDay projects={estimatorProjects} estimates={estimatesList} openRegister={openEstimateRegister}
+        <EstimatorDay key={JSON.stringify([user.id,estimatorCompany])}
+          projects={estimatorProjects} estimates={estimatesList} openRegister={openEstimateRegister}
           openProjectRegister={typeof actions.setEstimateProjectFilter === 'function' ? openRegisterFor : null}
           links={projectWorkLinks} openTab={openWorkProjectTab} limit={dashboardProjectPreviewLimit}
           openAll={() => openObject()} renderProject={(p,label) => {
