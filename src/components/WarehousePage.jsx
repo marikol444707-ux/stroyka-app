@@ -217,6 +217,7 @@ export default function WarehousePage(props) {
           stock={warehouseTab==='main'?'main':'project'} inspections={props.materialInspections || []} projects={projects} {...{API,btnO,inp,refreshData}} />}
       {warehouseTab === 'objects' && (
         <WarehouseObjectsPanel
+          warehouseProjectsStatus={props.warehouseProjectsStatus}
           companyContext={companyContext}
           refreshData={refreshData}
           C={C}
@@ -363,6 +364,7 @@ export default function WarehousePage(props) {
 
       {features && ((warehouseTab === 'tools' && !features?.toolCustody) || (warehouseTab === 'inventory' && !features?.inventoryReconciliation) || (warehouseTab === 'move' && !useTwoStageMovements)) && (
         <WarehouseOperationsPanel
+          warehouseProjectsStatus={props.warehouseProjectsStatus}
           companyContext={companyContext}
           isMobile={isMobile}
           warehouseTab={warehouseTab}

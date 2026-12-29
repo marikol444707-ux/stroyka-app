@@ -1395,13 +1395,15 @@ test.each(['кладовщик','снабженец'])('warehouse refresh reads 
   await act(async()=>{await result.current.refreshData('warehouse');});
   expect(setProjects).not.toHaveBeenCalled();
   expect(loaded.current.has('mobile:warehouse')).toBe(false);
+  expect(result.current.warehouseProjectsStatus).toBe('error');
   fail=false;
   await act(async()=>{await result.current.refreshData('warehouse');});
   expect(setProjects).toHaveBeenLastCalledWith(rows);
+  expect(result.current.warehouseProjectsStatus).toBe('ready');
   expect(fetch.mock.calls.filter(([url])=>url==='/api/projects')).toHaveLength(2);
 });
 
-test('warehouse project response from first A is ignored after A to B to A', async()=>{
+test.each([true, false])('warehouse ignores stale responses after A to B to A (B failed: %s)', async failed=>{
   const setProjects=jest.fn(), pending=[];
   const loaded={current:new Set()}, requests={current:new Map()};
   global.fetch=jest.fn(url=>url==='/api/projects'?new Promise(resolve=>pending.push(resolve))
@@ -1410,13 +1412,18 @@ test('warehouse project response from first A is ignored after A to B to A', asy
   const {result,rerender}=renderHook(({context})=>useJournalHarness(context,overrides),{initialProps:{context:company(2)}});
   let first,second,third;
   act(()=>{first=result.current.refreshData('warehouse');});
+  expect(result.current.warehouseProjectsStatus).toBe('loading');
   rerender({context:company(3)});
+  expect(result.current.warehouseProjectsStatus).toBe('idle');
   act(()=>{second=result.current.refreshData('warehouse');});
   rerender({context:company(2)});
   act(()=>{third=result.current.refreshData('warehouse');});
   expect(pending).toHaveLength(3);
   const response=rows=>({ok:true,json:async()=>rows});
   await act(async()=>{pending[2](response([{id:22,name:'Текущий'}]));await third;});
-  await act(async()=>{pending[1](response([{id:33,name:'B'}]));pending[0](response([{id:11,name:'Старый A'}]));await Promise.all([first,second]);});
+  await act(async()=>{pending[1](failed ? {ok:false,status:503} : response([{id:33,name:'B'}]));pending[0](response([{id:11,name:'Старый A'}]));await Promise.all([first,second]);});
   expect(setProjects.mock.calls).toEqual([[[{id:22,name:'Текущий'}]]]);
+  expect(result.current.warehouseProjectsStatus).toBe('ready');
+  rerender({context:{...company(2), loading:true}});
+  expect(result.current.warehouseProjectsStatus).toBe('unavailable');
 });

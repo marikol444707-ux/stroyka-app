@@ -184,6 +184,7 @@ export default function AppOperationsPages({ activePage, ui, constants, state, a
     <>
       {activePage === 'warehouse' && (
         <WarehousePage
+          warehouseProjectsStatus={state.warehouseProjectsStatus}
           API={API}
           isMobile={isMobile}
           warehouseTab={warehouseTab}

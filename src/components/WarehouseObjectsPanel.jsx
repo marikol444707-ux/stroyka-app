@@ -34,6 +34,7 @@ export default function WarehouseObjectsPanel({
   selectedWarehouseProject,
   setSelectedWarehouseProject,
   visibleActiveProjects,
+  warehouseProjectsStatus,
   projects,
   materials,
   materialsPage = {},
@@ -366,7 +367,7 @@ export default function WarehouseObjectsPanel({
       {!selectedWarehouseProject ? (
         <div>
           <h3 style={{ color: C.text, marginBottom: '15px', fontSize: '15px', fontWeight: '700' }}>Материалы по объектам</h3>
-          {!visibleWarehouseProjects.length && <WarehouseProjectEmpty {...{companyContext,refreshData,C,btnG}}/>}
+          {!visibleWarehouseProjects.length && <WarehouseProjectEmpty {...{companyContext, refreshData, C, btnG, warehouseProjectsStatus}} />}
           {visibleWarehouseProjects.map(project => {
             const summary = projectStockSummaries.get(project.name) || { count: 0, total: 0 };
             return (

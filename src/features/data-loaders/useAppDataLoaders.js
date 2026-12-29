@@ -1,7 +1,7 @@
 import { canReadMaterials, canReadQualityJournals, canReadWarehouseDirectory, canUseOwnExpenses, isFinanceUser } from '../../utils/accessUtils';
 import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import { usesStandaloneCabinet } from '../app-shell/standaloneCabinet';
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import useCustomerRecordsLoader from '../customer-cabinet/useCustomerRecordsLoader';
 import { createCompanyRequisitesForm } from '../settings/settingsInitialForms';
 import { qualityJournalScopeKey, requireQualityJournalOwnership } from '../../utils/qualityJournalScope';
@@ -78,7 +78,11 @@ export const useAppDataLoaders = (ctx) => {
   // A → B → A must not reuse the first company's still-pending request.
   const crmGeneration = useRef(0);
   const warehouseProjectGeneration = useRef(0);
-  useLayoutEffect(() => () => { warehouseProjectGeneration.current += 1; }, [journalScope]);
+  const [warehouseProjectsStatus, setWarehouseProjectsStatus] = useState('idle');
+  useLayoutEffect(() => {
+    setWarehouseProjectsStatus('idle');
+    return () => { warehouseProjectGeneration.current += 1; };
+  }, [journalScope]);
   const wasManager = useRef(false);
   const manager = user?.role === 'менеджер_crm';
   useLayoutEffect(() => {
@@ -792,11 +796,17 @@ export const useAppDataLoaders = (ctx) => {
       const projectGeneration = warehouseProjectGeneration.current;
       const loadWarehouseProjects = Boolean(isWarehouseRole && journalScope);
       // Keep directory retries independent of stock/receipt loading.
+      if (loadWarehouseProjects) setWarehouseProjectsStatus('loading');
       const projectLoad = loadWarehouseProjects
         ? getApi('/projects', null, 'warehouse-projects:' + projectGeneration).then(projectRows => {
           if (projectGeneration !== warehouseProjectGeneration.current || journalScope !== currentJournalScope.current) return;
-          if (Array.isArray(projectRows)) setProjects(projectRows);
-          else mobileLoadedScopesRef.current.delete('mobile:warehouse');
+          if (Array.isArray(projectRows)) {
+            setProjects(projectRows);
+            setWarehouseProjectsStatus('ready');
+          } else {
+            mobileLoadedScopesRef.current.delete('mobile:warehouse');
+            setWarehouseProjectsStatus('error');
+          }
         })
         : Promise.resolve();
       const [m,winv,wm,wmov,h,wh,mt,mij,cbj,sr,sh,sd,tl,th,inv,sup,clientRows,warehouseEstimates] = await Promise.all([
@@ -1088,5 +1098,6 @@ export const useAppDataLoaders = (ctx) => {
     loadAll: () => refreshData(activePage),
     loadMaterialNormsPage, loadMaterialsPage, loadMobileInitial, loadWorkJournalPage,
     refreshData, reloadQualityJournals,
+    warehouseProjectsStatus: journalScope ? warehouseProjectsStatus : 'unavailable',
   };
 };

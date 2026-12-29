@@ -273,7 +273,7 @@ export function buildAppShellProps({
       activePage,
       ui: uiBase,
       constants: { MATERIAL_CATEGORIES, SUPPLIER_CATEGORIES, TOOL_STATUSES, UNITS, VAT_OPTIONS },
-      state: { ...sharedState, companyContext },
+      state: { ...sharedState, companyContext, warehouseProjectsStatus: coreRuntime.warehouseProjectsStatus },
       actions: sharedActions
     },
     appProjectEditModalsProps: {
