@@ -9,7 +9,7 @@ beforeEach(() => { global.fetch = jest.fn(fetchRecipients); });
 afterEach(() => { global.fetch = originalFetch; });
 const stock = { id: 7, companyId: 2, name: 'Кабель', project: 'Школа', workPackage: 'Электрика', unit: 'м', quantity: 3 };
 const source = (invoiceLineIndex, quantity = '1') => ({ materialName: 'Кабель', workPackage: 'Электрика', unit: 'м', quantity, invoiceId: 5, invoiceLineIndex });
-function Editor({ initialItems, stockQuantity = 3, context, onUpdate = () => {}, secondProject = false, isMobile = false }) {
+function Editor({ initialItems, stockQuantity = 3, requests = [], convert = () => null, context, onUpdate = () => {}, secondProject = false, isMobile = false }) {
   const [project, setProject] = React.useState('Школа');
   const projects = [{ id: 1, companyId: 2, name: 'Школа' }];
   const materials = [{ ...stock, quantity: stockQuantity }];
@@ -24,7 +24,7 @@ function Editor({ initialItems, stockQuantity = 3, context, onUpdate = () => {},
     materials={materials} user={{ role: 'кладовщик', name: 'Тест' }}
     renderMaterialReconciliationPanel={() => null}
     newTransfer={form} setNewTransfer={setForm} showTransferForm setShowTransferForm={() => {}}
-    supplyRequests={[]} staff={[{ id: 1, name: 'Иван', role: 'мастер', project: 'Школа' }]}
+    supplyRequests={requests} _normalizeUnit={unit => unit.trim().toLowerCase()} convertUnits={convert} staff={[{ id: 1, name: 'Иван', role: 'мастер', project: 'Школа' }]}
     setMaterialTransfers={onUpdate} setMaterials={onUpdate} notify={() => {}} />
     <output data-testid="editor-state">{JSON.stringify(form.items)}</output></>;
 }
@@ -243,4 +243,52 @@ test('warehouse object list is explicit when empty and does not invent any objec
  rerender(<WarehouseObjectsPanel {...props} projects={[{id:1,name:'Назначенный объект'}]}/>);
  expect(screen.queryByText('Нет доступных активных объектов.')).not.toBeInTheDocument();
  expect(screen.getByText('Назначенный объект')).toBeInTheDocument();
+});
+
+const request = { project: 'Школа', materialName: 'Кабель', unit: 'км', quantity: 0.002, status: 'Утверждена' };
+
+test.each([false, true])('zero stock explains inspection before conversion, mobile %s', async isMobile => {
+  const convert = jest.fn();
+  render(<Editor initialItems={[source(2)]} stockQuantity={0} requests={[request]} convert={convert} isMobile={isMobile} />);
+  await screen.findByRole('option', {name: /Иван/});
+  chooseRecipient('21');
+  expect(screen.getByText(/входной контроль/)).toBeVisible();
+  expect(screen.getByText(/Доступно 0 м/)).toBeVisible();
+  expect(screen.queryByText(/Конверсия не задана/)).toBeNull();
+  expect(convert).not.toHaveBeenCalled();
+  expect(sendButton()).toBeDisabled();
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ['different material', [{...request, materialName: 'Кабель оптический'}]],
+  ['other project', [{...request, project: 'Цех'}]],
+  ['same project name but different id', [{...request, project_id: 55}]],
+  ['empty quantity', [{...request, quantity: ''}]],
+  ['empty unit', [{...request, unit: ''}]],
+  ['different company', [{...request, companyId: 3}]],
+  ['rejected', [{...request, status: 'Отклонена'}]],
+  ['ambiguous', [request, {...request, quantity: 1}]],
+  ['same unit', [{...request, unit: ' М '}]],
+])('does not suggest a conversion for %s', async (_, requests) => {
+  const convert = jest.fn();
+  render(<Editor initialItems={[source(2)]} requests={requests} convert={convert} />);
+  await screen.findByRole('option', {name: /Иван/});
+  expect(convert).not.toHaveBeenCalled();
+  expect(screen.queryByText(/входной контроль|Конверсия не задана/)).toBeNull();
+});
+
+test('a single matching request still offers a known conversion and preserves the source', async () => {
+  const requests = [{...request, materialName: 'Кабель связи'}, {...request, materialName: ' КАБЕЛЬ '}];
+  render(<Editor initialItems={[source(2)]} requests={requests} convert={() => ({qty: 2})} />);
+  await screen.findByRole('option', {name: /Иван/});
+  await act(async () => { fireEvent.click(screen.getByRole('button', {name: 'Подставить 2.00 м'})); });
+  expect(rows()[0]).toMatchObject({quantity: 2, invoiceId: 5, invoiceLineIndex: 2});
+});
+
+test('explains manual conversion only where stock and a matching request exist', async () => {
+  render(<Editor initialItems={[source(2)]} requests={[request]} />);
+  await screen.findByRole('option', {name: /Иван/});
+  expect(screen.getByText(/Конверсия не задана/)).toBeVisible();
+  expect(screen.queryByText(/входной контроль/)).toBeNull();
 });
