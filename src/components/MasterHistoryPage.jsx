@@ -4,6 +4,7 @@ import useProtectedFileObjectUrl from '../features/uploads/useProtectedFileObjec
 import { usesWorkAcceptance } from '../features/work-acceptance/acceptance';
 import { ChevronDown, ChevronUp, Search } from 'lucide-react';
 import { formatRub } from '../utils/formatMoney';
+import { formatRuDate } from '../utils/ruDate';
 
 export default function MasterHistoryPage({
   C,
@@ -92,7 +93,7 @@ export default function MasterHistoryPage({
                 onClick={() => setExpandedProject(isOpen ? null : date)}
               >
                 <div>
-                  <b style={{ color: C.text, fontSize: '14px' }}>📅 {date}</b>
+                  <b style={{ color: C.text, fontSize: '14px' }}>📅 {formatRuDate(date)}</b>
                   <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px' }}>
                     {group.works.length + ' работ · ' + projectNames.length + (projectNames.length === 1 ? ' объект' : ' объекта/объектов')}
                   </p>
