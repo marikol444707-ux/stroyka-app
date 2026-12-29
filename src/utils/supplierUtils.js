@@ -63,6 +63,24 @@ export const hasSupplierLegalIdentity = supplier => {
   return [10, 12].includes(inn.length) || [13, 15].includes(ogrn.length);
 };
 
+// Legal identity and contact hints have different purposes. A common contact
+// (including a bookkeeper or dispatcher) is not evidence that firms are one.
+const supplierInn = row => normalizeSupplierDigits(row?.inn || row?.supplierInn || row?.supplier_inn);
+const supplierOgrn = row => normalizeSupplierDigits(row?.ogrn || row?.supplierOgrn || row?.supplier_ogrn);
+const validInn = row => [10, 12].includes(supplierInn(row).length) ? supplierInn(row) : '';
+const validOgrn = row => [13, 15].includes(supplierOgrn(row).length) ? supplierOgrn(row) : '';
+const supplierCompanyKey = row => Number(row?.companyId || row?.company_id) || 0;
+const distinctSupplierInn = (left, right) => Boolean(validInn(left) && validInn(right) && validInn(left) !== validInn(right));
+const distinctSupplierCompany = (left, right) => Boolean(supplierCompanyKey(left) && supplierCompanyKey(right)
+  && supplierCompanyKey(left) !== supplierCompanyKey(right));
+
+// Prefer INN; OGRN can identify a row without INN but cannot bridge two INNs.
+// The company scope also applies to legacy display groups.
+const supplierGroupingIdentity = row => {
+  const identity = validInn(row) ? 'inn:' + validInn(row) : validOgrn(row) ? 'ogrn:' + validOgrn(row) : '';
+  return identity ? supplierCompanyKey(row) + ':' + identity : '';
+};
+
 export const normalizeSupplierEmail = value => String(value || '').trim().toLowerCase();
 
 export const normalizeSupplierRecordName = value => String(value || '')
@@ -103,6 +121,7 @@ const supplierPersonInitialMatch = (leftTokens, rightTokens) => {
 };
 
 export const supplierNameDuplicateReason = (left, right) => {
+  if (distinctSupplierInn(left, right) || distinctSupplierCompany(left, right)) return '';
   const leftTokens = supplierNameTokens(left?.name || left?.supplierName || left?.supplier_name || left?.supplier || '');
   const rightTokens = supplierNameTokens(right?.name || right?.supplierName || right?.supplier_name || right?.supplier || '');
   const leftNameTokens = leftTokens.filter(token => token.length >= 2);
@@ -128,8 +147,8 @@ export const supplierIdentityKeys = supplier => {
   const email = normalizeSupplierEmail(supplier?.email || supplier?.supplierEmail || supplier?.supplier_email);
   const phone = normalizeSupplierDigits(supplier?.phone || supplier?.supplierPhone || supplier?.supplier_phone);
   return [
-    inn.length >= 10 ? 'inn:' + inn : '',
-    ogrn.length >= 13 ? 'ogrn:' + ogrn : '',
+    [10, 12].includes(inn.length) ? 'inn:' + inn : '',
+    [13, 15].includes(ogrn.length) ? 'ogrn:' + ogrn : '',
     email && email.includes('@') ? 'email:' + email : '',
     phone.length >= 7 ? 'phone:' + phone : '',
   ].filter(Boolean);
@@ -173,7 +192,9 @@ export const supplierMatchesRecord = (supplier, record) => {
     // Unassigned legacy documents must not be attributed to a company card.
     return Boolean(recordId && ids.has(recordId));
   }
-  if (recordId && ids.has(recordId)) return true;
+  if (distinctSupplierCompany(supplier, record)) return false;
+  if (recordId) return ids.has(recordId);
+  if (distinctSupplierInn(supplier, record)) return false;
   const recordName = normalizeSupplierRecordName(record?.supplierName || record?.supplier_name || record?.supplier || '');
   return Boolean(recordName && (supplier?._supplierRecordNames || []).includes(recordName));
 };
@@ -302,20 +323,44 @@ export const groupSuppliers = suppliers => {
   const groups = new Map();
   const keyIndex = new Map();
 
+  const input = suppliers || [];
+  const knownById = new Map(input.map(row => [`${supplierCompanyKey(row)}:${row.id}`, row]));
+  const relationInns = new Map();
+  const knownScopes = new Map();
+  input.forEach(row => {
+    const id = Number(row.id);
+    if (!knownScopes.has(id)) knownScopes.set(id, new Set());
+    knownScopes.get(id).add(supplierCompanyKey(row));
+    const canonical = Number(row.canonicalSupplierId || row.canonical_supplier_id || row.id);
+    const key = `${supplierCompanyKey(row)}:${canonical}`;
+    if (!relationInns.has(key)) relationInns.set(key, new Set());
+    if (validInn(row)) relationInns.get(key).add(validInn(row));
+  });
   const relationInfo = supplier => {
     const explicitIds = supplier?.relatedSupplierIds || supplier?.related_supplier_ids || [];
     const explicitCanonicalId = Number(
       supplier?.canonicalSupplierId || supplier?.canonical_supplier_id || 0
     );
+    const scope = supplierCompanyKey(supplier);
     const ids = Array.from(new Set([
       ...explicitIds,
       supplier?.id,
-    ].map(id => Number(id)).filter(Boolean))).sort((a, b) => a - b);
+    ].map(id => Number(id)).filter(id => id && (!knownScopes.has(id) || knownScopes.get(id).has(scope))))).sort((a, b) => a - b);
     const canonicalId = Number(
       explicitCanonicalId
       || (ids.length > 1 ? ids[0] : supplier?.id)
       || 0
     );
+    // Even stale relationship metadata must not hide a contradictory legal identity.
+    if (knownScopes.has(canonicalId) && !knownScopes.get(canonicalId).has(scope)) {
+      return {ids: [Number(supplier.id)].filter(Boolean), canonicalId: Number(supplier.id), explicit: false};
+    }
+    const inns = new Set(relationInns.get(`${scope}:${canonicalId}`) || []);
+    ids.forEach(id => {
+      const inn = validInn(knownById.get(`${scope}:${id}`));
+      if (inn) inns.add(inn);
+    });
+    if (inns.size > 1) return {ids: [Number(supplier.id)].filter(Boolean), canonicalId: Number(supplier.id), explicit: false};
     return {
       ids,
       canonicalId,
@@ -334,13 +379,14 @@ export const groupSuppliers = suppliers => {
   orderedSuppliers.forEach(supplier => {
     const identityKeys = supplierIdentityKeys(supplier);
     const nameKey = normalizeSupplierNameKey(supplier?.name || supplier?.supplierName || '');
-    const fallbackKey = supplier?.id ? 'id:' + supplier.id : 'row:' + groups.size;
+    const scope = supplierCompanyKey(supplier);
+    const fallbackKey = scope + ':' + (supplier?.id ? 'id:' + supplier.id : 'row:' + groups.size);
     const relation = relationInfo(supplier);
-    const relationKey = relation.ids.length > 1 ? 'relation:' + relation.canonicalId : '';
+    const relationKey = relation.ids.length > 1 ? scope + ':relation:' + relation.canonicalId : '';
     const existingRelationKey = relationKey ? keyIndex.get(relationKey) : '';
-    const identityMatch = identityKeys.find(key => keyIndex.has(key));
-    const existingIdentityKey = identityMatch ? keyIndex.get(identityMatch) : '';
-    const groupKey = existingRelationKey || existingIdentityKey || relationKey || identityKeys[0] || fallbackKey;
+    const identityKey = supplierGroupingIdentity(supplier);
+    const existingIdentityKey = identityKey ? keyIndex.get(identityKey) : '';
+    const groupKey = existingRelationKey || existingIdentityKey || relationKey || identityKey || fallbackKey;
 
     if (!groups.has(groupKey)) {
       const sourceType = supplier.sourceType || supplier.source_type || '';
@@ -358,13 +404,14 @@ export const groupSuppliers = suppliers => {
         _supplierNames: [supplier.name || supplier.supplierName || ''],
         _supplierRecordNames: [normalizeSupplierRecordName(supplier.name || supplier.supplierName || '')].filter(Boolean),
         _supplierIdentityKeys: [...identityKeys],
+        _supplierUserIds: [supplier.userId || supplier.user_id].filter(Boolean).map(String),
         _supplierSourceTypes: sourceType ? [sourceType] : [],
         _supplierSourceDetails: sourceDetail ? [sourceDetail] : [],
         _canonicalSupplierId: relation.explicit ? relation.canonicalId : 0,
         _duplicateCount: relation.ids.length || 1,
       });
       if (relationKey) keyIndex.set(relationKey, groupKey);
-      identityKeys.forEach(key => keyIndex.set(key, groupKey));
+      if (identityKey) keyIndex.set(identityKey, groupKey);
       return;
     }
 
@@ -386,6 +433,8 @@ export const groupSuppliers = suppliers => {
       supplier.id,
     ].map(id => Number(id)).filter(Boolean))).sort((a, b) => a - b);
     group._supplierNames.push(supplier.name || supplier.supplierName || '');
+    const userId = supplier.userId || supplier.user_id;
+    if (userId && !group._supplierUserIds.includes(String(userId))) group._supplierUserIds.push(String(userId));
     const supplierRecordName = normalizeSupplierRecordName(supplier.name || supplier.supplierName || '');
     if (supplierRecordName && !group._supplierRecordNames.includes(supplierRecordName)) {
       group._supplierRecordNames.push(supplierRecordName);
@@ -398,8 +447,8 @@ export const groupSuppliers = suppliers => {
     if (nameKey && !group._supplierKeys.includes(nameKey)) group._supplierKeys.push(nameKey);
     identityKeys.forEach(key => {
       if (!group._supplierIdentityKeys.includes(key)) group._supplierIdentityKeys.push(key);
-      keyIndex.set(key, groupKey);
     });
+    if (identityKey) keyIndex.set(identityKey, groupKey);
 
     if (!group._canonicalSupplierId && relation.explicit && relation.canonicalId) {
       group._canonicalSupplierId = relation.canonicalId;
@@ -428,6 +477,19 @@ export const groupSuppliers = suppliers => {
 };
 
 
+// A shared contact may now match more than one visible firm. Preserve exact
+// linked-account choice first; do not make an arbitrary weak match.
+export const pickSupplierAccountGroup = (groups, currentUserId, matchesWeakIdentity) => {
+  const id = String(currentUserId || '');
+  const linked = group => (group?._supplierUserIds || [group?.userId || group?.user_id]).filter(Boolean).map(String);
+  const exact = id ? groups.filter(group => linked(group).includes(id)) : [];
+  if (exact.length) return exact.length === 1 ? exact[0] : null;
+  const candidates = groups.filter(group => !id || linked(group).length === 0);
+  const possible = candidates.filter(matchesWeakIdentity);
+  if (possible.length) return possible.length === 1 ? possible[0] : null;
+  return groups.length === 1 && candidates.length === 1 ? candidates[0] : null;
+};
+
 // Company catalogs may contain the canonical card plus archived source rows.
 // Only the server's reciprocal, company-scoped relationship may collapse them;
 // equal legal keys/contact details are candidates for review, not a merge.
@@ -435,12 +497,20 @@ export const groupCompanySuppliers = (suppliers = []) => {
   const key = row => `${row.companyId}:${row.id}`;
   const byId = new Map(suppliers.map(row => [key(row), row]));
   const groups = new Map();
+  const relationInns = new Map();
+  suppliers.forEach(row => {
+    const relationKey = `${row.companyId}:${Number(row.canonicalSupplierId || row.id)}`;
+    if (!relationInns.has(relationKey)) relationInns.set(relationKey, new Set());
+    if (validInn(row)) relationInns.get(relationKey).add(validInn(row));
+  });
   suppliers.forEach(row => {
     const canonicalId = Number(row.canonicalSupplierId || row.id);
     const target = byId.get(`${row.companyId}:${canonicalId}`);
     const related = (row.relatedSupplierIds || []).map(Number);
     const targetRelated = (target?.relatedSupplierIds || []).map(Number);
     const verified = Number(row.companyId) > 0 && target
+      && !distinctSupplierInn(row, target)
+      && (relationInns.get(`${row.companyId}:${canonicalId}`)?.size || 0) <= 1
       && Number(target.canonicalSupplierId || target.id) === Number(target.id)
       && (canonicalId === Number(row.id)
         || (related.includes(canonicalId) && targetRelated.includes(Number(row.id))));

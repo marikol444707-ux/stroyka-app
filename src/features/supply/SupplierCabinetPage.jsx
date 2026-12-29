@@ -25,7 +25,7 @@ import './supplierDay.css';
 import { Check, Edit2, Plus, Trash2, X, Store, Inbox, Package, Users, BookOpen, FileText, Truck, Files, MessageSquareWarning, Settings, UserCog } from 'lucide-react';
 import { AccountAccessButton } from '../account/AccountProfileModal';
 import {requestForOffer, singleLineQuotePrices} from './offerItemScopes';
-import { groupSuppliers, normalizeSupplierPayload, supplierIdentityKeys } from '../../utils/supplierUtils';
+import { groupSuppliers, normalizeSupplierPayload, supplierIdentityKeys, pickSupplierAccountGroup } from '../../utils/supplierUtils';
 import { formatRub } from '../../utils/formatMoney';
 
 function SupplierDeliveryFacts({delivery, C}) {
@@ -172,7 +172,7 @@ export default function SupplierCabinetPage({
         || (normalizeSupplierIdentity(supplier.name) && normalizeSupplierIdentity(supplier.name) === currentUserName)
         || currentUserKeys.some(key => identityKeys.includes(key));
     };
-    const mySupplier = supplierGroups.find(matchesCurrentUser) || (supplierGroups.length === 1 ? supplierGroups[0] : null);
+    const mySupplier = pickSupplierAccountGroup(supplierGroups, currentUserId, matchesCurrentUser);
     const verifiedTeam = teamContext?.suppliers || [];
     const teamLeader = verifiedTeam.some(s => s.role === 'leader');
     const managerOnly = Boolean(teamContext && teamContext.status !== 'legacy' && !teamLeader);

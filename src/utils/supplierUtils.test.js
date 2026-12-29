@@ -2,6 +2,7 @@ import {
   hasSupplierLegalIdentity,
   groupSuppliers,
   groupCompanySuppliers,
+  pickSupplierAccountGroup,
   invoiceSupplierOptions,
   supplierNameDuplicateReason,
   supplierMatchesRecord,
@@ -337,4 +338,57 @@ test('invoice supplier list keeps this company and does not break when it is emp
     1,
   );
   expect(options.map(row => row.name).sort()).toEqual(['Контрагент QA-01', 'Свой поставщик']);
+});
+
+
+describe('distinct legal supplier identity in all display groups', () => {
+  const a = {id: 101, companyId: 7, name: 'ООО Альфа', inn: '1234567890', phone: '+79000000001', email: 'office@example.test'};
+  const b = {id: 102, companyId: 7, name: 'ООО Альфа', inn: '2345678901', phone: '+79000000001', email: 'office@example.test'};
+  const ids = groups => groups.map(group => group._supplierIds).sort((x,y) => x[0]-y[0]);
+  it.each([[a,b],[b,a]])('never joins different INNs despite shared phone, email and name', (...rows) => {
+    const snapshot = JSON.stringify(rows);
+    expect(ids(groupSuppliers(rows))).toEqual([[101],[102]]);
+    expect(ids(groupCompanySuppliers(rows))).toEqual([[101],[102]]);
+    expect(supplierNameDuplicateReason(a,b)).toBe('');
+    expect(JSON.stringify(rows)).toBe(snapshot);
+  });
+  it('does not join contact-only cards or a contact-only bridge between two INNs', () => {
+    const bridge = {...a,id:103,inn:'',name:'Общий контакт'};
+    const other = {...bridge,id:104};
+    expect(ids(groupSuppliers([a,bridge,b,other]))).toEqual([[101],[102],[103],[104]]);
+  });
+  it('merges compatible legacy INNs only within the same company scope', () => {
+    expect(ids(groupSuppliers([a,{...a,id:103,phone:'другой'},{...a,id:104,companyId:8}]))).toEqual([[101,103],[104]]);
+  });
+  it('does not let a shared OGRN bridge different INNs or a missing INN', () => {
+    const ogrn = '1234567890123';
+    const rows = [{...a,ogrn},{...b,ogrn},{...a,id:103,inn:'',ogrn},{...b,id:104,inn:'',ogrn}];
+    expect(ids(groupSuppliers(rows))).toEqual([[101],[102],[103,104]]);
+  });
+  it('does not honor conflicting relation identifiers across differing INNs', () => {
+    const rows = [a,b].map(row=>({...row,canonicalSupplierId:101,relatedSupplierIds:[101,102]}));
+    expect(ids(groupSuppliers(rows))).toEqual([[101],[102]]);
+    expect(ids(groupCompanySuppliers(rows))).toEqual([[101],[102]]);
+  });
+  it('does not copy IDs from a foreign-company relation into an unrelated group', () => {
+    const rows = [{...a,relatedSupplierIds:[101,102],canonicalSupplierId:102},{...b,companyId:9}];
+    expect(ids(groupSuppliers(rows))).toEqual([[101],[102]]);
+  });
+  it('chooses a uniquely linked cabinet before shared contact hints', () => {
+    const groups = groupSuppliers([{...a,userId:2},{...b,userId:3}]);
+    expect(pickSupplierAccountGroup(groups,3,()=>true).id).toBe(102);
+    expect(pickSupplierAccountGroup(groups,4,()=>true)).toBeNull();
+    expect(pickSupplierAccountGroup(groupSuppliers([a,b]),4,()=>true)).toBeNull();
+    expect(pickSupplierAccountGroup(groupSuppliers([a]),4,()=>false).id).toBe(101);
+  });
+  it('does not match another explicit supplier id or conflicting known INN by same name', () => {
+    const [group] = groupSuppliers([a]);
+    expect(supplierMatchesRecord(group,{supplierId:102,supplierName:a.name})).toBe(false);
+    expect(supplierMatchesRecord(group,{supplierInn:b.inn,supplierName:a.name})).toBe(false);
+    expect(supplierMatchesRecord(group,{supplierId:a.id,companyId:8})).toBe(false);
+    expect(supplierMatchesRecord(group,{supplierId:a.id,companyId:a.companyId})).toBe(true);
+  });
+  it('invoice supplier options keep distinct firms with the same contact', () => {
+    expect(ids(invoiceSupplierOptions([a], [b], 7))).toEqual([[101],[102]]);
+  });
 });
