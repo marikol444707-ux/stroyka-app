@@ -68,3 +68,58 @@ test('отступы экрана аккаунта остаются под уп�
   expect(rootRules).toBeTruthy();
   expect(rootRules.join(' ')).not.toMatch(/\bpadding(?:-\w+)?\s*:/i);
 });
+
+function supportData(prefix, taskCount, sessionCount) {
+  return {
+    ...snapshot,
+    followups:Array.from({length:taskCount},(_,i)=>({id:i+1,title:prefix+' Задача '+(i+1),statusLabel:'Открыта'})),
+    supportSessions:Array.from({length:sessionCount},(_,i)=>({id:i+1,reason:prefix+' Сеанс '+(i+1),status:'active'})),
+  };
+}
+
+test.each(['account_owner','account_admin'])('две группы поддержки раскрываются независимо, без новых запросов, %s', async role=>{
+  const data = supportData('А',7,5);
+  global.fetch = jest.fn(async url=>({ok:true,json:async()=>url==='/account/dashboard'?data:[]}));
+  render(<ClientAccountCabinet {...props} user={{role,id:1,accountId:3}}/>);
+  expect(await screen.findByText('А Задача 6')).toBeVisible();
+  expect(screen.getByText('А Сеанс 4')).toBeVisible();
+  expect(screen.queryByText('А Задача 7')).toBeNull();
+  expect(screen.queryByText('А Сеанс 5')).toBeNull();
+  const count = global.fetch.mock.calls.length;
+  const tasks = screen.getByRole('button',{name:/Показать ещё.*задачи поддержки/i});
+  const sessions = screen.getByRole('button',{name:/Показать ещё.*сеансы поддержки/i});
+  fireEvent.click(tasks);
+  expect(screen.getByText('А Задача 7')).toBeVisible();
+  expect(tasks).toHaveAttribute('aria-expanded','true');
+  expect(screen.queryByText('А Сеанс 5')).toBeNull();
+  fireEvent.click(sessions);
+  fireEvent.click(tasks);
+  expect(screen.getByText('А Сеанс 5')).toBeVisible();
+  expect(screen.queryByText('А Задача 7')).toBeNull();
+  expect(tasks).toHaveAttribute('aria-expanded','false');
+  expect(global.fetch).toHaveBeenCalledTimes(count);
+});
+
+test('смена аккаунта сбрасывает раскрытие, короткие списки без лишних действий', async()=>{
+  let data=supportData('А',50,30);
+  global.fetch=jest.fn(async url=>({ok:true,json:async()=>url==='/account/dashboard'?data:[]}));
+  const view=accountId=><ClientAccountCabinet {...props} user={{role:'account_owner',id:1,accountId}}/>;
+  const {rerender}=render(view(3));
+  await screen.findByText('А Задача 1');
+  expect(screen.getAllByText(/Список ограничен/)).toHaveLength(2);
+  for (const button of screen.getAllByRole('button',{name:/Показать ещё/})) fireEvent.click(button);
+  expect(screen.getByText('А Задача 50')).toBeVisible();
+  expect(screen.getByText('А Сеанс 30')).toBeVisible();
+  data=supportData('Б',7,5);
+  rerender(view(4));
+  await screen.findByText('Б Задача 1');
+  expect(screen.queryByText('А Задача 50')).toBeNull();
+  expect(screen.queryByText('Б Задача 7')).toBeNull();
+  expect(screen.queryByText('Б Сеанс 5')).toBeNull();
+  data=supportData('В',6,4);
+  rerender(view(5));
+  await screen.findByText('В Задача 6');
+  expect(screen.getByText('В Сеанс 4')).toBeVisible();
+  expect(screen.queryByRole('button',{name:/Показать ещё/})).toBeNull();
+  expect(screen.queryByText(/Список ограничен/)).toBeNull();
+});

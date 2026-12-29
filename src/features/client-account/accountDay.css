@@ -40,3 +40,14 @@ html[data-theme="dark"] .account-day {background:linear-gradient(110deg,#0e2723,
   #account-users tr + tr {border-top:5px solid var(--c-bg)}
   #account-users td[data-label]::before {content:attr(data-label); display:block; color:var(--c-text-muted); font-size:12px; margin-bottom:3px}
 }
+
+.account-support-group {min-width:0}
+.account-support-group + .account-support-group {margin-top:12px}
+.account-support-heading {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  gap:8px; margin-bottom:8px;
+}
+.account-support-heading h3 {font-size:16px; margin:0}
+.account-support-heading > span {max-width:100%; white-space:normal !important}
+.account-support-group p {font-size:13px; color:var(--c-text-muted); margin:0 0 8px}
+.account-support-rows {display:grid; grid-template-columns:minmax(0,1fr); gap:8px}
