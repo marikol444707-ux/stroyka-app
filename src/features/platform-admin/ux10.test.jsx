@@ -58,7 +58,8 @@ test('six platform sections keep original entries and stay separate from company
   expect(screen.getByText(/Выручка платформы/)).toBeInTheDocument();
   fireEvent.click(within(menu).getByRole('button', {name:'📞 Задачи'}));
   expect(await screen.findByText(/Ответственный: Ирина/)).toBeInTheDocument();
-  expect(screen.getByText(/2026-12-27/)).toBeInTheDocument();
+  const task = screen.getByRole('article', {name:'Позвонить клиенту'});
+  expect(within(task).getByText('27.12.2026')).toHaveAttribute('datetime', '2026-12-27');
   fireEvent.click(within(menu).getByRole('button', {name:'ИИ компаний'}));
   expect(screen.getByRole('heading', {name:'ИИ компаний'})).toBeInTheDocument();
   expect(screen.getByText(/Юг · ID 21/)).toBeInTheDocument();
