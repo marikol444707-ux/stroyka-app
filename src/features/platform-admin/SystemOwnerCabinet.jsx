@@ -38,7 +38,22 @@ function SystemOwnerCabinet(props) {
 }
 
 function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp, badge, API}) {
-  const [tab, setTab] = useState('dashboard');
+  const tabStorageKey = ['stroyka.platformTab', user.id, user.companyId, user.role].join(':');
+  const [requestedTab, setRequestedTab] = useState(() => {
+    try {
+      return window.localStorage.getItem(tabStorageKey) || 'dashboard';
+    } catch {
+      return 'dashboard';
+    }
+  });
+  const setTab = id => {
+    setRequestedTab(id);
+    try {
+      window.localStorage.setItem(tabStorageKey, id);
+    } catch {
+      // Navigation works even with browser storage disabled.
+    }
+  };
   const marketingDirty = useRef(false);
   const [selectedId, setSelectedId] = useState(null);
   const [watchAll, setWatchAll] = useState(false);
@@ -181,6 +196,27 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
   const canUseSupport = ['system_owner','platform_admin','platform_support'].includes(user.role);
   const canViewClientUsers = canManagePlatform || canUseSupport;
   const canUseFollowups = canManagePlatform || canManageBilling || canUseSupport;
+  const TABS = [
+    {id:'dashboard', label:'📊 Дашборд'},
+    {id:'usage', label:'📈 Использование'},
+    {id:'companies', label:'🏢 Аккаунты/компании'},
+    canManagePlatform && {id:'features', label:'🧩 Функции'},
+    canViewClientUsers && {id:'clientUsers', label:'👤 Пользователи клиентов'},
+    {id:'tariffs', label:'💼 Тарифы'},
+    canManageBilling && {id:'payments', label:'💰 Платежи'},
+    canEditMarketing && {id:'marketing', label:'Маркетинг'},
+    canManagePlatform && {id:'referrals', label:'Партнёрская программа'},
+    canUseFollowups && {id:'followups', label:'📞 Задачи'},
+    canManagePlatform && {id:'demos', label:'🎁 Демо-заявки'},
+    canUseSupport && {id:'support', label:'🛟 Поддержка'},
+    canUseSupport && {id:'dataSupport', label:'Доступ поддержки'},
+    {id:'ai', label:'ИИ компаний'},
+    canManageTeam && {id:'team', label:'👥 Команда'},
+    {id:'audit', label:'🧾 Журнал'},
+    user.role === 'system_owner' && {id:'pdIncident', label:'Инцидент ПДн'},
+    {id:'system', label:'🔧 Система'},
+  ].filter(Boolean);
+  const tab = TABS.some(item => item.id === requestedTab) ? requestedTab : 'dashboard';
   const authHeaders = useCallback((headers={}) => {
     return headers;
   }, []);
@@ -980,26 +1016,6 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
     }
   };
 
-	  const TABS = [
-    {id:'dashboard', label:'📊 Дашборд'},
-    {id:'usage', label:'📈 Использование'},
-	    {id:'companies', label:'🏢 Аккаунты/компании'},
-	    canManagePlatform && {id:'features', label:'🧩 Функции'},
-    canViewClientUsers && {id:'clientUsers', label:'👤 Пользователи клиентов'},
-    {id:'tariffs', label:'💼 Тарифы'},
-    canManageBilling && {id:'payments', label:'💰 Платежи'},
-    canEditMarketing && {id:'marketing', label:'Маркетинг'},
-    canManagePlatform && {id:'referrals', label:'Партнёрская программа'},
-    canUseFollowups && {id:'followups', label:'📞 Задачи'},
-    canManagePlatform && {id:'demos', label:'🎁 Демо-заявки'},
-    canUseSupport && {id:'support', label:'🛟 Поддержка'},
-    canUseSupport && {id:'dataSupport', label:'Доступ поддержки'},
-    {id:'ai', label:'ИИ компаний'},
-    canManageTeam && {id:'team', label:'👥 Команда'},
-    {id:'audit', label:'🧾 Журнал'},
-    user.role === 'system_owner' && {id:'pdIncident', label:'Инцидент ПДн'},
-    {id:'system', label:'🔧 Система'},
-  ].filter(Boolean);
   const selectTab = async id => {
     if (!TABS.some(item => item.id === id)) return;
     if (id !== tab && marketingDirty.current && !(await confirmAction('Выйти без сохранения баннера?'))) return;

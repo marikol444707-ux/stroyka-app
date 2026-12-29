@@ -96,7 +96,7 @@ it('opens and focuses the recommended card without selecting the supplier', () =
   try {
     render(<OffersBlock {...props} selectSupplierOffer={select} compareResultByReq={{1: {bestOfferId: 7, bestSupplier: 'Поставщик', ranking: []}}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Открыть предложение' }));
-    expect(document.activeElement).toBe(document.getElementById('request-1-offer-7'));
+    expect(screen.getByRole('group', {name:'КП №7'})).toHaveFocus();
     expect(scroll).toHaveBeenCalledWith({block: 'center'});
     expect(select).not.toHaveBeenCalled();
   } finally {
@@ -115,4 +115,31 @@ it('ties dispatch evidence to the correct supplier and shows failed channel', as
   await waitFor(()=>expect(section).toHaveTextContent('MAX — ошибка'));
   expect(section).toHaveTextContent('Почта — отправлено');
   expect(section).toHaveTextContent('14.12.2026, 02:18 МСК');
+});
+
+it('routes comparison choices to existing selection and opens the scoped order for review', () => {
+  const select = jest.fn();
+  const scoped = { ...offer, id: 8, supplierId: 4, requestedItemsJson: [] };
+  const ranking = [
+    { offerId: 7, supplier: 'Первый', totalPrice: 20, deliveryDays: 2 },
+    { offerId: 8, supplier: 'Второй', totalPrice: 10, deliveryDays: 4 },
+    { offerId: 9, supplier: 'Отозванный', totalPrice: 10, deliveryDays: 4 },
+  ];
+  render(<OffersBlock {...props} selectSupplierOffer={select} supplierOffers={[offer, scoped, {
+    ...offer, id: 9, supplierId: 5, status: 'Отозвано',
+  }]} compareResultByReq={{ 1: { bestOfferId: 7, bestSupplier: 'Первый', ranking } }} />);
+  expect(screen.queryByRole('button', { name: 'Выбрать КП: Отозванный' })).not.toBeInTheDocument();
+  const originalScroll = HTMLElement.prototype.scrollIntoView;
+  const scroll = jest.fn();
+  HTMLElement.prototype.scrollIntoView = scroll;
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Выбрать КП: Второй' }));
+    expect(scroll).toHaveBeenCalledWith({ block: 'center' });
+    expect(screen.getByRole('group', { name: 'КП №8' })).toHaveFocus();
+    expect(select).not.toHaveBeenCalled();
+  } finally {
+    HTMLElement.prototype.scrollIntoView = originalScroll;
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Выбрать КП: Первый' }));
+  expect(select).toHaveBeenCalledWith(7);
 });

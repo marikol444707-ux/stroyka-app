@@ -8371,6 +8371,20 @@
       "path": "/supplier-offers"
     },
     {
+      "dependencies": [],
+      "methods": [
+        "POST"
+      ],
+      "path": "/supplier-offers/email-quote/access"
+    },
+    {
+      "dependencies": [],
+      "methods": [
+        "POST"
+      ],
+      "path": "/supplier-offers/email-quote/respond"
+    },
+    {
       "dependencies": [
         {
           "callable": "_dep",
@@ -13283,6 +13297,32 @@
         "PUT"
       ],
       "path": "/warehouse-invoices/{id}/accounting"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/warehouse-invoices/{id}/receipt-order-header"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/warehouse-invoices/{id}/receipt-order-header"
     },
     {
       "dependencies": [

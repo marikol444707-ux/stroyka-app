@@ -295,6 +295,27 @@ class ConfirmationTests(unittest.TestCase):
             self.assertEqual(call.args[1]['photoUrl'], self.match['originalUrls'][0])
             self.assertEqual(call.kwargs['x_company_id'], '2')
 
+    @patch('backend.features.warehouse_receipts.confirmation.persist_quality_documents')
+    def test_quality_documents_use_receipt_transaction_and_stay_out_of_stock_payload(self, persist):
+        documents = [{'kind': 'certificate', 'url': '/tenant-files/99/content'}]
+        self.data['actualLines'][0]['qualityDocuments'] = documents
+        self.match['matchedBatch'].update(project='Объект', projectId=17)
+
+        def verify_transaction(cur, delivery_id, company_id, project_id, evidence, originals):
+            self.assertIs(cur, self.conn.cur)
+            self.assertEqual((delivery_id, company_id, project_id, evidence), (31, 2, 17, documents))
+            self.assertEqual(originals, self.match['originalUrls'])
+            self.assertIn(('receive', 31), self.conn.events)
+            self.assertEqual(self.conn.commits, 0)
+            raise HTTPException(422, 'Invalid quality document')
+
+        persist.side_effect = verify_transaction
+        self.assert_rejected(422)
+        persist.assert_called_once()
+        self.assertNotIn('qualityDocuments', self.deps['receive_delivery'].call_args.args[1])
+        self.assertEqual(self.conn.pending, [])
+        self.assertEqual(self.conn.rollbacks, 1)
+
     def test_matched_batch_change_while_locking_rejected(self):
         changed = copy.deepcopy(self.match)
         changed['matchedBatch']['id'] = 5

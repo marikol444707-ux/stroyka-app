@@ -188,10 +188,11 @@ export function useInviteRouteEffect({ setRegCode, setPage }) {
     if (typeof window === 'undefined') return;
     try {
       const params = new URLSearchParams(window.location.search);
-      const code = params.get('invite');
+      const supplierInvite = /^#supplierInvite=([A-F0-9]{20})$/.exec(window.location.hash);
+      const code = params.get('invite') || supplierInvite?.[1];
       if (code) {
         const stored = loadStoredUser();
-        if (stored && stored.role === 'поставщик') {
+        if (!supplierInvite && stored && stored.role === 'поставщик') {
           window.sessionStorage.setItem('stroyka.supplierInviteCode', code.toUpperCase());
           window.history.replaceState({}, '', window.location.pathname);
           return;

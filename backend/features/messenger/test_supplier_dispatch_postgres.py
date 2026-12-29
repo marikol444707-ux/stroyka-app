@@ -1,6 +1,6 @@
 import os, threading, unittest
 from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from backend.features.supplier_access import test_delivery_evidence_postgres as support
 from backend.features.supplier_offers import test_response_postgres as response
 from fastapi import HTTPException
@@ -69,6 +69,65 @@ class SupplierDispatchPostgresTests(unittest.TestCase):
         self.assertEqual(dispatch_supplier_message(self.main.get_db,mid,send)['status'],'unconfirmed')
         self.assertIsNone(dispatch_supplier_message(self.main.get_db,mid,send))
         self.assertEqual(send.call_count,1)
+
+    def test_email_recovery_sends_only_currently_authorized_guest_rfq(self):
+        # The shared legacy supply fixture intentionally predates migration 0186.
+        # Apply its actual SQL in this isolated case, not in unrelated fixture suites.
+        from importlib import import_module
+        from psycopg2.extras import RealDictCursor
+        self.sql(import_module("migrations.versions.0186_receipt_quality_docs").SCHEMA_SQL)
+        _, rid = self.queued()
+        guest_id = self.sql("""INSERT INTO suppliers(name,email,status)
+            VALUES('Учебный гость','synthetic-guest@example.com','Активный') RETURNING id""")[0][0]
+        self.sql("""INSERT INTO company_supplier_links(company_id,platform_account_id,supplier_id)
+            SELECT id,platform_account_id,%s FROM companies WHERE id=2""", (guest_id,))
+        self.sql("UPDATE supplier_offers SET supplier_id=%s,status='Ожидает ответа' WHERE request_id=%s", (guest_id, rid))
+        recipient = self.sql("""UPDATE supply_request_recipients SET supplier_id=%s,target_supplier_id=%s,
+            supplier_group_ids=ARRAY[%s],supplier_user_id=NULL,visible_to_supplier=FALSE,
+            email_notification_status='В очереди email' WHERE request_id=%s RETURNING id""",
+            (guest_id, guest_id, guest_id, rid))[0][0]
+        endpoint = next(route.endpoint for route in self.main.app.routes
+                        if getattr(route, 'path', None) == '/max/supplier-email/dispatch')
+        with (patch.object(self.main, '_smtp_configured', return_value=True),
+              patch.object(self.main, '_send_rfq_email', return_value=True) as smtp):
+            endpoint(limit=5, _bot={})
+            smtp.assert_not_called()
+            self.sql("UPDATE supply_request_recipients SET allow_guest_quote=TRUE WHERE id=%s", (recipient,))
+            endpoint(limit=5, _bot={})
+            endpoint(limit=5, _bot={})
+            smtp.assert_called_once()
+            self.assertEqual(smtp.call_args.args[0], 'synthetic-guest@example.com')
+            self.assertIn('/app?rfq=1#', smtp.call_args.args[2])
+            first_message = smtp.call_args.args[2]
+            history = self.sql("SELECT id,outcome FROM supplier_email_attempts WHERE recipient_id=%s ORDER BY id", (recipient,))
+            self.assertEqual([row[1] for row in history], ["accepted"])
+            self.sql("UPDATE supplier_offers SET status='Отклонено' WHERE request_id=%s", (rid,))
+            conn = self.main.get_db()
+            conn.autocommit = False
+            try:
+                with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                    target = dict(target_id=guest_id, scope_ids=[guest_id], guest_email="synthetic-guest@example.com")
+                    self.assertEqual(len(self.main._create_supplier_offer_requests(cur, rid, [guest_id], company_id=2,
+                                                                                  targets=[target])), 1)
+                    # Repeating the same request must not open another generation.
+                    self.assertEqual(self.main._create_supplier_offer_requests(cur, rid, [guest_id], company_id=2,
+                                                                               targets=[target]), [])
+                conn.commit()
+            finally:
+                conn.close()
+            self.assertEqual(self.sql("SELECT email_notification_status,email_sent_at FROM supply_request_recipients WHERE id=%s",
+                                      (recipient,)), [("В очереди email", None)])
+            self.assertEqual(self.sql("SELECT id,outcome FROM supplier_email_attempts WHERE recipient_id=%s ORDER BY id",
+                                      (recipient,)), history)
+            endpoint(limit=5, _bot={})
+            endpoint(limit=5, _bot={})
+            self.assertEqual(smtp.call_count, 2)
+            self.assertNotEqual(smtp.call_args.args[2], first_message)
+            attempts = self.sql("SELECT id,outcome FROM supplier_email_attempts WHERE recipient_id=%s ORDER BY id", (recipient,))
+            self.assertEqual(attempts[:1], history)
+            self.assertEqual([row[1] for row in attempts], ["accepted", "accepted"])
+        self.assertEqual(self.sql("SELECT email_notification_status FROM supply_request_recipients WHERE id=%s",
+                                  (recipient,)), [('Отправлено',)])
 
     def test_invalid_candidates_do_not_fill_dispatch_batch(self):
         from .supplier_dispatch import SUPPLIER_MESSAGE_ELIGIBLE_SQL

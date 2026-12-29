@@ -1,0 +1,13 @@
+.performer-closing { min-width:0; max-width:100%; }
+.performer-closing-card-grid { display:grid; grid-template-columns:minmax(180px,1fr) repeat(4,minmax(100px,auto)) minmax(0,auto); overflow-x:auto; }
+.performer-closing-card-grid > div { min-width:0; }
+.performer-closing-money { white-space:nowrap; overflow-wrap:normal; display:inline-block; }
+.performer-closing-scroll { min-width:0; max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+.performer-closing-scroll .performer-closing-table { display:table; width:100%; min-width:650px; max-width:none; }
+.performer-closing-scroll .performer-closing-table :is(td,th):first-child { min-width:80px; max-width:none; }
+@media(max-width:768px) {
+  .performer-closing-card-grid { grid-template-columns:repeat(2,minmax(0,1fr)); overflow-x:visible; }
+  .performer-closing-card-grid > div:first-child, .performer-closing-card-actions { grid-column:1/-1; }
+  .performer-closing-card-grid > div { overflow-wrap:anywhere; }
+  .performer-closing-card-actions button { min-height:44px; }
+}

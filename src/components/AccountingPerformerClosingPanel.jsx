@@ -13,6 +13,7 @@ import { formatRub } from '../utils/formatMoney';
 import { journalActClaims, journalActLabel, readActWriteError, settlementClaimedWorkIds } from '../utils/actedWorkJournal';
 import FormErrorNotice from './common/FormErrorNotice';
 import { confirmAction, promptAction } from '../utils/actionDialogs';
+import './AccountingPerformerClosingPanel.css';
 
 const toNumber = value => Number(String(value ?? 0).replace(',', '.')) || 0;
 const money = value => formatRub(toNumber(value));
@@ -55,6 +56,7 @@ const reimbursementMatches = (expense, group) => {
 const paymentSignedAmount = payment => Number(payment?.amount || 0);
 const performerPaymentNote = ({ performerName, month, workPackage }) =>
   'Выплата исполнителю: ' + performerName + ' · ' + month + (workPackage ? ' · ' + workPackage : '');
+const hasStaffIdentity = group => Number.isSafeInteger(Number(group?.staffId)) && Number(group.staffId) > 0;
 const lockedActStatuses = new Set(['Подписан', 'Оплачен', 'Частично оплачен', 'Оплачен частично']);
 const parseIdList = value => {
   if (Array.isArray(value)) return value.map(Number).filter(Boolean);
@@ -124,9 +126,9 @@ const buildPrintHtml = ({ month, rows, summary }) => {
     ' &nbsp; <b>Инструмент:</b> ' + money(summary.toolDeductions) +
     ' &nbsp; <b>Выплачено:</b> ' + money(summary.paid) +
     ' &nbsp; <b>К выплате:</b> ' + money(summary.payable) + '</p>' +
-    '<table><tr><th>N</th><th>Объект</th><th>Исполнитель</th><th>Пакет</th><th>Помещение</th><th>Работа</th><th>Объем</th><th>Цена исп.</th><th>Начислено</th><th>Заказчик</th></tr>' +
+    '<div class="performer-closing-scroll" role="region" aria-label="Реестр работ — горизонтальная прокрутка" tabindex="0"><table class="performer-closing-table"><tr><th>N</th><th>Объект</th><th>Исполнитель</th><th>Пакет</th><th>Помещение</th><th>Работа</th><th>Объем</th><th>Цена исп.</th><th>Начислено</th><th>Заказчик</th></tr>' +
     (body || '<tr><td colspan="10" style="text-align:center;color:#777">Нет подтвержденных работ за период</td></tr>') +
-    '</table>' +
+    '</table></div>' +
     '<p style="margin-top:24px">Бухгалтер ____________________ / ____________________</p>' +
     '<p>Руководитель ____________________ / ____________________</p>' +
     '<p style="font-size:10px;color:#666">Ведомость сформирована из подтвержденного журнала производства работ. Удержания учитываются только по сохранённым подтверждённым суммам актов.</p>'
@@ -343,6 +345,10 @@ export default function AccountingPerformerClosingPanel({
 
   const saveClosingAct = async actGroup => {
     if (!actGroup || !actGroup.project || !periodStart || !periodEnd || savingKey) return;
+    if (!hasStaffIdentity(actGroup)) {
+      setActionError('Для фиксации акта свяжите аккаунт исполнителя с карточкой сотрудника в разделе «Люди → Персонал».');
+      return;
+    }
     const existingAct = existingActFor(actGroup.staffId, actGroup.performerName, actGroup.project, actGroup.workPackage, actGroup.companyId);
     const payload = unactedGroupPayload(actGroup, existingAct);
     if (existingAct) {
@@ -389,7 +395,7 @@ export default function AccountingPerformerClosingPanel({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          masterId: Number(actGroup.staffId) || 0,
+          masterId: Number(actGroup.staffId),
           masterName: actGroup.performerName,
           project: actGroup.project,
           workPackage: actGroup.workPackage || 'Основная',
@@ -412,6 +418,7 @@ export default function AccountingPerformerClosingPanel({
 
   const saveAllClosingActs = async () => {
     const unsaved = actGroups.filter(group => {
+      if (!hasStaffIdentity(group)) return false;
       const act = existingActFor(group.staffId, group.performerName, group.project, group.workPackage, group.companyId);
       const payload = unactedGroupPayload(group, act);
       if (!act) return payload.workJournalIds.length > 0;
@@ -423,7 +430,7 @@ export default function AccountingPerformerClosingPanel({
   };
 
   const payPerformerGroup = async group => {
-    if (!group?.project || group.payable <= 0) return;
+    if (!group?.project || group.payable <= 0 || !hasStaffIdentity(group)) return;
     const savedAct = existingActFor(group.staffId, group.performerName, group.project, group.workPackage, group.companyId);
     if (!savedAct) {
       setActionError('Сначала зафиксируйте акт по подтверждённым работам. Оплата без акта заблокирована.');
@@ -470,8 +477,12 @@ export default function AccountingPerformerClosingPanel({
     }
   };
 
+  const unresolvedGroups = actGroups.filter(group => !hasStaffIdentity(group));
+  const canSaveMonth = actGroups.some(group => hasStaffIdentity(group)
+    && !existingActFor(group.staffId, group.performerName, group.project, group.workPackage, group.companyId));
+
   return (
-    <div>
+    <div className="performer-closing">
       <FormErrorNotice message={actionError} onClose={() => setActionError('')} />
       <ToolDeductionPanel companyContext={companyContext} acts={interimActs} refreshData={refreshData} C={C} inp={inp} btnB={btnB} btnG={btnG}/>
       <PerformerRetentionPanel acts={interimActs} refreshData={refreshData} C={C} inp={inp} btnB={btnB} btnG={btnG} />
@@ -485,10 +496,10 @@ export default function AccountingPerformerClosingPanel({
         <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
             onClick={saveAllClosingActs}
-            disabled={savingKey || actGroups.every(group => existingActFor(group.staffId, group.performerName, group.project, group.workPackage, group.companyId))}
+            disabled={Boolean(savingKey) || !canSaveMonth}
             style={{
               ...(btnO || btnG),
-              opacity: savingKey || actGroups.every(group => existingActFor(group.staffId, group.performerName, group.project, group.workPackage, group.companyId)) ? 0.55 : 1,
+              opacity: savingKey || !canSaveMonth ? 0.55 : 1,
             }}
           >
             <Save size={14} />
@@ -523,6 +534,11 @@ export default function AccountingPerformerClosingPanel({
             <input placeholder="Поиск по работе, помещению, исполнителю" value={listSearch} onChange={event => setListSearch(event.target.value)} style={{ ...inp, marginBottom: 0, paddingLeft: '32px' }} />
           </div>
         </div>
+        {unresolvedGroups.length > 0 && (
+          <p role="status" style={{color:C.warning, margin:'10px 0 0', fontSize:'12px', fontWeight:700}}>
+            Не зафиксированы: {unresolvedGroups.length} групп без связанной карточки сотрудника. Начисления видны, но акт и выплата недоступны. Руководителю: в «Люди → Персонал» создайте или свяжите карточку с действующей учётной записью исполнителя по точному email.
+          </p>
+        )}
         {blockedRows.length > 0 && (
           <p style={{ color: C.warning, margin: '10px 0 0', fontSize: '12px', fontWeight: 700 }}>
             Не попадут в акт: {blockedRows.length} подтверждённых строк без исполнительской суммы. Строки без помещения входят в закрытие как «Без помещения».
@@ -547,36 +563,33 @@ export default function AccountingPerformerClosingPanel({
       ) : (
         visibleGroups.map(group => {
           const open = expandedKey === group.key;
-          const actGroup = actGroups.find(item =>
-            item.project === group.project &&
-            item.workPackage === group.workPackage &&
-            item.performerName === group.performerName &&
-            Number(item.staffId || 0) === Number(group.staffId || 0)
-          );
+          const actGroup = actGroups.find(item => item.key === group.key);
           const savedAct = existingActFor(group.staffId, group.performerName, group.project, group.workPackage, group.companyId);
           const missingIds = missingActWorkIds(savedAct, actGroup);
           return (
             <div key={group.key} style={{ ...card, padding: 0, marginBottom: '10px', overflow: 'hidden', borderLeft: '3px solid ' + (group.payable > 0 ? C.accent : C.success) }}>
               <div
                 onClick={() => setExpandedKey(open ? '' : group.key)}
-                style={{ padding: '14px', display: 'grid', gridTemplateColumns: 'minmax(220px,1fr) repeat(5,minmax(100px,auto))', gap: '10px', alignItems: 'center', cursor: 'pointer', overflowX: 'auto' }}
+                className="performer-closing-card-grid"
+                style={{ padding: '14px', gap: '10px', alignItems: 'center', cursor: 'pointer' }}
               >
                 <div>
                   <b style={{ color: C.text, fontSize: '14px' }}>{group.performerName}</b>
                   <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '11px' }}>{group.project} · {group.workPackage} · {group.rows.length} строк</p>
+                  {!hasStaffIdentity(group) && <small style={{color:C.warning}}>Нет связи с сотрудником</small>}
                 </div>
                 <div><p style={{ color: C.textMuted, margin: 0, fontSize: '10px' }}>Начислено</p><b style={{ color: C.success }}>{money(group.accrued)}</b></div>
                 <div><p style={{ color: C.textMuted, margin: 0, fontSize: '10px' }}>Авансы</p><b style={{ color: C.warning }}>{money(group.advances)}</b></div>
                 <div><p>Инструмент: {money(group.toolDeductions)}</p><p style={{ color: C.textMuted, margin: 0, fontSize: '10px' }}>Удержание</p><b style={{ color: C.warning }}>{money(group.retention)}</b></div>
-                <div><p style={{ color: C.textMuted, margin: 0, fontSize: '10px' }}>Выплачено / остаток</p><b style={{ color: C.info }}>{money(group.paid)} / {money(group.payable)}</b></div>
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <div><p style={{ color: C.textMuted, margin: 0, fontSize: '10px' }}>Выплачено / остаток</p><b style={{ color: C.info }}><span className="performer-closing-money">{money(group.paid)}</span> / <span className="performer-closing-money">{money(group.payable)}</span></b></div>
+                <div className="performer-closing-card-actions" style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                   <button
                     onClick={event => {
                       event.stopPropagation();
                       payPerformerGroup(group);
                     }}
-                    disabled={group.payable <= 0}
-                    style={{ ...(btnO || btnG), padding: '6px 10px', fontSize: '11px', opacity: group.payable > 0 ? 1 : 0.55 }}
+                    disabled={group.payable <= 0 || !hasStaffIdentity(group)}
+                    style={{ ...(btnO || btnG), padding: '6px 10px', fontSize: '11px', opacity: group.payable > 0 && hasStaffIdentity(group) ? 1 : 0.55 }}
                   >
                     <CreditCard size={12} />
                     Выплатить
@@ -592,8 +605,8 @@ export default function AccountingPerformerClosingPanel({
                         event.stopPropagation();
                         saveClosingAct(actGroup);
                       }}
-                      disabled={savingKey === actGroup?.key}
-                      style={{ ...(btnO || btnG), padding: '6px 10px', fontSize: '11px', opacity: savingKey === actGroup?.key ? 0.55 : 1 }}
+                      disabled={savingKey === actGroup?.key || !hasStaffIdentity(group)}
+                      style={{ ...(btnO || btnG), padding: '6px 10px', fontSize: '11px', opacity: savingKey === actGroup?.key || !hasStaffIdentity(group) ? 0.55 : 1 }}
                     >
                       <Save size={12} />
                       {savedAct ? 'Дополнить' : 'Сохранить'}
@@ -614,8 +627,8 @@ export default function AccountingPerformerClosingPanel({
               {open && (
                 <div style={{ padding: '0 14px 14px' }}>
                   {group.reimbursements > 0 && <p style={{ color: C.textMuted, margin: '0 0 8px', fontSize: '11px' }}>Возмещенные траты за период: {money(group.reimbursements)}. Они показаны для сверки, но не уменьшают сумму акта.</p>}
-                  <div style={{ overflow: 'auto' }}>
-                    <table style={tbl}>
+                  <div className="performer-closing-scroll" role="region" aria-label="Работы исполнителя — горизонтальная прокрутка" tabIndex={0}>
+                    <table className="performer-closing-table" style={tbl}>
                       <thead>
                         <tr>
                           <th style={tblH}>Дата</th>

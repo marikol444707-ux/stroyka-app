@@ -62,7 +62,8 @@ export function vatBookRows(from,to,{companyId,projectDocuments,supplierInvoices
 }
 
 const money = cents => paymentLabel(cents)+' ₽';
-const row = (cells,tag='td') => '<tr>'+cells.map(cell=>'<'+tag+' style="border:1px solid #999;padding:4px">'+docEsc(cell)+'</'+tag+'>').join('')+'</tr>';
+const row = (cells,tag='td') => '<tr>'+cells.map((cell,index)=>'<'+tag+' style="border:1px solid #999;padding:4px'+
+  ((index===3||index===5)?';white-space:nowrap;overflow-wrap:normal':'')+'">'+docEsc(cell)+'</'+tag+'>').join('')+'</tr>';
 function table(title,rows) {
   let total=0,tax=0;
   let html='<h3>'+title+'</h3>';

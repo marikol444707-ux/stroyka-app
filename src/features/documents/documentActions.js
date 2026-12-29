@@ -4,6 +4,7 @@ import { buildInvoicePrintPayload } from '../../utils/accountingInvoices';
 import { qualityJournalLoadIssue, resolveQualityJournalProject } from '../../utils/qualityJournalScope';
 import { createAppPrintBuilders, createPrintDocContext } from '../../utils/appPrintBuilders';
 import { displayedProjectBudget } from '../../utils/projectBudgetDisplay';
+import { passportCompanyIdentity } from '../../utils/passportCompanyIdentity';
 import { qualityJournalOwnerId } from '../../utils/projectObjectLinksUtils';
 import {
   buildBrigadeActDocContent,
@@ -249,8 +250,7 @@ export const createDocumentActions = ({
     ...project,
     budget: displayedProjectBudget(project, estimatesList),
   }, {
-    companyRequisites,
-    companyName,
+    ...passportCompanyIdentity(project, companyContext, companyRequisites),
     rooms,
     roomWindows,
     roomDoors,

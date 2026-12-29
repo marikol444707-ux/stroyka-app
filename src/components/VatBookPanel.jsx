@@ -75,7 +75,7 @@ export default function VatBookPanel({companyId,card,button,build,showPreview}) 
       <p>Счетов поставщиков — {report.purchases.length}. Подтверждённых КС-2 — {report.sales.length}.</p>
       {report.sales.length>0 && <p>Выберите ставку для каждой суммы с НДС. Сумма акта не меняется.</p>}
       {report.sales.map(item=><label key={item.id} style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:10,alignItems:'center'}}>
-        <span>КС-2 № {item.number} от {item.date} · {item.project} · {item.party} · {paymentLabel(item.amount)} ₽</span>
+        <span>КС-2 № {item.number} от {item.date} · {item.project} · {item.party} · <span style={{whiteSpace:'nowrap',overflowWrap:'normal'}}>{paymentLabel(item.amount)} ₽</span></span>
         <select style={input} value={rates[item.id] || ''} onChange={e=>setRates({...rates,[item.id]:e.target.value})}>
           <option value="">Выберите ставку</option>
           {bookRates.map(rate=><option key={rate} value={rate}>{rateLabel(rate)}</option>)}

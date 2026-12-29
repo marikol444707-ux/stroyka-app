@@ -1,6 +1,7 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within, waitFor, act } from '@testing-library/react';
 import { WarehouseInvoiceCard } from './WarehouseInvoicesParts';
+import ReceiptOrderAction from './ReceiptOrderAction';
 import { buildReceiptOrder, canPrintReceiptOrder, receiptOrderAvailability } from '../../utils/print/receiptOrder';
 import { sanitizeDocumentHtml } from '../../utils/safeHtml';
 
@@ -26,26 +27,81 @@ test('М-4 выводит закреплённые реквизиты и све�
   expect(print({documentParties:null})).not.toContain('Новое название');
 });
 
-test('дополняет шапку старой накладной только подтверждённым профилем её компании', () => {
+test('дополняет шапку старой накладной только закреплённым снимком этой накладной', () => {
   const legacy = {...invoice, documentParties: null};
-  const profile = {companyId:2, fullName:'ООО Подтверждённое', inn:'1234567890', okpo:'00123456'};
-  const html = buildReceiptOrder(legacy, context, profile);
+  const snapshot = {companyId:2, invoiceId:5, name:'ООО Подтверждённое', inn:'1234567890', okpo:'00123456'};
+  const html = buildReceiptOrder(legacy, context, snapshot);
   expect(html).toContain('Организация — ООО Подтверждённое');
   expect(html).toContain('ОКПО 00123456');
-  expect(html).toContain('дополнены из профиля компании');
-  for (const changes of [{companyId:3}, {company_id:3}, {inn:'не ИНН'}]) {
-    expect(buildReceiptOrder(legacy, context, {...profile,...changes})).not.toContain('ООО Подтверждённое');
+  expect(html).toContain('закреплены для этого прихода');
+  expect(buildReceiptOrder(legacy, context)).toContain('реквизиты М-4 не закреплены');
+  for (const changes of [{companyId:3}, {invoiceId:6}, {inn:'не ИНН'}]) {
+    expect(() => buildReceiptOrder(legacy, context, {...snapshot,...changes})).toThrow();
   }
+  expect(() => buildReceiptOrder(legacy, context, {companyId:2, fullName:'Текущий профиль', inn:'1234567890', okpo:'00123456'})).toThrow();
 });
 
 test('сохраняет историческое название и дополняет ОКПО при совпадении ИНН', () => {
   const historical = {...invoice, documentParties:{buyer:{fullName:'ООО Архив', inn:'1234567890'}}};
-  const profile = {companyId:2, fullName:'ООО Новое', inn:'1234567890', okpo:'00123456'};
-  const html = buildReceiptOrder(historical, context, profile);
+  const snapshot = {companyId:2, invoiceId:5, name:'ООО Архив', inn:'1234567890', okpo:'00123456'};
+  const html = buildReceiptOrder(historical, context, snapshot);
   expect(html).toContain('Организация — ООО Архив');
   expect(html).toContain('ОКПО 00123456');
   expect(html).not.toContain('ООО Новое');
-  expect(buildReceiptOrder(historical, context, {...profile, inn:'0987654321'})).not.toContain('00123456');
+  expect(() => buildReceiptOrder(historical, context, {...snapshot, inn:'0987654321'})).toThrow();
+  expect(() => buildReceiptOrder(historical, context, {...snapshot, name:'ООО Новое'})).toThrow();
+});
+
+const legacy = {...invoice, documentParties:null};
+const proposed = {companyId:2, invoiceId:5, name:'ООО Подтверждённое', inn:'1234567890', okpo:'00123456'};
+const originalFetch = global.fetch;
+afterEach(()=>{global.fetch=originalFetch;});
+
+test('без доступного профиля неполная форма не блокируется',async()=>{
+  global.fetch = jest.fn(async()=>({ok:true,json:async()=>({snapshot:null,proposal:null})}));
+  const showPreview=jest.fn();
+  render(<ReceiptOrderAction invoice={legacy} companyContext={context} showPreview={showPreview}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Приходный ордер М-4'}));
+  await waitFor(()=>expect(showPreview).toHaveBeenCalledTimes(1));
+  expect(showPreview.mock.calls[0][0]).toContain('реквизиты М-4 не закреплены');
+  expect(showPreview.mock.calls[0][0]).not.toContain('Новое название');
+});
+
+test('подтверждение закрепляет просмотренные поля, повторная печать использует сохранённый снимок',async()=>{
+  global.fetch = jest.fn()
+    .mockResolvedValueOnce({ok:true,json:async()=>({snapshot:null,proposal:proposed})})
+    .mockResolvedValueOnce({ok:true,json:async()=>({snapshot:proposed,proposal:null})})
+    .mockResolvedValueOnce({ok:true,json:async()=>({snapshot:proposed,proposal:{...proposed,name:'Новое название'}})});
+  const showPreview=jest.fn();
+  render(<ReceiptOrderAction invoice={legacy} companyContext={context} showPreview={showPreview}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Проверить реквизиты М-4'}));
+  const confirm = await screen.findByRole('button',{name:'Закрепить и открыть М-4'});
+  expect(screen.getByText(/Организация: ООО Подтверждённое/)).toBeVisible();
+  expect(showPreview).not.toHaveBeenCalled();
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  fireEvent.click(confirm);
+  await waitFor(()=>expect(showPreview).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toEqual({confirm:true,expected:proposed});
+  expect(global.fetch.mock.calls[1][1].headers['X-Company-Id']).toBe('2');
+  fireEvent.click(screen.getByRole('button',{name:'Приходный ордер М-4'}));
+  await waitFor(()=>expect(showPreview).toHaveBeenCalledTimes(2));
+  expect(showPreview.mock.calls[0]).toEqual(showPreview.mock.calls[1]);
+  expect(showPreview.mock.calls[1][0]).toContain('ОКПО 00123456');
+});
+
+test('запоздавшее подтверждение после смены компании не открывает чужой документ',async()=>{
+  let resolveSave;
+  const save = new Promise(resolve=>{resolveSave=resolve;});
+  global.fetch = jest.fn().mockResolvedValueOnce({ok:true,json:async()=>({snapshot:null,proposal:proposed})})
+    .mockReturnValueOnce(save);
+  const showPreview=jest.fn();
+  const {rerender}=render(<ReceiptOrderAction invoice={legacy} companyContext={context} showPreview={showPreview}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Проверить реквизиты М-4'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Закрепить и открыть М-4'}));
+  rerender(<ReceiptOrderAction invoice={{...legacy,companyId:3}} companyContext={{...context,selectedCompanyId:3,selectedCompany:{companyId:3,role:'директор'}}} showPreview={showPreview}/>);
+  await act(async()=>resolveSave({ok:true,json:async()=>({snapshot:proposed})}));
+  expect(showPreview).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button',{name:'Закрепить и открыть М-4'})).not.toBeInTheDocument();
 });
 
 test('сумма нормализованной строки имеет приоритет, старый total применяется только без lineTotal', () => {

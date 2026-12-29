@@ -15,6 +15,7 @@ from ..request_capacity import stock_write_slot
 from .resolver import resolve_receipt
 from .document_lock import lock_physical_document
 from .originals import retain_originals
+from .quality_documents import normalize_quality_documents, persist_quality_documents
 from .receipt_originals import require_receipt_originals_schema, persist_receipt_originals
 
 
@@ -86,6 +87,8 @@ def confirm_receipt(data, user, headers, deps):
             raise HTTPException(400, 'Некорректная или повторная строка приёмки')
         row = dict(row)
         row['receivedQuantity'] = _quantity(row.get('receivedQuantity'))
+        if 'qualityDocuments' in row:
+            row['qualityDocuments'] = normalize_quality_documents(row['qualityDocuments'])
         if row.get('qualityStatus') not in ('Принято', 'Брак', 'Несоответствие', 'Недостача', 'Частично'):
             raise HTTPException(400, 'Укажите результат проверки качества')
         by_id[row['deliveryId']] = row
@@ -125,6 +128,10 @@ def confirm_receipt(data, user, headers, deps):
         remaining = [line for line in lines if not _final(line)]
         if any(line['id'] not in by_id for line in remaining):
             raise HTTPException(400, 'Проверьте фактическое количество всех непринятых строк')
+        for line in lines:
+            documents = by_id.get(line['id'], {}).get('qualityDocuments')
+            if _final(line) and documents and documents != (line.get('qualityDocuments') or []):
+                raise HTTPException(409, 'Поставка уже принята. Документы качества зафиксированы.')
         transaction = ReceiptTransaction(conn)
         for line in sorted((line for line in lines if _final(line)), key=lambda item: item['id']):
             checked = deps['validate_existing_delivery'](line['id'],
@@ -142,9 +149,13 @@ def confirm_receipt(data, user, headers, deps):
             row = by_id[line['id']]
             if row['receivedQuantity'] > _quantity(line['shippedQuantity']):
                 raise HTTPException(400, 'Принятое количество превышает отгруженное')
-            payload = {**row, 'receivedQuantity': str(row['receivedQuantity']),
+            documents = row.get('qualityDocuments') or []
+            if documents and batch.get('project') not in ('', None, 'Основной склад') and not batch.get('projectId'):
+                raise HTTPException(409, 'Объект документа качества не определён однозначно')
+            payload = {key: value for key, value in row.items() if key != 'qualityDocuments'}
+            payload.update({'receivedQuantity': str(row['receivedQuantity']),
                        'photoUrl': originals[0], 'receivedBy': user.get('name') or '',
-                       'physicalReceiptConfirmed': True}
+                       'physicalReceiptConfirmed': True})
             # Record originals before the accounting writer freezes provenance.
             # This is the same transaction, so a later failure also removes them.
             persist_receipt_originals(cur, line['id'], batch['companyId'], originals)
@@ -153,8 +164,13 @@ def confirm_receipt(data, user, headers, deps):
                 _current_user=user, connection=transaction, after_commit=callbacks)
             if transaction.failed or not result.get('ok') or (row['receivedQuantity'] > 0 and not result.get('invoiceId')):
                 raise HTTPException(409, 'Приёмка не завершена; изменения отменены')
+            if documents:
+                persist_quality_documents(cur, line['id'], batch['companyId'], batch.get('projectId'),
+                                          documents, originals)
             if isinstance(result.get('delivery'), dict):
                 result['delivery']['receiptOriginalUrls'] = list(originals)
+                if documents:
+                    result['delivery']['qualityDocuments'] = documents
             results.append(result)
             if result.get('invoiceId'):
                 # Read only: the payment ledger freezes this row during finalize.

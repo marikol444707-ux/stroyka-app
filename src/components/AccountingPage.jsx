@@ -448,6 +448,9 @@ export default function AccountingPage(props) {
           showPreview={showPreview}
           buildPassportContent={buildPassportContent}
           showStatement={showStatement}
+          fileSrc={fileSrc}
+          statementCompanyId={companyContext.mode==='company' && ['директор','бухгалтер','сметчик'].includes(accountingRole)
+            && Number(companyContext.selectedCompany?.id ?? companyId)===companyId ? companyId : null}
           buildJPRContent={buildJPRContent}
           buildM29Content={buildM29Content}
           buildAOSKContent={buildAOSKContent}

@@ -182,3 +182,32 @@ test('closing shows only the reimbursement linked to this employee, company and 
   expect(screen.getByText(/Возмещенные траты за период/)).toHaveTextContent('13,45 ₽');
   expect(screen.getByText('Выплачено / остаток').parentElement).toHaveTextContent('0,00 ₽ / 200,00 ₽');
 });
+
+test('unlinked performer preserves accrual but cannot submit a zero staff id or borrow another account', () => {
+  global.fetch = jest.fn();
+  render(closingPanel([closingWork({masterId:31,masterStaffId:null,executionTotal:1764})]));
+  expect(screen.getByText('К выплате').parentElement).toHaveTextContent('1 764,00 ₽');
+  expect(screen.getByText(/групп без связанной карточки/)).toBeInTheDocument();
+  expect(screen.getByText('Нет связи с сотрудником')).toBeInTheDocument();
+  expect(screen.getByText('Сохранить')).toBeDisabled();
+  expect(screen.getByText('Выплатить')).toBeDisabled();
+  expect(screen.getByText('Зафиксировать месяц')).toBeDisabled();
+  fireEvent.click(screen.getByText('Сохранить'));
+  expect(global.fetch).not.toHaveBeenCalled();
+  expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent('0,00 ₽ / 1 764,00 ₽');
+});
+
+test('registry preview and the expanded work table have separate accessible scroll regions', () => {
+  const showPreview=jest.fn();
+  render(<AccountingPerformerClosingPanel C={{}} projects={[]} staff={[]} listSearch=""
+    workJournal={[closingWork({executionTotal:1764})]} showPreview={showPreview}/>);
+  const balance=screen.getByText('Выплачено / остаток').parentElement.querySelector('b');
+  expect(balance.querySelectorAll('.performer-closing-money')).toHaveLength(2);
+  fireEvent.click(screen.getByText('Иван',{selector:'b'}));
+  expect(screen.getByRole('region',{name:'Работы исполнителя — горизонтальная прокрутка'})).toHaveAttribute('tabindex','0');
+  fireEvent.click(screen.getByText('Печать реестра'));
+  const root=document.createElement('div');
+  root.innerHTML=showPreview.mock.calls[0][0];
+  expect(root.querySelector('.performer-closing-scroll[tabindex="0"] .performer-closing-table')).not.toBeNull();
+  expect(root.querySelectorAll('th')).toHaveLength(10);
+});

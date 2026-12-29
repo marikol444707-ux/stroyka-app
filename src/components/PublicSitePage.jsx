@@ -1382,15 +1382,14 @@ const PublicSitePage = ({ onLogin }) => {
         </form>
       </section>
 
-<details className="public-design-details"><summary>Партнёрам: поставщики, мастера и бригады<span aria-hidden="true">+</span></summary><div className="public-design-details-content"><section id="suppliers" className="public-section public-suppliers">
+<details className="public-design-details"><summary>Поставщикам, мастерам и бригадам<span aria-hidden="true">+</span></summary><div className="public-design-details-content"><section id="suppliers" className="public-section public-suppliers">
         <div className="public-supplier-copy">
-          <p className="public-eyebrow dark">Партнёрам</p>
-          <h2>Давайте строить вместе</h2>
+          <h2>Поставщикам</h2>
           <p>
-            Мы не создаём активный доступ с публичного сайта автоматически. Заявка попадает
-            в CRM, директор или ответственный сотрудник проверяет данные и только потом
-            выдаёт кабинет, договор или приглашение.
+            Получайте запросы коммерческих предложений от строительных компаний, отвечайте из кабинета
+            и отслеживайте заказы, отгрузки и документы по каждому заказчику.
           </p>
+          <p>Оставьте заявку, чтобы подключить компанию. Мы проверим реквизиты и свяжемся с вами.</p>
           <div className="public-partner-types">
             {partnerTypes.map((item) => (
               <button

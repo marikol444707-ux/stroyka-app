@@ -1,4 +1,4 @@
-const showInlineNotice = (message, role, onClose) => {
+const showInlineNotice = (message, role, onClose, warning = false) => {
   if (typeof document === 'undefined' || !document.body) return;
   let host = document.querySelector('[data-stroyka-inline-dialog]');
   if (!host) {
@@ -10,7 +10,7 @@ const showInlineNotice = (message, role, onClose) => {
   const box = document.createElement('div');
   box.setAttribute('role', role);
   box.style.cssText = 'pointer-events:auto;box-sizing:border-box;max-height:28vh;overflow:auto;overflow-wrap:anywhere;background:#1e293b;color:#fff;padding:12px 14px;border-radius:10px;font:14px/1.4 sans-serif;display:flex;gap:12px;align-items:flex-start;';
-  box.style.backgroundColor = role === 'status' ? '#166534' : '#991b1b';
+  box.style.backgroundColor = warning ? '#92400e' : role === 'status' ? '#166534' : '#991b1b';
   const text = document.createElement('div');
   text.textContent = message;
   text.style.whiteSpace = 'pre-wrap';
@@ -33,6 +33,12 @@ const showInlineNotice = (message, role, onClose) => {
   while (host.childElementCount > 2) host.firstElementChild.querySelector('button').click();
   return dismiss;
 };
+
+// For callers with a confirmed operation result; the user's name or message
+// wording must not determine whether an already saved operation succeeded.
+export function showInlineStatus(message, {warning = false} = {}) {
+  return showInlineNotice(String(message ?? ''), 'status', undefined, warning);
+}
 
 export function installInlineDialogs() {
   if (typeof window === 'undefined' || window.__stroykaInlineDialogs) return;

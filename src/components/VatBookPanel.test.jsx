@@ -58,10 +58,13 @@ test('запрос компании, явная ставка для каждог
   const preview=openPanel();
   const button=await screen.findByRole('button',{name:'Предпросмотр книги НДС'});
   expect(button).toBeDisabled();
+  expect(screen.getByText('122,00 ₽')).toHaveStyle({whiteSpace:'nowrap',overflowWrap:'normal'});
   for(const [,init] of global.fetch.mock.calls) expect(init.headers).toEqual({'X-Company-Mode':'company','X-Company-Id':'9'});
   fireEvent.change(screen.getByRole('combobox'),{target:{value:'22'}});
   fireEvent.click(button);
   expect(preview.mock.calls[0][0]).toContain('22,00');
+  expect(preview.mock.calls[0][0]).toContain('white-space:nowrap;overflow-wrap:normal">122,00 ₽</td>');
+  expect(preview.mock.calls[0][0]).toContain('white-space:nowrap;overflow-wrap:normal">22,00 ₽</td>');
   expect(preview.mock.calls[0][0]).toContain('Компания А');
   fireEvent.change(screen.getByLabelText('По'),{target:{value:'2026-04-30'}});
   expect(screen.queryByText('Предпросмотр книги НДС')).toBeNull();

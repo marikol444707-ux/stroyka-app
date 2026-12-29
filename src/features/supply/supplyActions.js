@@ -473,7 +473,7 @@ export const createSupplyActions = ({
     setRequestKpLoading(false);
   };
 
-  const sendKpRequest = async (responseDueAt, supplierItems, source) => {
+  const sendKpRequest = async (responseDueAt, supplierItems, source, allowGuestQuote = false) => {
     if (!showRequestKpModal || selectedSupplierIds.length === 0) { alert('Выберите хотя бы одного поставщика'); return; }
     const companyId = requireSelectedCompanyForWrite();
     if (!companyId) return;
@@ -483,7 +483,7 @@ export const createSupplyActions = ({
     const r = await fetch(API + '/supply-requests/' + showRequestKpModal + '/request-kp', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(source?{'X-Company-Id':String(companyId),'X-Company-Mode':'company'}:{}) },
-      body: JSON.stringify({ ...attribution, supplierIds: selectedSupplierIds, aiRecommendedIds: [], companyId, ...(supplierItems ? {supplierItems} : {}), ...(typeof responseDueAt==='string' ? {responseDueAt} : {}) }),
+      body: JSON.stringify({ ...attribution, supplierIds: selectedSupplierIds, aiRecommendedIds: [], companyId, ...(supplierItems ? {supplierItems} : {}), ...(allowGuestQuote ? {allowGuestQuote:true} : {}), ...(typeof responseDueAt==='string' ? {responseDueAt} : {}) }),
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok || data.detail || data.error) {

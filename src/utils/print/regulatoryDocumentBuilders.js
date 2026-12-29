@@ -472,7 +472,7 @@ export const buildPassportDocContent = (project = {}, context = {}) => {
   const categoryTotals = expByCategory(project);
   const totalExpenses = Object.values(categoryTotals).reduce((sum, value) => sum + value, 0);
   let html = `<h2 style="text-align:center">ПАСПОРТ ОБЪЕКТА</h2><h3 style="text-align:center">${project.name}</h3>`;
-  html += `<p>Организация: ${companyTitle(companyRequisites, companyName)}</p>`;
+  html += `<p>Организация: ${docEsc(companyTitle(companyRequisites, companyName))}</p>`;
   html += `<table><tr><th>Заказчик</th><td>${project.client}</td></tr>${isFinanceRole() ? `<tr><th>Бюджет</th><td>${project.budget.toLocaleString()} руб.</td></tr>` : ''}<tr><th>Статус</th><td>${project.status}</td></tr></table>`;
   html += '<h3>ПОМЕЩЕНИЯ:</h3><table><tr><th>Помещение</th><th>Пол м2</th><th>Стены м2</th><th>Чистые стены</th><th>Потолок м2</th><th>Тип потолка</th><th>Окна</th><th>Двери</th></tr>';
   projectRooms.forEach((room) => {

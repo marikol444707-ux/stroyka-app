@@ -306,6 +306,7 @@ export function RecipientDiagnosticsPanel({ C, badge, btnB, rows, onOpenSupplier
         const visible = Boolean(row.visibleToSupplier);
         const accessConfirmed = visible && row.approvalComplete === true;
         const accountLinked = Boolean(row.supplierUserId || visible);
+        const guestQuote = !accountLinked && row.guestQuote === true;
         const supplierName = row.targetSupplierName || row.supplierName || 'Поставщик без названия';
         const groupIds = Array.isArray(row.supplierGroupIds) ? row.supplierGroupIds.filter(Boolean) : [];
         const offerStatuses = Array.isArray(row.offerStatuses) ? row.offerStatuses : [];
@@ -315,16 +316,16 @@ export function RecipientDiagnosticsPanel({ C, badge, btnB, rows, onOpenSupplier
           <div key={row.id || supplierName} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px', padding: '5px 0', borderTop: '1px solid ' + C.border }}>
             <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               <p style={{ color: C.text, margin: 0, fontSize: '11px', fontWeight: 700 }}>{supplierName}</p>
-              <p style={{ color: accountLinked ? C.textMuted : C.danger, margin: '2px 0 0', fontSize: '10px' }}>
+              <p style={{ color: accountLinked || guestQuote ? C.textMuted : C.danger, margin: '2px 0 0', fontSize: '10px' }}>
                 {accountLinked
                   ? 'Кабинет найден' + (row.supplierUserId ? ' · пользователь #' + row.supplierUserId : '')
-                  : (row.problemReason || 'Кабинет поставщика не связан')}
+                  : (guestQuote ? 'Кабинет не требуется для ответа' : (row.problemReason || 'Кабинет поставщика не связан'))}
                 {groupIds.length > 1 ? ' · группа карточек: ' + groupIds.join(', ') : ''}
               </p>
               {row.approvalComplete === false && (
                 <p style={{ color: C.warning, margin: '3px 0 0', fontSize: '11px' }}>{row.approvalBlockReason || 'Заявка ещё не утверждена. Доступ к запросу закрыт.'}</p>
               )}
-              <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '11px' }}>Доступ к запросу: {accessConfirmed ? 'разрешён' : 'не подтверждён'}</p>
+              <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '11px' }}>Доступ к запросу: {guestQuote && row.approvalComplete === true ? 'по ссылке из письма' : accessConfirmed ? 'разрешён' : 'не подтверждён'}</p>
               <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '11px' }}>Email: {supplierEmailNotificationLabel(row)}</p>
               <SupplierEmailAttempts key={String(row.companyId) + ':' + row.id} row={row} API={API} onRefresh={onRefresh} canRetry={canRetry} />
               {row.emailSentAt && <p style={{ color: C.textMuted, margin: '2px 0 0', fontSize: '10px' }}>{row.emailNotificationStatus === 'Отправлено' ? 'Дата передачи SMTP' : 'Сохранённая отметка email'}: <time dateTime={row.emailSentAt}>{companyStamp(row.emailSentAt,zone)}</time></p>}
@@ -339,12 +340,12 @@ export function RecipientDiagnosticsPanel({ C, badge, btnB, rows, onOpenSupplier
               {statusSummary && (
                 <p style={{ color: C.textMuted, margin: '2px 0 0', fontSize: '10px' }}>КП: {statusSummary}</p>
               )}
-              {!accountLinked && (
+              {!accountLinked && !guestQuote && (
                 <p style={{ color: C.warning, margin: '3px 0 0', fontSize: '10px', lineHeight: 1.35 }}>
                   Нужно связать карточку поставщика #{row.targetSupplierId || row.supplierId} с пользователем роли поставщик в разделе «Поставщики».
                 </p>
               )}
-              {!accountLinked && linkAction && typeof onOpenSupplierLink === 'function' && (
+              {!accountLinked && !guestQuote && linkAction && typeof onOpenSupplierLink === 'function' && (
                 <button
                   onClick={(event) => {
                     event.stopPropagation();
@@ -428,6 +429,26 @@ export function OffersBlock({
   const receivedOffers = activeOffers.filter(o => o.status === 'Получено' || o.status === 'Утверждено');
   const compareResult = restricted ? null : compareResultByReq[request.id];
   const compareLoading = compareLoadingReqId === request.id;
+  const selectableOffers = canChooseOffer && !restricted && !winner
+    ? receivedOffers.filter(offer => offer.status === 'Получено')
+    : [];
+
+  function showOffer(offerId) {
+    const card = document.getElementById(`request-${request.id}-offer-${offerId}`);
+    card?.scrollIntoView?.({ block: 'center' });
+    card?.focus({ preventScroll: true });
+  }
+
+  function chooseComparedOffer(offerId) {
+    const offer = selectableOffers.find(candidate => candidate.id === offerId);
+    if (!offer) return;
+    if (offer.requestedItemsJson) {
+      // Preserve the review of individual positions and their existing confirmation.
+      showOffer(offer.id);
+      return;
+    }
+    void selectSupplierOffer(offer.id);
+  }
   const offerCounterText = ['loading', 'error'].includes(recipientCheck.status) ? '—' : activeOffers.length + ' активн.' + (historyOffers.length ? ' · история ' + historyOffers.length : '');
 
   const renderOffer = (o, compact = false) => {
@@ -441,7 +462,7 @@ export function OffersBlock({
     const stBd = isWin ? C.successBorder : isRej ? C.dangerBorder : isWithdrawn ? C.border : isWait ? C.warningBorder : C.infoBorder;
 
     return (
-      <div id={`request-${request.id}-offer-${o.id}`} tabIndex={-1} key={o.id} style={{ padding: compact ? '8px' : '10px', backgroundColor: stBg, borderRadius: '6px', marginBottom: '6px', border: '1.5px solid ' + stBd, opacity: compact ? 0.92 : 1 }}>
+      <div id={`request-${request.id}-offer-${o.id}`} role="group" aria-label={`КП №${o.id}`} tabIndex={-1} key={o.id} style={{ padding: compact ? '8px' : '10px', backgroundColor: stBg, borderRadius: '6px', marginBottom: '6px', border: '1.5px solid ' + stBd, opacity: compact ? 0.92 : 1 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: '200px' }}>
             <b style={{ fontSize: compact ? '12px' : '13px', color: C.text }}>{offerPartyName(o, suppliers)}{isRecommended && <span style={{ marginLeft: '6px', fontSize: '12px', color: C.success }}>Лучшее по сравнению</span>}</b>
@@ -495,7 +516,8 @@ export function OffersBlock({
         )}
       </div>
       {!restricted && canChooseOffer && !winner && receivedOffers.length < 2 && <p style={{ color: C.textSec, fontSize: 12 }}>Для сравнения нужны ответы двух поставщиков. Получено: {receivedOffers.length} из 2.</p>}
-      <CommercialComparison C={C} compareResult={compareResult} hasSelectedOffer={Boolean(winner)} onShowOffer={id => { const card = document.getElementById(`request-${request.id}-offer-${id}`); card?.scrollIntoView({ block: 'center' }); card?.focus({ preventScroll: true }); }} />
+      <CommercialComparison C={C} compareResult={compareResult} hasSelectedOffer={Boolean(winner)}
+        onShowOffer={showOffer} selectableOfferIds={selectableOffers.map(offer => offer.id)} onChooseOffer={chooseComparedOffer} />
       {recipientCheck.status === 'loading' && <p role='status'>Обновляем КП и сведения об уведомлениях…</p>}
       {recipientCheck.error && (
         <div role='alert' style={{ padding: '8px 10px', backgroundColor: C.dangerLight, borderRadius: '6px', border: '1px solid ' + C.dangerBorder, marginBottom: '8px', fontSize: '11px', color: C.danger }}>

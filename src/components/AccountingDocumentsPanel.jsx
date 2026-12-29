@@ -1,6 +1,7 @@
 import CustomerReconciliationPanel from '../features/accounting/CustomerReconciliationPanel';
 import VatBookPanel from './VatBookPanel';
 import CustomerSalesDraftPanel from '../features/accounting/CustomerSalesDraftPanel';
+import SignedKsOriginalsPanel from '../features/documents/SignedKsOriginalsPanel';
 import M2DraftPanel from '../features/accounting/M2DraftPanel';
 import { API } from '../api';
 import React, { useState } from 'react';
@@ -29,7 +30,7 @@ async function readPrintProfile(companyId, signal) {
 }
 
 const DOC_GROUPS = [
-  ['Объект и приёмка', [['Паспорт','Паспорт объекта'],['КС-2','Выполненные работы'],['КС-3','Стоимость работ'],['КС-11','Приёмка объекта'],['КС-14','Приёмочная комиссия']]],
+  ['Объект и приёмка', [['Паспорт','Паспорт объекта'],['КС-2','Подписанные акты'],['КС-3','Подписанные справки'],['КС-11','Приёмка объекта'],['КС-14','Приёмочная комиссия']]],
   ['Материалы и учёт', [['М-29','Расход материалов'],['М-2','Доверенность'],['М-8','Лимитно-заборная карта'],['📦 Потребность','Потребность в материалах']]],
   ['Исполнительные документы', [['ЖПР','Журнал производства работ'],['АОСК','Ответственные конструкции'],['ИГД','Исполнительная геодезия'],['📦 Пакет','Комплект исполнительной документации']]],
   ['Журналы работ', [['🔥 Свар','Сварочные работы'],['🧱 Бет','Бетонные работы'],['⚙️ Монт','Монтаж'],['🛡 АКЗ','Антикоррозионная защита'],['❄️ Изол','Изоляция'],['⛓ Свай','Свайные работы']]],
@@ -60,6 +61,7 @@ export default function AccountingDocumentsPanel({
   showPreview,
   buildPassportContent,
   showStatement,
+  statementCompanyId, fileSrc,
   buildJPRContent,
   buildM29Content,
   buildAOSKContent,
@@ -98,6 +100,12 @@ export default function AccountingDocumentsPanel({
 
   const [statement, setStatement] = useState({});
   const scope = selectedProject && [selectedProject.companyId ?? selectedProject.company_id,selectedProject.id].join('/');
+  const statementScope = scope && Number(statementCompanyId)>0
+    && Number(statementCompanyId)===Number(selectedProject.companyId??selectedProject.company_id)
+    && typeof fileSrc==='function' ? vatScope+'/'+scope : null;
+  const [signedSelection,setSignedSelection]=useState(null);
+  React.useLayoutEffect(()=>{setSignedSelection(null);},[statementScope]);
+  const activeSigned=statementScope&&signedSelection?.scope===statementScope?signedSelection.kind:null;
   const [m2Scope,setM2Scope] = useState(null);
   const m2Request = React.useRef(null);
   const [m2Busy,setM2Busy] = useState(false);
@@ -138,8 +146,10 @@ export default function AccountingDocumentsPanel({
   }, [scope, month, vatScope]);
   const handleDocAction = async (doc, project) => {
     if (doc === 'Паспорт') showPreview(buildPassportContent(project), 'Паспорт объекта');
-    if (doc === 'КС-2') showStatement('КС-2',project,fields);
-    if (doc === 'КС-3') showStatement('КС-3',project,fields);
+    if (['КС-2','КС-3'].includes(doc)) {
+      if(statementScope) setSignedSelection({scope:statementScope,kind:doc});
+      return;
+    }
     if (doc === 'ЖПР') {
       setJournalError(null);
       try {
@@ -279,8 +289,8 @@ export default function AccountingDocumentsPanel({
     return (
       <div>
         {canSeeProfit && <details style={{...card,padding:14,marginBottom:12}}>
-          <summary style={{cursor:'pointer',fontWeight:600}}>КС-2 и КС-3 · период и реквизиты</summary>
-          <p>КС для заказчика формируются по его смете и выполненным допработам. Объёмы берутся из подписанных актов, полностью входящих в период. Оставьте даты периода пустыми, чтобы включить все акты объекта.</p>
+          <summary style={{cursor:'pointer',fontWeight:600}}>Черновики КС-2 и КС-3 · период и реквизиты</summary>
+          <p>Черновики для заказчика рассчитываются по смете и подписанным актам, полностью входящим в период. Уже подписанные КС открываются отдельно в разделе «Объект и приёмка». Оставьте даты периода пустыми, чтобы включить все акты объекта.</p>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(195px,100%),1fr))',gap:12}}>
             {[
               ['from','Начало периода','date'],['to','Конец периода','date'],
@@ -305,6 +315,10 @@ export default function AccountingDocumentsPanel({
             </label>
           </div>
           <p>Ставка выделяет НДС из суммы и не увеличивает её. Для разных ставок подготовьте отдельные расчёты.</p>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:8}}>
+            <button type="button" style={btnB} onClick={()=>showStatement('КС-2',selectedProject,fields)}>Черновик КС-2 для заказчика</button>
+            <button type="button" style={btnB} onClick={()=>showStatement('КС-3',selectedProject,fields)}>Черновик КС-3 для заказчика</button>
+          </div>
           <p>Для внутренней сверки по ставкам исполнителей за тот же период</p>
           <div style={{alignItems:'center',display:'flex',gap:8,flexWrap:'wrap'}}>
             <button style={btnO} onClick={()=>showStatement('КС-2',selectedProject,fields,'performer')}>Детализация по исполнителям</button>
@@ -325,10 +339,13 @@ export default function AccountingDocumentsPanel({
           </label>}
           <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:8,marginTop:10}}>
             {docs.filter(([doc])=>canSeeProfit || !['КС-2','КС-3'].includes(doc)).map(([doc,label])=>
-              <button key={doc} disabled={doc === 'М-29' && (!validMonth || loadingReport)} onClick={()=>handleDocAction(doc,selectedProject)} style={{...btnB,fontSize:12}}>
+              <button key={doc} disabled={(doc === 'М-29' && (!validMonth || loadingReport)) || (['КС-2','КС-3'].includes(doc) && !statementScope)} onClick={()=>handleDocAction(doc,selectedProject)} style={{...btnB,fontSize:12}}>
                 <FileText size={13}/><span>{doc}</span> · {label}
               </button>)}
           </div>
+          {category==='Объект и приёмка' && activeSigned && <SignedKsOriginalsPanel
+            key={statementScope+'/'+activeSigned} companyId={statementCompanyId} project={selectedProject}
+            kind={activeSigned} card={card} button={btnB} fileSrc={fileSrc} onClose={()=>setSignedSelection(null)}/>}
           {category === 'Материалы и учёт' && m2Scope === scope && scope && <M2DraftPanel
             key={scope} project={selectedProject} projects={projects} suppliers={suppliers} staff={staff}
             supplierInvoices={supplierInvoices} invoices={invoices} C={C} card={card} button={btnB}

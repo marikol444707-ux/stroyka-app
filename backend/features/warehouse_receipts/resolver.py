@@ -368,6 +368,10 @@ def resolve_receipt(cur, data, user, headers, deps):
         COALESCE(d.received_quantity,0) AS "receivedQuantity",d.received_at AS "receivedAt",d.status,
         d.quality_status AS "qualityStatus",d.waybill_number AS "waybillNumber",
         d.waybill_date AS "waybillDate",to_jsonb(d)->'receipt_original_urls' AS "receiptOriginalUrls",
+        to_jsonb(d)->'receipt_quality_documents' AS "qualityDocuments",
+        (SELECT MIN(project.id) FROM projects project
+          WHERE project.company_id=d.company_id AND project.name=d.project
+            AND d.project<>'Основной склад' HAVING COUNT(*)=1) AS "projectId",
         CASE WHEN to_jsonb(d)->>'source_supplier_invoice_id' IS NULL THEN TRUE ELSE
           EXISTS (SELECT 1 FROM supplier_invoices si
             WHERE si.id=(to_jsonb(d)->>'source_supplier_invoice_id')::bigint
@@ -443,6 +447,7 @@ def resolve_receipt(cur, data, user, headers, deps):
         candidates.append({
             'id': batch['id'], 'companyId': company_id, 'supplierId': first['supplierId'],
             'project': first.get('project') or '',
+            'projectId': first.get('projectId'),
             'sourceSupplierInvoiceId': first.get('sourceSupplierInvoiceId'),
             'waybillNumber': first['waybillNumber'], 'waybillDate': first['waybillDate'],
             'documentParties': passports[0],
