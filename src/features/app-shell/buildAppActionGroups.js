@@ -1,3 +1,4 @@
+import { companyBusinessZone } from '../../utils/moscowTime';
 import { createUserAccessActions } from '../admin/userAccessActions';
 import { createDocumentActions } from '../documents/documentActions';
 import { createPersonnelActions } from '../personnel/personnelActions';
@@ -414,6 +415,7 @@ export function buildAppActionGroups({
 
   const warehouseActions = createWarehouseCrudActions({
     API,
+    businessZone: companyBusinessZone(companyContext.selectedCompanyId, companyRequisites),
     addActivity,
     calcVat,
     createInvoiceControlReviewTasksForInvoice,
