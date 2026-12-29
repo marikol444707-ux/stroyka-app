@@ -645,7 +645,8 @@ export default function DashboardPage({
     return (
       <div className="director-day" data-tone={darkMode ? 'dark' : 'light'}>
         <DashboardTopBar {...topBarProps} emerald/>
-        <SiteDay role={subscriptionRole} projects={active} readings={siteReadings} works={works}
+        <SiteDay key={JSON.stringify([user?.id, siteCompanyId, subscriptionRole])}
+          role={subscriptionRole} projects={active} readings={siteReadings} works={works}
           limit={dashboardProjectPreviewLimit} links={projectWorkLinks} onProject={openSiteProject}
           onTab={openWorkProjectTab} onSupply={canOpenSiteSupply ? openWorkSupplyTab : null}>
           <DashboardAssignmentsPanel tasks={aiTasks} user={user} companyContext={companyContext}

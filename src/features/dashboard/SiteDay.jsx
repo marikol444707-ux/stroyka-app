@@ -20,8 +20,18 @@ export function siteScope(projects, journal, user, companyId) {
 
 const supplyLinks = [['Заявки', 'all'], ['Поставки', 'deliveries']];
 const foremanLinks = [['На подтверждение', 'inbox'], ['Поставщики', 'suppliers']];
+const normalize = value => value.trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
 
 export default function SiteDay({role, projects, readings, links, works, limit, onProject, onTab, onSupply, children}) {
+  const [query, setQuery] = React.useState('');
+  const [pages, setPages] = React.useState(1);
+  const input = React.useRef(null);
+  const nextProject = React.useRef(null);
+  const search = value => {
+    setQuery(value);
+    setPages(1);
+    nextProject.current = null;
+  };
   const zone = useCompanyZone();
   const today = businessDate(new Date(), zone);
   const chief = role === 'главный_инженер';
@@ -41,14 +51,36 @@ export default function SiteDay({role, projects, readings, links, works, limit, 
   }));
   rows.sort((a, b) => (!chief && b.count - a.count)
     || (a.date || '9999').localeCompare(b.date || '9999'));
+  const term = normalize(query);
+  const number = term.replace(/^№\s*/, '');
+  const matches = term ? rows.filter(({project}) =>
+    String(project.id) === number || normalize(project.name || '').includes(term)) : rows;
+  const shown = pages * limit;
   return (
     <div className="day-grid site-day">
       <section className="day-focus" aria-label="Работа на площадке">
         <h2>{chief ? 'Готовность к работам' : 'Сегодня на площадке'}</h2>
         {!rows.length && <p>Нет активных объектов</p>}
-        {rows.slice(0, limit).map(({project, reading, date, count}) => (
+        {(rows.length > 1 || query) && (
+          <div className="site-search">
+            <input type="search" ref={input} value={query} onChange={event => search(event.target.value)}
+              aria-label="Поиск объекта на площадке" placeholder="Название или № объекта"/>
+            {query && <button type="button" onClick={() => { search(''); input.current.focus(); }}>Очистить поиск</button>}
+            <span role="status">
+              {term && rows.length > 0 && (matches.length
+                ? 'Найдено ' + matches.length + ' из ' + rows.length
+                : 'Объект не найден. Измените запрос.')}
+            </span>
+          </div>
+        )}
+        {matches.slice(0, shown).map(({project, reading, date, count}) => (
           <div key={project.id} className="day-project">
-            <button type="button" onClick={() => onProject(project.id)}>
+            <button type="button" onClick={() => onProject(project.id)} ref={node => {
+              if (node && nextProject.current === project.id) {
+                nextProject.current = null;
+                node.focus();
+              }
+            }}>
               <span><strong>{project.name}</strong><small>{project.client} · № {project.id}</small></span>
               <span className="day-progress">
                 {reading.percent !== null && <progress aria-label={'Готовность объекта ' + project.name} value={reading.percent} max={100}/>}
@@ -73,6 +105,10 @@ export default function SiteDay({role, projects, readings, links, works, limit, 
             {count > 0 && <p>Работы к приёмке · {count}</p>}
           </div>
         ))}
+        {matches.length > shown && <button type="button" className="site-all" onClick={() => {
+          nextProject.current = matches[shown].project.id;
+          setPages(pages + 1);
+        }}>Показать ещё · {Math.min(limit, matches.length - shown)}</button>}
         <button type="button" className="site-all" onClick={() => onProject()}>Все объекты ({rows.length}) <ChevronRight size={18} aria-hidden="true"/></button>
       </section>
       <section className="day-focus" aria-label="Контроль работ">
