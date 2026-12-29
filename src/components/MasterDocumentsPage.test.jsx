@@ -164,3 +164,38 @@ test('unallocated tool cost is not subtracted from every saved act of the worker
   });
   expect(texts).toEqual([10000,10000]);
 });
+
+test('календарные периоды актов не сдвигаются и предпросмотр получает исходный документ', () => {
+  const daily = {id: 10, project: 'Монтаж', sourceType: 'daily_work', periodStart: '2026-12-31', periodEnd: '2026-12-31'};
+  const monthly = {id: 11, project: 'Отделка', periodStart: '2026-12-31', periodEnd: '2027-01-03'};
+  const buildActContent = jest.fn(() => 'Проверка');
+  const {showPreview} = renderPage({myActs: [daily, monthly], buildActContent});
+  expect(screen.getByText('Монтаж · 31.12.2026')).toBeVisible();
+  const period = screen.getByText('Отделка · 31.12.2026 — 03.01.2027');
+  fireEvent.click(within(period.parentElement.parentElement).getByRole('button', {name: 'Просмотреть документ'}));
+  expect(buildActContent).toHaveBeenCalledWith(monthly);
+  expect(showPreview).toHaveBeenCalledWith('Проверка', 'Акт');
+});
+
+test('при неполном периоде акта видна только известная граница', () => {
+  renderPage({myActs: [
+    {id: 11, project: 'А', periodStart: '29.02.2028'},
+    {id: 12, project: 'Б', periodEnd: '2026-12-31'},
+    {id: 13, project: 'В', periodEnd: null},
+  ]});
+  expect(screen.getByText('А · с 29.02.2028')).toBeVisible();
+  expect(screen.getByText('Б · по 31.12.2026')).toBeVisible();
+  expect(screen.getByText('В · период не указан')).toBeVisible();
+});
+
+test('дата работ совпадает в карточке АОСР и при просмотре перед подписью', () => {
+  const act = {id: 8, actNumber: 'А-2026-10-01', brigade:'Бригада', workDate:'2027-01-01', workName:'Узел'};
+  const setEditingHiddenAct = jest.fn();
+  renderPage({user:{id:17,name:'Бригада'}, hiddenActs:[act, {...act, id:9, brigade:'Другая', workName:'Скрытая строка'}],
+    editingHiddenAct:act, setEditingHiddenAct});
+  expect(screen.getAllByText(/01\.01\.2027/)).toHaveLength(2);
+  expect(screen.queryByText(/Скрытая строка/)).not.toBeInTheDocument();
+  expect(screen.getByText('А-2026-10-01 · Узел')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', {name:'Закрыть'}));
+  expect(setEditingHiddenAct).toHaveBeenCalledWith(null);
+});

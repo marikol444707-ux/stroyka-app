@@ -1,6 +1,7 @@
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { API } from '../api';
+import { formatRuDate } from '../utils/ruDate';
 import { formatQuantity } from '../utils/formatMoney';
 
 const SIGNATURES = [
@@ -112,7 +113,7 @@ export default function ProjectHiddenWorksActSignatureModal({
             <div><p style={labelStyle(C)}>Работа</p><b style={valueStyle(C)}>{act.workName}</b></div>
             <div><p style={labelStyle(C)}>Объём</p><b style={valueStyle(C)}>{formatQuantity(act.quantity ?? NaN) + ' ' + (act.unit || '')}</b></div>
             <div><p style={labelStyle(C)}>Бригада</p><b style={valueStyle(C)}>{act.brigade || '—'}</b></div>
-            <div><p style={labelStyle(C)}>Дата</p><b style={valueStyle(C)}>{act.workDate || '—'}</b></div>
+            <div><p style={labelStyle(C)}>Дата</p><b style={valueStyle(C)}>{formatRuDate(act.workDate) || '—'}</b></div>
           </div>
 
           <p style={plainLabel(C)}>{config.materialLabel}</p>
