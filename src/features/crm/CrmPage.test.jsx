@@ -233,13 +233,14 @@ test('shows today queue, possible orders separately and saved deal fields', asyn
 
 test('открывает задачи заявки на одном домене с API', async () => {
   const original = global.fetch;
-  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ tasks: [{ id: 3, title: 'Тестовый звонок' }] }) }));
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ tasks: [{ id: 3, title: 'Тестовый звонок', dueDate: '2027-02-05' }] }) }));
   try {
     render(<CrmPage API="" C={crmColors} CRM_STAGES={['Новый']} leads={[{id: 1, name: 'Участок', stage: 'Новый'}]}
-      btnG={{}} btnB={{}} btnO={{}} btnR={{}} card={{}} inp={{}} newLead={{}} isMobile
+      btnG={{}} btnB={{}} btnO={{}} btnR={{}} card={{}} inp={{}} newLead={{id: 1, name: 'Участок'}} isMobile editingItem={{id: 1}} showForm
       setEditingItem={jest.fn()} setNewLead={jest.fn()} setShowForm={jest.fn()} setLeads={jest.fn()} />);
     fireEvent.click(screen.getByRole('button', {name:'Открыть'}));
     expect(global.fetch).toHaveBeenCalledWith('/crm/leads/1/details');
+    expect(await screen.findByText('05.02.2027')).toBeVisible();
   } finally { global.fetch = original; }
 });
 
@@ -306,3 +307,30 @@ jest.mock('../../utils/actionDialogs', () => ({
   confirmAction: (...args) => globalThis.confirm(...args),
   askText: (...args) => globalThis.prompt(...args),
 }));
+
+test.each([false, true])('в CRM даты читаются по-русски, время и значение для ввода сохранены, mobile=%s', async isMobile => {
+  const lead = {id: 7, name: 'Сделка', stage: 'Новый', budget: 1200, createdAt: '2026-12-25T22:00:00Z', nextContactAt: '2027-01-03'};
+  const previous = global.fetch;
+  global.fetch = jest.fn(async () => ({ok: true, json: async () => ({
+    documents: [{id: 8, number: 'К-1', docDate: '2026-12-26'}],
+    tasks: [{id: 9, title: 'Осмотр', dueDate: '2026-12-31', assignedTo: 'Менеджер'}],
+    stageHistory: [{id: 10, toStage: 'Новый', changedAt: '2026-12-27T11:05:00+03:00'}],
+  })}));
+  try {
+    render(<CrmPage API="" C={crmColors} CRM_STAGES={['Новый']} isMobile={isMobile} managerDay
+      btnG={{}} btnB={{}} btnO={{}} btnR={{}} card={{}} inp={{}}
+      leads={[lead, {id: 11, name: 'Запрос', stage: 'Новый', nextTaskDueDate: '2027-01-04'}]}
+      newLead={lead} editingItem={lead} showForm
+      setEditingItem={jest.fn()} setNewLead={jest.fn()} setShowForm={jest.fn()} />);
+    expect(screen.getByText(/ · 25\.12\.2026$/)).toBeVisible();
+    expect(screen.getByText('Следующий контакт: 03.01.2027')).toBeVisible();
+    expect(screen.getByText('Ближайшая задача: 04.01.2027')).toBeVisible();
+    expect(screen.getByLabelText('Следующий контакт')).toHaveValue('2027-01-03');
+    fireEvent.click(screen.getAllByRole('button', {name: 'Открыть'})[0]);
+    expect(await screen.findByText('К-1 · 26.12.2026')).toBeVisible();
+    expect(screen.getByText('31.12.2026 · Менеджер')).toBeVisible();
+    expect(screen.getByText(/Новый · 27\.12\.2026 11:05/)).toBeVisible();
+  } finally {
+    global.fetch = previous;
+  }
+});
