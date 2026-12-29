@@ -1,3 +1,4 @@
+import { formatRuDate } from '../utils/ruDate';
 import React from 'react';
 import { PackagePlus, Plus, RefreshCw, Search } from 'lucide-react';
 import { API } from '../api';
@@ -534,6 +535,7 @@ export default function WarehouseInvoicesPanel({
     return [
       inv.number,
       inv.date,
+      formatRuDate(inv.date),
       inv.supplierName,
       inv.acceptedBy,
       inv.location,
