@@ -10,6 +10,21 @@ const grid={display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(150px
 function Draft({API,companyId,card,button,showPreview}) {
   const [parties,setParties]=React.useState(null),[selected,setSelected]=React.useState('');
   const [history,setHistory]=React.useState(null),[busy,setBusy]=React.useState(false),[error,setError]=React.useState('');
+  const errorId=React.useId();
+  const errorRef=React.useRef(null);
+  React.useEffect(()=>{
+    const alert=errorRef.current;
+    if(!error || !alert?.closest('details')?.open) return;
+    // Keep a late response from pulling the user back after they have scrolled away.
+    const button=alert.previousElementSibling?.getBoundingClientRect();
+    if(button && button.bottom>0 && button.top<window.innerHeight) {
+      alert.scrollIntoView?.({block:'nearest'});
+    }
+  },[error]);
+  const errorMessage=error&&<p id={errorId} ref={errorRef} role="alert" style={{
+    margin:'8px 0',padding:10,borderLeft:'4px solid var(--c-danger)',borderRadius:6,
+    backgroundColor:'var(--c-danger-light)',color:'var(--c-text)',lineHeight:1.45,
+  }}>{error}</p>;
   const today=statementToday();
   const [from,setFrom]=React.useState(today.slice(0,7)+'-01'),[to,setTo]=React.useState(today);
   const [opening,setOpening]=React.useState(''),[manual,setManual]=React.useState([]),[reviewed,setReviewed]=React.useState(false);
@@ -37,7 +52,7 @@ function Draft({API,companyId,card,button,showPreview}) {
     try { await work(read,controller.signal); }
     catch(error) {
       if(!controller.signal.aborted) setError(error.message==='ledger unavailable'
-        ? 'Журнал подтверждённых оплат недоступен (404). Возможно, модуль оплат не включён на этом стенде. Предпросмотр недоступен; обратитесь к администратору. Отсутствие журнала не означает нулевой долг.'
+        ? 'Журнал подтверждённых оплат недоступен (404). Предпросмотр недоступен. Повторите загрузку или обратитесь к администратору. Отсутствие журнала не означает нулевой долг.'
         : 'Не удалось полностью проверить источник. Предпросмотр недоступен; повторите загрузку.');
     }
     finally {if(pending.current===controller){pending.current=null;setBusy(false);}}
@@ -58,8 +73,9 @@ function Draft({API,companyId,card,button,showPreview}) {
   return <details style={{...card,marginBottom:12,padding:12,overflowWrap:'anywhere'}}>
     <summary style={{cursor:'pointer',fontWeight:600}}>Акт сверки с поставщиком</summary>
     <p>Печатный черновик по одной карточке поставщика и выбранной компании. Из журнала берутся только подтверждённые денежные операции. Счёт не равен принятой поставке.</p>
-    <button type="button" style={button} disabled={busy} onClick={loadParties}>{busy?'Загружаем…':parties?'Обновить список (сбросит черновик)':'Загрузить поставщиков и реквизиты'}</button>
-    {error&&<p role="alert">{error}</p>}
+    <button type="button" style={button} disabled={busy} aria-describedby={error&&!supplier?errorId:undefined}
+      onClick={loadParties}>{busy&&!supplier?'Загружаем…':parties?'Обновить список (сбросит черновик)':'Загрузить поставщиков и реквизиты'}</button>
+    {!supplier&&errorMessage}
     {parties&&<div style={{marginTop:8}}>
       <p>Покупатель: {parties.company.name||'не указано'} · ИНН {parties.company.inn||'не указан'}</p>
       <label>Поставщик<select aria-label="Поставщик для сверки" style={field} disabled={busy} value={selected} onChange={e=>changeSupplier(e.target.value)}>
@@ -70,7 +86,11 @@ function Draft({API,companyId,card,button,showPreview}) {
     </div>}
     {supplier&&<>
       {supplier.related>0&&<p role="alert">У этой карточки есть связанные карточки. Их историю не объединяем автоматически; сверяйте по оригиналам отдельно.</p>}
-      <button type="button" style={{...button,marginTop:8}} disabled={busy} onClick={loadHistory}>{history?'Обновить журнал оплат поставщика':'Загрузить журнал оплат поставщика'}</button>
+      <button type="button" style={{...button,marginTop:8}} disabled={busy}
+        aria-describedby={error?errorId:undefined} onClick={loadHistory}>
+        {busy?'Загружаем журнал оплат…':history?'Обновить журнал оплат поставщика':'Загрузить журнал оплат поставщика'}
+      </button>
+      {errorMessage}
     </>}
     {history&&<>
       <div style={{...grid,marginTop:12}}>
