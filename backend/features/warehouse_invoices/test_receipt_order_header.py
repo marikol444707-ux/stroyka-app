@@ -3,7 +3,7 @@ import unittest
 
 from fastapi import HTTPException
 
-from .receipt_order_header import proposed_header, valid_receipt_lines, _saved_header
+from .receipt_order_header import proposed_header, valid_receipt_lines, _saved_header, accepted_receipt_status
 
 
 class ReceiptOrderHeaderTests(unittest.TestCase):
@@ -13,6 +13,14 @@ class ReceiptOrderHeaderTests(unittest.TestCase):
         ]}
         self.profile = {"company_id": 2, "full_name": "ООО Тест",
                         "short_name": "Тест", "inn": "0123456789", "okpo": "01234567"}
+
+    def test_legacy_empty_status_matches_listing_without_rewriting(self):
+        for status in (None, "", "Принята", "К оплате", "Частично оплачена", "Оплачена"):
+            with self.subTest(status=status):
+                self.assertTrue(accepted_receipt_status(status))
+        for status in ("Черновик", "Отменена", "Ожидает", " "):
+            with self.subTest(status=status):
+                self.assertFalse(accepted_receipt_status(status))
 
     def test_candidate_exact_scope_and_leading_zeroes(self):
         self.assertEqual(proposed_header(self.row, None, self.profile),

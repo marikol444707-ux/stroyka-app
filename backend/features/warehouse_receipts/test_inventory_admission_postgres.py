@@ -154,3 +154,73 @@ class InventoryAdmissionPostgresTests(unittest.TestCase):
         for patch in changes:
             with self.subTest(patch=patch):
                 self.reject({**copy.deepcopy(payload),**patch})
+
+
+    def test_m4_legacy_header_confirmation_preserves_source_and_snapshot(self):
+        # This class only runs on the guarded disposable PostgreSQL fixture.
+        # Apply the real additive migration twice, never change the receipt's
+        # historical status, parties, amounts or item data.
+        from ..supplier_payments.test_cancellations_postgres import migration
+        from psycopg2.errors import CheckViolation
+        conn = self.main.get_db()
+        try:
+            with conn, conn.cursor() as cur:
+                migration(cur, '0187_receipt_order_header.py')
+                migration(cur, '0187_receipt_order_header.py')
+        finally:
+            conn.close()
+
+        old_profile = self.sql('SELECT full_name,okpo FROM company_requisites WHERE company_id=2')[0]
+        self.addCleanup(self.sql, 'UPDATE company_requisites SET full_name=%s,okpo=%s WHERE company_id=2', old_profile)
+        self.sql("UPDATE company_requisites SET okpo=NULL WHERE company_id=2")
+        headers = {'X-Company-Id': '2', 'X-Company-Mode': 'company'}
+        ids = []
+        for raw_status in (None, '', 'Черновик'):
+            receipt_id = self.sql("""INSERT INTO warehouse_invoices
+                (company_id,number,date,supplier_id,supplier_name,location,project,
+                 warehouse_target,items,total_base,total_vat,total_with_vat,status)
+                VALUES (2,%s,'2026-09-28',%s,'Synthetic supplier','Основной склад','',
+                        'main',%s,200,0,200,%s) RETURNING id""",
+                ('M4-'+uuid4().hex,self.fixture['supplierId'],
+                 json.dumps([dict(name='Synthetic M-4',unit='шт',quantity=2,price=100,total=200)]),
+                 raw_status))[0][0]
+            ids.append(receipt_id)
+        source_sql = "SELECT to_jsonb(w)-'receipt_order_header' FROM warehouse_invoices w WHERE id=ANY(%s) ORDER BY id"
+        before = self.sql(source_sql, (ids,))
+        path = f'/warehouse-invoices/{ids[0]}/receipt-order-header'
+        empty_path = f'/warehouse-invoices/{ids[1]}/receipt-order-header'
+        rejected_path = f'/warehouse-invoices/{ids[2]}/receipt-order-header'
+
+        self.assertEqual(self.api('director','GET',path,**headers),dict(snapshot=None,proposal=None))
+        self.assertEqual(self.api('director','GET',empty_path,**headers),dict(snapshot=None,proposal=None))
+        self.api('director','GET',rejected_path,expected=409,**headers)
+        self.sql("UPDATE company_requisites SET okpo='12345678' WHERE company_id=2")
+        proposal = self.api('director','GET',path,**headers)['proposal']
+        self.assertEqual((proposal['companyId'],proposal['invoiceId'],proposal['okpo']),(2,ids[0],'12345678'))
+        self.assertEqual(self.api('accountant','GET',empty_path,**headers)['proposal']['invoiceId'],ids[1])
+        self.assertEqual(self.sql('SELECT receipt_order_header FROM warehouse_invoices WHERE id=ANY(%s) ORDER BY id',(ids,)),[(None,)]*3)
+        self.assertEqual(self.sql(source_sql,(ids,)),before)
+
+        confirm = dict(confirm=True,expected=proposal)
+        self.api('foreman','POST',path,confirm,expected=403,**headers)
+        self.api('stranger','GET',path,expected=404,**{'X-Company-Id':'3','X-Company-Mode':'company'})
+        self.api('stranger','POST',path,confirm,expected=404,**{'X-Company-Id':'3','X-Company-Mode':'company'})
+        # A change between review and save must not silently confirm stale data.
+        self.sql("UPDATE company_requisites SET okpo='87654321' WHERE company_id=2")
+        self.api('director','POST',path,confirm,expected=409,**headers)
+        self.assertEqual(self.sql('SELECT receipt_order_header FROM warehouse_invoices WHERE id=%s',(ids[0],)),[(None,)])
+        proposal = self.api('director','GET',path,**headers)['proposal']
+        confirm = dict(confirm=True,expected=proposal)
+        confirmed = self.api('director','POST',path,confirm,**headers)
+        self.assertEqual(confirmed,dict(snapshot=proposal,proposal=None))
+        header = self.sql('SELECT receipt_order_header FROM warehouse_invoices WHERE id=%s',(ids[0],))[0][0]
+        self.assertEqual(header['reviewedBy'],self.fixture['users']['director']['id'])
+        self.assertTrue(header['reviewedAt'])
+        self.sql("UPDATE company_requisites SET full_name='Changed synthetic buyer',okpo='11112222' WHERE company_id=2")
+        self.assertEqual(self.api('accountant','GET',path,**headers),confirmed)
+        self.assertEqual(self.api('director','POST',path,confirm,**headers),confirmed)
+        self.api('director','POST',path,dict(confirm=True,expected={**proposal,'okpo':'11112222'}),expected=409,**headers)
+        with self.assertRaises(CheckViolation):
+            self.sql('UPDATE warehouse_invoices SET receipt_order_header=NULL WHERE id=%s',(ids[0],))
+        self.assertEqual(self.sql('SELECT receipt_order_header FROM warehouse_invoices WHERE id=%s',(ids[0],)),[(header,)])
+        self.assertEqual(self.sql(source_sql,(ids,)),before)

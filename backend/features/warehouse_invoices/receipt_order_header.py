@@ -18,6 +18,11 @@ ACCEPTED = ("Принята", "К оплате", "Частично оплаче�
 FIELDS = ("companyId", "invoiceId", "name", "inn", "okpo")
 
 
+def accepted_receipt_status(value):
+    """Match the historical list projection (NULL/empty are accepted)."""
+    return (value or "Принята") in ACCEPTED
+
+
 def _text(value):
     return value.strip() if isinstance(value, str) else ""
 
@@ -137,7 +142,7 @@ def register_receipt_order_header_routes(router, deps):
             row = cur.fetchone()
             if not row:
                 raise HTTPException(404, "Приход не найден")
-            if row["status"] not in ACCEPTED or not accounting_required(row) or not valid_receipt_lines(row):
+            if not accepted_receipt_status(row["status"]) or not accounting_required(row) or not valid_receipt_lines(row):
                 raise HTTPException(409, "Нет подтверждённого бухгалтерского прихода для М-4")
             with conn.cursor() as settlement_cur:
                 if receipt_settlement_context(settlement_cur, [invoice_id]).get(invoice_id, {}).get("receiptAccepted") is False:
