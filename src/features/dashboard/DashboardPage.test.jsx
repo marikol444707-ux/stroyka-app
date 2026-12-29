@@ -501,6 +501,31 @@ test.each(['снабженец','кладовщик'])('рабочая смен�
   }
 });
 
+test.each(['снабженец','кладовщик'])('переход к заявкам с главной сбрасывает поиск и свёрнутые группы (%s)',role=>{
+  const companyContext={mode:'company',selectedCompanyId:12,selectedCompany:{companyId:12,role}};
+  let allowed=true;
+  const actions={canAccess:page=>allowed && page==='supply',navigateTo:jest.fn(),setSupplyTab:jest.fn(),
+    setListSearch:jest.fn(),setSupplyCollapsedProjects:jest.fn(),setSupplyExpandedId:jest.fn()};
+  render(<DashboardPage ui={{C:{},isMobile:true}} actions={actions}
+    data={{user:{id:7,companyId:12,role},companyContext,initialDataLoaded:true}}/>);
+  const nav=within(screen.getByRole('navigation',{name:role==='снабженец'
+    ? 'Рабочие разделы снабженца' : 'Заявки и поставки кладовщика'}));
+  const approved=nav.getByRole('button',{name:/Утверждённые заявки/});
+  fireEvent.click(nav.getByRole('button',{name:/^Поставки/}));
+  expect(actions.setListSearch).not.toHaveBeenCalled();
+  fireEvent.click(approved);
+  expect(actions.setSupplyTab).toHaveBeenLastCalledWith('approved');
+  expect(actions.setListSearch).toHaveBeenCalledWith('');
+  expect(actions.setSupplyCollapsedProjects).toHaveBeenCalledWith({});
+  expect(actions.setSupplyExpandedId).toHaveBeenCalledWith(null);
+  if (role==='снабженец') fireEvent.click(nav.getByRole('button',{name:/Заявки и КП/}));
+  allowed=false;
+  fireEvent.click(approved);
+  for (const reset of [actions.setListSearch,actions.setSupplyCollapsedProjects,actions.setSupplyExpandedId]) {
+    expect(reset).toHaveBeenCalledTimes(role==='снабженец' ? 2 : 1);
+  }
+});
+
 test.each([false,true])('снабженец открывает только утверждённые заявки выбранной компании (телефон %s)', isMobile => {
   const role = 'снабженец';
   const companyContext = {mode:'company',selectedCompanyId:12,selectedCompany:{role,companyId:12}};

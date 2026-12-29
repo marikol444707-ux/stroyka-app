@@ -427,6 +427,12 @@ export default function DashboardPage({
     if (!actions.canAccess('supply')) return;
     safeNavigateTo('supply');
     safeSetSupplyTab(tab);
+    if (tab === 'approved' || (canOpenSupplyWork && tab === 'all')) {
+      // A dashboard queue link should not inherit a search from another section.
+      actions.setListSearch?.('');
+      actions.setSupplyCollapsedProjects?.({});
+      actions.setSupplyExpandedId?.(null);
+    }
     safeSetShowSupplyForm(false);
     safeSetShowForm(false);
   };
