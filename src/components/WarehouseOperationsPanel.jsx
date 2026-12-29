@@ -1,3 +1,4 @@
+import WarehouseProjectEmpty from './WarehouseProjectEmpty';
 import InventoryFormButtons from '../features/inventory-reconciliation/InventoryFormButtons';
 import { checkedWrite } from '../utils/checkedWrite';
 import SubmitButton from './common/SubmitButton';
@@ -82,6 +83,7 @@ export default function WarehouseOperationsPanel({
   const compactRows = isMobile || touchCompact || (typeof window !== 'undefined' && window.innerWidth < 1150);
 
   if (warehouseTab === 'move') {
+    const visibleProjects = visibleActiveProjects(projects);
     const printSavedMovement = movement => {
       if (!movement.documentSnapshot) return;
       showPreview(buildMovementDoc(movement, [movement]), 'Накладная М-11');
@@ -159,6 +161,7 @@ export default function WarehouseOperationsPanel({
                 Со склада
               </label>
               <select
+                aria-label="Со склада"
                 value={newMovement.fromLocation}
                 onChange={e => {
                   setSelectedOnly(false);
@@ -169,7 +172,7 @@ export default function WarehouseOperationsPanel({
                 style={inp}
               >
                 <option value="Основной склад">Основной склад</option>
-                {visibleActiveProjects(projects).map(project => (
+                {visibleProjects.map(project => (
                   <option key={project.id} value={project.name}>{project.name}</option>
                 ))}
               </select>
@@ -179,13 +182,14 @@ export default function WarehouseOperationsPanel({
                 На объект или склад
               </label>
               <select
+                aria-label="На объект или склад"
                 value={newMovement.toLocation}
                 onChange={e => setNewMovement({ ...newMovement, toLocation: e.target.value, saveError: '' })}
                 style={inp}
               >
                 <option value="">Выберите...</option>
                 {newMovement.fromLocation !== 'Основной склад' && <option value="Основной склад">Основной склад</option>}
-                {visibleActiveProjects(projects)
+                {visibleProjects
                   .filter(project => project.name !== newMovement.fromLocation)
                   .map(project => (
                     <option key={project.id} value={project.name}>{project.name}</option>
@@ -193,6 +197,7 @@ export default function WarehouseOperationsPanel({
               </select>
             </div>
           </div>
+          {!visibleProjects.length && <div style={{marginTop:10}}><WarehouseProjectEmpty {...{companyContext,refreshData,C,btnG}}/></div>}
           </section>
 
           <section style={{...card,gridArea:'materials',padding:compactRows?'16px':'20px',minWidth:0,margin:0}}>

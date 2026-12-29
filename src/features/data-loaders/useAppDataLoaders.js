@@ -77,6 +77,8 @@ export const useAppDataLoaders = (ctx) => {
   currentJournalScope.current = journalScope;
   // A → B → A must not reuse the first company's still-pending request.
   const crmGeneration = useRef(0);
+  const warehouseProjectGeneration = useRef(0);
+  useLayoutEffect(() => () => { warehouseProjectGeneration.current += 1; }, [journalScope]);
   const wasManager = useRef(false);
   const manager = user?.role === 'менеджер_crm';
   useLayoutEffect(() => {
@@ -787,6 +789,16 @@ export const useAppDataLoaders = (ctx) => {
     });
     if (['warehouse','materials'].includes(page)) return loadMobileScopeOnce('mobile:warehouse', async () => {
       if (isWarehouseRole) markEstimatesLoading(true);
+      const projectGeneration = warehouseProjectGeneration.current;
+      const loadWarehouseProjects = Boolean(isWarehouseRole && journalScope);
+      // Keep directory retries independent of stock/receipt loading.
+      const projectLoad = loadWarehouseProjects
+        ? getApi('/projects', null, 'warehouse-projects:' + projectGeneration).then(projectRows => {
+          if (projectGeneration !== warehouseProjectGeneration.current || journalScope !== currentJournalScope.current) return;
+          if (Array.isArray(projectRows)) setProjects(projectRows);
+          else mobileLoadedScopesRef.current.delete('mobile:warehouse');
+        })
+        : Promise.resolve();
       const [m,winv,wm,wmov,h,wh,mt,mij,cbj,sr,sh,sd,tl,th,inv,sup,clientRows,warehouseEstimates] = await Promise.all([
         !canReadMaterials(role) ? Promise.resolve([]) : getApi(isFinanceRole ? '/materials' : pagedPath('/materials', {limit: MATERIALS_PAGE_LIMIT})),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-invoices') : Promise.resolve([]),
@@ -827,6 +839,7 @@ export const useAppDataLoaders = (ctx) => {
       setInventory(Array.isArray(inv)?inv:[]);
       if (typeof setSuppliers === 'function') setSuppliers(Array.isArray(sup)?sup:[]);
       if (typeof setClients === 'function') setClients(Array.isArray(clientRows)?clientRows:[]);
+      await projectLoad;
     });
     if (['supply','suppliers'].includes(page)) return loadMobileScopeOnce('mobile:supply', async () => {
       const [sup,sr,so,sh,sd,sc,supI,scat,winv] = await Promise.all([
@@ -1003,6 +1016,7 @@ export const useAppDataLoaders = (ctx) => {
     const expenseWrite = decision || (page === 'myexpenses' && afterWrite);
     const refreshStaffLink = page === 'myexpenses' && afterWrite && user && canRefreshPersonalStaff(roleFlags().role);
     const refreshKey = page === 'crm' ? 'crm:' + crmGeneration.current
+      : ['warehouse','materials'].includes(page) ? `warehouse:${warehouseProjectGeneration.current}:${journalScope}`
       : `${journalScope}:${mobileScopeForPage(page) || page}`;
     // A rejection deletes the associated cost. A reimbursement also writes a
     // payment. Never join reads that started before the decision committed.
