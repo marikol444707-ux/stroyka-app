@@ -30,6 +30,32 @@ class ToolLegacyReconciliationPostgresTests(ToolCustodyPostgresSupport, unittest
         self.assertTrue(result["eventId"])
         return result, payload
 
+    def test_legacy_return_without_custody_flag_records_source_once(self):
+        # The existing fixture contains real custody columns even with its write
+        # flag off, as on a migrated installation using the legacy UI.
+        from unittest.mock import patch
+        old_project = 'Synthetic previous project name'
+        holder_name = 'Synthetic legacy holder without account ID'
+        self.sql("""UPDATE tools SET status='У мастера',location='У мастера',
+            project=%s,project_id=%s,owner_scope='project',master_name=%s,
+            master_id=NULL,issue_type='Временно' WHERE id=%s""",
+            (old_project, self.f["projectId"], holder_name, self.tool_id))
+        old = {**self.tool_card, "status": "У мастера", "location": "У мастера",
+               "project": old_project, "masterId": None, "masterName": holder_name,
+               "issueType": "Временно"}
+        path = self.tool_path + "?return_condition=Исправен&return_date=2026-12-29"
+        with patch.dict(os.environ, {"TOOL_CUSTODY_ENABLED": "0"}):
+            result = self.api("director", "PUT", path, old)
+            self.assertTrue(result["ok"])
+            self.assertEqual(self.sql("""SELECT status,location,project_id,master_id,
+                owner_scope,company_id,cost FROM tools WHERE id=%s""", (self.tool_id,)),
+                [("На складе", "Основной склад", None, None, "company", 2, 1250)])
+            self.assertEqual(self.sql("""SELECT id,action,project,project_id,owner_scope,
+                company_id,master_id,master_name,date::text FROM tool_history WHERE tool_id=%s""",
+                (self.tool_id,)), [(result["historyId"], "Возврат", old_project,
+                    self.f["projectId"], "project", 2, None, holder_name, "2026-12-29")])
+            self.assert_rejected_unchanged("director", "PUT", path, old, expected=409)
+
     def test_legacy_object_reconciles_to_warehouse_with_original_text_preserved(self):
         self.legacy_tool()
         before_tool = self.custody_view()["tool"]

@@ -233,11 +233,20 @@ def register_inventory_module(app, deps):
         if any((left or '') != (right or '') for left, right in expected):
             raise HTTPException(409, 'Инструмент изменился. Обновите карточку перед возвратом.')
         project = _row_value(row, 'project', 1) or ''
-        if actor.get('role') == 'прораб' and project:
-            project_access(actor, project)
-        source_scope, source_project_id = resolve_project_owner(cur, project, company_id)
-        if source_project_id != _row_value(row, 'project_id', 7) or source_scope != _row_value(row, 'owner_scope', 5):
-            raise HTTPException(409, 'Требуется сверка исходного объекта инструмента')
+        # The saved project identity is authoritative for history. A rename or
+        # a duplicate display name must not transfer the return to another object.
+        source_scope = _row_value(row, 'owner_scope', 5)
+        source_project_id = _row_value(row, 'project_id', 7)
+        if source_scope == 'project' and source_project_id:
+            cur.execute('SELECT id,name FROM projects WHERE id=%s AND company_id=%s FOR SHARE',
+                        (source_project_id, company_id))
+            source_project = cur.fetchone()
+            if not source_project:
+                raise HTTPException(409, 'Исходный объект не подтверждён в этой компании. Обратитесь к директору для сверки инструмента.')
+            if actor.get('role') == 'прораб':
+                project_access(actor, _row_value(source_project, 'name', 1))
+        elif source_scope != 'company' or source_project_id is not None or project:
+            raise HTTPException(409, 'Требуется сверка исходного объекта инструмента директором. Возврат не записан.')
         if not operated:
             raise HTTPException(400, 'Укажите дату возврата')
         date = tool_policy.operation_date({'date': operated})

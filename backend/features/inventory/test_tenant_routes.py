@@ -78,6 +78,9 @@ class MemoryCursor:
         if "to_regclass" in normalized:
             self._one = {"present": False, "name": None}
             return
+        if "FROM projects WHERE id=%s AND company_id=%s" in normalized:
+            self._one = self._match(self.projects, bound[0], bound[1])
+            return
         if "FROM projects WHERE name=%s" in normalized:
             name = bound[0]
             self._all = [row for row in self.projects if row["name"] == name]
@@ -423,6 +426,47 @@ class InventoryTenantRouteTests(unittest.TestCase):
         self.assertEqual(history[1],(1,'Дрель A','Возврат','У мастера','Основной склад','Исполнитель',
                                      'Склад','Временно','Исправен','2026-12-29','Анна','project',2,12))
         self.assertTrue(connection.committed)
+
+    def test_legacy_return_renamed_project_and_duplicate_names_use_saved_identity(self):
+        for rename in (False, True):
+            with self.subTest(rename=rename):
+                cursor = sample_cursor()
+                if rename:
+                    cursor.projects[0]['name'] = 'Новое название склада'
+                cursor.tools[0].update(status='У мастера', location='У мастера', master_id=77,
+                                       master_name='Исполнитель', issue_type='Временно')
+                routes, connection = build(cursor)
+                user, scope = director()
+                old = Tool(name='Дрель A', status='У мастера', location='У мастера', project='Склад',
+                           masterId=77, masterName='Исполнитель', issueType='Временно')
+                result = routes[("PUT", "/tools/{tool_id}")](tool_id=1, tool=old, current_user=user,
+                    return_condition='Исправен', return_date='2026-12-29', **scope)
+                self.assertTrue(result['ok'])
+                self.assertIn(('SELECT id,name FROM projects WHERE id=%s AND company_id=%s FOR SHARE',
+                               (12, 2)), cursor.calls)
+                history = next(args for sql, args in cursor.calls if sql.startswith('INSERT INTO tool_history'))
+                self.assertEqual(history[6], 'Склад')
+                self.assertEqual(history[-3:], ('project', 2, 12))
+                self.assertTrue(connection.committed)
+
+    def test_legacy_return_unconfirmed_original_project_does_not_change_tool(self):
+        for scope_value, project_id in (('project', 99), ('project', 999), ('company', None)):
+            with self.subTest(scope=scope_value, project_id=project_id):
+                cursor = sample_cursor()
+                cursor.tools[0].update(status='У мастера', location='У мастера', master_id=77,
+                                       master_name='Исполнитель', issue_type='Временно',
+                                       owner_scope=scope_value, project_id=project_id)
+                routes, connection = build(cursor)
+                user, scope = director()
+                old = Tool(name='Дрель A', status='У мастера', location='У мастера', project='Склад',
+                           masterId=77, masterName='Исполнитель', issueType='Временно')
+                with self.assertRaises(HTTPException) as error:
+                    routes[("PUT", "/tools/{tool_id}")](tool_id=1, tool=old, current_user=user,
+                        return_condition='Исправен', return_date='2026-12-29', **scope)
+                self.assertEqual(error.exception.status_code, 409)
+                self.assertFalse(any(sql.startswith(('UPDATE tools', 'INSERT INTO tool_history')) for sql, _ in cursor.calls))
+                self.assertFalse(connection.committed)
+                self.assertTrue(connection.rolled_back)
 
     def test_legacy_return_conflict_and_history_failure_do_not_commit(self):
         user, scope = director()
