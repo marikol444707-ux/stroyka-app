@@ -13,6 +13,9 @@ class CompanyUserTests(unittest.TestCase):
         support.CustomerExtraWorksTests.setUpClass.__func__(cls)
         # The isolated supply fixture starts from init_db, not the full migration chain.
         cls().sql('ALTER TABLE staff ADD COLUMN IF NOT EXISTS company_scope_verified BOOLEAN NOT NULL DEFAULT FALSE')
+        # GET /users reads login-block state even before any login in this fixture.
+        from ..auth_login.attempt_limits import LOGIN_ATTEMPT_BUCKETS_SQL
+        cls().sql(LOGIN_ATTEMPT_BUCKETS_SQL)
 
     def test_directory_and_commands_cannot_target_another_company(self):
         director=self.fixture['users']['director'];foreign=self.fixture['users']['stranger']
