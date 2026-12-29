@@ -11,11 +11,29 @@ const MOBILE_PAGE = 20;
 
 function RequestCards({ group, requests, cardProps }) {
   const [limit, setLimit] = React.useState(MOBILE_PAGE);
+  const nextCard = React.useRef(null);
   const { C, isMobile, supplyExpandedId } = cardProps;
   const opened = requests.find(request => request.id === supplyExpandedId);
   const ordered = opened ? [opened, ...requests.filter(request => request !== opened)] : requests;
   const visible = isMobile ? ordered.slice(0, limit) : ordered;
   const more = Math.min(MOBILE_PAGE, requests.length - visible.length);
+
+  const showMore = () => {
+    nextCard.current = ordered[visible.length]?.id;
+    setLimit(count => count + MOBILE_PAGE);
+  };
+
+  // The button moves below the new cards or disappears on the last page.
+  React.useLayoutEffect(() => {
+    const id = nextCard.current;
+    nextCard.current = null;
+    if (!isMobile || id == null) return;
+    const card = document.getElementById('supply-request-' + id);
+    if (!card) return;
+    card.tabIndex = -1;
+    card.focus({preventScroll:true});
+    card.scrollIntoView?.({block:'start'});
+  }, [limit, isMobile]);
 
   return (
     <div style={{ paddingLeft: '12px', borderLeft: '2px solid ' + C.border, marginLeft: '8px', overflowWrap: 'anywhere' }}>
@@ -23,7 +41,7 @@ function RequestCards({ group, requests, cardProps }) {
         <SupplyRequestCard key={request.id} {...cardProps} request={request} />
       ))}
       {more > 0 && (
-        <button type="button" onClick={() => setLimit(count => count + MOBILE_PAGE)}
+        <button type="button" onClick={showMore}
           aria-label={['Показать ещё ' + more, group.project, group.label].filter(Boolean).join(' · ')}
           style={{ ...cardProps.btnG, width:'100%', minHeight:44, padding:'10px 12px',
             justifyContent:'center', whiteSpace:'normal', overflowAnchor:'none' }}>

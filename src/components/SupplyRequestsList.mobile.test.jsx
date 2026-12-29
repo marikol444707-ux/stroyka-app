@@ -43,6 +43,7 @@ test('выбранная заявка идёт первой без дублей,
   expect(card(20)).toBeNull();
   fireEvent.click(more('Цех'));
   expect(container.querySelectorAll('article')).toHaveLength(21);
+  expect(card(20)).toHaveFocus();
   expect(card(20)).toBeInTheDocument();
   expect(container.querySelectorAll('#supply-request-21')).toHaveLength(1);
   rerender(view({list, isMobile:false, supplyExpandedId:null}));
@@ -83,4 +84,23 @@ test('разные этапы мастера на одном объекте ра
   fireEvent.click(more('Принято'));
   expect(card(21)).toBeInTheDocument();
   expect(card(121)).toBeNull();
+});
+
+test('продолжение переводит фокус на первую добавленную заявку, даже если кнопка исчезла', () => {
+  const list = [...rows('Цех',41), ...rows('Склад',21,101)];
+  const {rerender} = render(view({list}));
+  const first = more('Цех');
+  first.focus();
+  fireEvent.click(first);
+  expect(card(21)).toHaveFocus();
+  expect(card(21)).toHaveAttribute('tabindex','-1');
+
+  more('Цех').focus();
+  fireEvent.click(more('Цех'));
+  expect(card(41)).toHaveFocus();
+  more('Склад').focus();
+  rerender(view({list:[...list]}));
+  expect(more('Склад')).toHaveFocus();
+  fireEvent.click(more('Склад'));
+  expect(card(121)).toHaveFocus();
 });
