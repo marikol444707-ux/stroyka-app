@@ -95,9 +95,16 @@ test('смена месяца отменяет старую печать, даж
   let finish;
   global.fetch=jest.fn(url=>url.endsWith('/company-requisites')?Promise.resolve(profileResponse):new Promise(resolve=>{finish=resolve;}));
   const {month,showPreview}=openReport();
-  expect(screen.getByRole('button',{name:/М-29/})).toBeDisabled();
+  const report=screen.getByRole('button',{name:/М-29/});
+  expect(report).toHaveAttribute('aria-disabled','true');
+  report.focus();
+  fireEvent.click(report);
+  expect(report).toHaveFocus();
+  expect(global.fetch).toHaveBeenCalledTimes(2); // журнал и реквизиты
+  expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(false);
   fireEvent.change(month,{target:{value:'2024-03'}});
   expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
+  expect(report).not.toHaveAttribute('aria-disabled');
   await act(async()=>finish({ok:true,json:async()=>[work]}));
   expect(showPreview).not.toHaveBeenCalled();
 });
