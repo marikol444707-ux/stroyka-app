@@ -19,6 +19,26 @@ test('new user password is masked', () => {
   expect(screen.getByPlaceholderText('Пароль *')).toHaveAttribute('type', 'password');
 });
 
+test('new performer can create a settlement staff card and opt out; never on edit', () => {
+  const change=jest.fn();
+  const base={C:{},users:[],projects:[],user:{role:'директор'},ROLES,ROLE_LABELS,ROLE_GROUPS,
+    searchUser:'',showForm:true,setNewUser:change};
+  const form={name:'Мастер',email:'master@example.test',password:'',role:'прораб'};
+  const {rerender}=render(<UsersPage {...base} newUser={form}/>);
+  const label='Создать связанную карточку сотрудника для расчётов';
+  expect(screen.queryByRole('checkbox',{name:label})).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Роль сотрудника'),{target:{value:'мастер'}});
+  expect(change).toHaveBeenLastCalledWith(expect.objectContaining({role:'мастер',createStaffCard:true}));
+  const performer={...form,role:'мастер',createStaffCard:true};
+  rerender(<UsersPage {...base} newUser={performer}/>);
+  const check=screen.getByRole('checkbox',{name:label});
+  expect(check).toBeChecked();
+  fireEvent.click(check);
+  expect(change).toHaveBeenLastCalledWith(expect.objectContaining({createStaffCard:false}));
+  rerender(<UsersPage {...base} editingItem={{id:1}} newUser={performer}/>);
+  expect(screen.queryByRole('checkbox',{name:label})).not.toBeInTheDocument();
+});
+
 test('employee form offers company roles only', () => {
   render(<UsersPage C={{}} users={[]} projects={[]} user={{role:'директор'}}
     ROLES={ROLES} ROLE_LABELS={ROLE_LABELS} ROLE_GROUPS={ROLE_GROUPS}

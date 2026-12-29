@@ -25,6 +25,7 @@ class UserModel(BaseModel):
     assignedPackages:list[str]=Field(default_factory=list)
     active:Optional[bool]=None
     disabledReason:str=Field(default='', max_length=240)
+    createStaffCard:bool=False
 
 
 def register_company_users(app,deps):
@@ -122,19 +123,42 @@ def register_company_users(app,deps):
         password = ensure_new_password(password)
         with transaction(deps,user,request,True) as (cur,actor,company):
             require_role(actor,data.role)
+            if data.createStaffCard:
+                if actor['role'] not in ('директор','зам_директора'):
+                    raise HTTPException(403,'Карточку сотрудника может создавать руководитель компании')
+                if data.role not in ('мастер','бригадир','субподрядчик') or data.active is False:
+                    raise HTTPException(400,'Карточка создаётся только для нового активного исполнителя')
             if data.active is not False:require_user_capacity(cur,company)
             project_id,project_name,names,packages=assignments(cur,company,values)
             cur.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))',('user-email:'+email,))
             cur.execute('SELECT id FROM users WHERE LOWER(email)=%s',(email,))
             if cur.fetchone():raise HTTPException(409,'Email уже зарегистрирован. Для существующего аккаунта используйте доступ сотрудника в разделе «Персонал».')
+            staff_id=None
+            if data.createStaffCard:
+                cur.execute('''SELECT id FROM public.staff
+                    WHERE company_id=%s AND company_scope_verified IS TRUE
+                    AND (LOWER(BTRIM(email_work))=%s OR LOWER(BTRIM(email_personal))=%s)
+                    LIMIT 1''',(company,email,email))
+                if cur.fetchone():
+                    raise HTTPException(409,'В компании уже есть карточка с этой почтой. Назначьте доступ из раздела «Персонал».')
+                # Create a new, explicitly requested card, without assuming pay terms.
+                cur.execute('''INSERT INTO public.staff(name,role,salary,project,pay_type,email_work,status,
+                    company_id,company_scope_verified)
+                    VALUES(%s,%s,0,%s,'',%s,'Активен',%s,TRUE) RETURNING id''',
+                    (name,data.role,project_name or (names[0] if names else ''),email,company))
+                staff_id=cur.fetchone()['id']
             cur.execute('''INSERT INTO users(name,email,password,role,company_id,project_id,project_name,
                 assigned_projects,assigned_packages,active,two_factor_required)
                 VALUES(%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s) RETURNING id''',
                 (name,email,hash_password(password),data.role,company,project_id,project_name,json.dumps(names),json.dumps(packages),data.active is not False,requires_2fa(data.role)))
             user_id=cur.fetchone()['id']
-            save_membership(cur,user_id,company,data.role,names,packages,data.active is not False,{'is_default':True})
+            save_membership(cur,user_id,company,data.role,names,packages,data.active is not False,{'is_default':True,'staff_id':staff_id})
             audit(cur,actor,company,user_id,'create')
-            return {'id':user_id,'name':name,'email':email,'role':data.role,'companyId':company}
+            if staff_id is not None:
+                cur.execute('''INSERT INTO audit_log(user_id,user_name,user_role,action,entity_type,entity_id,description,owner_scope,company_id)
+                    VALUES(%s,%s,%s,'create','staff',%s,%s,'company',%s)''',
+                    (actor['id'],actor.get('name',''),actor['role'],staff_id,'Карточка исполнителя создана вместе с доступом',company))
+            return {'id':user_id,'name':name,'email':email,'role':data.role,'companyId':company,'staffId':staff_id}
 
     def update(cur,actor,company,user_id,values,only_assignments=False):
         row,membership,shared=target(cur,user_id,company)
@@ -201,6 +225,8 @@ def register_company_users(app,deps):
 
     @app.put('/users/{user_id}')
     def edit(user_id:int,data:UserModel,user:dict=Depends(authenticated),request:Request=None):
+        if data.createStaffCard:
+            raise HTTPException(400,'Для существующего доступа используйте раздел «Персонал»')
         with transaction(deps,user,request,True) as (cur,actor,company):
             return update(cur,actor,company,user_id,data.model_dump())
 
