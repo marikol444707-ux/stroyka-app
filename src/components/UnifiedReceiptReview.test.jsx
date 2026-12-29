@@ -595,3 +595,88 @@ test('uploads typed quality evidence in the matched company and leaves the waybi
     actualLines:[{deliveryId:1, qualityDocuments:[{kind:'certificate', url:'/tenant-files/84/content'}]}],
   });
 });
+
+test('receipt date is Russian, incomplete or impossible edits block posting the previous ISO day', async () => {
+  fetch.mockResolvedValueOnce(response(match)).mockResolvedValueOnce(response(match)).mockResolvedValueOnce(response({ok:true,warehouseInvoiceIds:[42]}));
+  render(<UnifiedReceiptReview API="/api" scan={scan}/>);
+  const qty = await screen.findByLabelText('Фактически принято: Цемент');
+  const date = screen.getByLabelText('Дата документа');
+  const recheck = screen.getByText('Повторить проверку');
+  const confirm = screen.getByText('Подтвердить фактическую приёмку');
+  expect(date).toHaveValue('18.10.2026');
+  expect(date).toHaveAttribute('placeholder','дд.мм.гггг');
+  expect(screen.getByText(/от 18\.10\.2026/)).toBeInTheDocument();
+  fireEvent.change(qty,{target:{value:'8'}});
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(confirm).toBeEnabled();
+  for (const value of ['2','31.02.2026','']) {
+    fireEvent.change(date,{target:{value}});
+    expect(date).toHaveValue(value);
+    expect(date).toHaveAttribute('aria-invalid','true');
+    expect(recheck).toBeDisabled();
+    expect(confirm).toBeDisabled();
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    fireEvent.click(confirm);
+    fireEvent.click(recheck);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  }
+  fireEvent.change(date,{target:{value:'29.02.2028'}});
+  expect(date).toHaveValue('29.02.2028');
+  expect(confirm).toBeDisabled();
+  fireEvent.click(recheck);
+  const newQty = await screen.findByLabelText('Фактически принято: Цемент');
+  expect(JSON.parse(fetch.mock.calls[1][1].body).document.waybillDate).toBe('2028-02-29');
+  fireEvent.change(newQty,{target:{value:'8'}});
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByText('Подтвердить фактическую приёмку'));
+  await screen.findByText(/Приёмка подтверждена/);
+  expect(JSON.parse(fetch.mock.calls[2][1].body).document.waybillDate).toBe('2028-02-29');
+});
+
+test('manual receipt cannot continue with an incomplete date and sends the corrected canonical day', () => {
+  const next=jest.fn();
+  render(<UnifiedReceiptReview API="/api" scan={{...scan,manualEntry:true,originalUrls:[]}} onNewDocument={next}/>);
+  const date=screen.getByLabelText('Дата документа');
+  const confirm=screen.getByRole('button',{name:'Подтвердить приёмку'});
+  fireEvent.change(date,{target:{value:'19.10'}});
+  expect(confirm).toBeDisabled();fireEvent.click(confirm);expect(next).not.toHaveBeenCalled();
+  fireEvent.change(date,{target:{value:'19102026'}});
+  expect(date).toHaveValue('19.10.2026');expect(confirm).toBeEnabled();fireEvent.click(confirm);
+  expect(next).toHaveBeenCalledWith(expect.objectContaining({receiptDocument:expect.objectContaining({waybillDate:'2026-10-19'})}));
+});
+
+test('payment invoice date is Russian and incomplete edit blocks selecting a source delivery', async () => {
+  fetch.mockResolvedValue(response({status:'source_selection',candidateBatches:[candidate]}));
+  const next=jest.fn();
+  render(<UnifiedReceiptReview API="/api" scan={{...scan,parsed:{...scan.parsed,documentType:'payment_invoice',invoiceDate:'2026-10-01'}}} onWaybillRequired={next}/>);
+  await screen.findByText(/Выберите отгрузку по счёту/);
+  const date=screen.getByLabelText('Дата счёта');
+  expect(date).toHaveValue('01.10.2026');
+  fireEvent.click(screen.getByRole('radio'));
+  fireEvent.click(screen.getByRole('checkbox'));
+  const button=screen.getByText('Загрузить фактическую накладную');
+  expect(button).toBeEnabled();
+  fireEvent.change(date,{target:{value:'01.10.'}});
+  expect(button).toBeDisabled();
+  fireEvent.click(button);expect(next).not.toHaveBeenCalled();
+  fireEvent.change(date,{target:{value:'01.10.2026'}});
+  expect(button).toBeDisabled();
+  fireEvent.click(screen.getByRole('checkbox'));fireEvent.click(button);
+  expect(next).toHaveBeenCalledWith(expect.objectContaining({sourceInvoiceDocument:expect.objectContaining({invoiceDate:'2026-10-01'})}));
+});
+
+
+test('a different original resets the invalid date draft even when the recognized ISO date is the same', async () => {
+  fetch.mockResolvedValue(response({status:'no_match'}));
+  const next=jest.fn();
+  const view=render(<UnifiedReceiptReview API="/api" scan={scan} onNewDocument={next}/>);
+  const button=await screen.findByText('Оформить отдельный документ');
+  fireEvent.change(screen.getByLabelText('Дата документа'),{target:{value:'18.10'}});
+  expect(button).toBeDisabled();
+  view.rerender(<UnifiedReceiptReview API="/api" scan={{...scan,originalUrls:['/new-original']}} onNewDocument={next}/>);
+  const newButton=await screen.findByText('Оформить отдельный документ');
+  expect(screen.getByLabelText('Дата документа')).toHaveValue('18.10.2026');
+  expect(newButton).toBeEnabled();
+  fireEvent.click(newButton);
+  expect(next).toHaveBeenCalledWith(expect.objectContaining({originalUrls:['/new-original'],receiptDocument:expect.objectContaining({waybillDate:'2026-10-18'})}));
+});

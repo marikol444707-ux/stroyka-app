@@ -2,6 +2,8 @@ import React from 'react';
 import { readApiJson, SERVER_REJECTED_MESSAGE } from '../api';
 import SupplyFileLink from '../features/supply/SupplyFileLink';
 import { normalizeUnit } from '../utils/measureUtils';
+import RussianPeriodField, { isDocumentDate } from './common/RussianPeriodField';
+import { formatRuDate } from '../utils/ruDate';
 
 const documentType = parsed => (parsed.documentType || parsed.document_type) === 'universal_transfer_document' ? 'upd' : (parsed.documentType || parsed.document_type || '');
 export const receiptPayload = ({ parsed = {}, originalUrls = [], location = '', companyId, projectId, sourceSupplierInvoiceId, selectedBatchId, explicitSelectionConfirmed }) => {
@@ -46,7 +48,12 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
   const initialPayload = React.useMemo(() => receiptPayload(scan), [scan]);
   const [payload, setPayload] = React.useState(initialPayload);
   const [documentDraft, setDocumentDraft] = React.useState(initialPayload.document);
-  React.useEffect(() => { setPayload(initialPayload); setDocumentDraft(initialPayload.document); }, [initialPayload]);
+  const [dateInputValid, setDateInputValid] = React.useState(true);
+  const [dateRevision, setDateRevision] = React.useState(0);
+  React.useEffect(() => {
+    setPayload(initialPayload); setDocumentDraft(initialPayload.document);
+    setDateInputValid(true); setDateRevision(value => value + 1);
+  }, [initialPayload]);
   const [result, setResult] = React.useState(null);
   const [error, setError] = React.useState('');
   const [actual, setActual] = React.useState({});
@@ -57,6 +64,10 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
   const [complete, setComplete] = React.useState(false);
   const [selectedCandidate, setSelectedCandidate] = React.useState('');
   const [selectionConfirmed, setSelectionConfirmed] = React.useState(false);
+  const onDateValidityChange = React.useCallback(valid => {
+    setDateInputValid(valid);
+    if (!valid) { setConfirmed(false); setSelectionConfirmed(false); }
+  }, []);
   const submitting = React.useRef(false);
   const choosing = React.useRef(false);
   const generation = React.useRef(0);
@@ -125,12 +136,14 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
   }, [API, payload, delivery, scan.manualEntry]);
   const paymentDocument = initialPayload.document.documentType === 'payment_invoice' || documentDraft.documentType === 'payment_invoice';
   const documentChanged = documentDraft !== payload.document;
+  const dateKey = documentDraft.documentType === 'payment_invoice' ? 'invoiceDate' : 'waybillDate';
+  const documentDateValid = dateInputValid && isDocumentDate(documentDraft[dateKey]);
   const candidates = (result?.candidateBatches || []).filter(candidate => positiveId(candidate.id)
     && (payload.companyId == null || candidate.companyId == null || String(candidate.companyId) === String(payload.companyId))
     && (payload.sourceSupplierInvoiceId == null || String(candidate.sourceSupplierInvoiceId) === String(payload.sourceSupplierInvoiceId)));
   const chosenCandidate = candidates.find(candidate => String(candidate.id) === selectedCandidate);
   const sourceChoice = result?.status === 'source_selection';
-  const canChoose = Boolean(chosenCandidate && selectionConfirmed && !documentChanged && !busy
+  const canChoose = Boolean(chosenCandidate && selectionConfirmed && documentDateValid && !documentChanged && !busy
     && (!sourceChoice || (positiveId(chosenCandidate.sourceSupplierInvoiceId) && onWaybillRequired)));
   const chooseCandidate = () => {
     if (!canChoose || choosing.current) return;
@@ -209,7 +222,7 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
   }
 
   const submit = async () => {
-    if (paymentDocument || destinationMismatch || qualityUpload.current || submitting.current || complete || !confirmed || !valid || documentDraft !== payload.document || result?.status !== 'match') return;
+    if (!documentDateValid || paymentDocument || destinationMismatch || qualityUpload.current || submitting.current || complete || !confirmed || !valid || documentDraft !== payload.document || result?.status !== 'match') return;
     submitting.current = true; setBusy(true); setError('');
     const current = generation.current;
     try {
@@ -319,13 +332,15 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
       <label>Тип документа<select aria-label="Тип документа" disabled={initialPayload.document.documentType === 'payment_invoice'} value={documentDraft.documentType} onChange={e=>editDocument('documentType',e.target.value)}>
         <option value="">Выберите тип</option><option value="waybill">Накладная</option><option value="delivery_note">Товарная накладная</option><option value="upd">УПД</option><option value="payment_invoice">Счёт на оплату</option>{canChooseNoSupplier && <option value="inventory_act">Акт прихода без поставщика — основной склад</option>}
       </select></label>
-      {[...(documentDraft.documentType === 'payment_invoice' ? [['invoiceNumber','Номер счёта'],['invoiceDate','Дата счёта']] : [['waybillNumber','Номер документа'],['waybillDate','Дата документа']]),...(documentDraft.documentType === 'inventory_act' ? [] : [['supplierName','Поставщик'],['supplierInn','ИНН поставщика'],['buyerInn','ИНН покупателя']])].map(([key,label])=><label key={key} style={{display:'block'}}>{label}<input aria-label={label} value={documentDraft[key] || ''} type={key.endsWith('Date')?'date':'text'} onChange={e=>editDocument(key,e.target.value)}/></label>)}
+      {[...(documentDraft.documentType === 'payment_invoice' ? [['invoiceNumber','Номер счёта'],['invoiceDate','Дата счёта']] : [['waybillNumber','Номер документа'],['waybillDate','Дата документа']]),...(documentDraft.documentType === 'inventory_act' ? [] : [['supplierName','Поставщик'],['supplierInn','ИНН поставщика'],['buyerInn','ИНН покупателя']])].map(([key,label])=>key.endsWith('Date')
+        ? <RussianPeriodField key={`${key}-${dateRevision}`} label={label} value={documentDraft[key] || ''} required onValidityChange={onDateValidityChange} onChange={value=>editDocument(key,value)}/>
+        : <label key={key} style={{display:'block'}}>{label}<input aria-label={label} value={documentDraft[key] || ''} type="text" onChange={e=>editDocument(key,e.target.value)}/></label>)}
       {documentDraft.lines.map((line,index)=><fieldset key={index}><legend>Строка {index+1}</legend>
         {[['materialName','Материал'],['unit','Единица'],['quantity','Количество по документу'],['price','Цена']].map(([key,label])=><label key={key} style={{display:'block'}}>{label}<input aria-label={`${label} ${index+1}`} type={key==='quantity'||key==='price'?'number':'text'} step="any" value={line[key] ?? ''} onChange={e=>editLine(index,key,e.target.value)}/></label>)}
         <button type="button" onClick={()=>editDocument('lines',documentDraft.lines.filter((_,i)=>i!==index))}>Удалить строку {index+1}</button>
       </fieldset>)}
       <button type="button" onClick={()=>editDocument('lines',[...documentDraft.lines,{materialName:'',unit:'',quantity:''}])}>Добавить строку</button>
-      <button type="button" disabled={!payload.originalUrls.length} onClick={()=>{generation.current++;setResult(null);setPayload({...initialPayload,document:documentDraft,inventoryOnly:documentDraft.documentType === 'inventory_act',warehouseTarget:initialPayload.project ? 'object':'main'});}}>Повторить проверку</button>
+      <button type="button" disabled={!payload.originalUrls.length || !documentDateValid} onClick={()=>{if (!documentDateValid) return;generation.current++;setResult(null);setPayload({...initialPayload,document:documentDraft,inventoryOnly:documentDraft.documentType === 'inventory_act',warehouseTarget:initialPayload.project ? 'object':'main'});}}>Повторить проверку</button>
     </details>}
     {paymentDocument && <p>Счёт на оплату не подтверждает поставку. Для приёмки потребуется отдельно загрузить фактическую накладную или УПД.</p>}
     {error && <p role="alert">{error}</p>}
@@ -333,12 +348,12 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
     {complete ? <p role="status">Приёмка подтверждена. Повторное оприходование заблокировано.</p> : result?.status === 'existing_receipt' ? <>
       <p>Документ уже оприходован. Повторное создание прихода заблокировано.</p>
       {(result.receipts || []).map(receipt => <section key={receipt.id}>
-        <p>Накладная № {receipt.number} от {receipt.date} · {receipt.project || 'Основной склад'}</p>
+        <p>Накладная № {receipt.number} от {formatRuDate(receipt.date) || 'не указана'} · {receipt.project || 'Основной склад'}</p>
         {(receipt.lines || []).map((line, index) => <p key={index}>{line.materialName}: {line.quantity} {line.unit}</p>)}
         {onOpenReceipt && <button type="button" onClick={() => onOpenReceipt(receipt.id)}>Открыть существующий приход #{receipt.id}</button>}
       </section>)}
     </> : result?.status === 'match' && !paymentDocument ? <>
-      <p>Накладная № {result.matchedBatch?.waybillNumber} от {result.matchedBatch?.waybillDate || payload.document.waybillDate}. Проверьте каждую строку.</p>
+      <p>Накладная № {result.matchedBatch?.waybillNumber} от {formatRuDate(result.matchedBatch?.waybillDate || payload.document.waybillDate) || 'не указана'}. Проверьте каждую строку.</p>
       <p>Поставщик: {result.matchedBatch?.documentParties?.supplier?.fullName || payload.document.supplierInn}. Покупатель: {result.matchedBatch?.documentParties?.buyer?.fullName || payload.document.buyerInn}.</p>
       <p>Место приёмки: {matchedLocation}{result.matchedBatch?.documentParties?.consignee?.deliveryAddress ? ` · ${result.matchedBatch.documentParties.consignee.deliveryAddress}` : ''}</p>
       {matchedLocation !== (payload.project || 'Основной склад') && <p role="alert">Отгрузка относится к объекту «{matchedLocation}». {destinationMismatch ? 'Выбран другой объект, приёмка заблокирована.' : 'Приход будет оформлен на склад этого объекта. Проверьте место фактической поставки.'}</p>}
@@ -376,23 +391,24 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
           </fieldset>}
         </>}
       </fieldset>)}
-      {remaining.length ? <><p>Недостача окончательна для этой отгрузки. Допоставка оформляется новой отгрузкой.</p><label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)}/>Подтверждаю: поставка физически прибыла, количество и состояние проверены.</label><button type="button" disabled={!confirmed || !valid || busy || uploadingQuality || destinationMismatch || documentChanged} onClick={submit}>Подтвердить фактическую приёмку</button></> : <p>Эта поставка уже принята. Повторная приёмка недоступна.</p>}
+      {remaining.length ? <><p>Недостача окончательна для этой отгрузки. Допоставка оформляется новой отгрузкой.</p><label><input type="checkbox" checked={confirmed} disabled={busy || !documentDateValid || documentChanged} onChange={e => setConfirmed(e.target.checked)}/>Подтверждаю: поставка физически прибыла, количество и состояние проверены.</label><button type="button" disabled={!confirmed || !valid || busy || uploadingQuality || destinationMismatch || documentChanged || !documentDateValid} onClick={submit}>Подтвердить фактическую приёмку</button></> : <p>Эта поставка уже принята. Повторная приёмка недоступна.</p>}
     </> : (result?.status === 'ambiguous' || sourceChoice) && candidates.length > 0 ? <>
       <p>{sourceChoice ? 'Выберите отгрузку по счёту. Затем загрузите фактическую накладную или УПД этой поставки.' : 'Найдены несколько отгрузок. Выберите нужную и подтвердите связь с оригиналом документа.'}</p>
       <fieldset><legend>{sourceChoice ? 'Отгрузки по счёту' : 'Подходящие отгрузки'}</legend>
         {candidates.map(candidate => <label key={candidate.id} style={{display:'block',marginBottom:12}}>
-          <input type="radio" name="receipt-candidate" value={candidate.id} checked={selectedCandidate === String(candidate.id)} disabled={documentChanged || busy} onChange={()=>{setSelectedCandidate(String(candidate.id));setSelectionConfirmed(false);}}/>
-          Отгрузка #{candidate.id} · Накладная № {candidate.waybillNumber || 'не указан'} от {candidate.waybillDate || 'не указана'}
-          {candidate.sourceSupplierInvoiceId && <span> · Счёт {candidate.sourceInvoice?.invoiceNumber || `#${candidate.sourceSupplierInvoiceId}`}{candidate.sourceInvoice?.invoiceDate ? ` от ${candidate.sourceInvoice.invoiceDate}` : ''}</span>}
+          <input type="radio" name="receipt-candidate" value={candidate.id} checked={selectedCandidate === String(candidate.id)} disabled={documentChanged || !documentDateValid || busy} onChange={()=>{setSelectedCandidate(String(candidate.id));setSelectionConfirmed(false);}}/>
+          Отгрузка #{candidate.id} · Накладная № {candidate.waybillNumber || 'не указан'} от {formatRuDate(candidate.waybillDate) || 'не указана'}
+          {candidate.sourceSupplierInvoiceId && <span> · Счёт {candidate.sourceInvoice?.invoiceNumber || `#${candidate.sourceSupplierInvoiceId}`}{candidate.sourceInvoice?.invoiceDate ? ` от ${formatRuDate(candidate.sourceInvoice.invoiceDate)}` : ''}</span>}
           <span style={{display:'block'}}>Поставщик: {candidate.documentParties?.supplier?.fullName || candidate.documentParties?.supplier?.inn || 'не указан'}. Покупатель: {candidate.documentParties?.buyer?.fullName || candidate.documentParties?.buyer?.inn || 'не указан'}. Объект: {candidate.project || 'Основной склад'}.</span>
           {(candidate.lines || []).map((line,index)=><span key={line.id || index} style={{display:'block'}}>{line.materialName}: {line.shippedQuantity} {line.unit}{accepted(line) ? ' · уже принято' : ''}</span>)}
         </label>)}
       </fieldset>
-      <label><input type="checkbox" checked={selectionConfirmed} disabled={!chosenCandidate || documentChanged || busy} onChange={e=>setSelectionConfirmed(e.target.checked)}/>Подтверждаю выбранную отгрузку и связь с загруженным документом.</label>
+      <label><input type="checkbox" checked={selectionConfirmed} disabled={!chosenCandidate || documentChanged || !documentDateValid || busy} onChange={e=>setSelectionConfirmed(e.target.checked)}/>Подтверждаю выбранную отгрузку и связь с загруженным документом.</label>
       <button type="button" disabled={!canChoose} onClick={chooseCandidate}>{sourceChoice ? 'Загрузить фактическую накладную' : 'Проверить выбранную отгрузку'}</button>
     </> : requiredDelivery && result?.status === 'no_match' ? <p role="alert">Поставка по накладной не найдена. Проверьте реквизиты или загрузите другой оригинал.</p>
-    : result?.status === 'no_match' && !paymentDocument && !payload.sourceSupplierInvoiceId && !payload.selectedBatchId ? <><p>{scan.manualEntry ? (documentDraft.documentType === 'inventory_act' ? 'Укажите номер, дату, позиции и количество. Для ручного прихода без поставщика на основной склад файл не обязателен. Подтверждает директор или заместитель; задолженность не создаётся.' : 'Заполните поставщика, позиции и количество. ИНН покупателя не обязателен. Файл можно приложить отдельно.') : 'Связанная отгрузка не найдена. Проверьте реквизиты и оригинал перед созданием отдельного документа.'}</p>{manualTotal > 0 && <p>Сумма строк: {manualTotal.toLocaleString('ru-RU', {minimumFractionDigits:2, maximumFractionDigits:2})} ₽</p>}<button type="button" disabled={!scan.manualEntry && documentDraft !== payload.document} onClick={() => onNewDocument?.({ newDocumentConfirmed: true, physicalReceiptConfirmed: Boolean(scan.manualEntry), manualQuantityConfirmed: Boolean(scan.manualEntry) && !payload.originalUrls.length, originalUrls: payload.originalUrls, receiptDocument: scan.manualEntry ? documentDraft : payload.document, totalWithVat: manualTotal || undefined, ...((scan.manualEntry ? documentDraft : payload.document).documentType === 'inventory_act' ? {inventoryOnly:true,accountingRequired:false,syncSupplierInvoice:false,selectedAction:'receive_stock_without_supplier',sourceType:'manual_main_receipt',supplierId:'',supplier:'',supplierName:'',isNewSupplier:false,newSupplierName:'',vat:'Без НДС',manualEntry:true} : {}) })}>{scan.manualEntry ? 'Подтвердить приёмку' : 'Оформить отдельный документ'}</button></> : result && <p role="alert">Требуется проверка: {result.reason || result.message || 'данных недостаточно или найдены несколько отгрузок'}. Приёмка заблокирована, оригиналы сохранены. Нажмите «Принять товар», затем «Вручную»: укажите поставщика, позицию и количество. ИНН покупателя не обязателен.</p>}
+    : result?.status === 'no_match' && !paymentDocument && !payload.sourceSupplierInvoiceId && !payload.selectedBatchId ? <><p>{scan.manualEntry ? (documentDraft.documentType === 'inventory_act' ? 'Укажите номер, дату, позиции и количество. Для ручного прихода без поставщика на основной склад файл не обязателен. Подтверждает директор или заместитель; задолженность не создаётся.' : 'Заполните поставщика, позиции и количество. ИНН покупателя не обязателен. Файл можно приложить отдельно.') : 'Связанная отгрузка не найдена. Проверьте реквизиты и оригинал перед созданием отдельного документа.'}</p>{manualTotal > 0 && <p>Сумма строк: {manualTotal.toLocaleString('ru-RU', {minimumFractionDigits:2, maximumFractionDigits:2})} ₽</p>}<button type="button" disabled={!documentDateValid || (!scan.manualEntry && documentDraft !== payload.document)} onClick={() => documentDateValid && onNewDocument?.({ newDocumentConfirmed: true, physicalReceiptConfirmed: Boolean(scan.manualEntry), manualQuantityConfirmed: Boolean(scan.manualEntry) && !payload.originalUrls.length, originalUrls: payload.originalUrls, receiptDocument: scan.manualEntry ? documentDraft : payload.document, totalWithVat: manualTotal || undefined, ...((scan.manualEntry ? documentDraft : payload.document).documentType === 'inventory_act' ? {inventoryOnly:true,accountingRequired:false,syncSupplierInvoice:false,selectedAction:'receive_stock_without_supplier',sourceType:'manual_main_receipt',supplierId:'',supplier:'',supplierName:'',isNewSupplier:false,newSupplierName:'',vat:'Без НДС',manualEntry:true} : {}) })}>{scan.manualEntry ? 'Подтвердить приёмку' : 'Оформить отдельный документ'}</button></> : result && <p role="alert">Требуется проверка: {result.reason || result.message || 'данных недостаточно или найдены несколько отгрузок'}. Приёмка заблокирована, оригиналы сохранены. Нажмите «Принять товар», затем «Вручную»: укажите поставщика, позицию и количество. ИНН покупателя не обязателен.</p>}
     {onDifferentDocument && <button type="button" disabled={busy} onClick={onDifferentDocument}>Другой документ (сбросить черновик)</button>}
     <button type="button" disabled={busy} onClick={onCancel}>Закрыть</button>
   </section>;
 }
+
