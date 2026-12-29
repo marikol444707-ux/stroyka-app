@@ -87,3 +87,61 @@ test.each(['system_owner','platform_admin','platform_support','billing_admin'])(
     expect(global.fetch.mock.calls.every(([,options])=>!options?.method || options.method==='GET')).toBe(true);
   }
 );
+
+const supportTab = async role => {
+  render(page(role));
+  await screen.findByText('🏢 Активные компании');
+  const tab = screen.queryByRole('button', {name:/Поддержка$/});
+  if (tab) fireEvent.click(tab);
+  return tab;
+};
+
+test.each(['system_owner','platform_admin','platform_support'])(
+  '%s — сеансы поддержки, сроки и доступ к действиям без отправки', async role => {
+    const read = global.fetch;
+    const sessions = [
+      {id:1, company_name:'Учебная', scope:'read_only', status:'active', expires_at:'2028-02-29T12:30:00'},
+      {id:2, platform_account_name:'Группа', status:'expired', expires_at:'некорректно'},
+      {id:3, company_name:'Корпус', status:'closed', closed_at:'2026-12-20T11:42:00', expires_at:'2026-12-25T10:00:00'},
+    ];
+    global.fetch = jest.fn((url, options) => url==='/system/support-sessions'
+      ? Promise.resolve({ok:true,json:async()=>sessions}) : read(url,options));
+    expect(await supportTab(role)).toBeTruthy();
+    const active = within(screen.getByRole('article',{name:'Учебная'}));
+    expect(active.getByText('Действует')).toBeVisible();
+    expect(active.getByText(/29\.02\.2028/)).toHaveTextContent('12:30');
+    expect(screen.getByRole('article',{name:'Группа'})).toHaveTextContent('Срок истёк');
+    expect(screen.getByRole('article',{name:'Группа'})).toHaveTextContent('Срок действия · нет данных');
+    expect(screen.queryByText(/Invalid Date/)).toBeNull();
+    const closed = screen.getByRole('article',{name:'Корпус'});
+    expect(closed).toHaveTextContent('Закрыт');
+    expect(closed).toHaveTextContent('20.12.2026');
+    expect(closed).not.toHaveTextContent('25.12.2026');
+    const manage = role !== 'platform_support';
+    for (const label of ['Аккаунт клиента','Компания','Вид помощи','Срок в часах','Причина и согласование']) {
+      expect(Boolean(screen.queryByLabelText(label))).toBe(manage);
+    }
+    expect(screen.queryAllByRole('button',{name:/Закрыть сеанс/})).toHaveLength(manage ? 1 : 0);
+    expect(Boolean(screen.queryByRole('button',{name:/Открыть режим поддержки/}))).toBe(manage);
+    expect(global.fetch.mock.calls.every(([,o])=>!o?.method || o.method==='GET')).toBe(true);
+  }
+);
+
+test('биллинг не видит сеансы поддержки и не запрашивает их', async () => {
+  expect(await supportTab('billing_admin')).toBeNull();
+  expect(global.fetch.mock.calls.some(([url])=>url==='/system/support-sessions')).toBe(false);
+});
+
+test.each(['http', 'network'])('ошибка получения сеансов отличается от пустого списка (%s)', async mode => {
+  const read = global.fetch;
+  let failed = true;
+  global.fetch = jest.fn((url,o)=>url==='/system/support-sessions' && failed
+    ? (mode === 'http' ? Promise.resolve({ok:false, status:503}) : Promise.reject(new Error('offline'))) : read(url,o));
+  await supportTab('platform_support');
+  expect(screen.getByRole('alert')).toHaveTextContent('Не удалось загрузить сеансы поддержки');
+  expect(screen.queryByText(/Режим поддержки \(0\)/)).toBeNull();
+  failed = false;
+  fireEvent.click(screen.getByRole('button',{name:'Загрузить сеансы повторно'}));
+  expect(await screen.findByText('Сеансов поддержки пока нет')).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+});

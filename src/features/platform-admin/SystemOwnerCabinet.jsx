@@ -22,6 +22,7 @@ import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import { AccountAccessButton } from '../account/AccountProfileModal';
 import DemoRequestsPanel from './DemoRequestsPanel';
 import ReferralPartnersPanel from './ReferralPartnersPanel';
+import { formatSupportWhen } from './supportDataAccess';
 import SupportDataAccessPanel from './SupportDataAccessPanel';
 import MarketingEditor from './MarketingEditor';
 import CompanyPlans from './CompanyPlans';
@@ -116,7 +117,7 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
   const resetAccessLock = useRef(false);
   const [showClientInvite, setShowClientInvite] = useState(false);
   const [platformUsers, setPlatformUsers] = useState([]);
-  const [supportSessions, setSupportSessions] = useState([]);
+  const [supportSessions, setSupportSessions] = useState();
   const [platformInvite, setPlatformInvite] = useState({role:'platform_support',name:'',email:'',expiresInDays:7});
   const [lastPlatformInvite, setLastPlatformInvite] = useState(null);
   const [supportForm, setSupportForm] = useState({platformAccountId:'',companyId:'',scope:'read_only',reason:'',expiresInHours:24});
@@ -317,7 +318,7 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
         fetchJson('/system/audit-log?'+auditParams.toString(), []),
         canViewClientUsers ? fetchJson('/system/client-users?'+clientUserParams.toString(), []) : Promise.resolve([]),
         canManageTeam ? fetchJson('/system/platform-users', []) : Promise.resolve([]),
-        canUseSupport ? fetchJson('/system/support-sessions', []) : Promise.resolve([]),
+        canUseSupport ? fetchJson('/system/support-sessions', null).catch(() => null) : Promise.resolve([]),
         canManagePlatform ? fetchJson('/system/company-features/jev', null) : Promise.resolve(null),
         canManagePlatform ? fetchJson('/system/demo-company', {company:null, users:[]}) : Promise.resolve({company:null, users:[]}),
       ]);
@@ -334,12 +335,12 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
       setAuditLog(Array.isArray(a)?a:[]);
       setClientUsers(Array.isArray(cu)?cu:[]);
       setPlatformUsers(Array.isArray(u)?u:[]);
-      setSupportSessions(Array.isArray(s)?s:[]);
+      setSupportSessions(Array.isArray(s) ? s : null);
       setJevFeatureData(jf && Array.isArray(jf.companies) ? {...jf, contracts:Array.isArray(bc) ? bc : []} : { companies: [], enabledCompanies: 0, potentialMonthlyRevenue: '0.00' });
       setJevReady(canManagePlatform && Boolean(jf && Array.isArray(jf.companies)));
       setDemoCompany(demoCo && Object.prototype.hasOwnProperty.call(demoCo, 'company') ? demoCo : {company:null, users:[]});
       setLoadFailed(!d || !Array.isArray(c));
-    } catch(_) { setLoadFailed(true); setCompaniesReady(false); setJevReady(false); }
+    } catch(_) { setLoadFailed(true); setCompaniesReady(false); setJevReady(false); setSupportSessions(null); }
 	  }, [auditFilters, canManageBilling, canManagePlatform, canManageTeam, canUseFollowups, canUseSupport, canViewClientUsers, clientUserFilters, fetchJson]);
 	  useEffect(()=>{ loadAll(); }, [loadAll]);
 
@@ -2136,28 +2137,38 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
         {tab==='support' && canUseSupport && (<div>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'12px',flexWrap:'wrap',marginBottom:'14px'}}>
             <div>
-              <b style={{color:C.text,fontSize:'15px',display:'block'}}>Режим поддержки ({supportSessions.length})</b>
-              <p style={{color:C.textSec,fontSize:'12px',margin:'4px 0 0'}}>Это журналируемое разрешение на разбор проблемы клиента. Само по себе оно не открывает ЖПР, склад или финансы. У сессии видны ответственный, срок и границы доступа.</p>
+              <b style={{color:C.text,fontSize:'15px',display:'block'}}>Режим поддержки{supportSessions && ' (' + supportSessions.length + ')'}</b>
+              <p style={{color:C.textSec,fontSize:'12px',margin:'4px 0 0'}}>Сеанс фиксирует причину обращения, ответственного и срок. Доступ к ЖПР, складу и финансам требует отдельного разрешения.</p>
             </div>
-            {canManagePlatform && <span style={badge(C.warning,C.warningLight,C.warningBorder)}>открывает владелец/админ</span>}
+            {canManagePlatform && <span style={badge(C.warning,C.warningLight,C.warningBorder)}>Открывает владелец или администратор</span>}
           </div>
           {canManagePlatform && (<div style={{...card,padding:'14px',marginBottom:'14px'}}>
-            <b style={{color:C.text,fontSize:'13px',display:'block',marginBottom:'10px'}}>Открыть support-сессию</b>
-            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:'8px'}}>
-              <select value={supportForm.platformAccountId} onChange={e=>setSupportForm({...supportForm,platformAccountId:e.target.value,companyId:''})} style={{...inp,marginBottom:0}}>
-                <option value=''>Аккаунт клиента</option>
-                {groupsWithLimitStatus.map(group=><option key={group.id} value={group.id}>{group.name}</option>)}
-              </select>
-              <select value={supportForm.companyId} onChange={e=>setSupportForm({...supportForm,companyId:e.target.value})} style={{...inp,marginBottom:0}}>
-                <option value=''>Компания / весь аккаунт</option>
-                {companies.filter(company => !supportForm.platformAccountId || String(company.platform_account_id || company.id) === String(supportForm.platformAccountId)).map(company=><option key={company.id} value={company.id}>{company.name}</option>)}
-              </select>
-              <select value={supportForm.scope} onChange={e=>setSupportForm({...supportForm,scope:e.target.value})} style={{...inp,marginBottom:0}}>
-                {Object.entries(supportScopeLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
-              </select>
-              <input type='number' min='1' max='168' placeholder='Часов' value={supportForm.expiresInHours} onChange={e=>setSupportForm({...supportForm,expiresInHours:e.target.value})} style={{...inp,marginBottom:0}}/>
+            <b style={{color:C.text,fontSize:'13px',display:'block',marginBottom:'10px'}}>Новый сеанс поддержки</b>
+            <div className="owner-support-fields">
+              <label>Аккаунт клиента
+                <select value={supportForm.platformAccountId} onChange={e=>setSupportForm({...supportForm,platformAccountId:e.target.value,companyId:''})} style={{...inp,marginBottom:0}}>
+                  <option value=''>Аккаунт клиента</option>
+                  {groupsWithLimitStatus.map(group=><option key={group.id} value={group.id}>{group.name}</option>)}
+                </select>
+              </label>
+              <label>Компания
+                <select value={supportForm.companyId} onChange={e=>setSupportForm({...supportForm,companyId:e.target.value})} style={{...inp,marginBottom:0}}>
+                  <option value=''>Компания / весь аккаунт</option>
+                  {companies.filter(company => !supportForm.platformAccountId || String(company.platform_account_id || company.id) === String(supportForm.platformAccountId)).map(company=><option key={company.id} value={company.id}>{company.name}</option>)}
+                </select>
+              </label>
+              <label>Вид помощи
+                <select value={supportForm.scope} onChange={e=>setSupportForm({...supportForm,scope:e.target.value})} style={{...inp,marginBottom:0}}>
+                  {Object.entries(supportScopeLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label>Срок в часах
+                <input type='number' min='1' max='168' placeholder='Часов' value={supportForm.expiresInHours} onChange={e=>setSupportForm({...supportForm,expiresInHours:e.target.value})} style={{...inp,marginBottom:0}}/>
+              </label>
+              <label className="owner-support-reason">Причина и согласование
+                <textarea placeholder="Что нужно проверить и кто согласовал" value={supportForm.reason} onChange={e=>setSupportForm({...supportForm,reason:e.target.value})} style={{...inp,minHeight:76,marginBottom:0}}/>
+              </label>
             </div>
-            <textarea placeholder='Причина: что именно разбираем и кто согласовал' value={supportForm.reason} onChange={e=>setSupportForm({...supportForm,reason:e.target.value})} style={{...inp,height:'58px',marginTop:'8px'}}/>
             <button onClick={async()=>{
               const response = await sendJson('/system/support-sessions',{method:'POST',body:JSON.stringify(supportForm)});
               const data = await response.json().catch(()=>({}));
@@ -2166,24 +2177,30 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
               await loadAll();
             }} style={btnO}>✓ Открыть режим поддержки</button>
           </div>)}
-          {supportSessions.length===0 && <div style={{...card,padding:'30px',textAlign:'center',color:C.textMuted}}>Активных support-сессий нет</div>}
-          {supportSessions.map(session=>{
+          {supportSessions === undefined && <p role="status">Загрузка сеансов поддержки…</p>}
+          {supportSessions === null && <div role="alert" className="owner-finder">
+            Не удалось загрузить сеансы поддержки. <button type="button" onClick={loadAll}>Загрузить сеансы повторно</button>
+          </div>}
+          {supportSessions?.length === 0 && <p style={card}>Сеансов поддержки пока нет</p>}
+          {supportSessions?.map(session=>{
+            const name = session.company_name || session.platform_account_name || 'Аккаунт не выбран';
+            const status = {active:'Действует', expired:'Срок истёк', closed:'Закрыт'}[session.status] || 'Статус не указан';
+            const closed = session.status === 'closed';
+            const date = formatSupportWhen(closed ? session.closed_at : session.expires_at);
             const statusColor = session.status === 'active' ? C.success : (session.status === 'expired' ? C.warning : C.textMuted);
-            return (<div key={session.id} style={{...card,padding:'12px',marginBottom:'8px'}}>
-              <div style={{display:'flex',justifyContent:'space-between',gap:'10px',alignItems:'flex-start',flexWrap:'wrap'}}>
-                <div style={{minWidth:0,flex:1}}>
-                  <b style={{color:C.text,fontSize:'13px',display:'block'}}>{session.company_name || session.platform_account_name || 'Аккаунт не выбран'}</b>
-                  <p style={{color:C.textSec,fontSize:'12px',margin:'3px 0 0',overflowWrap:'anywhere'}}>{session.reason}</p>
-                  <p style={{color:C.textMuted,fontSize:'11px',margin:'4px 0 0'}}>
-                    {session.scopeLabel || supportScopeLabels[session.scope] || session.scope} · открыл {session.opened_by_name || 'system'} · до {session.expires_at ? new Date(session.expires_at).toLocaleString('ru-RU') : '—'}
-                  </p>
-                </div>
-                <div style={{display:'flex',gap:'6px',alignItems:'center',flexWrap:'wrap'}}>
-                  <span style={badge(statusColor,C.bg,C.border)}>{session.status}</span>
-                  {canManagePlatform && session.status === 'active' && <SubmitButton onClick={async()=>{await sendJson('/system/support-sessions/'+session.id,{method:'PUT',body:JSON.stringify({action:'close'})});loadAll();}} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Закрыть</SubmitButton>}
-                </div>
+            return (<article key={session.id} aria-label={name} className="owner-support-session">
+              <div>
+                <b>{name}</b>
+                <p>{session.reason || 'Причина не указана'}</p>
+                <p>{session.scopeLabel || supportScopeLabels[session.scope] || 'Вид помощи не указан'}
+                  {session.opened_by_name && <> · Открыл {session.opened_by_name}</>}</p>
+                <p>{closed ? 'Дата закрытия' : 'Срок действия'} · {date === '—' ? 'нет данных' : date}</p>
               </div>
-            </div>);
+              <div className="owner-support-actions">
+                <span style={badge(statusColor,C.bg,C.border)}>{status}</span>
+                {canManagePlatform && session.status === 'active' && <SubmitButton onClick={async()=>{await sendJson('/system/support-sessions/'+session.id,{method:'PUT',body:JSON.stringify({action:'close'})});loadAll();}} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Закрыть сеанс</SubmitButton>}
+              </div>
+            </article>);
           })}
         </div>)}
 
