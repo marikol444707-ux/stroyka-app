@@ -223,6 +223,18 @@ export default function ProjectsPage({ ctx }) {
     ...projects.filter(project => projectIsClosed(project) && (warrantyDefects || []).some(defect => Number(defect.projectId) === Number(project.id) && defect.status !== 'Закрыт' && defect.status !== 'Устранён')),
   ]);
   const list = useProjectList(rows, scope, expandedProject, projectStages);
+  const emptyProjectMessage = () => {
+    if (company?.loading) return 'Загружаем данные компании…';
+    if (company?.error) return 'Не удалось загрузить данные компании. Обновите страницу.';
+    if (showArchive) return 'Архив пуст';
+    if (summaryRole === 'прораб') {
+      return 'Нет доступных активных объектов. Проверьте выбранную компанию. Если объект должен быть в списке, уточните назначение у руководителя.';
+    }
+    if (isLeadershipUser && !company?.selectedCompany?.readOnly && showForm !== true) {
+      return 'Нет активных объектов. Чтобы добавить объект, нажмите «Новый проект».';
+    }
+    return 'Нет доступных активных объектов.';
+  };
   const actions = <>
     {!showArchive && isLeadershipUser && <button type="button" onClick={() => {
       setShowForm(showForm !== true);
@@ -1047,7 +1059,14 @@ export default function ProjectsPage({ ctx }) {
                 </div>)}
               </div>);
             })}
-            {!directorList&&projects.length===0&&<div style={{...card,padding:'40px',textAlign:'center',color:C.textMuted}}><FolderKanban size={48} style={{marginBottom:'15px',opacity:0.3}}/><p>Проектов нет — создайте первый!</p></div>}
+            {!directorList && rows.length === 0 && (
+              <div role="status" style={{ ...card, padding:'24px 16px', textAlign:'center', color:C.textSec }}>
+                <FolderKanban aria-hidden="true" size={36} color={ctx.darkMode ? '#75e3bd' : '#006b51'}/>
+                <p style={{ margin:'10px auto 0', maxWidth:'44ch', fontSize:'14px', lineHeight:1.5 }}>
+                  {emptyProjectMessage()}
+                </p>
+              </div>
+            )}
           </div>
   );
 }
