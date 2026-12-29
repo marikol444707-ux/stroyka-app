@@ -26,7 +26,8 @@ SCHEMA = """
 -- Minimal foreign key targets from the existing supply chain, used by revision 0155.
 CREATE TABLE users(id integer PRIMARY KEY);
 CREATE TABLE supply_deliveries(id integer PRIMARY KEY);
-CREATE TABLE warehouse_invoices(id integer PRIMARY KEY);
+CREATE TABLE warehouse_invoices(id integer PRIMARY KEY, company_id integer);
+INSERT INTO warehouse_invoices(id, company_id) VALUES (1, 7), (2, NULL);
 CREATE TABLE warehouse_receipt_lots(id integer PRIMARY KEY);
 CREATE TABLE suppliers(id integer PRIMARY KEY);
 CREATE TABLE supplier_invoices(id integer PRIMARY KEY);
@@ -315,9 +316,10 @@ class ProjectCompanyLinksPostgresTests(unittest.TestCase):
         self.assertEqual(self.sql("SELECT owner_scope,company_id FROM api_errors"),[('company',7)])
         self.assertEqual(
             self.sql("SELECT version_num FROM alembic_version"),
-            [("0186_receipt_quality_docs",)],
+            [("0187_receipt_order_header",)],
 
         )
+        self.assertEqual(self.sql("SELECT id,company_id,receipt_order_header FROM warehouse_invoices ORDER BY id"), [(1,7,None),(2,None,None)])
         self.assertEqual(self.sql("SELECT company_id,amount::text FROM project_payments"), [(7,"15.17")])
         self.assertEqual(self.sql("SELECT count(*) FROM customer_act_payments"), [(0,)])
         self.assertEqual(self.sql("SELECT count(*) FROM customer_ks3_items"), [(0,)])
