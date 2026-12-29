@@ -40,3 +40,12 @@ export function businessDate(value = new Date(), zone = 'Europe/Moscow') {
   const stamp = moscowTime(text, false, zone);
   return /^\d{2}\.\d{2}\.\d{4}/.test(stamp) ? stamp.slice(0, 10).split('.').reverse().join('-') : '';
 }
+
+// Use only the selected company's confirmed requisites; stale/missing profiles
+// must not select another company's business calendar.
+export function companyBusinessZone(selectedCompanyId, requisites) {
+  const id = Number(selectedCompanyId);
+  if (!Number.isSafeInteger(id) || id <= 0 || Number(requisites?.companyId) !== id) return 'Europe/Moscow';
+  const zone = requisites?.timeZone || 'Europe/Moscow';
+  try { formatter(zone, false); return zone; } catch { return 'Europe/Moscow'; }
+}

@@ -14,6 +14,7 @@ import { confirmAction } from '../../utils/actionDialogs';
 
 export const createWarehouseCrudActions = ({
   API,
+  businessZone = 'Europe/Moscow',
   addActivity,
   calcVat,
   createInvoiceControlReviewTasksForInvoice,
@@ -353,16 +354,17 @@ export const createWarehouseCrudActions = ({
       setIssueToolData(prev => ({...prev, saveError: 'Выберите мастера'}));
       return;
     }
+    const issueDate = businessDate(new Date(), businessZone);
     const updated = {...tool, status: issueType === 'В счёт зарплаты' ? 'У мастера (куплен)' : 'У мастера', location: 'У мастера', masterName, project, issueType};
     if (!await checkedWrite(API + '/tools/' + tool.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(updated)})) return false;
-    if (!await checkedWrite(API + '/tool-history', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({toolId: tool.id, toolName: tool.name, action: 'Выдача', fromLocation: tool.location, toLocation: 'У мастера — ' + masterName, masterName, project, issueType, condition: 'Исправен', date: new Date().toISOString().split('T')[0], createdBy: user.name})})) return false;
+    if (!await checkedWrite(API + '/tool-history', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({toolId: tool.id, toolName: tool.name, action: 'Выдача', fromLocation: tool.location, toLocation: 'У мастера — ' + masterName, masterName, project, issueType, condition: 'Исправен', date: issueDate, createdBy: user.name})})) return false;
     await refreshData();
     setShowIssueToolModal(null);
     setIssueToolData(createIssueToolForm());
   };
 
   const returnTool = async (tool) => {
-    const query = new URLSearchParams({return_condition:returnToolCondition,return_date:businessDate()});
+    const query = new URLSearchParams({return_condition:returnToolCondition,return_date:businessDate(new Date(), businessZone)});
     // The server compares this old state under lock and records the return in
     // the same transaction. Do not send a second independent history request.
     const expected = {...tool, cost:Number(tool.cost || 0), masterId:tool.masterId ? Number(tool.masterId) : null};

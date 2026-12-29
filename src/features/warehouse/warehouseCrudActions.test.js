@@ -567,3 +567,29 @@ test('legacy return submits the old tool and one atomic request, no separate his
   expect(refreshData).toHaveBeenCalled();
   expect(setShowReturnToolModal).toHaveBeenCalledWith(null);
 });
+
+
+describe('tool issue and return use the business calendar', () => {
+  const tool = {id: 5, name: 'Дрель', cost: 500, location: 'Основной склад'};
+  beforeEach(() => jest.useFakeTimers().setSystemTime(new Date('2026-12-28T21:15:00Z')));
+  afterEach(() => jest.useRealTimers());
+  test.each(['Временно', 'В счёт зарплаты'])('issue %s records Moscow date even across midnight during save', async issueType => {
+    global.fetch = jest.fn(async (_url, {method}) => {
+      if (method === 'PUT') jest.setSystemTime(new Date('2026-12-29T21:15:00Z'));
+      return {ok:true,json:async()=>({ok:true})};
+    });
+    const actions = createActions({issueToolData:{masterName:'Мастер',project:'Объект',issueType},user:{name:'Кладовщик'},setIssueToolData:jest.fn(),setShowIssueToolModal:jest.fn()});
+    await actions.issueTool(tool);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual(expect.objectContaining({date:'2026-12-29',issueType}));
+  });
+  test('selected company uses its confirmed business zone for both operations', async () => {
+    jest.setSystemTime(new Date('2026-12-28T19:00:00Z'));
+    global.fetch = jest.fn(async()=>({ok:true,json:async()=>({ok:true})}));
+    const actions=createActions({businessZone:'Asia/Omsk',issueToolData:{masterName:'Мастер',project:'Объект',issueType:'Временно'},user:{name:'Кладовщик'},setIssueToolData:jest.fn(),setShowIssueToolModal:jest.fn(),returnToolCondition:'Исправен',setShowReturnToolModal:jest.fn(),setReturnToolCondition:jest.fn()});
+    await actions.issueTool(tool);
+    await actions.returnTool(tool);
+    expect(JSON.parse(fetch.mock.calls[1][1].body).date).toBe('2026-12-29');
+    expect(new URLSearchParams(fetch.mock.calls[2][0].split('?')[1]).get('return_date')).toBe('2026-12-29');
+  });
+});
