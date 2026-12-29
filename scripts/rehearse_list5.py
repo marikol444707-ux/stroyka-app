@@ -85,7 +85,7 @@ def rehearse(archive):
                 receipts = "SELECT count(*),coalesce(sum(amount),0) FROM project_payments"
                 before_receipts = query(receipts)
                 elapsed = {}
-                release = '0186_receipt_quality_docs'
+                release = '0187_receipt_order_header'
                 for n in range(143, int(release[:4]) + 1):
                     path, = source.glob(f'{n:04d}_*.py')
                     shutil.copy(path,versions)
@@ -104,7 +104,8 @@ def rehearse(archive):
                         or query("SELECT 1 FROM supplier_goods_return_credits LIMIT 1")
                         or query("SELECT 1 FROM supplier_main_goods_returns LIMIT 1")
                         or query("SELECT 1 FROM supplier_main_return_credits LIMIT 1")
-                        or query("SELECT 1 FROM customer_ks3_items LIMIT 1")):
+                        or query("SELECT 1 FROM customer_ks3_items LIMIT 1")
+                        or query("SELECT 1 FROM warehouse_invoices WHERE receipt_order_header IS NOT NULL LIMIT 1")):
                     raise RuntimeError('Upgrade changed prior receipts or linked old documents')
                 after = dict(query(numbers))
                 missing = query("""SELECT count(*) FROM unexpected_works WHERE agreement_number IS NULL
@@ -122,7 +123,8 @@ def rehearse(archive):
                 run('bash',ROOT/'scripts/auto-deploy-remote.sh','--apply-only',old)
                 if (not (home/'ok').exists() or run('git','rev-parse','HEAD')!=old
                         or version()!=[(release,)] or dict(query(numbers))!=after
-                        or query(receipts) != before_receipts):
+                        or query(receipts) != before_receipts
+                        or query("SELECT 1 FROM warehouse_invoices WHERE receipt_order_header IS NOT NULL LIMIT 1")):
                     raise RuntimeError('Rollback verification failed')
                 return dict(seconds=elapsed,duplicate_groups=duplicates,api_columns=columns,
                             numbered=len(after),missing_numbers=missing,rollback_verified=True)

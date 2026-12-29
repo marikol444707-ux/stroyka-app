@@ -52,6 +52,8 @@ def register_warehouse_invoices_list_module(app, deps):
     user_project_names = deps["user_project_names"]
     warehouse_invoice_accounting_required = deps["warehouse_invoice_accounting_required"]
     router = APIRouter()
+    from .receipt_order_header import register_receipt_order_header_routes
+    register_receipt_order_header_routes(router, deps)
 
     @router.get("/warehouse-invoices")
     def get_warehouse_invoices(

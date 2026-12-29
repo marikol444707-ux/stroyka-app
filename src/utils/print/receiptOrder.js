@@ -7,6 +7,36 @@ import { identifiedInvoiceLines } from '../warehouseInvoiceSource';
 
 const field = value => docEsc(String(value ?? '').trim() || '____________');
 const positiveId = id => /^[1-9]\d*$/.test(String(id)) && Number.isSafeInteger(Number(id));
+const text = value => String(value ?? '').trim();
+const validOkpo = value => /^\d{8}(?:\d{2})?$/.test(text(value)) ? text(value) : '';
+
+function frozenReceiptHeader(inv) {
+  const {buyer, consignee} = inv.documentParties || {};
+  return {
+    name: text(buyer?.fullName) || text(consignee?.companyName),
+    inn: text(buyer?.inn),
+    okpo: validOkpo(buyer?.okpo),
+  };
+}
+
+export function receiptOrderNeedsHeader(inv) {
+  const {name, okpo} = frozenReceiptHeader(inv);
+  return !name || !okpo;
+}
+
+export function validReceiptOrderHeader(inv, context, snapshot) {
+  const header = frozenReceiptHeader(inv);
+  return Boolean(snapshot && positiveId(snapshot.companyId) && positiveId(snapshot.invoiceId)
+    && String(snapshot.companyId) === String(context.selectedCompanyId)
+    && String(snapshot.companyId) === String(inv.companyId ?? inv.company_id)
+    && String(snapshot.invoiceId) === String(inv.id)
+    && typeof snapshot.name === 'string' && text(snapshot.name)
+    && typeof snapshot.inn === 'string' && /^\d{10}(?:\d{2})?$/.test(snapshot.inn)
+    && typeof snapshot.okpo === 'string' && validOkpo(snapshot.okpo)
+    && (!header.name || header.name === snapshot.name)
+    && (!header.inn || header.inn === snapshot.inn)
+    && (!header.okpo || header.okpo === snapshot.okpo));
+}
 const quantity = value => {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
   const n = Number(String(value).trim().replace(',', '.'));
@@ -81,10 +111,11 @@ function receiptLine(row) {
   return { row, full, documented, accepted, price: paymentKopecks(row.price), total: paymentKopecks(row.lineTotal ?? row.total) };
 }
 
-export function buildReceiptOrder(inv, context) {
+export function buildReceiptOrder(inv, context, snapshot) {
   if (!canPrintReceiptOrder(inv, context)) throw new Error('Проверьте компанию и исходную накладную.');
   const parties = inv.documentParties;
-  const okpo = String(parties?.buyer?.okpo || '');
+  if (snapshot && !validReceiptOrderHeader(inv, context, snapshot)) throw new Error('Шапка М-4 требует сверки.');
+  const header = snapshot || frozenReceiptHeader(inv);
   const lines = inv.items.map(receiptLine);
   // Invoice amounts cover the original delivery. Never allocate them across a partial receipt.
   const totals = [inv.totalBase, inv.totalVat, inv.totalWithVat].map(paymentKopecks);
@@ -103,9 +134,10 @@ export function buildReceiptOrder(inv, context) {
   const warehouse = inv.location === 'Основной склад' ? inv.location : inv.project || inv.location;
   return '<section class="document-owned-requisites" style="color:#172332;overflow-wrap:anywhere;font:12px Arial,sans-serif">'
     + '<p style="text-align:right">Типовая межотраслевая форма № М-4 · ОКУД 0315003</p>'
+    + (!header.name || !header.okpo ? '<p><strong>Черновик: реквизиты М-4 не закреплены. Требуется сверка.</strong></p>' : '')
     + '<h2 style="text-align:center;font-size:17px">ПРИХОДНЫЙ ОРДЕР № __________</h2>'
-    + '<p>Организация — ' + field(parties?.buyer?.fullName || parties?.consignee?.companyName)
-    + '　 ОКПО ' + field(/^\d{8}(?:\d{2})?$/.test(okpo) ? okpo : '') + '</p>'
+    + '<p>Организация — ' + field(header.name) + '　 ОКПО ' + field(header.okpo) + '</p>'
+    + (snapshot ? '<p>Реквизиты М-4 закреплены для этого прихода.</p>' : '')
     + '<p>Структурное подразделение ____________________　 Склад — ' + field(warehouse) + '</p>'
     + '<p>Дата составления __________　 Код вида операции ______　 Счёт, субсчёт ______　 Код аналитики ______</p>'
     + '<p>Поставщик — ' + field(parties?.supplier?.fullName || inv.supplierName) + '　 Код ______　 Страховая компания __________</p>'

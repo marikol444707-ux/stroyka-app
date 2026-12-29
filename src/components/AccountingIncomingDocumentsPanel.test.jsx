@@ -285,14 +285,30 @@ jest.mock('../utils/actionDialogs', () => ({
 
 test.each(['директор','бухгалтер'])('приходный ордер для принятого и оплаченного поступления доступен %s',async role=>{
   const showPreview=jest.fn();
+  const snapshot={companyId:5,invoiceId:14555,name:'Покупатель',inn:'1234567890',okpo:'00123456'};
+  global.fetch=jest.fn()
+    .mockResolvedValueOnce({ok:true,json:async()=>({snapshot:null,proposal:null})})
+    .mockResolvedValueOnce({ok:true,json:async()=>({snapshot:null,proposal:snapshot})})
+    .mockResolvedValueOnce({ok:true,json:async()=>({snapshot,proposal:null})});
   renderPanel({showPreview,companyContext:{mode:'company',selectedCompanyId:5,selectedCompany:{companyId:5,company_id:5,role}},
     supplierInvoices:[],invoices:[{id:14555,companyId:5,number:'П-1',date:'2026-12-01',
       status:'Оплачена',accountingStatus:'Оплачена',accountingRequired:true,project:'Объект А',location:'Объект А',
       items:[{invoiceLineIndex:0,name:'Краска',unit:'кг',quantity:1,price:100,lineTotal:100}],
       supplierName:'Поставщик',totalWithVat:100,totalBase:100,totalVat:0,vat:'Без НДС'}]});
   fireEvent.click(await screen.findByRole('button',{name:'Приходный ордер М-4'}));
+  await waitFor(()=>expect(showPreview).toHaveBeenCalledTimes(1));
   expect(showPreview.mock.calls[0][0]).toContain('ПРИХОДНЫЙ ОРДЕР');
-  expect(showPreview.mock.calls[0][0]).toContain('Краска');
+  expect(showPreview.mock.calls[0][0]).toContain('реквизиты М-4 не закреплены');
+  fireEvent.click(screen.getByRole('button',{name:'Проверить реквизиты М-4'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Закрепить и открыть М-4'}));
+  await waitFor(()=>expect(showPreview).toHaveBeenCalledTimes(2));
+  const [html, title] = showPreview.mock.calls[1];
+  expect(title).toBe('Приходный ордер М-4');
+  expect(html).toContain('ПРИХОДНЫЙ ОРДЕР');
+  expect(html).toContain('Реквизиты М-4 закреплены');
+  expect(html).toContain('Краска');
+  expect(html).toContain('Организация — Покупатель');
+  expect(html).toContain('00123456');
 });
 
 test('непринятый товар не получает приходный ордер в бухгалтерии',()=>{

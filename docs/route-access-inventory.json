@@ -13309,6 +13309,32 @@
       "methods": [
         "GET"
       ],
+      "path": "/warehouse-invoices/{id}/receipt-order-header"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/warehouse-invoices/{id}/receipt-order-header"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
       "path": "/warehouse-main"
     },
     {
