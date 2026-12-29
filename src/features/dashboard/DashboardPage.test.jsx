@@ -871,10 +871,14 @@ test('employee main screen shows the returned record reason and due date and lin
   const panel=screen.getByRole('region',{name:'Мои доработки документов'});
   expect(within(panel).getByText('Мои доработки документов · 1')).toBeInTheDocument();
   expect(within(panel).getByText('Причина: Уточнить объём')).toBeInTheDocument();
-  expect(within(panel).getByText('Срок: 2026-12-30')).toBeInTheDocument();
+  expect(within(panel).getByText('Срок: 30.12.2026')).toBeInTheDocument();
   fireEvent.click(within(panel).getByRole('button',{name:/Акт · № А-1/}));
   expect(navigateTo).toHaveBeenCalledWith('projects',expect.objectContaining({
-    recordType:'document',documentId:11,projectId:2,companyId:12,recipientUserId:8}));
+    recordType:'document',documentId:11,projectId:2,companyId:12,recipientUserId:8,dueAt:'2026-12-30'}));
+  for (const [reviewDueAt,expected] of [['2028-02-29','29.02.2028'],['2027-02-29','2027-02-29'],['уточняется','уточняется']]) {
+    rerender(view([{...doc,reviewDueAt}]));
+    expect(within(panel).getByText('Срок: '+expected)).toBeInTheDocument();
+  }
   rerender(view([{...doc,reviewStatus:'На согласовании'}]));
   expect(screen.queryByRole('region',{name:'Мои доработки документов'})).toBeNull();
   rerender(view([doc],false));
