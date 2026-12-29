@@ -75,7 +75,7 @@ export function buildM8DocContent(data = {}, context = {}) {
     + '<p style="margin:4px 0">Объект — ' + field(projectName) + '　 Период с ' + field(formatRuDate(periodFrom)) + ' по ' + field(formatRuDate(periodTo)) + '</p>'
     + '<p style="margin:4px 0">Дата составления __________　 Код операции ______　 Вид деятельности __________</p>'
     + '<p style="margin:5px 0">Лимит на период и его остаток заполните по утверждённому лимиту. Сметный объём дан для справки. Возвраты, цены и подписи заполните по первичным документам. Операции с разными складами или получателями вынесены в отдельные карты.</p>'
-    + (rows.length ? '' : '<p>Нет данных за период. Бланк для заполнения.</p>');
+    + (rows.some(row => row.operations?.length) ? '' : '<p>Нет зарегистрированных выдач исполнителям за период в доступных данных. Перемещения на объект (М-11) не заменяют выдачу исполнителю. ' + (rows.length ? 'Сметные сведения приведены только для справки.' : 'Бланк для заполнения.') + '</p>');
   return '<section style="color:#172332;overflow-wrap:anywhere;font:12px Arial,sans-serif">'
     + cards.map((row,index) => '<section style="' + (index ? 'break-before:page;border-top:1px solid #999;margin-top:12px;padding-top:8px' : '') + '">'
       + head + materialCard(row, data)

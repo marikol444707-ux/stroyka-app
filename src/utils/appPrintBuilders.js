@@ -68,15 +68,15 @@ export const createAppPrintBuilders = ({
     buildM2DocContent(supplier, items, projectName, recipientName, recipientPassport, {
       ...printDocContext(), ...(profile ? {companyRequisites:profile} : {}),
     }),
-  buildM8Content: (project, masterName, periodFrom, periodTo) => buildM8ReportContent({
+  buildM8Content: (project, masterName, periodFrom, periodTo, transfers, profile) => buildM8ReportContent({
     project,
     masterName,
     periodFrom,
     periodTo,
     projects,
-    materialTransfers,
+    materialTransfers: transfers ?? materialTransfers,
     activeEstimatesForProject,
-    printDocContext: printDocContext(),
+    printDocContext: printDocContext(profile),
   }),
   buildMaterialRequirementContent: (projectName) => buildMaterialRequirementReportContent({
     projectName,

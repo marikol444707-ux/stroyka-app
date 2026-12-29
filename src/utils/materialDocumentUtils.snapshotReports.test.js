@@ -1,3 +1,4 @@
+import { createAppPrintBuilders, createPrintDocContext } from './appPrintBuilders';
 import { buildM8Rows, buildM29Rows, buildM8ReportContent } from './materialDocumentUtils';
 
 const project = {id: 17, name: 'Лицей'};
@@ -99,4 +100,32 @@ test('M-8 includes smeta as reference only for the exact company and object', ()
   const rows = buildM8Rows({project,activeEstimates:[estimate(3,17,20),estimate(4,17,90),estimate(3,18,80)]});
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({name:'Краска',unit:'кг',limit:20,hasPlan:true,issued:0});
+});
+
+test('М-8 empty and plan-only cards distinguish movement from executor issue',()=>{
+  const selected={id:17,name:'Лицей',companyId:3};
+  const data={project:selected,projects:[selected],periodFrom:'2026-10-01',periodTo:'2026-10-31',
+    printDocContext:{companyRequisites:{companyId:3,fullName:'ООО Учебное',okpo:'12345678'}}};
+  expect(buildM8ReportContent(data)).toContain('Нет зарегистрированных выдач исполнителям');
+  const html=buildM8ReportContent({...data,activeEstimatesForProject:()=>[{companyId:3,projectId:17,
+    sections:[{name:'Материалы',items:[{name:'Краска',type:'material',unit:'кг',quantity:20}]}]}]});
+  expect(html).toContain('ООО Учебное');
+  expect(html).toContain('Краска');
+  expect(html).toContain('Сметные сведения приведены только для справки');
+  expect(html).toContain('М-11');
+});
+
+test('cold М-8 uses fetched transfers/profile rather than old app cache and filters object and period',()=>{
+  const selected={id:17,name:'Лицей',companyId:3};
+  const move=(id,projectId,date,name)=>({id,companyId:3,projectId,projectName:'Старое название',
+    materialName:name,unit:'кг',quantity:2,transferDate:date,toPerson:'Мастер'});
+  const cached=move(1,17,'2026-10-01','Старый кэш');
+  const profile={companyId:3,fullName:'ООО Учебное',okpo:'12345678'};
+  const builders=createAppPrintBuilders({projects:[selected],materialTransfers:[cached],
+    activeEstimatesForProject:()=>[],printDocContext:createPrintDocContext({companyRequisites:{companyId:4,fullName:'Чужой кэш'}})});
+  const html=builders.buildM8Content(selected,'','2026-10-01','2026-10-31',
+    [move(2,17,'2026-10-02','Краска'),move(3,18,'2026-10-02','Другой объект'),move(4,17,'2026-11-02','Другой месяц')],profile);
+  expect(html).toContain('ООО Учебное');
+  expect(html).toContain('Краска');
+  expect(html).not.toMatch(/Старый кэш|Чужой кэш|Другой объект|Другой месяц/);
 });
