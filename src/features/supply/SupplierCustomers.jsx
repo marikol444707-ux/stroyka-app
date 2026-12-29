@@ -1,4 +1,5 @@
 import React from 'react';
+import './supplierCustomerSearch.css';
 import useSupplierInbox from './useSupplierInbox';
 import Balance from './SupplierBalance';
 import { supplierCustomers } from './supplierCustomerProjection';
@@ -9,7 +10,18 @@ export default function SupplierCustomers(props) {
  return <SupplierCustomersView {...props} inbox={inbox}/>;
 }
 
-export function SupplierCustomersView({inbox,C,onOpen,fileSrc,teamContext}) {
+export function SupplierCustomersView(props) {
+ return <CustomerDirectory key={props.inbox.scope} {...props}/>;
+}
+
+const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/ё/g,'е').trim();
+
+function CustomerDirectory({inbox,C,onOpen,fileSrc,teamContext}) {
+ const [query,setQuery]=React.useState('');
+ const search=React.useRef(null);
+ const backButton=React.useRef(null);
+ const previousSelection=React.useRef('');
+
  const [selected,setSelected]=React.useState('');
  const customers=React.useMemo(()=>{
   const history=supplierCustomers(inbox.requests,inbox.offers,inbox.deliveries,inbox.invoices);
@@ -17,18 +29,37 @@ export function SupplierCustomersView({inbox,C,onOpen,fileSrc,teamContext}) {
   return [...history,...extra.map(c=>({...c,id:String(c.id),requests:[],orders:[],invoices:[],deliveries:[]}))];
  },[inbox.requests,inbox.offers,inbox.deliveries,inbox.invoices,teamContext?.customers]);
  const customer=customers.find(row=>row.id===selected);
+ const needle=normalize(query);
+ const number=query.trim().match(/^№\s*(\d+)$/);
+ const matches=customers.filter(row=>number
+  ? String(row.id)===number[1]
+  : !needle || normalize(row.name).includes(needle) || String(row.id)===needle);
+ React.useLayoutEffect(()=>{
+  if (selected && !previousSelection.current) backButton.current?.focus();
+  if (!selected && previousSelection.current) search.current?.focus();
+  previousSelection.current=selected;
+ },[selected]);
  return <section className="supplier-customers supplier-orders" aria-label="Заказчики поставщика" style={{color:C.text}}>
   <h2>Заказчики</h2><p>Компании, от которых вам доступны запросы КП.</p>
   <button type="button" disabled={inbox.status==='loading'} onClick={()=>Promise.allSettled([inbox.reload(),teamContext?.reload?.()])}>Обновить заказчиков</button>
   {inbox.status==='loading' && <p role="status">Загружаем заказчиков и историю…</p>}
   {inbox.status==='error' && <p role="alert">Не удалось загрузить заказчиков: {inbox.error}</p>}
   {inbox.status==='ready' && <>
+   {!selected && customers.length>0 && <div className="supplier-customer-search">
+    <label>Поиск заказчика
+     <input type="search" ref={search} value={query} placeholder="Название или № компании"
+      onChange={event=>setQuery(event.target.value)}/>
+    </label>
+    {query && <button type="button" onClick={()=>{setQuery('');search.current?.focus();}}>Очистить поиск</button>}
+    <span role="status">{matches.length ? 'Показано '+matches.length+' из '+customers.length : 'Заказчики не найдены.'}</span>
+   </div>}
+   {selected && <button className="supplier-customer-back" ref={backButton} type="button" onClick={()=>setSelected('')}>К списку заказчиков</button>}
    <label className="supplier-customer-filter">Заказчик<select aria-label="Выбор заказчика" value={selected} onChange={e=>setSelected(e.target.value)}>
-    <option value="">Все заказчики</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} · №{c.id}</option>)}
+    <option value="">{needle ? 'Результаты поиска' : 'Все заказчики'}</option>{(selected ? customers : matches).map(c=><option key={c.id} value={c.id}>{c.name} · №{c.id}</option>)}
     {selected&&!customer&&<option value={selected}>Заказчик недоступен</option>}
    </select></label>
    {!customers.length && <p>Заказчиков пока нет. Они появятся после адресного запроса КП.</p>}
-   {!selected && <div className="supplier-customer-list">{customers.map(c=><article className="supplier-order" key={c.id}>
+   {!selected && <div className="supplier-customer-list">{matches.map(c=><article className="supplier-order" key={c.id}>
     <h3>{c.name} · №{c.id}</h3><p>Заявки: {c.requests.length} · Заказы: {c.orders.length} · Счета: {c.invoices.length} · Поставки: {c.deliveries.length}</p>
     <Balance invoices={c.invoices}/>
     <button type="button" onClick={()=>setSelected(c.id)}>Открыть заказчика №{c.id}</button>

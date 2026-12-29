@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent,render,screen,waitFor } from '@testing-library/react';
-import SupplierCustomers from './SupplierCustomers';
+import SupplierCustomers, {SupplierCustomersView} from './SupplierCustomers';
 const originalFetch=global.fetch;
 afterEach(()=>{global.fetch=originalFetch;});
 it('keeps customer histories separate and clears selected data after access revocation',async()=>{
@@ -30,4 +30,66 @@ it('separates a pending invoice from an approved balance in the customer list', 
  render(<SupplierCustomers API="/api" user={{id:7,role:'поставщик'}} C={{}} onOpen={()=>{}}/>);
  expect(await screen.findByText('На утверждении 300,45 ₽')).toBeInTheDocument();
  expect(screen.getByText('К оплате 0,00 ₽')).toBeInTheDocument();
+});
+
+const list = {
+ scope:'first', status:'ready', requests:[{id:12, companyId:21, companyName:'Ёлка', materialName:'Скрытое название'}],
+ offers:[{id:9, requestId:12, companyId:21, supplierId:4, status:'Получено'}], deliveries:[], invoices:[],
+};
+const customers = [{id:210, name:'Ёлка'}, {id:71, name:'Цех 3'}];
+const page = (inbox = list, accounts = customers) => <SupplierCustomersView
+ inbox={inbox} C={{}} teamContext={{customers:accounts}} onOpen={jest.fn()} />;
+const search = () => screen.getByRole('searchbox', {name:'Поиск заказчика'});
+const type = value => fireEvent.change(search(), {target:{value}});
+
+it('filters available companies and returns from history without losing the query', () => {
+ render(page());
+ type(' еЛКа ');
+ expect(screen.getByText('Показано 2 из 3')).toBeVisible();
+ expect(screen.queryByRole('button', {name:'Открыть заказчика №71'})).toBeNull();
+ type('№ 21');
+ expect(screen.getByText('Показано 1 из 3')).toBeVisible();
+ expect(screen.queryByRole('button', {name:'Открыть заказчика №210'})).toBeNull();
+ fireEvent.click(screen.getByRole('button', {name:'Открыть заказчика №21'}));
+ expect(screen.getByText('Заявка №12 · Скрытое название')).toBeVisible();
+ fireEvent.click(screen.getByRole('button',{name:'К списку заказчиков'}));
+ expect(search()).toHaveFocus();
+ expect(search()).toHaveValue('№ 21');
+ expect(screen.getByText('Показано 1 из 3')).toBeVisible();
+});
+
+it('does not search materials, clears the search and includes team-only customers', () => {
+ render(page());
+ type('Скрытое название');
+ expect(screen.getByText('Заказчики не найдены.')).toBeVisible();
+ expect(screen.queryByRole('article')).toBeNull();
+ fireEvent.click(screen.getByRole('button', {name:'Очистить поиск'}));
+ expect(search()).toHaveFocus();
+ expect(screen.getAllByRole('article')).toHaveLength(3);
+ type('71');
+ expect(screen.getByRole('button', {name:'Открыть заказчика №71'})).toBeVisible();
+});
+
+it('does not carry the search or selection to another supplier, even with the same customer id', () => {
+ const {rerender} = render(page());
+ type('ёлка');
+ fireEvent.click(screen.getByRole('button',{name:'Открыть заказчика №21'}));
+ rerender(page({...list,scope:'second'}));
+ expect(search()).toHaveValue('');
+ expect(screen.queryByText('Итого по заказчику')).toBeNull();
+ expect(screen.getAllByRole('article')).toHaveLength(3);
+});
+
+it('does not show old search results while refreshing, on failure or after removal', () => {
+ const {rerender} = render(page());
+ type('цех');
+ expect(screen.getByText('Цех 3 · №71', {selector:'h3'})).toBeVisible();
+ for (const status of ['loading','error']) {
+   rerender(page({...list,status}));
+   expect(screen.queryByRole('searchbox')).toBeNull();
+   expect(screen.queryByRole('article')).toBeNull();
+ }
+ rerender(page(list, []));
+ expect(screen.getByText('Заказчики не найдены.')).toBeVisible();
+ expect(screen.queryByText(/Цех/)).toBeNull();
 });
