@@ -9,6 +9,15 @@ const receipts=[600,400].map((total,i)=>({...base,id:10+i,number:'УПД-'+i,tot
 const panel=(bills,docs=receipts)=><AccountingSupplierDocumentsPanel C={{}} invoices={docs} supplierInvoices={bills}/>;
 const group=()=>screen.getByRole('button',{name:/Снабжение/});
 
+test('даты документов в русском формате сохраняют порядок от новых к старым',()=>{
+  const bill={...base,id:16,invoiceNumber:'Сч-16',amount:150,invoiceDate:'2026-02-01'};
+  const delivery={...base,id:17,number:'Н-17',total:200,date:'2026-01-31'};
+  render(panel([bill],[delivery,{...delivery,id:18,number:'Н-18',date:null}]));
+  fireEvent.click(group());
+  const dates=screen.getAllByText(/^(01\.02\.2026|31\.01\.2026|без даты) ·/);
+  expect(dates.map(row=>row.textContent.split(' · ')[0])).toEqual(['01.02.2026','31.01.2026','без даты']);
+});
+
 test('two partial deliveries share one settlement, including credit and its reversal',()=>{
   const {rerender}=render(panel([invoice]));
   expect(group()).toHaveTextContent('2 док. · к расчёту 1 000,00 ₽ · оплачено 500,00 ₽ · долг 500,00 ₽');

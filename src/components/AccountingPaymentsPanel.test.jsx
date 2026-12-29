@@ -194,7 +194,7 @@ test('a cancelled KS-3 receipt reduces income, without a new company expense', (
 
 test('return adjustment changes the debt and keeps the original invoice and actual payments',()=>{
   const invoice={id:8,companyId:2,projectId:10,projectName:'Жилой комплекс',totalAmount:1000,paidAmount:500,
-    invoiceNumber:'П-8',creditAmount:200,effectiveAmount:800,remainingAmount:300};
+    invoiceNumber:'П-8',invoiceDate:'2026-11-05',creditAmount:200,effectiveAmount:800,remainingAmount:300};
   const {rerender}=render(<CompanyGroups extra={{supplierInvoices:[invoice]}}/>);
   const group=screen.getByRole('button',{name:/Строй А/});
   expect(group).toHaveTextContent('долг постав. 300,00 ₽');
@@ -202,6 +202,8 @@ test('return adjustment changes the debt and keeps the original invoice and actu
   expect(screen.getByText('1 000,00 ₽')).toBeInTheDocument();
   expect(screen.getByText(/с учётом корректировки 800,00/)).toBeInTheDocument();
   expect(screen.getByText(/опл. 500,00/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText(/Счета поставщиков \(1\)/));
+  expect(screen.getByText(/П-8 · 05\.11\.2026/)).toBeVisible();
   expect(screen.getByText('⚠️ долг 300,00 ₽')).toBeInTheDocument();
   rerender(<CompanyGroups extra={{supplierInvoices:[{...invoice,paidAmount:1000,remainingAmount:0,overpaidAmount:200}]}}/>);
   expect(screen.queryByText(/Долг поставщикам/)).toBeNull();

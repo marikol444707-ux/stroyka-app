@@ -72,12 +72,13 @@ test('an uploaded invoice with a linked supplier bill hides recovery controls by
 
 test('an opened invoice replaces its compact card instead of rendering twice', async () => {
   renderPanel();
+  expect(await screen.findByText(/№ 14555 · 10\.08\.2026/)).toBeVisible();
 
   fireEvent.click(await screen.findByRole('button', {name: 'Открыть'}));
 
   expect(await screen.findByRole('button', {name: 'Свернуть'})).toHaveAttribute('aria-expanded', 'true');
   expect(screen.queryAllByRole('button', {name: 'Открыть'})).toHaveLength(0);
-  expect(screen.getAllByText('ООО "Старт-Строй" · 2026-08-10 · Кисловодск Лицей 4')).toHaveLength(1);
+  expect(screen.getAllByText('ООО "Старт-Строй" · 10.08.2026 · Кисловодск Лицей 4')).toHaveLength(1);
 });
 
 test('an unreadable document opens only compact recovery actions', async () => {

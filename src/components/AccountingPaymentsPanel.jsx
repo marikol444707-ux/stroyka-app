@@ -2,6 +2,7 @@ import ReceiptDownload from '../features/payments/ReceiptDownload';
 import RegistryExcel from './RegistryExcel';
 import { isConfirmedDebtAct, actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
 import React, { useMemo, useState } from 'react';
+import { formatRuDate } from '../utils/ruDate';
 import { ChevronDown, ChevronUp, DollarSign, Plus, Search } from 'lucide-react';
 import AccountingIncomingPaymentForm from './AccountingIncomingPaymentForm';
 import SupplierPaymentDeadline from '../features/supply/SupplierPaymentDeadline';
@@ -412,7 +413,7 @@ export default function AccountingPaymentsPanel({
                             <div key={invoice.id} style={{ padding: '4px 10px', overflowWrap: 'anywhere', borderBottom: '1px dashed ' + C.border }}>
                               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px' }}>
                                 <span style={{ color: C.textSec }}>
-                                  {(invoice.supplierName || '—') + ' · ' + (invoice.invoiceNumber || 'без №') + ' · ' + (invoice.invoiceDate || invoice.date || '')}
+                                  {(invoice.supplierName || '—') + ' · ' + (invoice.invoiceNumber || 'без №') + ' · ' + formatRuDate(invoice.invoiceDate || invoice.date)}
                                 </span>
                                 <span>
                                   <b style={{ color: C.text }}>{formatRub(original)}</b>
