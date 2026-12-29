@@ -475,3 +475,37 @@ test('поля наряда сохраняют рамку фокуса и отс
     style.remove();
   }
 });
+
+const datedWorks = [
+  {id: 10, masterId: 9, description: 'Покраска', date: '2026-12-31', project: 'Цех'},
+  {id: 11, masterId: 9, description: 'Облицовка', confirmedAt: '2027-01-02T07:00:00Z', project: 'Цех'},
+  {id: 12, masterId: 9, description: 'Кладка', project: 'Цех'},
+  {id: 13, masterId: 8, description: 'Работа коллеги', date: '2027-01-03', project: 'Цех'},
+];
+const dayProps = {workJournal: datedWorks, badge: () => ({}), fmtMeasure: () => '1 м²'};
+
+test('последние работы показывают дату работы или подтверждения и помечают строки без даты', () => {
+  renderCabinet([], [], dayProps);
+  expect(screen.getByText(/Цех · 02\.01\.2027/)).toBeVisible();
+  expect(screen.getByText(/Цех · 31\.12\.2026/)).toBeVisible();
+  expect(screen.getByText(/Цех · Без даты/)).toBeVisible();
+  expect(screen.queryByText('Работа коллеги')).toBeNull();
+});
+
+test('дни истории сохраняют хронологию и исходный ключ для раскрытия', () => {
+  const setExpandedProject = jest.fn();
+  renderCabinet([], [], {...dayProps, activePage: 'history', listSearch: '', matchSearch: () => true,
+    expandedProject: '2027-01-02', setExpandedProject});
+  const january = screen.getByText(/📅 02\.01\.2027/);
+  const december = screen.getByText(/📅 31\.12\.2026/);
+  expect(screen.getByRole('button', {name: /02\.01\.2027/})).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', {name: /31\.12\.2026/})).toHaveAttribute('aria-expanded', 'false');
+  expect(january.compareDocumentPosition(december) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByText(/📅 Без даты/)).toBeVisible();
+  expect(screen.getByText('Облицовка')).toBeVisible();
+  expect(screen.queryByText(/03\.01\.2027/)).toBeNull();
+  fireEvent.click(january);
+  expect(setExpandedProject).toHaveBeenLastCalledWith(null);
+  fireEvent.click(december);
+  expect(setExpandedProject).toHaveBeenLastCalledWith('2026-12-31');
+});

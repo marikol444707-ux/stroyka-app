@@ -49,6 +49,7 @@ import PreviewModal from './PreviewModal';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { profileNeedsReveal, revealMasterProfile } from '../utils/personalDataAccess';
 import { formatRub } from '../utils/formatMoney';
+import { formatRuDate } from '../utils/ruDate';
 
 const GENERAL_WORK_ROOM_NAME = 'Без помещения';
 const MASTER_WORKS_INITIAL_VISIBLE = 35;
@@ -2168,7 +2169,7 @@ export default function MasterCabinetPage(props) {
                   <div key={work.key} style={{ padding: '12px 0', borderBottom: '1.5px solid ' + C.border, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <b style={{ fontSize: '13px', color: C.text }}>{work.description}</b>
-                      <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px' }}>{safeFmtMeasure(work.quantity, work.unit) + ' · ' + work.project + ' · ' + work.date}</p>
+                      <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px' }}>{safeFmtMeasure(work.quantity, work.unit) + ' · ' + work.project + ' · ' + (formatRuDate(work.date) || 'Без даты')}</p>
                       {work.status && <span style={badge(statusColor, statusBg, statusBorder)}>{work.status}</span>}
                     </div>
                     <b style={{ color: C.success, fontSize: '13px', whiteSpace: 'nowrap' }}>{work.total == null ? 'цена не назначена' : <>{work.price != null && <small style={{display:'block'}}>{formatRub(work.price)}/{work.unit}</small>}{formatRub(work.total)}</>}</b>
