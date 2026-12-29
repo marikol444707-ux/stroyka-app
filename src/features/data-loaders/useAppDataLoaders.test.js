@@ -1434,8 +1434,12 @@ test('warehouse status does not promise directory refresh for a non-warehouse ro
   const role = 'бухгалтер';
   const context = {...company(2), companies:[{companyId:2, role}]};
   const {result} = renderHook(() => useJournalHarness(context, {
-    user:{id:4, role}, roleFlagsForUser:() => ({role, isWarehouseRole:false}),
+    user:{id:4, role}, roleFlagsForUser:() => ({role, isFinanceRole:true, isWarehouseRole:false}),
   }));
-  await waitFor(() => expect(result.current.qualityJournalLoadState.cables?.complete).toBe(true));
+  expect(result.current.warehouseProjectsStatus).toBe('noRefresh');
+  await act(async () => { await result.current.refreshData('warehouse'); });
+  const paths = global.fetch.mock.calls.map(([url]) => url);
+  expect(paths).toContain('/api/warehouse-invoices');
+  expect(paths).not.toContain('/api/projects');
   expect(result.current.warehouseProjectsStatus).toBe('noRefresh');
 });
