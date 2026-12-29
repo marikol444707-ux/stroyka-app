@@ -107,3 +107,35 @@ test('unavailable ledger explicitly blocks the reconciliation rather than treati
   expect(await screen.findByRole('alert')).toHaveTextContent('Журнал подтверждённых оплат недоступен (404)');
   expect(screen.queryByText('Предпросмотр акта сверки с поставщиком')).not.toBeInTheDocument();
 });
+
+test('ошибка журнала поясняет кнопку загрузки и исчезает после успешного повтора',async()=>{
+  render(<SupplierReconciliationPanel {...props} role="директор"/>);
+  await loadParties();
+  change('Поставщик для сверки','10');
+  const load=screen.getByRole('button',{name:'Загрузить журнал оплат поставщика'});
+  fetch.mockResolvedValueOnce({ok:false,status:404});
+  fireEvent.click(load);
+  const problem=await screen.findByRole('alert');
+  expect(load).toHaveAccessibleDescription(/Журнал подтверждённых оплат недоступен/);
+  expect(load.nextElementSibling).toBe(problem);
+  expect(load).toBeEnabled();
+  expect(screen.queryByLabelText('Начальное сальдо, ₽')).not.toBeInTheDocument();
+  fireEvent.click(load);
+  expect(await screen.findByLabelText('Начальное сальдо, ₽')).toBeVisible();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(load).not.toHaveAttribute('aria-describedby');
+  expect(screen.getByText('Предпросмотр акта сверки с поставщиком')).toBeDisabled();
+  expect(props.showPreview).not.toHaveBeenCalled();
+});
+
+test('ошибка загрузки реквизитов остаётся у кнопки списка поставщиков',async()=>{
+  fetch.mockResolvedValueOnce({ok:false,status:404});
+  render(<SupplierReconciliationPanel {...props}/>);
+  open();
+  const load=screen.getByText('Загрузить поставщиков и реквизиты');
+  fireEvent.click(load);
+  const problem=await screen.findByRole('alert');
+  expect(load.nextElementSibling).toBe(problem);
+  expect(problem).not.toHaveTextContent('Журнал подтверждённых оплат');
+  expect(screen.queryByLabelText('Поставщик для сверки')).not.toBeInTheDocument();
+});
