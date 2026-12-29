@@ -260,6 +260,26 @@ class BrigadeContractItemsTest(unittest.TestCase):
         self.assertEqual(recalc, [7])
         self.assertTrue(connection.committed)
 
+    def test_manual_quantity_cannot_shrink_below_pending_and_confirmed(self):
+        cursor = FakeCursor(fetchone_results=[(7, "Основная", 2, "manual"), (2, 3)])
+        app, connection = build(cursor)
+        with self.assertRaises(HTTPException) as ctx:
+            app.routes[("PUT", "/brigade-contract-items/{id}")](id=4, data={"quantity": 4},
+                x_company_id="3", x_company_mode="company", _current_user={})
+        self.assertEqual(ctx.exception.status_code, 409)
+        self.assertTrue(connection.rolled_back)
+        self.assertFalse(any(call[0].startswith("UPDATE brigade_contract_items") for call in cursor.calls))
+        self.assertEqual(cursor.calls[-1][1], (4, 3, 9))
+
+    def test_manual_quantity_can_keep_exact_reserved_volume(self):
+        cursor = FakeCursor(fetchone_results=[(7, "Основная", 2, "manual"), (2, 3), (7,)])
+        app, connection = build(cursor)
+        result = app.routes[("PUT", "/brigade-contract-items/{id}")](id=4,
+            data={"quantity": 5, "priceBrigade": 50, "priceSmeta": 0},
+            x_company_id="3", x_company_mode="company", _current_user={})
+        self.assertTrue(result["ok"])
+        self.assertTrue(connection.committed)
+
     def test_update_ignores_compatibility_key_and_rejects_source_coordinates(self):
         cursor = FakeCursor(fetchone_results=[(7, "Основная", 0), (7,)])
         app, connection = build(cursor)

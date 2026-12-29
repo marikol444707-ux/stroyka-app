@@ -1,7 +1,7 @@
 import unittest
 from decimal import Decimal
 from fastapi import HTTPException
-from .manual_assignment import manual_assignment
+from .manual_assignment import manual_assignment, require_manual_capacity, reserved_volume
 
 
 class Cursor:
@@ -73,6 +73,21 @@ class ManualAssignmentTests(unittest.TestCase):
     def test_existing_confirmed_counter_not_discarded(self):
         with self.assertRaises(HTTPException):
             self.call(Cursor([dict(self.issued,done_quantity=4),self.volume]),quantity=4)
+
+    def test_edit_excludes_only_its_existing_confirmed_volume(self):
+        cur = Cursor([{"confirmed": Decimal("2"), "outstanding": Decimal("3")}])
+        item = dict(self.issued, done_quantity=4)
+        require_manual_capacity(cur, item, 3, 9, 5, excluded_id=77, excluded_confirmed=2)
+        self.assertEqual(cur.calls[0][1], (14, 3, 9, 77))
+        self.assertIn("id<>%s", cur.calls[0][0])
+        with self.assertRaises(HTTPException):
+            require_manual_capacity(Cursor([{"confirmed": 2, "outstanding": 3}]), item,
+                                    3, 9, "5.01", excluded_id=77, excluded_confirmed=2)
+
+    def test_contract_quantity_uses_tuple_cursor_and_legacy_rows(self):
+        cur = Cursor([(2, 3)])
+        self.assertEqual(reserved_volume(cur, 14, 3, 9, 4), Decimal("7"))
+        self.assertIn("project_id IS NULL", cur.calls[0][0])
 
     def test_foreign_room_rejected(self):
         with self.assertRaises(HTTPException) as e:

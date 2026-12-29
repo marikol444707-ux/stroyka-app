@@ -20,6 +20,35 @@ def _decimal(value):
     raise HTTPException(400, "Некорректный объём договорной позиции")
 
 
+def reserved_volume(cur, item_id, company_id, project_id, done_quantity, *,
+                    excluded_id=None, excluded_confirmed=0):
+    """Caller holds the contract item lock. Keep historical assigned rows reserved."""
+    exclusion = " AND id<>%s" if excluded_id is not None else ""
+    params = (item_id, company_id, project_id)
+    if excluded_id is not None:
+        params += (excluded_id,)
+    cur.execute("""SELECT COALESCE(SUM(quantity::numeric(14,6)) FILTER (WHERE status='Подтверждено'),0) AS confirmed,
+                          COALESCE(SUM(quantity::numeric(14,6)) FILTER (WHERE COALESCE(status,'') NOT IN
+                            ('Подтверждено','Отклонено','Аннулировано')),0) AS outstanding
+                   FROM work_journal WHERE contract_item_id=%s AND company_id=%s
+                     AND (project_id=%s OR project_id IS NULL)""" + exclusion, params)
+    volume = cur.fetchone()
+    # Contract item update routes use tuple cursors; the journal uses RealDict.
+    confirmed, outstanding = ((volume["confirmed"], volume["outstanding"])
+                              if isinstance(volume, dict) else volume)
+    return max(Decimal(0), _decimal(done_quantity or 0) - _decimal(excluded_confirmed),
+               _decimal(confirmed)) + _decimal(outstanding)
+
+
+def require_manual_capacity(cur, item, company_id, project_id, requested, *,
+                            excluded_id=None, excluded_confirmed=0):
+    qty = _decimal(requested)
+    used = reserved_volume(cur, item["id"], company_id, project_id, item["done_quantity"],
+                           excluded_id=excluded_id, excluded_confirmed=excluded_confirmed)
+    if qty <= 0 or qty > max(Decimal(0), _decimal(item["quantity"]) - used):
+        raise HTTPException(409, "Объём превышает остаток разового назначения с учётом работ на проверке")
+
+
 def manual_assignment(cur, project, actor, item, *, estimate_id, line_key,
                       quantity, room_id, room_name, amount_column):
     """Lock the exact issued line and reserve volume before any work writeoff.
@@ -54,17 +83,7 @@ def manual_assignment(cur, project, actor, item, *, estimate_id, line_key,
         raise HTTPException(409, "Разовое назначение недоступно. Обновите работы.")
     if not str(issued.get("description") or "").strip() or not str(issued.get("unit") or "").strip():
         raise HTTPException(409, "В назначении не указаны работа или единица измерения")
-    cur.execute("""SELECT COALESCE(SUM(quantity) FILTER (WHERE status='Подтверждено'),0) AS confirmed,
-                          COALESCE(SUM(quantity) FILTER (WHERE COALESCE(status,'') NOT IN
-                            ('Подтверждено','Отклонено','Аннулировано')),0) AS outstanding
-                   FROM work_journal WHERE contract_item_id=%s AND company_id=%s AND project_id=%s""",
-                (issued["id"], project["companyId"], project["id"]))
-    volume = cur.fetchone()
-    available = _decimal(issued["quantity"]) - max(
-        _decimal(issued["done_quantity"] or 0), _decimal(volume["confirmed"])
-    ) - _decimal(volume["outstanding"])
-    if qty > max(Decimal(0), available):
-        raise HTTPException(409, "Объём превышает остаток разового назначения с учётом работ на проверке")
+    require_manual_capacity(cur, issued, project["companyId"], project["id"], qty)
     if room_id:
         cur.execute("""SELECT name FROM rooms WHERE id=%s AND company_id=%s AND project_id=%s""",
                     (room_id, project["companyId"], project["id"]))

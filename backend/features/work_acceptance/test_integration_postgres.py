@@ -223,6 +223,117 @@ class WorkAcceptanceIntegrationPostgresTests(unittest.TestCase):
             self.assertFalse(row.get("customerTotal"))
             self.assertEqual(row["total"], 120)
 
+    def manual_item(self, quantity=5):
+        self.sql("UPDATE brigade_contracts SET work_package=%s WHERE id=%s",
+                 (self.f["workPackage"], self.contract_id))
+        data = {"contractId": self.contract_id, "name": "Synthetic manual work",
+                "unit": "ч", "quantity": quantity, "priceBrigade": 350,
+                "priceSmeta": 0, "workPackage": self.f["workPackage"]}
+        result = self.api("director", "POST", "/brigade-contract-items", data)
+        item_id = result["id"]
+        # Existing policy: priced contract creation remains leadership only.
+        self.api("foreman", "POST", "/brigade-contract-items", data, expected=403)
+        items = self.api("worker", "GET", "/brigade-contract-items-all")
+        visible = next(row for row in items if row["id"] == item_id)
+        self.assertEqual((visible["sourceType"], visible["projectId"], visible["companyId"]),
+                         ("manual", self.f["projectId"], 2))
+        self.assertFalse(visible["estimateItemKey"])
+        for actor in ("other_worker", "stranger"):
+            self.assertNotIn(item_id, [row["id"] for row in self.api(actor, "GET", "/brigade-contract-items-all")])
+        return item_id
+
+    def manual_room(self):
+        room = self.sql("""INSERT INTO rooms(company_id,project_id,project,name)
+            VALUES(2,%s,%s,%s) RETURNING id""",
+            (self.f["projectId"], self.f["project"], "Manual room " + uuid4().hex))[0][0]
+
+        def cleanup():
+            self.sql("DELETE FROM room_works WHERE room_id=%s", (room,))
+            self.sql("UPDATE work_journal SET room_id=NULL WHERE room_id=%s", (room,))
+            self.sql("DELETE FROM rooms WHERE id=%s", (room,))
+        self.addCleanup(cleanup)
+        return room
+
+    def manual_payload(self, item, room, quantity=2, **changes):
+        worker = self.f["users"]["worker"]
+        return {"masterId": worker["id"], "masterName": worker["name"],
+                "project": self.f["project"], "projectId": self.f["projectId"],
+                "workPackage": self.f["workPackage"], "contractItemId": item,
+                "description": "Untrusted display name", "unit": "м",
+                "quantity": quantity, "date": "2026-10-11", "roomId": room,
+                "roomName": "Untrusted room label", "materialsUsed": [],
+                "materialAccountingVersion": 2, "requestId": str(uuid4()),
+                "estimateId": None, "executionPricePerUnit": 999, **changes}
+
+    def test_manual_off_estimate_submission_acceptance_and_payment(self):
+        item = self.manual_item()
+        room = self.manual_room()
+        payload = self.manual_payload(item, room)
+        before_estimate = self.sql("SELECT sections_json FROM estimates WHERE id=%s", (self.f["estimateId"],))
+        before_materials = self.expense_state()
+        submitted = self.api("worker", "POST", "/work-journal", payload)
+        journal_id = submitted["id"]
+        self.assertEqual(self.api("worker", "POST", "/work-journal", payload)["id"], journal_id)
+        row = self.sql("""SELECT description,unit,estimate_id,estimate_item_key,contract_item_id,
+            room_id,quantity,execution_price_per_unit,execution_total,status FROM work_journal WHERE id=%s""",
+                       (journal_id,))[0]
+        self.assertEqual(row[:3], ("Synthetic manual work", "ч", None))
+        self.assertFalse(row[3])
+        self.assertEqual(row[4:], (item, room, 2, 350, 700, "На проверке"))
+        self.api("worker", "POST", "/work-journal",
+                 self.manual_payload(item, self.manual_room(), 4), expected=409)
+        self.api("director", "PUT", f"/brigade-contract-items/{item}",
+                 {"quantity": 1, "priceBrigade": 350, "priceSmeta": 0}, expected=409)
+        self.api("worker", "POST", "/work-journal",
+                 self.manual_payload(item, room, estimateId=self.f["estimateId"]), expected=409)
+        self.api("worker", "POST", "/work-journal",
+                 self.manual_payload(item, room + 1000000), expected=409)
+        self.review(journal_id)
+        current = next(row for row in self.api("worker", "GET", "/brigade-contract-items-all")
+                       if row["id"] == item)
+        self.assertEqual(current["doneQuantity"], 2)
+        self.assertEqual(self.sql("SELECT sections_json FROM estimates WHERE id=%s", (self.f["estimateId"],)),
+                         before_estimate)
+        self.assertEqual(self.expense_state(), before_materials)
+        daily = self.sql("""SELECT work_journal_ids,total_amount FROM interim_acts
+            WHERE company_id=2 AND source_type='daily_work' AND period_start='2026-10-11'""")
+        self.assertEqual(len(daily), 1)
+        ids, amount = daily[0]
+        self.assertEqual(json.loads(ids) if isinstance(ids, str) else ids, [journal_id])
+        self.assertEqual(Decimal(str(amount)), Decimal("700"))
+        preview = self.api("director", "GET", self.contract_path + "/settlement")
+        self.assertEqual([row["id"] for row in preview["eligibleWorks"]], [journal_id])
+        self.assertEqual(Decimal(str(preview["grossAmount"])), Decimal("700"))
+        act = self.api("director", "POST", self.contract_path + "/acts",
+                       {"requestId": str(uuid4()), "workJournalIds": [journal_id],
+                        "expectedGrossAmount": str(preview["grossAmount"]),
+                        "expectedFineAmount": str(preview["fineAmount"]),
+                        "fineAllocations": preview["fineAllocations"],
+                        "periodFrom": "2026-10-11", "periodTo": "2026-10-11"})
+        self.assertEqual(Decimal(str(act["totalAmount"])), Decimal("700"))
+        signature = {"requestId": str(uuid4()), "scanUrl": self.registered_file()}
+        signed = self.api("director", "POST", self.contract_path + f"/acts/{act['id']}/signature", signature)
+        self.assertEqual(signed["status"], "Подписан")
+        payment = {"requestId": str(uuid4()), "contractId": self.contract_id,
+                   "actId": act["id"], "amount": "700.00", "paidDate": "2026-10-11"}
+        paid = self.api("director", "POST", "/brigade-payments", payment)
+        self.assertEqual(self.api("director", "POST", "/brigade-payments", payment), paid)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM brigade_payments WHERE contract_id=%s", (self.contract_id,)), [(1,)])
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM work_journal WHERE contract_item_id=%s", (item,)), [(1,)])
+
+    def test_manual_parallel_submissions_reserve_volume(self):
+        item = self.manual_item()
+        first = self.manual_payload(item, self.manual_room(), 3)
+        second = self.manual_payload(item, self.manual_room(), 3)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            one = pool.submit(self.request, "POST", "/work-journal", first, "worker")
+            two = pool.submit(self.request, "POST", "/work-journal", second, "worker")
+            results = (one.result(timeout=15), two.result(timeout=15))
+        self.assertEqual(sorted(r.status_code for r in results), [200, 409],
+                         [r.text for r in results])
+        self.assertEqual(self.sql("SELECT COUNT(*),SUM(quantity) FROM work_journal WHERE contract_item_id=%s",
+                                  (item,)), [(1, 3)])
+
     def test_split_keeps_submitted_price_snapshot_after_contract_price_changes(self):
         self.sql("""UPDATE work_journal SET customer_price_per_unit=30,customer_total=30
             WHERE id=%s""", (self.journal_id,))
