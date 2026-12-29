@@ -427,3 +427,34 @@ test.each([false, true])('даты поручения и просрочка ис
   expect(screen.getByText('до 15.01.2027')).toBeVisible();
   expect(screen.getByText('Дата не указана')).toBeVisible();
 });
+
+test.each([true, false])('даты источников ИИ видны и доступны для поиска, мобильный вид %s', isMobile => {
+  const common = { companyId: 2, status: 'Новое', assignedRole: 'директор' };
+  const invoice = 'Накладная: №А-2026-01-15 от 2026-12-29, поставщик: Тест.';
+  const journal = 'Записи:\n1. 2026-12-26 — Линия 2026-01-15\n2. 2028-02-29 — Пол\n3. 2026-02-31 — Уточнить';
+  const tasks = [
+    { ...common, id: 1, title: 'Сверка', description: invoice, systemGenerated: false,
+      actionPayload: JSON.stringify({ type: 'invoice_material_review', invoiceDate: '2026-12-29' }) },
+    { ...common, id: 2, title: 'Привязка', description: journal, systemGenerated: true,
+      actionPayload: { type: 'work_room_link_review' } },
+    { ...common, id: 3, title: 'Вручную', description: invoice, actionPayload: '{' },
+    { ...common, id: 4, title: 'Напоминание', systemGenerated: true,
+      description: '1. 2026-01-10 — произвольный текст' },
+  ];
+  render(<AssignmentsPage C={{}} isMobile={isMobile} user={{id: 8, role: 'директор', companyId: 2}}
+    selectedCompanyId={2} aiTasks={tasks} projects={[]} users={[]}/>);
+  expect(screen.getByText('Накладная: №А-2026-01-15 от 29.12.2026, поставщик: Тест.')).toBeVisible();
+  expect(screen.getByText(invoice)).toBeVisible();
+  expect(screen.queryByText('Привязка')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Показать ИИ-контроль' }));
+  expect(screen.getByText('1. 2026-01-10 — произвольный текст')).toBeVisible();
+  expect(screen.getByText(/1\. 26\.12\.2026 — Линия 2026-01-15 2\. 29\.02\.2028 — Пол 3\. 2026-02-31 — Уточнить/)).toBeVisible();
+  const search = screen.getByPlaceholderText('Поиск по поручениям');
+  for (const value of ['26.12.2026', '2026-12-26']) {
+    fireEvent.change(search, { target: { value } });
+    expect(screen.getByText('Привязка')).toBeVisible();
+    expect(screen.queryByText('Сверка')).toBeNull();
+  }
+  expect(tasks[0].description).toBe(invoice);
+  expect(tasks[1].description).toBe(journal);
+});
