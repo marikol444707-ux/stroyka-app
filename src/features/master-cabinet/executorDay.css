@@ -2,6 +2,8 @@
   --ex-ink: #112521;
   --ex-muted: #47605b;
   --ex-green: #006b51;
+  --ex-warning: #854300;
+  --ex-danger: #b42318;
   --ex-card: #fff;
   --ex-line: #cedfd9;
   --ex-tint: #e6f5ef;
@@ -12,6 +14,8 @@
   --ex-ink: #f2faf8;
   --ex-muted: #b3cac2;
   --ex-green: #75e3bd;
+  --ex-warning: #ffd387;
+  --ex-danger: #ffaca4;
   --ex-card: #152d29;
   --ex-line: #34504a;
   --ex-tint: #234d42;

@@ -24,12 +24,16 @@ export default function MasterHistoryPage({
   onOpenMaterials,
   onOpenAcceptance,
 }) {
+  const success = `var(--ex-green, ${C.success})`;
+  const danger = `var(--ex-danger, ${C.danger})`;
+  const warning = `var(--ex-warning, ${C.warning})`;
+  const statusInk = status => status === 'Подтверждено' ? success : status === 'Отклонено' ? danger : warning;
   const acceptedTotal = workSummary(myJournal || []).find(group => group.status === 'Подтверждено')?.total ?? 0;
 
   return (
     <div>
       <h3 style={{ color: C.text, marginBottom: '14px', fontSize: '18px', fontWeight: '700' }}>📅 История работ по дням</h3>
-      <div className="grid-2-mobile-1" style={{ background: 'linear-gradient(135deg,#f97316,#ea580c)', padding: '16px 20px', borderRadius: '12px', marginBottom: '14px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+      <div className="grid-2-mobile-1" style={{ background: 'linear-gradient(135deg,#064e43,#006b51)', padding: '16px 20px', borderRadius: '12px', marginBottom: '14px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
         <div>
           <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '11px', margin: 0 }}>Принято всего</p>
           <b style={{ color: 'white', fontSize: '18px' }}>{formatRub(acceptedTotal)}</b>
@@ -88,37 +92,43 @@ export default function MasterHistoryPage({
 
           return (
             <div key={date} style={{ ...card, marginBottom: '10px' }}>
-              <div
-                style={{ padding: '14px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                style={{
+                  display: 'flex', flexWrap: 'wrap', gap: '6px 12px', alignItems: 'center', width: '100%',
+                  boxSizing: 'border-box', padding: '14px 16px', border: 0, background: 'transparent',
+                  textAlign: 'left', font: 'inherit', cursor: 'pointer',
+                }}
                 onClick={() => setExpandedProject(isOpen ? null : date)}
               >
-                <div>
-                  <b style={{ color: C.text, fontSize: '14px' }}>📅 {formatRuDate(date)}</b>
-                  <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px' }}>
+                <span style={{ flex: '1 1 110px' }}>
+                  <b style={{ color: C.text, fontSize: '14px', whiteSpace: 'nowrap' }}>📅 {formatRuDate(date)}</b>
+                  <span style={{ display: 'block', color: C.textSec, marginTop: '3px', fontSize: '12px' }}>
                     {group.works.length + ' работ · ' + projectNames.length + (projectNames.length === 1 ? ' объект' : ' объекта/объектов')}
-                  </p>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div style={{ textAlign: 'right' }}>
+                  </span>
+                </span>
+                <span style={{ flex: '1 1 180px', minWidth: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <span style={{ flex: 1, minWidth: 0, textAlign: 'right', overflowWrap: 'anywhere' }}>
                     {workSummary(group.works).map(({status, count, total, unpriced}) => (
-                      <div key={status} style={{color: status === 'Подтверждено' ? C.success : status === 'Отклонено' ? C.danger : C.warning, fontSize: '13px'}}>
+                      <span key={status} style={{display: 'block', color: statusInk(status), fontSize: '13px'}}>
                         {status === 'Подтверждено' ? 'Принято' : status==='Отклонено' ? 'Отклонено, не входит в заработок' : status} ({count}) · {unpriced === count ? 'цена не назначена' : formatRub(total)}
                         {unpriced > 0 && unpriced < count && ' · без цены ' + unpriced}
-                      </div>
+                      </span>
                     ))}
-                  </div>
+                  </span>
                   {isOpen ? <ChevronUp size={16} color={C.textMuted} /> : <ChevronDown size={16} color={C.textMuted} />}
-                </div>
-              </div>
+                </span>
+              </button>
 
               {isOpen && (
                 <div style={{ borderTop: '1.5px solid ' + C.border }}>
                   {projectNames.map((projectName) => (
                     <div key={projectName} style={{ padding: '10px 16px', borderBottom: '1px solid ' + C.border }}>
-                      <b style={{ color: C.accent, fontSize: '12px', display: 'block', marginBottom: '6px' }}>🏗 {projectName}</b>
+                      <b style={{ color: success, fontSize: '12px', display: 'block', marginBottom: '6px' }}>🏗 {projectName}</b>
                       {byProject[projectName].map((work) => {
                         const status = workStatus(work);
-                        const statusColor = status === 'Подтверждено' ? C.success : status === 'Отклонено' ? C.danger : C.warning;
+                        const statusColor = statusInk(status);
                         const statusBackground = status === 'Подтверждено' ? C.successLight : status === 'Отклонено' ? C.dangerLight : C.warningLight;
                         const statusIcon = status === 'Подтверждено' ? '✅' : status === 'Отклонено' ? '❌' : '⏳';
                         const isPaid = paidWorkJournalIds.has(Number(work.id));
@@ -137,20 +147,20 @@ export default function MasterHistoryPage({
                                 </span>
                                 {status === 'Подтверждено' && (work.settlementVersion === 2 ? <span>Расчёт по акту договора</span> : (
                                   isPaid ? (
-                                    <span style={{ padding: '2px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '600', backgroundColor: C.successLight, color: C.success }}>
+                                    <span style={{ padding: '2px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '600', backgroundColor: C.successLight, color: success }}>
                                       💰 Зачислено в зарплату
                                     </span>
                                   ) : (
-                                    <span style={{ padding: '2px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '600', backgroundColor: C.warningLight, color: C.warning }}>
+                                    <span style={{ padding: '2px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: '600', backgroundColor: C.warningLight, color: warning }}>
                                       ⏳ Ждёт зарплаты
                                     </span>
                                   )
                                 ))}
                               </div>
-                              {work.comment && status === 'Отклонено' && <p style={{ color: C.danger, fontSize: '10px', margin: '4px 0 0' }}>Причина: {work.comment}</p>}
+                              {work.comment && status === 'Отклонено' && <p style={{ color: danger, fontSize: '10px', margin: '4px 0 0' }}>Причина: {work.comment}</p>}
                             </div>
                             <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                              <b style={{ color: status === 'Подтверждено' ? C.success : status === 'Отклонено' ? C.textMuted : C.warning, fontSize: '13px' }}>
+                              <b style={{ color: statusInk(status), fontSize: '13px' }}>
                                 {price != null && <small style={{display: 'block'}}>{formatRub(price)}/{work.unit}</small>}
                                 {amount == null ? 'цена не назначена' : formatRub(amount)}
                               </b>

@@ -498,6 +498,8 @@ test('дни истории сохраняют хронологию и исхо�
     expandedProject: '2027-01-02', setExpandedProject});
   const january = screen.getByText(/📅 02\.01\.2027/);
   const december = screen.getByText(/📅 31\.12\.2026/);
+  expect(screen.getByRole('button', {name: /02\.01\.2027/})).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', {name: /31\.12\.2026/})).toHaveAttribute('aria-expanded', 'false');
   expect(january.compareDocumentPosition(december) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByText(/📅 Без даты/)).toBeVisible();
   expect(screen.getByText('Облицовка')).toBeVisible();
