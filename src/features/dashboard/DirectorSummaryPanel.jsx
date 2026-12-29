@@ -1,5 +1,6 @@
 import React from 'react';
 import {formatRub} from '../../utils/formatMoney';
+import {formatRuDate} from '../../utils/ruDate';
 
 const GROUP_LABELS = {
   balances: 'Остатки',
@@ -80,7 +81,7 @@ export default function DirectorSummaryPanel({
             Остатки, обязательства и отклонения раскрываются до первичных записей
           </p>
           {summaryState.data?.generatedOn && (
-            <p style={{...muted, marginTop: '6px'}}>Данные на {summaryState.data.generatedOn}
+            <p style={{...muted, marginTop: '6px'}}>Данные на {formatRuDate(summaryState.data.generatedOn)}
               {typeof summaryState.data.includeArchived === 'boolean' &&
                 ' · Архивные объекты: ' + (summaryState.data.includeArchived ? 'включены' : 'исключены')}
             </p>
@@ -210,7 +211,7 @@ export default function DirectorSummaryPanel({
                     >
                       <b style={{display: 'block'}}>{record.title}</b>
                       <span style={{display: 'block', marginTop: '3px', color: 'var(--day-muted, #94a3b8)', fontSize: '12px'}}>
-                        {record.documentType} · №{record.id} · {record.status || 'без статуса'} · {record.date || 'без даты'}
+                        {record.documentType} · №{record.id} · {record.status || 'без статуса'} · {formatRuDate(record.date) || 'без даты'}
                         {record.amount != null ? ' · ' + formatRub(record.amount) : ''}
                       </span>
                       {(record.actor || record.basis) && (
