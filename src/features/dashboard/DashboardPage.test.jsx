@@ -245,6 +245,58 @@ test.each(['главный_инженер','прораб'])('площадка %s
   }
 });
 
+test.each(['главный_инженер','прораб'])('поиск на площадке — объекты за первой группой и выбор по номеру (%s)', role => {
+  const projects = [
+    ...Array.from({length:6}, (_, i) => ({id:i+1, companyId:12, name:'Ангар ' + (i+1)})),
+    {id:7, companyId:12, name:'Цех ёмкостей'}, {id:8, companyId:12, name:'Цех ёмкостей'},
+    {id:9, companyId:12, name:'Цех закрытый', status:'Закрыт'},
+    {id:10, companyId:13, name:'Цех другой компании'}, {id:11, companyId:12, name:'Цех вне назначения'},
+  ];
+  const isMobile = role === 'прораб';
+  let allowed = true;
+  const actions = {canAccess:p=>allowed && p==='projects', navigateTo:jest.fn(), setExpandedProject:jest.fn(),
+    setActiveTabGroup:jest.fn(), setActiveProjectTab:jest.fn()};
+  const view = (id=4,companyId=12) => <DashboardPage ui={{C:{},isMobile}} actions={actions}
+    data={{initialDataLoaded:true, projects, user:{id,companyId,role,assignedProjects:[1,2,3,4,5,6,7,8,9,10]},
+      companyContext:{mode:'company',selectedCompanyId:companyId,selectedCompany:{companyId,role}}}}/>;
+  const {rerender} = render(view());
+  const site = () => within(screen.getByRole('region',{name:'Работа на площадке'}));
+  const search = value => fireEvent.change(site().getByRole('searchbox'),{target:{value}});
+  expect(site().getAllByRole('group')).toHaveLength(isMobile ? 3 : 5);
+  fireEvent.click(site().getByRole('button',{name:/Показать ещё/}));
+  expect(site().getAllByRole('group')).toHaveLength(isMobile ? 6 : 8);
+  expect(document.activeElement).toHaveTextContent(isMobile ? 'Ангар 4' : 'Ангар 6');
+  search('ангар');
+  expect(site().getAllByRole('group')).toHaveLength(isMobile ? 3 : 5);
+  search('  ЦЕХ  емкостей ');
+  expect(site().getByRole('status')).toHaveTextContent('Найдено 2 из 8');
+  search('№ 8');
+  const controls = within(site().getByRole('group'));
+  const first = controls.getAllByRole('button')[0];
+  fireEvent.click(first);
+  expect(actions.setExpandedProject).toHaveBeenCalledWith(8);
+  expect(actions.setActiveTabGroup).toHaveBeenCalledWith(isMobile ? 'work' : 'object');
+  expect(actions.setActiveProjectTab).toHaveBeenCalledWith(isMobile ? 'Производство работ' : first.textContent);
+  allowed = false;
+  fireEvent.click(controls.getByRole('button',{name:'Входной контроль'}));
+  expect(actions.setExpandedProject).toHaveBeenCalledTimes(1);
+  allowed = true;
+  for (const value of ['№9','№10','№11']) {
+    search(value);
+    expect(site().getByRole('status')).toHaveTextContent('Объект не найден');
+    expect(site().queryByRole('group')).toBeNull();
+  }
+  fireEvent.click(site().getByRole('button',{name:'Очистить поиск'}));
+  expect(site().getByRole('searchbox')).toHaveFocus();
+  search('ангар');
+  rerender(view(5));
+  expect(site().getByRole('searchbox')).toHaveValue('');
+  search('ангар');
+  rerender(view(5,13));
+  expect(site().queryByRole('searchbox')).toBeNull();
+  expect(site().getByText('Цех другой компании')).toBeInTheDocument();
+});
+
 test.each([['главный_инженер', false], ['прораб', true]])('site role %s opens the work and inspection tabs of the exact object', (role, isMobile) => {
   const setExpandedProject = jest.fn();
   const setActiveProjectTab = jest.fn();

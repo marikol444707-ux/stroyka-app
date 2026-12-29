@@ -21,3 +21,21 @@
 .site-day .site-all { flex: none; }
 .site-day .day-project .site-actions button:first-child { background: var(--day-hover); }
 .site-day nav.site-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.site-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.site-search input {
+  flex: 1 1 210px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--day-ink);
+  background: var(--day-card);
+  border: 1px solid var(--day-line);
+  border-radius: 10px;
+}
+.site-search input::placeholder, .site-search [role="status"] { color: var(--day-muted); }
+.site-search [role="status"] { flex-basis: 100%; font-size: 14px; }
+.site-search [role="status"]:empty { display: none; }
+.site-search button { color: var(--day-green); font-weight: 600; padding: 0 8px; }
+.site-day .day-project > button { scroll-margin-top: 155px; }
