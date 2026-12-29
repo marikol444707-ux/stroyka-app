@@ -551,6 +551,10 @@ export default function AccountingIncomingDocumentsPanel({
       || 0,
     );
     const paymentBlocked = supplierId <= 0;
+    const needsPhoto = !row.invoice.settlementInvoiceId && row.photos.length === 0
+      && ['Нет фото', 'На проверке', 'Нужно уточнение', 'К оплате', 'Частично оплачена'].includes(row.status);
+    const photoHintId = needsPhoto ? 'invoice-photo-hint-' + row.invoice.id : undefined;
+    const photoHint = 'Перед оплатой прикрепите фото накладной. Нажмите «Добавить фото» в этой карточке.';
     const supplierResolutionPending = String(supplierResolutionBusyId) === String(row.invoice.id) && paymentBlocked;
     const paymentBlockedTitle = paymentBlocked
       ? 'Система прочитает ИНН/ОГРН, найдёт или создаст поставщика и свяжет документы'
@@ -575,7 +579,8 @@ export default function AccountingIncomingDocumentsPanel({
         )}
         {(row.status === 'На проверке' || row.status === 'Нужно уточнение') && (
           <button
-            title={paymentBlockedTitle}
+            title={needsPhoto ? photoHint : paymentBlockedTitle}
+            aria-describedby={photoHintId}
             disabled={disabled || row.photos.length === 0}
             onClick={() => paymentBlocked ? resolveSupplierAndMarkForPayment(row) : markStatus(row, 'К оплате')}
             style={{ ...btnGr, padding: '6px 10px', fontSize: '11px', opacity: disabled || row.photos.length === 0 ? 0.6 : 1, cursor: disabled || row.photos.length === 0 ? 'not-allowed' : 'pointer' }}
@@ -585,8 +590,9 @@ export default function AccountingIncomingDocumentsPanel({
           <button disabled={disabled} onClick={() => markStatus(row, 'Нужно уточнение')} style={{ ...btnG, padding: '6px 10px', fontSize: '11px' }}><MessageSquare size={12} />Уточнить</button>
         )}
         {process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED !== 'true' && (row.status === 'К оплате' || row.status === 'Частично оплачена') && row.debt > 0 && (
-          <RecordPaymentButton title={paymentBlockedTitle} disabled={disabled || paymentBlocked} onRecord={setStep => payInvoice(row, setStep)} style={{ ...btnO, padding: '6px 10px', fontSize: '11px' }}><CreditCard size={12} />Зафиксировать оплату</RecordPaymentButton>
+          <RecordPaymentButton title={needsPhoto ? photoHint : paymentBlockedTitle} aria-describedby={photoHintId} disabled={disabled || paymentBlocked || needsPhoto} onRecord={setStep => payInvoice(row, setStep)} style={{ ...btnO, padding: '6px 10px', fontSize: '11px' }}><CreditCard size={12} />Зафиксировать оплату</RecordPaymentButton>
         )}
+        {needsPhoto && <p id={photoHintId} style={{flexBasis:'100%', color:C.textSec, fontSize:13, lineHeight:1.45, margin:'4px 0 0'}}>{photoHint}</p>}
         {row.invoice.receiptAccepted === false && <span style={{ color: C.warning, fontSize: '12px' }}>Не принято на склад: {row.invoice.receiptQualityStatus}. Оформлена претензия поставщику.</span>}
         {row.invoice.settlementInvoiceId && <span style={{ color: C.textMuted, fontSize: '12px' }}>Оплата учитывается по счёту № {linkedSupplierInvoice?.invoiceNumber || row.invoice.settlementInvoiceId}. Накладная не создаёт отдельного долга.</span>}
         <SupplierPaymentButton document={row.invoice.settlementInvoiceId ? { ...row.invoice, id: row.invoice.settlementInvoiceId } : row.invoice} documentKind={row.invoice.settlementInvoiceId ? "invoice" : "warehouse"} companyContext={companyContext} user={user} onSuccess={refreshData} disabled={disabled || paymentBlocked} style={btnO} />

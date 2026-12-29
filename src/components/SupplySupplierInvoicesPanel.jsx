@@ -41,6 +41,9 @@ function InvoiceApproval({ invoice, total, approve, btnGr, btnG }) {
     <div role="group" aria-label="Утверждение счёта" style={{maxWidth:'100%',overflowWrap:'anywhere'}} onKeyDown={e=>{if(e.key==='Escape')cancel();}}>
       <p role="status">Утвердить счёт № {invoice.invoiceNumber} от «{invoice.supplierName}» на {formatRub(total)}?</p>
       {error && <p role="alert">{error}</p>}
+      <p style={{fontSize:13, lineHeight:1.45}}>
+        Для оплаты накладной нужно её фото. Если его нет, откройте «Бухгалтерия» → «Входящие документы» и нажмите «Добавить фото» у накладной.
+      </p>
       <div style={{alignItems:'center',display:'flex',gap:8,flexWrap:'wrap'}}>
         <button type="button" disabled={busy} onClick={cancel} style={{...btnG,minHeight:44}}>Отмена</button>
         <button type="button" disabled={busy} onClick={confirm} style={button}>{busy ? 'Утверждаем…' : 'Подтвердить'}</button>

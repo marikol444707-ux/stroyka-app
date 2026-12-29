@@ -52,10 +52,40 @@ const renderPanel = (overrides = {}) => render(
   />,
 );
 
+test.each([
+  ['На проверке', 0, 'К оплате'],
+  ['Нужно уточнение', 0, 'К оплате'],
+  ['К оплате', 0, 'Зафиксировать оплату'],
+  ['Частично оплачена', 25, 'Зафиксировать оплату'],
+])('без фото показана причина блокировки и нет запроса оплаты — %s', async (accountingStatus, paidAmount, name)=>{
+  const previous=process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED;
+  const original=global.fetch;
+  process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED='false';
+  global.fetch=jest.fn();
+  try {
+    const invoice={id:52,companyId:2,supplierId:4,number:'Т-52',accountingStatus,paidAmount,totalWithVat:100,photos:[' ']};
+    renderPanel({invoices:[invoice],supplierInvoices:[]});
+    const button=await screen.findByRole('button',{name});
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(/фото накладной.*Добавить фото/);
+    expect(screen.getByText('Добавить фото')).toBeVisible();
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole('button',{name:'Открыть'}));
+    expect(screen.getAllByText(/Перед оплатой прикрепите фото накладной/)).toHaveLength(1);
+    expect(screen.getByRole('button',{name})).toBeDisabled();
+    expect(global.fetch).not.toHaveBeenCalled();
+  } finally {
+    global.fetch=original;
+    if(previous===undefined) delete process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED;
+    else process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED=previous;
+  }
+});
+
 test('a missing supplier keeps the payment action enabled for automatic resolution', async () => {
   renderPanel();
 
   expect(await screen.findByRole('button', {name: 'К оплате'})).toBeEnabled();
+  expect(screen.queryByText(/Перед оплатой прикрепите фото накладной/)).not.toBeInTheDocument();
 });
 
 test('an uploaded invoice with a linked supplier bill hides recovery controls by default', async () => {
