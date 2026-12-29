@@ -286,6 +286,7 @@ export function useAppCoreRuntime({
     loadWorkJournalPage,
     reloadQualityJournals,
     refreshData,
+    warehouseProjectsStatus,
   } = useAppDataLoaders({
     companyContext,
     showNotifications: appMainState.showNotifications,
@@ -636,6 +637,7 @@ export function useAppCoreRuntime({
     loadProjectChat,
     loadWorkJournalPage,
     reloadQualityJournals,
+    warehouseProjectsStatus,
     markMyNotificationsRead,
     myNotifications,
     navigateTo: (page, notification) => {

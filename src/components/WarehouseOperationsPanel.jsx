@@ -32,6 +32,7 @@ export default function WarehouseOperationsPanel({
   setShowForm,
   projects,
   visibleActiveProjects,
+  warehouseProjectsStatus,
   warehouseMain,
   materials,
   warehouseInvoices = [],
@@ -197,7 +198,7 @@ export default function WarehouseOperationsPanel({
               </select>
             </div>
           </div>
-          {!visibleProjects.length && <div style={{marginTop:10}}><WarehouseProjectEmpty {...{companyContext,refreshData,C,btnG}}/></div>}
+          {!visibleProjects.length && <div style={{marginTop:10}}><WarehouseProjectEmpty {...{companyContext, refreshData, C, btnG, warehouseProjectsStatus}} /></div>}
           </section>
 
           <section style={{...card,gridArea:'materials',padding:compactRows?'16px':'20px',minWidth:0,margin:0}}>

@@ -292,3 +292,47 @@ test('explains manual conversion only where stock and a matching request exist',
   expect(screen.getByText(/Конверсия не задана/)).toBeVisible();
   expect(screen.queryByText(/входной контроль/)).toBeNull();
 });
+
+test.each(['кладовщик', 'снабженец'])('warehouse separates a failed read from empty results for %s', async role => {
+  const refreshData = jest.fn();
+  const company = {mode:'company', selectedCompanyId:2};
+  const panel = (status, context = company) => <WarehouseObjectsPanel
+    C={{}} card={{}} inp={{}} projects={[]} materials={[]} visibleActiveProjects={v => v}
+    selectedWarehouseProject={null} setSelectedWarehouseProject={jest.fn()} newTransfer={{}}
+    user={{role}} companyContext={context} refreshData={refreshData} warehouseProjectsStatus={status}
+  />;
+  const retry = () => screen.queryByRole('button', {name:'Обновить список объектов'});
+  const {rerender} = render(panel('idle'));
+  expect(screen.getByRole('status')).toHaveTextContent('ещё не загружен');
+  for (const [status, context, expected] of [
+    ['ready', {...company, loading:true}, 'Загружаем компанию'],
+    ['ready', {...company, error:true}, 'Не удалось определить компанию'],
+    ['ready', {mode:'group'}, 'Выберите компанию'],
+    ['unavailable', company, 'Не удалось подтвердить доступ'],
+    ['loading', company, 'Загружаем объекты'],
+  ]) {
+    rerender(panel(status, context));
+    expect(screen.getByRole('status')).toHaveTextContent(expected);
+    expect(screen.queryByText('Нет доступных активных объектов.')).toBeNull();
+    expect(retry()).toBeNull();
+  }
+  rerender(panel('error'));
+  expect(screen.getByRole('status')).toHaveTextContent('Не удалось загрузить объекты');
+  expect(screen.queryByText('Нет доступных активных объектов.')).toBeNull();
+  fireEvent.click(retry());
+  await waitFor(() => expect(retry()).toBeEnabled());
+  expect(refreshData.mock.calls).toEqual([['warehouse']]);
+  rerender(panel('ready'));
+  expect(screen.getByRole('status')).toHaveTextContent('Нет доступных активных объектов.');
+  expect(screen.getByRole('status')).toHaveTextContent('Архивные и завершённые');
+  expect(global.fetch).not.toHaveBeenCalled();
+});
+
+test('warehouse hides an ineffective retry when the role cannot refresh projects', () => {
+  render(<WarehouseObjectsPanel C={{}} card={{}} inp={{}} projects={[]} materials={[]}
+    visibleActiveProjects={v => v} user={{role:'бухгалтер'}} newTransfer={{}}
+    companyContext={{mode:'company', selectedCompanyId:2}}
+    warehouseProjectsStatus="noRefresh" refreshData={jest.fn()} />);
+  expect(screen.getByText('Нет доступных активных объектов.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', {name:'Обновить список объектов'})).toBeNull();
+});
