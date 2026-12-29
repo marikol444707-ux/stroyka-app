@@ -35,3 +35,7 @@ test('contexts without verified exact active membership and worker identity cann
   expect(select({user:{...user,id:6}})).toEqual([]);
   expect(select({project:{...project,companyId:4}})).toEqual([]);
 });
+
+ test('price package stays in existing price list flow', () => {
+ expect(select({items:[{...item,workPackage:'Прайс'}],contracts:[{...contract,workPackage:'Прайс'}]})).toEqual([]);
+});

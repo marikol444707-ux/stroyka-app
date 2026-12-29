@@ -31,7 +31,7 @@ export function manualWorkerAssignments({user, context, project, items = [], con
     const itemId = id(item?.id), contractId = id(item?.contractId);
     const contract = ownContracts.get(contractId);
     return itemId && counts.get(itemId) === 1 && contractId && !repeatedContracts.has(contractId)
-      && item.sourceType === 'manual' && !item.estimateItemKey
+      && item.sourceType === 'manual' && !item.estimateItemKey && packageOf(item) !== 'Прайс'
       && id(item.companyId) === companyId && id(item.projectId) === projectId
       && contract && id(contract.companyId) === companyId && id(contract.projectId) === projectId
       && id(contract.contractorId) === workerId && contract.status && !terminal.has(contract.status)

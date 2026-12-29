@@ -4,6 +4,7 @@ from ..warehouse_history.clock import movement_timestamp
 from ..warehouse_history.movements import insert_movement
 from .performer import journal_staff_id_sql
 from .assigned_estimate import assigned_estimate
+from .manual_assignment import manual_assignment
 from ..money import amount_column, cents
 from .service import mask_journal_submission
 from decimal import Decimal
@@ -327,9 +328,21 @@ def register_work_journal_write_module(app, deps):
                     cur, _current_user, w.project, journal_description, contract_item_id,
                     work_package, journal_estimate_item_key,
                 )
-                journal_estimate_id, journal_estimate_item_key = assigned_estimate(
-                    cur, journal_project, assigned_item, journal_estimate_id, journal_estimate_item_key,
-                )
+                if assigned_item.get("issued_source") == "manual" and work_package != "Прайс":
+                    assigned_item, journal_room_name = manual_assignment(
+                        cur, journal_project, _current_user, assigned_item,
+                        estimate_id=journal_estimate_id, line_key=w.estimateItemKey,
+                        quantity=w.quantity, room_id=journal_room_id, room_name=journal_room_name,
+                        amount_column=amount_column,
+                    )
+                    journal_description = assigned_item["description"]
+                    journal_unit = assigned_item["unit"]
+                    journal_work_package = assigned_item["work_package"]
+                    journal_section_name = ""
+                else:
+                    journal_estimate_id, journal_estimate_item_key = assigned_estimate(
+                        cur, journal_project, assigned_item, journal_estimate_id, journal_estimate_item_key,
+                    )
             if journal_estimate_id:
                 journal_estimate = resolve_estimate_parent(cur, _current_user, journal_estimate_id)
                 require_work_journal_parent_owner(journal_estimate, journal_project, "Смета")
