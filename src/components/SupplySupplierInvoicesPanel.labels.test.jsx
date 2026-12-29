@@ -35,6 +35,13 @@ function view(count = 1, canPay = true) {
     expandedProject={count === 1 ? 'sup-Без объекта' : null}/>);
 }
 
+test('поле поиска счетов содержит одну декоративную лупу и доступное название',()=>{
+  view();
+  const input=screen.getByRole('textbox',{name:'Поиск по счетам поставщиков'});
+  expect(input).toHaveAttribute('placeholder','Поиск по поставщику, № счёта, объекту');
+  expect(input.parentElement.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(1);
+});
+
 test.each([[1,'счёт'],[2,'счета'],[4,'счета'],[5,'счетов'],[11,'счетов'],[21,'счёт'],[22,'счета']])(
   'склонение количества счетов: %i %s', (count, noun) => {
     view(count);

@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import AccountingSupplierDocumentsPanel from './AccountingSupplierDocumentsPanel';
 
 const base={supplierId:7,supplierName:'Снабжение',companyId:2};
@@ -21,6 +21,16 @@ test('two partial deliveries share one settlement, including credit and its reve
   expect(screen.getByText(/Школа · 400,00/)).toBeInTheDocument();
   rerender(panel([invoice]));
   expect(group()).toHaveTextContent('долг 500,00 ₽');
+});
+
+test('тысячи, копейки и знак рубля остаются вместе в шапке и документе',()=>{
+  render(panel([{...base,id:16,invoiceNumber:'С-16',amount:32140,paidAmount:1500}],[]));
+  expect(group().textContent).toContain('к расчёту 32 140,00 ₽ · оплачено 1 500,00 ₽ · долг 30 640,00 ₽');
+  for (const amount of ['32 140,00 ₽','1 500,00 ₽','30 640,00 ₽']) {
+    expect(within(group()).getByText(amount)).toHaveStyle({whiteSpace:'nowrap'});
+  }
+  fireEvent.click(group());
+  expect(screen.getByText(/без даты · без объекта/).textContent).toContain('32\u00a0140,00\u00a0₽');
 });
 
 test('missing invoice cannot turn a linked shipment into new debt',()=>{

@@ -14,7 +14,7 @@ import {
 import { formatRub } from '../utils/formatMoney';
 import { supplierInvoiceSettlement } from '../utils/supplierInvoiceSettlement';
 
-const money = value => formatRub(Number(value || 0));
+const money = value => formatRub(Number(value || 0)).replace(/ /g, '\u00a0');
 
 const normalizeKey = value => String(value || '')
   .toLowerCase()
@@ -404,7 +404,7 @@ export default function AccountingSupplierDocumentsPanel({
         </div>
       )}
 
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:'10px',marginBottom:'14px'}}>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%, 180px),1fr))',gap:'10px',marginBottom:'14px'}}>
         <div style={{...card,padding:'12px'}}><p style={{color:C.textSec,fontSize:'11px',margin:'0 0 4px'}}>Поставщики</p><b style={{color:C.text,fontSize:'18px'}}>{totals.suppliers}</b></div>
         <div style={{...card,padding:'12px'}}><p style={{color:C.textSec,fontSize:'11px',margin:'0 0 4px'}}>Документы</p><b style={{color:C.text,fontSize:'18px'}}>{totals.docs}</b></div>
         <div style={{...card,padding:'12px',backgroundColor:C.accentLight}}><p style={{color:C.accent,fontSize:'11px',margin:'0 0 4px'}}>К расчёту</p><b style={{color:C.accent,fontSize:'18px'}}>{money(totals.amount)}</b></div>
@@ -426,10 +426,10 @@ export default function AccountingSupplierDocumentsPanel({
         const primarySourceMeta = sourceMeta(group.sourceInfo?.primary);
         return (
           <div key={group.key} style={{...card,marginBottom:'10px',overflow:'hidden'}}>
-            <button onClick={()=>setOpenedSupplier(isOpen ? '' : group.key)} style={{width:'100%',border:'none',background:'transparent',padding:'14px',display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',cursor:'pointer',textAlign:'left'}}>
-              <div>
+            <button onClick={()=>setOpenedSupplier(isOpen ? '' : group.key)} style={{width:'100%',border:'none',background:'transparent',padding:'14px',display:'flex',flexWrap:'wrap',justifyContent:'space-between',alignItems:'center',gap:'10px',cursor:'pointer',textAlign:'left'}}>
+              <div style={{flex:'1 1 230px',minWidth:0}}>
                 <div style={{display:'flex',gap:'8px',alignItems:'center',flexWrap:'wrap'}}>
-                  <b style={{color:C.text,fontSize:'14px'}}>{group.supplierName}</b>
+                  <b style={{color:C.text,fontSize:'14px',overflowWrap:'anywhere'}}>{group.supplierName}</b>
                   <span title={group.sourceInfo?.detail || ''} style={{fontSize:'11px',fontWeight:800,color:primarySourceMeta.color,padding:'2px 7px',borderRadius:'999px',background:C.bg,border:'1px solid '+primarySourceMeta.color}}>
                     {primarySourceMeta.label}
                   </span>
@@ -440,8 +440,10 @@ export default function AccountingSupplierDocumentsPanel({
                   )}
                 </div>
                 <p style={{color:C.textSec,fontSize:'12px',margin:'3px 0 0'}}>
-                  {group.docs.length} док. · к расчёту {money(group.amount)}{group.paid ? ' · оплачено ' + money(group.paid) : ''}{debt ? ' · долг ' + money(debt) : ''}
-                  {group.overpaid > 0 && ' · переплата ' + money(group.overpaid)}
+                  {group.docs.length} док. · к расчёту <span style={{whiteSpace:'nowrap'}}>{formatRub(group.amount)}</span>
+                  {Boolean(group.paid) && <> · оплачено <span style={{whiteSpace:'nowrap'}}>{formatRub(group.paid)}</span></>}
+                  {Boolean(debt) && <> · долг <span style={{whiteSpace:'nowrap'}}>{formatRub(debt)}</span></>}
+                  {group.overpaid > 0 && <> · переплата <span style={{whiteSpace:'nowrap'}}>{formatRub(group.overpaid)}</span></>}
                 </p>
                 {pending > 0 && <p style={{color:C.warning,fontSize:12,margin:'4px 0'}}>
                   Возвраты с основного склада ждут корректировки — {pending}
@@ -528,14 +530,14 @@ export default function AccountingSupplierDocumentsPanel({
                           </div>
                           {doc.items?.length ? (
                             <div style={{overflowX:'auto'}}>
-                              <table style={{width:'100%',borderCollapse:'collapse',fontSize:'12px'}}>
-                                <thead><tr><th style={{textAlign:'left',padding:'6px',color:C.textSec}}>Позиция</th><th style={{textAlign:'right',padding:'6px',color:C.textSec}}>Кол-во</th><th style={{textAlign:'right',padding:'6px',color:C.textSec}}>Сумма</th></tr></thead>
+                              <table style={{display:'table',width:'100%',borderCollapse:'collapse',fontSize:'12px'}}>
+                                <thead><tr><th style={{minWidth:0,textAlign:'left',padding:'6px',color:C.textSec}}>Позиция</th><th style={{textAlign:'right',padding:'6px',color:C.textSec}}>Кол-во</th><th style={{textAlign:'right',padding:'6px',color:C.textSec}}>Сумма</th></tr></thead>
                                 <tbody>
                                   {doc.items.slice(0, 80).map((item, idx) => {
                                     const total = Number(item.total || item.lineTotal || 0) || Number(item.quantity || 0) * Number(item.price || item.priceWithVat || 0);
                                     return (
                                       <tr key={idx} style={{borderTop:'1px solid '+C.border}}>
-                                        <td style={{padding:'6px',color:C.text}}>{item.name || item.materialName || 'Материал'}</td>
+                                        <td style={{minWidth:0,overflowWrap:'anywhere',padding:'6px',color:C.text}}>{item.name || item.materialName || 'Материал'}</td>
                                         <td style={{padding:'6px',textAlign:'right',color:C.textSec}}>{Number(item.quantity || 0).toLocaleString('ru-RU') + ' ' + (item.unit || '')}</td>
                                         <td style={{padding:'6px',textAlign:'right',color:C.text}}>{money(total)}</td>
                                       </tr>
