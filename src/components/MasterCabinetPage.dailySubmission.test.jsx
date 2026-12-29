@@ -99,6 +99,17 @@ describe.each([['legacy', '0'], ['material accounting v2', '1']])('daily submiss
     sessionStorage.clear();
   });
 
+  test('дневная сдача с указанным расходом сохраняет статус материалов без подсказки о пустом списке', async () => {
+    renderCabinet([estimate], [contractItem], {
+      autoFillNormMaterialsForWork: () => [{name: 'Краска', unit: 'кг', quantity: 2}],
+    });
+    await prepareDay();
+    expect(screen.getByText(/Материалы: 1 поз/)).toBeVisible();
+    expect(screen.queryByText(/Расход материалов не указан/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Отправить на проверку'})).toBeEnabled();
+    expect(putCalls()).toHaveLength(0);
+  });
+
   test('sends the exact fresh revision and adds the daily quantity to fresh progress', async () => {
     global.fetch.mockImplementation(async (url, options) => {
       if (url !== API + '/estimates/51') throw new Error('Unexpected request: ' + url);
@@ -106,10 +117,14 @@ describe.each([['legacy', '0'], ['material accounting v2', '1']])('daily submiss
     });
     const {notify, refreshData} = renderCabinet();
     await prepareDay();
+    expect(screen.getByText(/Расход материалов не указан/)).toHaveTextContent(/проверьте оприходование и остаток/i);
+    expect(screen.getByLabelText('Дата работ')).toBeVisible();
+    expect(screen.getByRole('button', {name: 'Отправить на проверку'})).toBeEnabled();
     fireEvent.click(screen.getByRole('button', {name: 'Отправить на проверку'}));
     await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
     expect(putCalls()).toHaveLength(1);
     const payload = JSON.parse(putCalls()[0][1].body);
+    expect(payload._workJournalMaterials['paint-51']).toEqual([]);
     expect(payload.sections[0].items[0].doneQuantity).toBe(7);
     expect(payload._workJournalParams['paint-51']).toMatchObject({
       photoUrl: PHOTO, contractItemId: 81, executionTotal: 600,

@@ -1180,10 +1180,14 @@ export default function MasterCabinetPage(props) {
       />
       {dailyWorkReview && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 1200, backgroundColor: 'rgba(15,23,42,.62)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing:'border-box',paddingTop:'max(14px, var(--safe-top))',paddingRight:'max(14px, var(--safe-right))',paddingBottom:'max(14px, var(--safe-bottom))',paddingLeft:'max(14px, var(--safe-left))' }}>
-          <div style={{ ...card, width: '720px', maxWidth: '100%', maxHeight: '92vh', overflowY: 'auto', padding: '18px', backgroundColor: C.bgWhite }}>
+          <div role="dialog" aria-labelledby="daily-review-title" style={{
+            ...card, width: '720px', maxWidth: '100%', maxHeight: '100%', boxSizing: 'border-box',
+            overflowY: 'auto', overflowWrap: 'anywhere', overscrollBehavior: 'contain',
+            padding: 'clamp(12px, 4vw, 18px)', backgroundColor: C.bgWhite,
+          }}>
 	            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '14px' }}>
 	              <div>
-	                <h3 style={{ margin: 0, color: C.text, fontSize: '18px', fontWeight: 800 }}>Работы за день</h3>
+	                <h3 id="daily-review-title" style={{ margin: 0, color: C.text, fontSize: '18px', fontWeight: 800 }}>Работы за день</h3>
 	                <p style={{ margin: '4px 0 0', color: C.textSec, fontSize: '12px' }}>{dailyWorkReview.projectName + ' · ' + dailyWorkReview.count + ' поз.'}</p>
 	              </div>
 	              <button onClick={() => setDailyWorkReview(null)} disabled={dailyWorkSubmitting} style={{ ...btnG, padding: '6px 10px' }}>Закрыть</button>
@@ -1193,13 +1197,14 @@ export default function MasterCabinetPage(props) {
 	                {dailyWorkError}
 	              </div>
 	            )}
-	            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(140px,.35fr)', gap: '10px', alignItems: 'start', marginBottom: '12px' }}>
-              <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: C.accentLight, border: '1.5px solid ' + C.accentBorder }}>
-                <b style={{ display: 'block', color: C.accent, fontSize: '12px', marginBottom: '4px' }}>Сумма к проверке</b>
+	            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(210px, 100%), 1fr))', gap: '10px', alignItems: 'start', marginBottom: '12px' }}>
+              <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: 'var(--ex-tint)', border: '1px solid var(--ex-line)' }}>
+                <b style={{ display: 'block', color: 'var(--ex-green)', fontSize: '12px', marginBottom: '4px' }}>Сумма к проверке</b>
                 <span style={{ color: C.text, fontSize: '24px', fontWeight: 800 }}>{formatRub(dailyWorkReview.total)}</span>
               </div>
               <input
                 type="date"
+                aria-label="Дата работ"
                 value={dailyWorkActDraft.date}
                 onChange={e => setDailyWorkActDraft(prev => ({ ...prev, date: e.target.value }))}
                 style={{ ...inp, marginBottom: 0 }}
@@ -1207,13 +1212,13 @@ export default function MasterCabinetPage(props) {
             </div>
             <div style={{ display: 'grid', gap: '8px', marginBottom: '12px' }}>
               {dailyWorkReview.rows.map(row => (
-                <div key={row.workKey} style={{ padding: '10px', borderRadius: '10px', backgroundColor: C.bg, border: '1px solid ' + C.border }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', alignItems: 'flex-start' }}>
+                <div key={row.workKey} style={{ minWidth: 0, padding: '10px', borderRadius: '10px', backgroundColor: C.bg, border: '1px solid ' + C.border }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-start' }}>
                     <div style={{ minWidth: 0 }}>
                       <b style={{ color: C.text, fontSize: '13px' }}>{row.name}</b>
                       <p style={{ margin: '3px 0 0', color: C.textSec, fontSize: '11px' }}>{row.section + ' · ' + row.workPackage}</p>
                     </div>
-                    <b style={{ color: C.success, fontSize: '13px', whiteSpace: 'nowrap' }}>{formatRub(row.executionTotal)}</b>
+                    <b style={{ color: 'var(--ex-green)', fontSize: '13px', flexShrink: 0 }}>{formatRub(row.executionTotal)}</b>
                   </div>
                   <p style={{ margin: '6px 0 0', color: C.textSec, fontSize: '12px' }}>
                     {'Было ' + safeFmtMeasure(row.done, row.unit) + ' · стало ' + safeFmtMeasure(row.target, row.unit) + ' · за день +' + safeFmtMeasure(row.delta, row.unit)}
@@ -1221,6 +1226,12 @@ export default function MasterCabinetPage(props) {
                   {row.hiddenWork && (
                     <p style={{ margin: '5px 0 0', color: C.warning, fontSize: '11px', fontWeight: 700 }}>
                       🔒 Скрытая работа — фотоотчёт обязателен до отправки.
+                    </p>
+                  )}
+                  {row.materialsUsed.length === 0 && (
+                    <p style={{ margin: '8px 0 0', padding: '9px 10px', borderRadius: '8px', fontSize: '13px',
+                      lineHeight: 1.45, backgroundColor: C.warningLight, border: '1px solid ' + C.warningBorder, color: C.text }}>
+                      Расход материалов не указан. Если материалы использовали, проверьте оприходование и остаток на объекте.
                     </p>
                   )}
                   {renderMaterialWriteoffStatus(dailyWorkReview.projectName, row.materialsUsed)}
@@ -1250,6 +1261,7 @@ export default function MasterCabinetPage(props) {
               onBusyChange={onWorkPhotoBusy}
             />
             <textarea
+              aria-label="Комментарий прорабу или директору"
               placeholder="Комментарий прорабу или директору"
               value={dailyWorkActDraft.comment}
               onChange={e => setDailyWorkActDraft(prev => ({ ...prev, comment: e.target.value }))}
@@ -1257,7 +1269,7 @@ export default function MasterCabinetPage(props) {
             />
             <div style={{alignItems:'center', display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' }}>
               <button onClick={() => setDailyWorkReview(null)} disabled={dailyWorkSubmitting} style={btnG}>Отмена</button>
-              <button onClick={submitDailyEstimateWorkReview} disabled={dailyWorkSubmitting || workPhotoUploads > 0} style={{ ...btnO, minHeight:44, opacity: dailyWorkSubmitting || workPhotoUploads > 0 ? 0.7 : 1 }}>
+              <button onClick={submitDailyEstimateWorkReview} disabled={dailyWorkSubmitting || workPhotoUploads > 0} style={{ ...btnO, background: '#006b51', minHeight:44, opacity: dailyWorkSubmitting || workPhotoUploads > 0 ? 0.7 : 1 }}>
                 {dailyWorkSubmitting ? 'Отправляем...' : (workPhotoUploads > 0 ? 'Ждём фото…' : 'Отправить на проверку')}
               </button>
             </div>
