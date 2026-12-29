@@ -1409,7 +1409,7 @@ test.each([true, false])('warehouse ignores stale responses after A to B to A (B
   global.fetch=jest.fn(url=>url==='/api/projects'?new Promise(resolve=>pending.push(resolve))
     : Promise.resolve({ok:true,headers:snapshotHeaders,json:async()=>[]}));
   const overrides={setProjects,mobileLoadedScopesRef:loaded,mobileApiRequestsRef:requests};
-  const {result,rerender}=renderHook(({context})=>useJournalHarness(context,overrides),{initialProps:{context:company(2)}});
+  const {result,rerender,unmount}=renderHook(({context})=>useJournalHarness(context,overrides),{initialProps:{context:company(2)}});
   let first,second,third;
   act(()=>{first=result.current.refreshData('warehouse');});
   expect(result.current.warehouseProjectsStatus).toBe('loading');
@@ -1426,13 +1426,16 @@ test.each([true, false])('warehouse ignores stale responses after A to B to A (B
   expect(result.current.warehouseProjectsStatus).toBe('ready');
   rerender({context:{...company(2), loading:true}});
   expect(result.current.warehouseProjectsStatus).toBe('unavailable');
+  unmount();
 });
 
-test('warehouse status does not promise directory refresh for a non-warehouse role', () => {
+test('warehouse status does not promise directory refresh for a non-warehouse role', async () => {
+  global.fetch = jest.fn(async () => ({ok:true, headers:snapshotHeaders, json:async () => []}));
   const role = 'бухгалтер';
   const context = {...company(2), companies:[{companyId:2, role}]};
   const {result} = renderHook(() => useJournalHarness(context, {
     user:{id:4, role}, roleFlagsForUser:() => ({role, isWarehouseRole:false}),
   }));
+  await waitFor(() => expect(result.current.qualityJournalLoadState.cables?.complete).toBe(true));
   expect(result.current.warehouseProjectsStatus).toBe('noRefresh');
 });
