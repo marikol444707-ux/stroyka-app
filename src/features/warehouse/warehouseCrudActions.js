@@ -1,4 +1,5 @@
 import { checkedWrite } from '../../utils/checkedWrite';
+import { businessDate } from '../../utils/moscowTime';
 import {
   buildInternalWarehouseReceiptNumber,
   buildScanDraftInvoiceNumber,
@@ -361,9 +362,11 @@ export const createWarehouseCrudActions = ({
   };
 
   const returnTool = async (tool) => {
-    const updated = {...tool, status: returnToolCondition === 'Исправен' ? 'На складе' : 'На ремонте', location: 'Основной склад', masterName: '', project: '', issueType: ''};
-    if (!await checkedWrite(API + '/tools/' + tool.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(updated)})) return false;
-    if (!await checkedWrite(API + '/tool-history', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({toolId: tool.id, toolName: tool.name, action: 'Возврат', fromLocation: 'У мастера — ' + tool.masterName, toLocation: 'Основной склад', masterName: tool.masterName, project: tool.project, condition: returnToolCondition, date: new Date().toISOString().split('T')[0], createdBy: user.name})})) return false;
+    const query = new URLSearchParams({return_condition:returnToolCondition,return_date:businessDate()});
+    // The server compares this old state under lock and records the return in
+    // the same transaction. Do not send a second independent history request.
+    const expected = {...tool, cost:Number(tool.cost || 0), masterId:tool.masterId ? Number(tool.masterId) : null};
+    if (!await checkedWrite(API + '/tools/' + tool.id + '?' + query.toString(), {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(expected)})) return false;
     await refreshData();
     setShowReturnToolModal(null);
     setReturnToolCondition('Исправен');
