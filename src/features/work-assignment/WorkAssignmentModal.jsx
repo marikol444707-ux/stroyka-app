@@ -4,6 +4,7 @@ import { assignmentsForEstimate, contractName, formatMoney, formatQty, toNumber 
 import { normalizePersonKey } from '../../utils/performerUtils';
 import { useManualCommandRecovery } from './manualCommandRecovery';
 import ManualCommandRecoveryNotice from './ManualCommandRecoveryNotice';
+import { showInlineStatus } from '../../utils/inlineDialogs';
 
 function isPerformer(item = {}) {
     const text = [item.role, item.systemRole, item.category, item.employmentType, item.position, item.name].map(value => String(value || '').toLowerCase()).join(' ');
@@ -112,7 +113,7 @@ export default function WorkAssignmentModal({
   };
   const completeManual=(saved,payload)=>{
     setSelectedIds({});setManualPrices({});onClose();
-    alert('Работы выданы: '+(saved.brigadeName || payload.assignee.brigadeName)
+    showInlineStatus('Работы выданы: '+(saved.brigadeName || payload.assignee.brigadeName)
       +'\nПозиции: '+payload.items.length+'\nНаряд #'+saved.contractId);
   };
 
@@ -279,10 +280,10 @@ export default function WorkAssignmentModal({
       setSelectedIds({});
       setManualPrices({});
       onClose();
-      alert('Работы выданы: ' + (data.brigadeName || brigadeName)
+      showInlineStatus('Работы выданы: ' + (data.brigadeName || brigadeName)
         + '\nПозиции: ' + (Array.isArray(data.items) ? data.items.length : selectedRows.length)
         + (data.contractId ? '\nНаряд #' + data.contractId : '')
-        + (refreshFailed ? '\nСписок не обновился. Обновите страницу.' : ''));
+        + (refreshFailed ? '\nСписок не обновился. Обновите страницу.' : ''), {warning:refreshFailed});
     } catch (_) {
       setSubmissionError('Не удалось назначить работы. Проверьте соединение и повторите попытку.');
     } finally {
