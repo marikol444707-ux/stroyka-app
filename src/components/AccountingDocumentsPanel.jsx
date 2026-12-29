@@ -159,7 +159,7 @@ export default function AccountingDocumentsPanel({
         setJournalError({ project, message: error?.message || 'Данные журнала не подтверждены. Печать недоступна.' });
       }
     }
-    if (doc === 'М-29') {
+    if (doc === 'М-29' || doc === 'М-8') {
       if (!validMonth || reportRequest.current) return;
       const [year, monthNumber] = month.split('-').map(Number);
       const from = month + '-01';
@@ -167,7 +167,7 @@ export default function AccountingDocumentsPanel({
       const companyId = Number(project.companyId ?? project.company_id);
       const projectId = Number(project.id);
       if (![projectId, companyId].every(id => Number.isSafeInteger(id) && id > 0)) {
-        setReportError(true);
+        setReportError(doc);
         return;
       }
       const request = new AbortController();
@@ -175,10 +175,12 @@ export default function AccountingDocumentsPanel({
       setLoadingReport(true);
       setReportError(false);
       try {
-        // With no limit the API returns the entire filtered interval in one query.
+        // M-8 reads the existing authorized company issue register, including
+        // historical project names; its builder matches the selected object by identity.
         const query = new URLSearchParams({project_id:projectId, date_from:from, date_to:to});
+        const source = doc === 'М-8' ? '/material-transfers' : '/work-journal?' + query;
         const [response,profile] = await Promise.all([
-          fetch(API + '/work-journal?' + query, {
+          fetch(API + source, {
             headers:{'X-Company-Mode':'company', 'X-Company-Id':String(companyId)},
             signal:request.signal, cache:'no-store',
           }),
@@ -186,14 +188,18 @@ export default function AccountingDocumentsPanel({
         ]);
         if (!response.ok) throw new Error('journal unavailable');
         const rows = await response.json();
-        if (request.signal.aborted || currentScope.current!==scope) return;
+        if (request.signal.aborted || currentScope.current!==scope || reportRequest.current!==request) return;
         if (!Array.isArray(rows) || rows.some(row =>
-          Number(row?.companyId) !== companyId || Number(row?.projectId) !== projectId)) {
+          Number(row?.companyId) !== companyId || (doc === 'М-29' && Number(row?.projectId) !== projectId))) {
           throw new Error('journal scope mismatch');
         }
-        showPreview(buildM29Content(project, from, to, rows, profile), 'М-29 — ' + project.name + ' · ' + month);
+        if (doc === 'М-8') {
+          showPreview(buildM8Content(project, '', from, to, rows, profile), 'М-8 Лимитно-заборная — ' + project.name + ' · ' + month);
+        } else {
+          showPreview(buildM29Content(project, from, to, rows, profile), 'М-29 — ' + project.name + ' · ' + month);
+        }
       } catch {
-        if (!request.signal.aborted) setReportError(true);
+        if (!request.signal.aborted && reportRequest.current===request) setReportError(doc);
       } finally {
         if (reportRequest.current === request) {
           reportRequest.current = null;
@@ -207,11 +213,6 @@ export default function AccountingDocumentsPanel({
     if (doc === 'ИГД') showPreview(buildIGDContent(project.name), 'ИГД — ' + project.name);
     if (doc === '📦 Пакет') showPreview(profile => buildExecPackageContent(project, profile), 'Пакет исполнительной — ' + project.name, project);
     if (doc === 'М-2' && scope && !m2Request.current) {setM2Error(false);setM2Scope(scope);}
-    if (doc === 'М-8') {
-      const today = new Date();
-      const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-      showPreview(buildM8Content(project, '', monthStart.toISOString().split('T')[0], today.toISOString().split('T')[0]), 'М-8 Лимитно-заборная — ' + project.name);
-    }
     if (doc === '📦 Потребность') showPreview(buildMaterialRequirementContent(project.name), 'Потребность материалов — ' + project.name);
     if (doc === '🔥 Свар') showPreview(buildSpecJournalContent(project.name, 'welding'), 'Журнал сварочных работ — ' + project.name);
     if (doc === '🧱 Бет') showPreview(buildSpecJournalContent(project.name, 'concrete'), 'Журнал бетонных работ — ' + project.name);
@@ -331,7 +332,7 @@ export default function AccountingDocumentsPanel({
         {DOC_GROUPS.map(([category,docs])=><details key={category} style={{...card,marginBottom:8,padding:12}}>
           <summary style={{cursor:'pointer',fontWeight:600}}>{category}</summary>
           {category === 'Материалы и учёт' && <label style={{display:'block',marginTop:10,fontSize:13}}>
-            Месяц отчёта М-29
+            Месяц отчёта М-29 и М-8
             <input type="month" value={month} required placeholder="ГГГГ-ММ"
               onChange={event=>setReportMonth({scope,value:event.target.value})}
               style={{display:'block',maxWidth:'100%',boxSizing:'border-box',marginTop:4,padding:8,borderRadius:6,border:'1px solid #94a3b8'}}/>
@@ -339,7 +340,7 @@ export default function AccountingDocumentsPanel({
           </label>}
           <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:8,marginTop:10}}>
             {docs.filter(([doc])=>canSeeProfit || !['КС-2','КС-3'].includes(doc)).map(([doc,label])=>
-              <button key={doc} disabled={(doc === 'М-29' && (!validMonth || loadingReport)) || (['КС-2','КС-3'].includes(doc) && !statementScope)} onClick={()=>handleDocAction(doc,selectedProject)} style={{...btnB,fontSize:12}}>
+              <button key={doc} disabled={(['М-29','М-8'].includes(doc) && (!validMonth || loadingReport)) || (['КС-2','КС-3'].includes(doc) && !statementScope)} onClick={()=>handleDocAction(doc,selectedProject)} style={{...btnB,fontSize:12}}>
                 <FileText size={13}/><span>{doc}</span> · {label}
               </button>)}
           </div>
@@ -370,9 +371,10 @@ export default function AccountingDocumentsPanel({
               }
             }}/>}
           {category === 'Материалы и учёт' && m2Error && <p role="alert">Не удалось подтвердить реквизиты выбранной компании. Проверьте ИНН и наименование, затем повторите предпросмотр М-2.</p>}
-          {category === 'Материалы и учёт' && loadingReport && <p role="status">Загружаем журнал за месяц…</p>}
+          {category === 'Материалы и учёт' && <p>М-8 отражает выдачу исполнителям; перемещение на объект (М-11) не является такой выдачей.</p>}
+          {category === 'Материалы и учёт' && loadingReport && <p role="status">Проверяем данные отчёта и реквизиты…</p>}
           {category === 'Материалы и учёт' && reportError && <p role="alert">
-            Не удалось проверить журнал или реквизиты выбранной компании за указанный месяц. Печать М-29 недоступна. Повторите запрос.
+            Не удалось проверить {reportError === 'М-8' ? 'выдачи исполнителям' : 'журнал'} или реквизиты выбранной компании за указанный месяц. Печать {reportError} недоступна. Повторите запрос.
           </p>}
         </details>)}
         {vatCompanyId>0 && Number(vatCompanyId)===Number(selectedProject.companyId??selectedProject.company_id)

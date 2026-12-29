@@ -238,3 +238,54 @@ test('accounting KS buttons open signed originals and keep a separate draft acti
     expect(screen.getByRole('button',{name:/КС-2.*Подписанные акты/})).toBeDisabled();
   }finally{global.fetch=oldFetch;}
 });
+
+test.each(['ok','wrong-company','wrong-profile','unavailable'])('М-8 loads scoped issues and the current profile on cold accounting (%s)', async mode=>{
+  const project={id:7,companyId:2,name:'Секция'};
+  const profile={companyId:mode==='wrong-profile'?3:2,fullName:'ООО Учебное',inn:'1234567890'};
+  const rows=[{companyId:mode==='wrong-company'?3:2,projectId:7,materialName:'Краска',transferDate:'2026-02-02'}];
+  const build=jest.fn(()=>'<p>М-8</p>'),preview=jest.fn();
+  const oldFetch=global.fetch;
+  global.fetch=jest.fn(async url=>({ok:mode!=='unavailable'||url.includes('company-requisites'),
+    json:async()=>url.includes('company-requisites')?profile:rows}));
+  try {
+    render(<AccountingDocumentsPanel C={{}} card={{}} btnO={{}} btnG={{}} btnB={{}}
+      accountingDocProject={project.name} projects={[project]} projectPlanDone={()=>({done:0})}
+      materialControlSummaryForProject={()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[]})}
+      badge={()=>null} showPreview={preview} buildM8Content={build}/>);
+    fireEvent.change(screen.getByLabelText('Месяц отчёта М-29 и М-8'),{target:{value:'2026-02'}});
+    fireEvent.click(screen.getByRole('button',{name:/М-8.*Лимитно-заборная/}));
+    if(mode==='ok'){
+      await waitFor(()=>expect(preview).toHaveBeenCalledTimes(1));
+      expect(build).toHaveBeenCalledWith(project,'','2026-02-01','2026-02-28',rows,profile);
+    }else{
+      await waitFor(()=>expect(screen.getByRole('alert')).toHaveTextContent('Печать М-8 недоступна'));
+      expect(build).not.toHaveBeenCalled();
+      expect(preview).not.toHaveBeenCalled();
+    }
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/material-transfers$/),expect.objectContaining({cache:'no-store'}));
+    for(const [,o] of fetch.mock.calls) expect(o.headers).toEqual({'X-Company-Mode':'company','X-Company-Id':'2'});
+  }finally{global.fetch=oldFetch;}
+});
+
+test('М-8 discards old request when selected month changes',async()=>{
+  const project={id:7,companyId:2,name:'Секция'};
+  const profile={companyId:2,fullName:'ООО Учебное',inn:'1234567890'};
+  let complete;
+  const oldFetch=global.fetch;
+  global.fetch=jest.fn(url=>url.includes('company-requisites')?Promise.resolve({ok:true,json:async()=>profile}):
+    new Promise(resolve=>{complete=resolve;}));
+  const preview=jest.fn(),build=jest.fn();
+  try{
+    render(<AccountingDocumentsPanel C={{}} card={{}} btnO={{}} btnG={{}} btnB={{}}
+      accountingDocProject={project.name} projects={[project]} projectPlanDone={()=>({done:0})}
+      materialControlSummaryForProject={()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[]})}
+      badge={()=>null} showPreview={preview} buildM8Content={build}/>);
+    fireEvent.click(screen.getByRole('button',{name:/М-8.*Лимитно-заборная/}));
+    const signal=fetch.mock.calls[0][1].signal;
+    fireEvent.change(screen.getByLabelText('Месяц отчёта М-29 и М-8'),{target:{value:'2025-02'}});
+    expect(signal.aborted).toBe(true);
+    complete({ok:true,json:async()=>[]});
+    await waitFor(()=>expect(screen.getByRole('button',{name:/М-8.*Лимитно-заборная/})).not.toBeDisabled());
+    expect(preview).not.toHaveBeenCalled();
+  }finally{global.fetch=oldFetch;}
+});

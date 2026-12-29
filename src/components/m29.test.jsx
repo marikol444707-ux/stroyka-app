@@ -61,7 +61,7 @@ function openReport() {
     projectPlanDone={()=>({done:0})} badge={()=>null}
     materialControlSummaryForProject={()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[]})}/>);
   fireEvent.click(screen.getByText('Материалы и учёт'));
-  const month=screen.getByLabelText('Месяц отчёта М-29');
+  const month=screen.getByLabelText('Месяц отчёта М-29 и М-8');
   fireEvent.change(month,{target:{value:'2024-02'}});
   fireEvent.click(screen.getByText('М-29'));
   return {month, showPreview, buildM29Content};
