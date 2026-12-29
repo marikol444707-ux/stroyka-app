@@ -163,3 +163,30 @@ test('double click learns once and an API refusal retains the reviewed draft',as
   expect(update).not.toHaveBeenCalled();expect(window.alert).toHaveBeenCalledWith('Поставщик недоступен в выбранной компании');
   jest.restoreAllMocks();
 });
+
+
+test('scanned document date stays Russian and an unfinished or impossible edit cannot post the previous date', async () => {
+  const submitted=jest.fn();
+  const draft={...scanDraft,totalWithVat:20,totalBase:20,totalVat:0,vat:'Без НДС',date:'2026-12-29',originalUrls:['/original'],physicalReceiptConfirmed:true};
+  function Form() {
+    const [invoice,setInvoice]=React.useState(draft);
+    return <ScannedInvoiceFormModal {...formProps} newInvoice={invoice} setNewInvoice={setInvoice} saveInvoiceNew={()=>{submitted(invoice);return Promise.resolve(true);}}/>;
+  }
+  render(<Form/>);
+  const field=screen.getByLabelText('Дата документа');
+  const save=screen.getByRole('button',{name:'Сохранить'});
+  expect(field).toHaveValue('29.12.2026');
+  expect(save).toBeEnabled();
+  for (const invalid of ['','31.02.2026','12.2']) {
+    fireEvent.change(field,{target:{value:invalid}});
+    expect(save).toBeDisabled();
+    expect(field).toHaveAttribute('aria-invalid','true');
+    fireEvent.click(save);
+    expect(submitted).not.toHaveBeenCalled();
+  }
+  fireEvent.change(field,{target:{value:'2027-01-05'}});
+  expect(field).toHaveValue('05.01.2027');
+  expect(save).toBeEnabled();
+  await require('@testing-library/react').act(async()=>fireEvent.click(save));
+  expect(submitted).toHaveBeenCalledWith(expect.objectContaining({date:'2027-01-05',scanHasManualCorrections:true,originalUrls:['/original'],physicalReceiptConfirmed:true}));
+});

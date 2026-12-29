@@ -28,7 +28,13 @@ export function parseRussianPeriod(value, kind) {
   return iso;
 }
 
-export default function RussianPeriodField({kind = 'date', label, value = '', onChange, style}) {
+// A document write must have a complete canonical ISO day, not the last
+// valid filter value from a partially edited field.
+export function isDocumentDate(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && parseRussianPeriod(value, 'date') === value;
+}
+
+export default function RussianPeriodField({kind = 'date', label, value = '', onChange, style, required = false, onValidityChange}) {
   const id = useId();
   const nativeRef = useRef(null);
   const [draft, setDraft] = useState(() => formatRussianPeriod(value, kind));
@@ -37,11 +43,15 @@ export default function RussianPeriodField({kind = 'date', label, value = '', on
   useEffect(() => setDraft(formatRussianPeriod(value, kind)), [value, kind]);
 
   const placeholder = kind === 'month' ? 'мм.гггг' : 'дд.мм.гггг';
-  const invalid = parseRussianPeriod(draft, kind) === null;
+  const parsed = parseRussianPeriod(draft, kind);
+  const invalid = parsed === null || (required && !parsed);
+  useEffect(() => { onValidityChange?.(!invalid); }, [invalid, onValidityChange]);
   const update = text => {
     setDraft(text);
     const iso = parseRussianPeriod(text, kind);
-    if (iso === null) return;
+    const valid = iso !== null && (!required || Boolean(iso));
+    onValidityChange?.(valid);
+    if (!valid) return;
     if (iso !== value) onChange(iso);
     setDraft(formatRussianPeriod(iso, kind));
   };
@@ -50,7 +60,7 @@ export default function RussianPeriodField({kind = 'date', label, value = '', on
     <label htmlFor={id} style={{display:'block',fontSize:'12px',fontWeight:600,marginBottom:4}}>{label}</label>
     <div style={{display:'flex',gap:4,alignItems:'stretch',position:'relative',minWidth:0}}>
       <input id={id} type="text" inputMode="numeric" autoComplete="off" placeholder={placeholder}
-        aria-invalid={invalid || undefined} aria-describedby={invalid ? id + '-error' : undefined}
+        required={required} aria-invalid={invalid || undefined} aria-describedby={invalid ? id + '-error' : undefined}
         value={draft} onChange={event => update(event.target.value)}
         style={{...style,marginBottom:0,minWidth:0,width:'100%',flex:'1 1 0',boxSizing:'border-box'}} />
       {pickerAvailable && <>
@@ -65,7 +75,7 @@ export default function RussianPeriodField({kind = 'date', label, value = '', on
       </>}
     </div>
     {invalid && <div id={id + '-error'} role="status" style={{fontSize:'11px',marginTop:4}}>
-      Введите {placeholder}. Применённый период: {formatRussianPeriod(value, kind) || 'не задан'}.
+      {required ? <>Введите корректную дату ({placeholder}). Сохранение недоступно.</> : <>Введите {placeholder}. Применённый период: {formatRussianPeriod(value, kind) || 'не задан'}.</>}
     </div>}
   </div>;
 }

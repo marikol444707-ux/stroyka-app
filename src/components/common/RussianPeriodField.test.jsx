@@ -1,6 +1,6 @@
 import React,{useState} from 'react';
 import {render,screen,fireEvent} from '@testing-library/react';
-import RussianPeriodField,{parseRussianPeriod} from './RussianPeriodField';
+import RussianPeriodField,{parseRussianPeriod,isDocumentDate} from './RussianPeriodField';
 
 test.each([
  ['29.02.2024','date','2024-02-29'],['29.02.2026','date',null],['31.04.2026','date',null],
@@ -50,4 +50,10 @@ test('native calendar choice is synchronised when available',()=>{
   expect(onApply).toHaveBeenLastCalledWith('2027-01-05');
   expect(screen.getByLabelText('Период')).toHaveValue('05.01.2027');
  } finally { if(saved) HTMLInputElement.prototype.showPicker=saved; else delete HTMLInputElement.prototype.showPicker; }
+});
+
+
+test('document date accepts only a complete canonical and real ISO day',()=>{
+ expect(isDocumentDate('2028-02-29')).toBe(true);
+ for (const invalid of ['',null,'29.02.2028','2026-02-29','2026-12-29T00:00:00Z','2026-1-2',' 2026-12-29']) expect(isDocumentDate(invalid)).toBe(false);
 });

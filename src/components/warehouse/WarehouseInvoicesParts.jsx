@@ -1,3 +1,4 @@
+import RussianPeriodField, { isDocumentDate } from '../common/RussianPeriodField';
 import SubmitButton from '../common/SubmitButton';
 import React from 'react';
 import { API } from '../../api';
@@ -66,6 +67,8 @@ export function WarehouseInvoiceForm({
   onOpenScanReceipt,
   isMobile = false,
 }) {
+  const [dateInputValid, setDateInputValid] = React.useState(true);
+  const documentDateValid = dateInputValid && isDocumentDate(newInvoice.date);
   const invoiceGalleryInputRef = React.useRef(null);
   const invoiceCameraInputRef = React.useRef(null);
   const invoiceProject = newInvoice.location && newInvoice.location !== 'Основной склад' ? newInvoice.location : '';
@@ -224,7 +227,7 @@ export function WarehouseInvoiceForm({
       </FormErrorNotice>
       <div style={formGridStyle}>
         <input placeholder={inventoryOnly ? 'Номер документа (необязательно)' : 'Номер накладной *'} value={newInvoice.number} onChange={event => setNewInvoice({...newInvoice, number: event.target.value})} style={{...inp,marginBottom:0,width:'100%',minWidth:0,boxSizing:'border-box'}}/>
-        <label className="form-date"><span>Дата накладной · дд.мм.гггг</span><input title="Дата накладной · ДД.ММ.ГГГГ" aria-label="Дата накладной" type="date" value={newInvoice.date} onChange={event => setNewInvoice({...newInvoice, date: event.target.value})} style={{...inp,marginBottom:0,width:'100%',minWidth:0,boxSizing:'border-box'}}/></label>
+        <RussianPeriodField required label="Дата накладной" value={newInvoice.date || ''} onChange={date=>setNewInvoice(prev=>({...prev,date}))} onValidityChange={setDateInputValid} style={inp}/>
         {isMainWarehouse && canReceiveWithoutSupplier && (
           <label style={{gridColumn:spanAll,display:'flex',gap:'10px',alignItems:'flex-start',padding:'12px',border:'1.5px solid '+(inventoryOnly?C.successBorder:C.border),backgroundColor:inventoryOnly?C.successLight:C.bg,borderRadius:'8px',cursor:'pointer'}}>
             <input type="checkbox" checked={inventoryOnly} onChange={event => setInventoryOnly(event.target.checked)} style={{accentColor:C.success,marginTop:'2px'}}/>
@@ -410,7 +413,7 @@ export function WarehouseInvoiceForm({
       </div></>}
 
       <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap'}}>
-        <SubmitButton onClick={saveInvoiceNew} style={{...btnO, ...(isMobile ? {flex:'1 1 100%',justifyContent:'center'} : {})}}><Check size={14}/>Сохранить и оприходовать</SubmitButton>
+        <SubmitButton disabled={!documentDateValid} onClick={()=>documentDateValid ? saveInvoiceNew() : false} style={{...btnO, ...(isMobile ? {flex:'1 1 100%',justifyContent:'center'} : {})}}><Check size={14}/>Сохранить и оприходовать</SubmitButton>
         <button onClick={() => setShowForm(false)} style={{...btnG, ...(isMobile ? {flex:'1 1 100%',justifyContent:'center'} : {})}}><X size={14}/>Отмена</button>
       </div>
     </div>
