@@ -1,3 +1,4 @@
+import {accountingProjectScope} from '../utils/accountingProjectScope';
 import {signedPiecework} from '../utils/signedPiecework';
 import {companyExpenseSummary,portfolioTotals,expenseBasis} from '../utils/projectEconomyUtils';
 import React from 'react';
@@ -65,10 +66,7 @@ export default function AccountingSummaryPanel({
   warehouseInvoiceEstimateControl,
   setAccountingTab,
 }) {
-  const portfolio = (projects || []).filter(project => !project.archived && (
-    !Number(selectedCompanyId) || Number(project.companyId ?? project.company_id) === Number(selectedCompanyId)
-  ));
-  const activeProjectsCount = portfolio.filter(project => project.status === 'В работе').length;
+  const {portfolio, activeLabel} = accountingProjectScope(projects, selectedCompanyId);
 
   const payments = journalRows(projectPayments, selectedCompanyId);
   const paidReceipts = new Set();
@@ -157,7 +155,7 @@ export default function AccountingSummaryPanel({
   if (primaryDocumentGap) invoiceQueueCards.unshift(primaryDocumentGap);
 
   const cards = [
-    { label: 'Активных проектов', value: activeProjectsCount + ' из ' + portfolio.length, color: C.accent },
+    { label: 'Активных проектов', value: activeLabel, color: C.accent },
     { label: 'Общий бюджет', value: formatRub(totalBudget), color: C.text },
     ...(expByCategory && isLeadership && canSeeProfit ? [{label:'По актам исполнителей', value: totals.closed===null ? 'Нужна сверка' : formatRub(totals.closed),color:C.success}] : []),
     { label: 'Поступило от заказчиков', value: formatRub(totalPayIn), color: C.success },

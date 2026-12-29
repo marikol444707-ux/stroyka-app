@@ -1,4 +1,5 @@
 import React from 'react';
+import {accountingProjectScope} from '../../utils/accountingProjectScope';
 import { projectProfit, projectProgressReading } from '../../utils/projectEconomyUtils';
 import { Bot, Calculator, FileText, Package } from 'lucide-react';
 import DeputyDay from './DeputyDay';
@@ -543,6 +544,8 @@ export default function DashboardPage({
   const unifiedDirectorSummary = ['директор','зам_директора'].includes(subscriptionRole)
     && directorSummary.state.status === 'ready';
   const projectStats = <DashboardStatsGrid isMobile={isMobile} showMoney={showMoney}
+    accountingProjectLabel={canOpenAccountantWork
+      ? accountingProjectScope(projectRows, accountantCompanyId).activeLabel : undefined}
     dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg}
     progressLabel={progressLabel} totalDone={totalDone}
     totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses}
