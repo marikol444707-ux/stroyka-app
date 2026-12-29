@@ -9,6 +9,7 @@ import WorkAcceptancePanel from '../features/work-acceptance/WorkAcceptancePanel
 import { usesWorkAcceptance } from '../features/work-acceptance/acceptance';
 import WorkMaterialAccountingPanel from '../features/work-material-accounting/WorkMaterialAccountingPanel';
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
+import { formatRuDate } from '../utils/ruDate';
 import { formatRub } from '../utils/formatMoney';
 import { journalActClaims, journalActLabel } from '../utils/actedWorkJournal';
 
@@ -194,7 +195,7 @@ export default function ProjectWorkJournalPanel({
         return (
           <div key={date} style={{marginBottom: '16px'}}>
             <div style={{display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px'}}>
-              <b style={{color: C.text, fontSize: '13px'}}>{date}</b>
+              <b style={{color: C.text, fontSize: '13px'}}>{formatRuDate(date)}</b>
               {weather && <span style={{fontSize: '12px', color: C.info}}>{'🌤️ ' + weather.condition + ' ' + weather.temperature + '°C'}</span>}
             </div>
 
