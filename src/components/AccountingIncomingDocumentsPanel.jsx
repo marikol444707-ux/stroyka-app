@@ -1,5 +1,5 @@
 import ReceiptOrderAction from './warehouse/ReceiptOrderAction';
-import SubmitButton from './common/SubmitButton';
+import RecordPaymentButton from './common/RecordPaymentButton';
 import { confirmAction } from '../utils/actionDialogs';
 import { askText } from '../utils/actionDialogs';
 import React from 'react';
@@ -292,14 +292,16 @@ export default function AccountingIncomingDocumentsPanel({
     await updateAccounting(row, payload);
   };
 
-  const payInvoice = async (row) => {
+  const payInvoice = async (row, setStep) => {
     const linkedSupplierInvoice = getLinkedSupplierInvoice(row);
     const defaultAmount = Math.max(0, Number(row.debt || 0));
     if (defaultAmount <= 0.01) {
+      setStep('Сохраняем…');
       await updateAccounting(row, { accountingStatus: 'Оплачена' });
       return;
     }
     if (!(await confirmAction('Деньги уже перечислены поставщику через банк? Программа только зафиксирует выполненную оплату.'))) return;
+    setStep('Укажите сумму…');
     const answer = (await askText('Уже оплаченная сумма', String(Math.round(defaultAmount * 100) / 100)));
     if (!answer) return;
     const paymentAmount = parseMoney(answer);
@@ -313,6 +315,7 @@ export default function AccountingIncomingDocumentsPanel({
     };
     const linkedSupplierInvoiceId = linkedSupplierInvoice?.id || row.invoice.supplierInvoiceId;
     if (linkedSupplierInvoiceId) payload.supplierInvoiceId = linkedSupplierInvoiceId;
+    setStep('Сохраняем…');
     await updateAccounting(row, payload);
   };
 
@@ -582,7 +585,7 @@ export default function AccountingIncomingDocumentsPanel({
           <button disabled={disabled} onClick={() => markStatus(row, 'Нужно уточнение')} style={{ ...btnG, padding: '6px 10px', fontSize: '11px' }}><MessageSquare size={12} />Уточнить</button>
         )}
         {process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED !== 'true' && (row.status === 'К оплате' || row.status === 'Частично оплачена') && row.debt > 0 && (
-          <SubmitButton title={paymentBlockedTitle} disabled={disabled || paymentBlocked} onClick={() => payInvoice(row)} style={{ ...btnO, padding: '6px 10px', fontSize: '11px' }}><CreditCard size={12} />Зафиксировать оплату</SubmitButton>
+          <RecordPaymentButton title={paymentBlockedTitle} disabled={disabled || paymentBlocked} onRecord={setStep => payInvoice(row, setStep)} style={{ ...btnO, padding: '6px 10px', fontSize: '11px' }}><CreditCard size={12} />Зафиксировать оплату</RecordPaymentButton>
         )}
         {row.invoice.receiptAccepted === false && <span style={{ color: C.warning, fontSize: '12px' }}>Не принято на склад: {row.invoice.receiptQualityStatus}. Оформлена претензия поставщику.</span>}
         {row.invoice.settlementInvoiceId && <span style={{ color: C.textMuted, fontSize: '12px' }}>Оплата учитывается по счёту № {linkedSupplierInvoice?.invoiceNumber || row.invoice.settlementInvoiceId}. Накладная не создаёт отдельного долга.</span>}

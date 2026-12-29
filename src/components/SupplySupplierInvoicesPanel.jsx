@@ -1,3 +1,5 @@
+import RecordPaymentButton from './common/RecordPaymentButton';
+import { ruCount } from '../utils/ruPlural';
 import { readRubleInput } from '../utils/paymentMoney';
 import DirectDeliveryPlan from '../features/supply/DirectDeliveryPlan';
 import SubmitButton from './common/SubmitButton';
@@ -147,8 +149,9 @@ function SupplySupplierInvoicesPanel({
     try { await loadAll(); } catch { alert('Счёт утверждён. Не удалось обновить список. Обновите страницу.'); }
   };
 
-  const payInvoice = async (invoice, total, paidAmount, owe) => {
+  const payInvoice = async (invoice, total, paidAmount, owe, setStep) => {
     if(!(await confirmAction('Деньги уже перечислены поставщику через банк? Программа только зафиксирует выполненную оплату.'))) return;
+    setStep('Укажите сумму…');
     const ans = (await askText('Зафиксировать уже оплаченную сумму (₽). Остаток: '+formatRub(owe), String(owe)));
     if(!ans) return;
     const sum = readRubleInput(ans);
@@ -158,6 +161,7 @@ function SupplySupplierInvoicesPanel({
     }
     const newPaid = (Math.round(paidAmount*100) + Math.round(sum*100)) / 100;
     const newStatus = newPaid >= total ? 'Оплачен' : 'Частично оплачен';
+    setStep('Сохраняем…');
     const payRes = await fetch(API+'/supplier-invoices/'+invoice.id,{
       method:'PUT',
       headers:{'Content-Type':'application/json'},
@@ -264,7 +268,7 @@ function SupplySupplierInvoicesPanel({
             <div style={{padding:'12px 14px',cursor:'pointer',display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:'8px'}} onClick={()=>setExpandedProject(isOpen?null:'sup-'+projectName)}>
               <div>
                 <b style={{color:C.text,fontSize:'13px'}}>🏗 {projectName}</b>
-                <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{list.length+' счетов · итого '+formatRub(sumTotal)+(sumPaid>0?' · оплачено '+formatRub(sumPaid):'')}</p>
+                <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{ruCount(list.length, 'счёт', 'счета', 'счетов')+' · итого '+formatRub(sumTotal)+(sumPaid>0?' · оплачено '+formatRub(sumPaid):'')}</p>
               </div>
               <div style={{display:'flex',alignItems:'center',gap:'8px'}}>
                 {sumDebt>0&&<b style={{color:C.danger,fontSize:'13px'}}>{'⚠️ Долг '+formatRub(sumDebt)}</b>}
@@ -304,7 +308,7 @@ function SupplySupplierInvoicesPanel({
                           {canPay&&invoice.status==='На утверждении'&&<InvoiceApproval
                             key={JSON.stringify([companyContext?.selectedCompanyId, user.id, invoice.companyId, invoice.id, invoice.supplierId, invoice.supplierName, invoice.invoiceNumber, total])}
                             invoice={invoice} total={total} approve={approveInvoice} btnGr={btnGr} btnG={btnG} />}
-                          {process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED !== 'true' && canPay&&(invoice.status==='Утверждён'||invoice.status==='Частично оплачен')&&owe>0&&<SubmitButton onClick={()=>payInvoice(invoice, total, paidAmount, owe)} style={{...btnO,padding:'4px 8px',fontSize:'11px'}}>💰 Зафиксировать оплату</SubmitButton>}
+                          {process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED !== 'true' && canPay&&(invoice.status==='Утверждён'||invoice.status==='Частично оплачен')&&owe>0&&<RecordPaymentButton onRecord={setStep=>payInvoice(invoice, total, paidAmount, owe, setStep)} style={{...btnO,padding:'4px 8px',fontSize:'11px'}}>💰 Зафиксировать оплату</RecordPaymentButton>}
                           {canPay && <SupplierPaymentButton document={invoice} documentKind="invoice" companyContext={companyContext} user={user} onSuccess={loadAll} style={btnO} />}
                           {canPay&&<button  title="Удалить счёт" aria-label="Удалить счёт" onClick={()=>deleteInvoice(invoice)} style={{...btnR,padding:'4px 8px'}}><Trash2 size={11}/></button>}
                         </div>
