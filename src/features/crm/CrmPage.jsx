@@ -15,7 +15,7 @@ import { promptAction } from '../../utils/actionDialogs';
 import FormErrorNotice from '../../components/common/FormErrorNotice';
 import ClientsPage from '../../components/ClientsPage';
 import OpportunityCandidatesPanel from './OpportunityCandidatesPanel';
-import { isCrmDueToday } from './crmDueToday';
+import { isCrmDueToday, isCrmPastDue, useCrmBusinessDay } from './crmDueToday';
 
 function formatCrmDateTime(value) {
   const time = String(value || '').match(/^\d{4}-\d{2}-\d{2}[T ](\d{2}:\d{2})/);
@@ -121,12 +121,8 @@ export default function CrmPage({
   const [possibleOrders, setPossibleOrders] = React.useState(false);
   const fail = message => { setFormError(message || 'Не удалось выполнить действие'); };
   const compact = isMobile || (typeof window !== 'undefined' && window.innerWidth <= 1100);
-  const today = React.useMemo(() => new Date().toISOString().slice(0, 10), []);
-
-  const isPastDue = React.useCallback((dateValue) => {
-    const value = String(dateValue || '').slice(0, 10);
-    return Boolean(value && value < today);
-  }, [today]);
+  const today = useCrmBusinessDay();
+  const isPastDue = React.useCallback(dateValue => isCrmPastDue(dateValue, today), [today]);
 
   const reloadLeads = React.useCallback(async () => {
     if (!setLeads) return;

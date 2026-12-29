@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import CrmPage from './CrmPage';
+import { businessDate } from '../../utils/moscowTime';
 
 const crmColors = {
   accent: '#06715c', accentLight: '#e8f5f1', accentBorder: '#b7ddd3',
@@ -190,7 +191,7 @@ test('object creation uses a dialog and keeps the object-limit error', async () 
 });
 
 test('shows today queue, possible orders separately and saved deal fields', async () => {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessDate();
   const lead = {
     id: 4, name: 'Иван', stage: 'Договор', leadType: 'Клиент',
     responsibleName: 'Анна', nextContactAt: today, budget: 1500000,
