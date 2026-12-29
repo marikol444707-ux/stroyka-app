@@ -872,7 +872,7 @@ export const buildMaterialRequirementDocContent = (data = {}, context = {}) => {
   let html = '<style>.mr-tbl{border-collapse:collapse;width:100%;font-size:10.5px;margin:8px 0}.mr-tbl th,.mr-tbl td{border:1px solid #333;padding:5px 6px}.mr-tbl th{background:#f3f4f6}.mr-need{background:#fef3c7;font-weight:700}.mr-over{background:#dbeafe}.mr-out{background:#fee2e2}.mr-ok{background:#dcfce7}.mr-muted{font-size:9px;color:#666;font-weight:400}</style>';
   html += '<h2 style="text-align:center;margin:6px 0">ВЕДОМОСТЬ ПОТРЕБНОСТИ МАТЕРИАЛОВ</h2>';
   html += '<p style="text-align:center;font-size:11px;color:#444">по смете объекта и нормам расхода (смета / норма / контроль / заявки / в пути / накладные / поставки / перемещения / выдано / списано / остаток)</p>';
-  html += '<p style="font-size:12px"><b>Объект:</b> ' + projectName + ' · <b>Подрядчик:</b> ' + orgName + '</p>';
+  html += '<p style="font-size:12px"><b>Объект:</b> ' + docEsc(projectName) + ' · <b>Подрядчик:</b> ' + docEsc(orgName) + '</p>';
   if (activeEstimates.length === 0) html += '<p style="color:#dc2626;font-size:12px;text-align:center;padding:14px">⚠️ Смета не загружена — план посчитать невозможно</p>';
   if (rows.length === 0) {
     html += '<p style="text-align:center;color:#888;font-size:11px;padding:14px">Материалов в смете нет</p>';
