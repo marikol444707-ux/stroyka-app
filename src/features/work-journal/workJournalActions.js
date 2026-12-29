@@ -1,4 +1,5 @@
 import { businessDate } from '../../utils/moscowTime';
+import { roundKopecks } from '../../utils/formatMoney';
 import { confirmAction } from '../../utils/actionDialogs';
 import { confirmWorkReceipts } from '../work-material-accounting/WorkReceiptChoice';
 import { pricelistAssignments, workerPriceItems } from '../work-material-accounting/pricelistAssignments';
@@ -311,8 +312,8 @@ export const createWorkJournalActions = ({
     const accepted = (acceptedQty===undefined||acceptedQty===null||acceptedQty==='')?planQty:toNum(acceptedQty);
     const ppu = Number(e._ppu||e.executionPricePerUnit||0) || (Number(e.executionTotal||0)/Math.max(1, planQty));
     const customerPpu = Number(e.customerPricePerUnit||0) || (Number(e.customerTotal||0)/Math.max(1, planQty));
-    const newTotal = Math.round(accepted * ppu);
-    const newCustomerTotal = Math.round(accepted * customerPpu);
+    const newTotal = roundKopecks(accepted * ppu);
+    const newCustomerTotal = roundKopecks(accepted * customerPpu);
     const body = {
       status:'Подтверждено',
       confirmedBy:user.name,

@@ -18,3 +18,23 @@ test.each([false, true])('confirmation respects evaluated finance capability: %s
     expect(updateProjectProgress).not.toHaveBeenCalled();
   } finally {global.fetch=originalFetch;}
 });
+
+test.each([
+  [1, 176.40, 253.47],
+  [0.5, 88.20, 126.74],
+  [0.25, 44.10, 63.37],
+])('confirmation preserves kopecks for accepted quantity %s', async (quantity, executionTotal, customerTotal) => {
+  const originalFetch = global.fetch;
+  global.fetch = jest.fn(async () => ({ok:true}));
+  const actions = createWorkJournalActions({API:'/api', user:{name:'Директор'}, isFinanceRole:()=>true,
+    toNum:Number, refreshData:jest.fn(),
+    setConfirmingEntry:jest.fn(),setConfirmAcceptedQty:jest.fn(),setConfirmComment:jest.fn(),
+    notify:jest.fn(),addActivity:jest.fn()});
+  try {
+    await actions.confirmJ({id:1,quantity:1,executionPricePerUnit:176.40,customerPricePerUnit:253.47},quantity,'');
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({
+      status:'Подтверждено', quantity, pricePerUnit:176.40, executionPricePerUnit:176.40,
+      total:executionTotal, executionTotal, customerPricePerUnit:253.47, customerTotal,
+    });
+  } finally {global.fetch=originalFetch;}
+});

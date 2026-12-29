@@ -1,7 +1,7 @@
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Check } from 'lucide-react';
-import { formatRub } from '../utils/formatMoney';
+import { formatRub, roundKopecks } from '../utils/formatMoney';
 
 export default function ConfirmWorkAcceptanceModal({
   confirmingEntry,
@@ -32,7 +32,7 @@ export default function ConfirmWorkAcceptanceModal({
   const plan = toNum(e.quantity || 0);
   const accepted = toNum(confirmAcceptedQty || 0);
   const ppu = Number(e._ppu || e.pricePerUnit || 0) || (plan > 0 ? Number(e.total || 0) / plan : 0);
-  const newTotal = Math.round(accepted * ppu);
+  const newTotal = roundKopecks(accepted * ppu);
   const diff = plan - accepted;
   const norm = normalizeMeasure(plan, e.unit);
   const planNorm = norm.qty;
