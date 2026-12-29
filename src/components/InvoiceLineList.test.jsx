@@ -10,7 +10,11 @@ const receipt = (length, id = 1) => ({
 });
 const common = { C: {}, supplierInvoices: [], suppliers: [], fileSrc: value => value };
 const button = name => screen.getByRole('button', { name });
-const more = () => fireEvent.click(button('Показать следующие позиции'));
+const more = () => {
+  const next = button('Показать следующие позиции');
+  next.focus();
+  fireEvent.click(next);
+};
 
 test.each([false, true])('incoming lines can be read to the end and reset on close, controls=%s', withControls => {
   const invoice = receipt(25);
@@ -21,10 +25,10 @@ test.each([false, true])('incoming lines can be read to the end and reset on clo
   expect(screen.getByText('Показано 12 из 25')).toBeInTheDocument();
   expect(screen.queryByText(prefix + 'Позиция 13')).toBeNull();
   more();
-  expect(screen.getByText(prefix + 'Позиция 13')).toBeInTheDocument();
+  expect(screen.getByText(prefix + 'Позиция 13').parentElement).toHaveFocus();
   expect(screen.getByText('Показано 24 из 25')).toBeInTheDocument();
   more();
-  expect(screen.getByText(prefix + 'Позиция 25')).toBeInTheDocument();
+  expect(screen.getByText(prefix + 'Позиция 25').parentElement).toHaveFocus();
   expect(screen.getAllByText(/Позиция \d+$/)).toHaveLength(25);
   expect(screen.queryByText('Показать следующие позиции')).toBeNull();
   fireEvent.click(button('Свернуть'));
@@ -36,12 +40,19 @@ test('supplier documents show the 81st line on demand, without changing row orde
   render(<AccountingSupplierDocumentsPanel {...common} invoices={[receipt(81)]} />);
   fireEvent.click(button(/Тест/));
   fireEvent.click(button('Открыть'));
+  expect(button('Свернуть')).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByText('Показано 80 из 81')).toBeInTheDocument();
   expect(screen.queryByText('Позиция 81')).toBeNull();
   more();
+  expect(screen.getByText('Позиция 81').closest('tr')).toHaveFocus();
   expect(screen.getAllByText(/^Позиция \d+$/).map(node => node.textContent))
     .toEqual(receipt(81).items.map(item => item.name));
   expect(screen.queryByText('Показать следующие позиции')).toBeNull();
+  fireEvent.click(button('Свернуть'));
+  expect(button('Открыть')).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(button('Открыть'));
+  expect(screen.getByText('Показано 80 из 81')).toBeInTheDocument();
+  expect(screen.queryByText('Позиция 81')).toBeNull();
 });
 
 test('exactly one batch needs no extra control in either panel', () => {

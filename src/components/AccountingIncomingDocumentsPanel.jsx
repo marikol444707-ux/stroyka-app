@@ -714,13 +714,13 @@ export default function AccountingIncomingDocumentsPanel({
         <div style={{ marginBottom: '12px' }}>
           <InvoiceLineList key={inv.id} items={row.controls.length ? row.controls : (inv.items || [])}
             step={12} buttonStyle={btnG}>
-            {lines => lines.map((item, index) => {
+            {(lines, lineProps) => lines.map((item, index) => {
               const sourceItem = row.controls.length ? item : {};
               const name = item.canonicalName || item.name || sourceItem.name || '';
               const qty = item.incomingText || [item.quantity, item.unit].filter(Boolean).join(' ');
               const lineSum = item.lineSumText || (item.lineSum ? money(item.lineSum) : '');
               return (
-                <div key={index} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '8px', alignItems: 'center', marginTop: index ? 6 : 0, padding: '8px', borderRadius: '8px', border: '1px solid ' + C.border, backgroundColor: C.bgAlt }}>
+                <div key={index} {...lineProps(index)} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '8px', alignItems: 'center', marginTop: index ? 6 : 0, padding: '8px', borderRadius: '8px', border: '1px solid ' + C.border, backgroundColor: C.bgAlt }}>
                   <b style={{ color: C.text, fontSize: '12px', overflowWrap: 'anywhere' }}>{name}</b>
                   <span style={{ color: C.textSec, fontSize: '11px' }}>{qty || '—'}</span>
                   <span style={{ color: C.textSec, fontSize: '11px' }}>{lineSum || '—'}</span>
