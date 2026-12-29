@@ -1,4 +1,4 @@
-import {createWorkJournalActions} from './workJournalActions';
+import {createWorkJournalActions, WORK_SUBMIT_NOTICE} from './workJournalActions';
 
 
 describe('createWorkJournalActions hidden-work photo rule', () => {
@@ -79,10 +79,11 @@ describe('createWorkJournalActions hidden-work photo rule', () => {
     const draftKey = '7:0:0'; // Full estimate has a hidden material row before this work.
     const item = {id:'stable-work',estimateItemKey:'stable-work',name:'Покраска',quantity:10,doneQuantity:0,unit:'м²'};
     global.fetch.mockResolvedValue({ok:true,json:async()=>({ok:true})});
+    const setWorkSubmitNotice = jest.fn();
     sessionStorage.clear();
     try {
       const actions = createWorkJournalActions({
-        API:'',companyContext:{selectedCompanyId:2},user:{id:11},GENERAL_WORK_ROOM_NAME:'Без помещения',
+        setWorkSubmitNotice, API:'',companyContext:{selectedCompanyId:2},user:{id:11},GENERAL_WORK_ROOM_NAME:'Без помещения',
         denormalizeMeasure:Number,estimatePackage:()=> 'Основная',estimateWorkKey:()=>draftKey,
         estimateDoneDrafts:{[draftKey]:1},estimateWorkMaterials:{[draftKey]:[material]},estimateWorkParams:{},
         estimatesList:[{id:7,sections:[{name:'Раздел',items:[item]}]}],fmtMeasure:String,
@@ -101,6 +102,7 @@ describe('createWorkJournalActions hidden-work photo rule', () => {
       expect(payload._workJournalParams['stable-work']).toMatchObject({contractItemId:5,estimateItemKey:'stable-work'});
       expect(payload._workJournalMaterials[draftKey]).toBeUndefined();
       expect(estimateDraftValueRef.current).toEqual({});
+      expect(setWorkSubmitNotice).toHaveBeenCalledWith('Работа отправлена на проверку. Расход материалов указан.');
     } finally {
       if (previousFlag === undefined) delete process.env.REACT_APP_WORK_MATERIAL_ACCOUNTING_ENABLED;
       else process.env.REACT_APP_WORK_MATERIAL_ACCOUNTING_ENABLED = previousFlag;
@@ -109,11 +111,15 @@ describe('createWorkJournalActions hidden-work photo rule', () => {
     }
   });
 
-  it('sends the selected company with an ordinary estimate submission', async () => {
-    global.fetch.mockResolvedValue({ok: true, json: async () => ({ok: true, journalEntries: 1})});
+  it.each([true, false])('estimate without materials reports only a successful submission, saved=%s', async saved => {
+    global.fetch.mockResolvedValue({ok: saved, json: async () => ({ok: saved, journalEntries: 1})});
+    const setWorkSubmitNotice = jest.fn();
+    const notices = [];
+    const capture = event => notices.push(event.detail);
     const item = {id: 'paint', name: 'Покраска', quantity: 10, doneQuantity: 0, unit: 'м²', executionPricePerUnit: 10};
     const actions = createWorkJournalActions({
       API: 'https://api.test',
+      setWorkSubmitNotice,
       companyContext: {selectedCompanyId: 4},
       GENERAL_WORK_ROOM_NAME: 'Без помещения',
       denormalizeMeasure: Number,
@@ -139,7 +145,20 @@ describe('createWorkJournalActions hidden-work photo rule', () => {
       refreshData: jest.fn(),
       notify: jest.fn(),
     });
-    await actions.submitEstimateWorkDone({...item, estId: 7, sectionIdx: 0, itemIdx: 0}, 2);
+    window.addEventListener(WORK_SUBMIT_NOTICE, capture);
+    try {
+      await actions.submitEstimateWorkDone({...item, estId: 7, sectionIdx: 0, itemIdx: 0}, 2);
+    } finally {
+      window.removeEventListener(WORK_SUBMIT_NOTICE, capture);
+    }
+    if (saved) {
+      expect(notices).toEqual([expect.stringMatching(/без списка материалов.*оприходован.*остатка/i)]);
+      expect(setWorkSubmitNotice).toHaveBeenCalledWith(notices[0]);
+    } else {
+      expect(notices).toEqual([]);
+      expect(setWorkSubmitNotice).not.toHaveBeenCalled();
+      expect(global.alert).toHaveBeenCalledWith(expect.stringContaining('Не удалось отправить работу'));
+    }
     expect(global.fetch).toHaveBeenCalledWith('https://api.test/estimates/7', expect.objectContaining({
       method: 'PUT',
       headers: {'Content-Type': 'application/json', 'X-Company-Id': '4', 'X-Company-Mode': 'company'},

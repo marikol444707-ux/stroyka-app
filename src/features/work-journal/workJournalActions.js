@@ -184,7 +184,9 @@ export const createWorkJournalActions = ({
     }
     await refreshData();
     if (workMaterialAccountingEnabled()) clearWorkBatch(workBatchScope(companyContext, user));
-    const sent = 'Работа отправлена на проверку. Материалы списаны по выбранным нормам/количествам.';
+    const sent = updated._workJournalMaterials[estimateItemKey]?.length
+      ? 'Работа отправлена на проверку. Расход материалов указан.'
+      : 'Работа отправлена на проверку без списка материалов. Если был расход, проверьте, оприходован ли материал и хватает ли остатка.';
     notify('Работа отправлена в ЖПР: '+mi.name,'work');
     reportWorkSubmitted(sent);
     if (typeof setWorkSubmitNotice === 'function') setWorkSubmitNotice(sent);
