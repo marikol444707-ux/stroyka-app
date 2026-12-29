@@ -2,6 +2,7 @@ import React from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, Eye, FileText, Link2, RefreshCw, Search } from 'lucide-react';
 import { API } from '../api';
 import { MainWarehouseReturn } from '../features/supplier-payments/SupplierGoodsReturn';
+import InvoiceLineList from './InvoiceLineList';
 import AccountingDocumentAttachment from './AccountingDocumentAttachment';
 import { buildAccountingInvoiceRows } from '../utils/accountingInvoices';
 import {
@@ -527,11 +528,13 @@ export default function AccountingSupplierDocumentsPanel({
                             {!doc.photos?.length && <span style={{color:C.textMuted,fontSize:'12px'}}>Фото не прикреплено</span>}
                           </div>
                           {doc.items?.length ? (
+                            <InvoiceLineList key={doc.id} items={doc.items} step={80} buttonStyle={btnG}>
+                            {lines => (
                             <div style={{overflowX:'auto'}}>
                               <table style={{width:'100%',borderCollapse:'collapse',fontSize:'12px'}}>
                                 <thead><tr><th style={{textAlign:'left',padding:'6px',color:C.textSec}}>Позиция</th><th style={{textAlign:'right',padding:'6px',color:C.textSec}}>Кол-во</th><th style={{textAlign:'right',padding:'6px',color:C.textSec}}>Сумма</th></tr></thead>
                                 <tbody>
-                                  {doc.items.slice(0, 80).map((item, idx) => {
+                                  {lines.map((item, idx) => {
                                     const total = Number(item.total || item.lineTotal || 0) || Number(item.quantity || 0) * Number(item.price || item.priceWithVat || 0);
                                     return (
                                       <tr key={idx} style={{borderTop:'1px solid '+C.border}}>
@@ -544,6 +547,8 @@ export default function AccountingSupplierDocumentsPanel({
                                 </tbody>
                               </table>
                             </div>
+                            )}
+                            </InvoiceLineList>
                           ) : (
                             <p style={{color:C.textMuted,fontSize:'12px',margin:0}}><FileText size={12}/> Позиции есть только в связанном файле/счете или не распознаны.</p>
                           )}
