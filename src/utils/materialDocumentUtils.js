@@ -9,6 +9,8 @@ import {
   normalizeEstimateWorkingItem,
 } from './estimateUtils';
 import { toNum } from './measureUtils';
+import { materialPlanProof } from './materialPlanProof';
+import { passportCompanyIdentity } from './passportCompanyIdentity';
 import {
   buildM8DocContent,
   buildM29DocContent,
@@ -298,18 +300,28 @@ export const buildMaterialRequirementReportContent = ({
   activeEstimatesForProject = () => [],
   materialReconciliationRows = () => [],
   estimateWorkNormRequirementRows = () => [],
-  materialNormControlSummaryForProject = () => ({}),
+  materialNormControlSummaryForProject = () => ({overRows:[],withoutNormRows:[]}),
   printDocContext = {},
 } = {}) => {
-  const projectMatches = (projects || []).filter(row => row.name === projectName);
-  const project = projectMatches.length === 1 ? projectMatches[0] : null;
+  const project = uniqueStoredProjectForName(projects, projectName);
+  const owner = immutableStoredProjectOwner(project);
+  if (!owner) return '<p role="alert">Выберите однозначный объект и компанию для ведомости потребности.</p>';
+  const evidence = printDocContext.materialRequirementEvidence;
+  const identity = passportCompanyIdentity(project,evidence?.companyContext,printDocContext.companyRequisites);
+  if (!identity.companyRequisites.fullName && !identity.companyName)
+    return '<p role="alert">Не удалось подтвердить организацию выбранной компании. Ведомость недоступна.</p>';
+  const proof = materialPlanProof(project,evidence?.estimatesList,activeEstimatesForProject);
+  if (!proof.ready) return '<p role="alert">Ведомость потребности недоступна. ' + proof.reason + '</p>';
+  const rows = materialReconciliationRows(project);
+  if (!Array.isArray(rows) || !rows.length)
+    return '<p role="status">Нет подтверждённых строк материалов для ведомости. Проверьте загрузку плана и движений; нулевой остаток не подтверждён.</p>';
   return buildMaterialRequirementDocContent({
-    projectName,
-    activeEstimates: activeEstimatesForProject(project, 'Заказчик'),
-    rows: materialReconciliationRows(project),
+    projectName: owner.projectName,
+    activeEstimates: proof.plans,
+    rows,
     normRows: estimateWorkNormRequirementRows(project),
     normCtrl: materialNormControlSummaryForProject(projectName),
-  }, printDocContext);
+  }, identity);
 };
 
 export const buildM29ReportContent = ({

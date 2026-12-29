@@ -82,7 +82,7 @@ export const createDocumentActions = ({
     if (issue) throw new Error(issue);
     return project;
   };
-  const printDocContext = createPrintDocContext({
+  const basePrintDocContext = createPrintDocContext({
     companyRequisites,
     companyName,
     projects,
@@ -99,6 +99,10 @@ export const createDocumentActions = ({
     user,
   });
 
+  // The requirement report must distinguish a complete active plan from
+  // the subset available after summary loading or conflicting versions.
+  const printDocContext = profile => ({...basePrintDocContext(profile),
+    materialRequirementEvidence:{companyContext,estimatesList}});
   const appPrintBuilders = createAppPrintBuilders({
     printDocContext,
     projects,
