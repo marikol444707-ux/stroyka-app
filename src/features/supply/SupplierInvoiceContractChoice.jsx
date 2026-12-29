@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {readApiJson,SERVER_REJECTED_MESSAGE} from '../../api';
+import {formatRuDate} from '../../utils/ruDate';
 import {SUPPLIER_CONTRACT_CHECK_PLACE} from '../supplier-payments/contractCheckPlace';
 export default function SupplierInvoiceContractChoice(props){
  if(process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED!=='true')return null;
@@ -27,12 +28,14 @@ function Choice({API,offerId,companyId,onChange,disabled}){
    if(!live)return;
    if(parties.companyId!==companyId || parties.offerId!==offerId)throw new Error('Стороны относятся к другой сделке.');
    let contract=history.items?.[0];
+   let autoSelected=false;
    if(!contract){
     const saved=await get('/saved-contracts');
     const choices=Array.isArray(saved.items)?saved.items:[];
     if(choices.length===1){
      await post('/saved-contracts',{contractId:choices[0].id});
      contract=(await get('/contracts?limit=1')).items?.[0];
+     autoSelected=true;
     }else if(choices.length>1){
      setState({loading:false,choices,parties});
      return;
@@ -41,7 +44,7 @@ function Choice({API,offerId,companyId,onChange,disabled}){
    if(!contract){setState({loading:false,error:'Договор ещё не проверен. Попросите заказчика проверить и сохранить его: '+SUPPLIER_CONTRACT_CHECK_PLACE+'.'});return;}
    if(contract.companyId!==companyId || contract.offerId!==offerId || !Number.isSafeInteger(contract.id) || contract.id<=0 || contract.status!=='reviewed')throw new Error('Версия договора не подтверждена для этой сделки.');
    if(contract.partyVersion!==parties.version)throw new Error('Стороны изменились. Заказчику нужно проверить новую версию договора.');
-   setState({loading:false,contract});
+   setState({loading:false,contract,autoSelected});
    changed.current(contract.id);
   }).catch(error=>{if(live)setState({loading:false,error:error.message||SERVER_REJECTED_MESSAGE});});
   return()=>{live=false;controller.abort();};
@@ -64,11 +67,11 @@ function Choice({API,offerId,companyId,onChange,disabled}){
    }}>Договор № {choice.number}</button>)}
   </div>}
   {contract && <>
-   <p>№ {contract.snapshot?.number} от {contract.snapshot?.date}, версия {contract.version}</p>
+   <p>№ {contract.snapshot?.number} от {formatRuDate(contract.snapshot?.date)}, версия {contract.version}</p>
    <p>Покупатель: {contract.snapshot?.buyer?.fullName}.{!(contract.snapshot?.buyer?.companyId && contract.snapshot.buyer.companyId===contract.snapshot?.payer?.companyId)&&` Плательщик: ${contract.snapshot?.payer?.fullName}.`}</p>
    {Number.isSafeInteger(contract.sourceFileId)&&<p><a href={`${API}/tenant-files/${contract.sourceFileId}/content`} target="_blank" rel="noopener noreferrer">Основной договор</a></p>}
    {contract.snapshot?.addenda?.map(a=>Number.isSafeInteger(a.sourceFileId)&&<p key={a.sourceFileId}><a href={`${API}/tenant-files/${a.sourceFileId}/content`} target="_blank" rel="noopener noreferrer">Допсоглашение № {a.number}</a></p>)}
-   <p>Договор выбран автоматически.</p>
+   <p>{state.autoSelected ? 'Договор выбран автоматически.' : 'Договор подключён.'}</p>
   </>}
   <button type="button" onClick={()=>{changed.current(null);setState({loading:true});setReload(v=>v+1);}}>Обновить договор</button>
  </fieldset>;
