@@ -20,11 +20,54 @@ import {
   supplierSourceInfo,
   warehouseInvoiceDocumentKey,
 } from '../utils/supplierUtils';
-import { formatRub } from '../utils/formatMoney';
+import { formatRub, roundKopecks } from '../utils/formatMoney';
 
 const toNumber = value => {
   const num = Number(value || 0);
   return Number.isFinite(num) ? num : 0;
+};
+
+// Internal invoice responses may carry only one inferred deliveryId even if
+// a quote has several shipments. Use the complete persisted chain instead of
+// guessing by supplier name, request alone or the most recent shipment.
+const documentChain = row => {
+  const ids = [
+    row.companyId ?? row.company_id, row.supplierId ?? row.supplier_id,
+    row.offerId ?? row.offer_id, row.requestId ?? row.request_id,
+  ].map(Number);
+  return ids.every(id => Number.isSafeInteger(id) && id > 0) ? ids.join(':') : null;
+};
+
+const billedDeliveries = (allBills, countedBills, deliveries) => {
+  const billsByChain = new Map();
+  const deliveriesByChain = new Map();
+  const counted = new Set(countedBills);
+  for (const bill of allBills) {
+    if (!bill.status || ['Черновик', 'Аннулирован'].includes(bill.status)) continue;
+    const key = documentChain(bill);
+    if (key) billsByChain.set(key, [...(billsByChain.get(key) || []), bill]);
+  }
+  for (const delivery of deliveries) {
+    const key = documentChain(delivery);
+    if (key) deliveriesByChain.set(key, [...(deliveriesByChain.get(key) || []), delivery]);
+  }
+  const covered = new Set();
+  let needsReview = false;
+  for (const [key, rows] of deliveriesByChain) {
+    const bills = billsByChain.get(key) || [];
+    if (!bills.some(bill => counted.has(bill))) continue;
+    const shipmentTotal = rows.reduce((sum, row) => sum + roundKopecks(toNumber(row.totalPrice ?? row.total_price)), 0);
+    const bill = bills[0];
+    const billAmount = roundKopecks(toNumber(bill.amount ?? bill.totalAmount ?? bill.total_amount));
+    // Several bills or a bill smaller than its shipments are not a proven
+    // overlap. Preserve these rows in the displayed amount and flag review.
+    if (bills.length !== 1 || billAmount <= 0 || roundKopecks(shipmentTotal) > billAmount) {
+      needsReview = true;
+      continue;
+    }
+    rows.forEach(row => covered.add(row));
+  }
+  return { covered, needsReview };
 };
 
 const formatMoney = value => formatRub(toNumber(value));
@@ -303,12 +346,16 @@ function SupplySuppliersPanel({
     const countedWarehouseIds = new Set(linkedInvoices.map(invoice => String(invoice.id || '')).filter(Boolean));
     const countedDeliveryIds = new Set(linkedInvoices.map(invoice => String(invoice.supplyDeliveryId || invoice.supply_delivery_id || '')).filter(Boolean));
     const warehouseTotal = linkedInvoices.reduce((sum, invoice) => sum + (toNumber(invoice.totalWithVat) || invoiceItemsTotal(invoice)), 0);
-    const supplierInvoiceTotal = linkedSupplierInvoices
-      .filter(invoice => !countedWarehouseIds.has(String(invoice.warehouseInvoiceId || invoice.warehouse_invoice_id || '')))
+    const countedSupplierInvoices = linkedSupplierInvoices
+      .filter(invoice => !countedWarehouseIds.has(String(invoice.warehouseInvoiceId || invoice.warehouse_invoice_id || '')));
+    const supplierInvoiceTotal = countedSupplierInvoices
       .reduce((sum, invoice) => sum + toNumber(invoice.amount || invoice.totalAmount), 0);
-    const deliveriesTotal = linkedDeliveries
-      .filter(delivery => !countedDeliveryIds.has(String(delivery.id || '')))
-      .reduce((sum, delivery) => sum + toNumber(delivery.totalPrice), 0);
+    const standaloneDeliveries = linkedDeliveries
+      .filter(delivery => !countedDeliveryIds.has(String(delivery.id || '')));
+    const { covered, needsReview } = billedDeliveries(linkedSupplierInvoices, countedSupplierInvoices, standaloneDeliveries);
+    const deliveriesTotal = standaloneDeliveries
+      .filter(delivery => !covered.has(delivery))
+      .reduce((sum, delivery) => sum + toNumber(delivery.totalPrice ?? delivery.total_price), 0);
     const allDates = [
       ...linkedInvoices.map(invoice => invoice.date || invoice.createdAt),
       ...linkedSupplierInvoices.map(invoice => invoice.invoiceDate || invoice.createdAt),
@@ -347,6 +394,7 @@ function SupplySuppliersPanel({
       materials,
       recent,
       total: showSupplierMoney ? warehouseTotal + supplierInvoiceTotal + deliveriesTotal : 0,
+      totalNeedsReview: showSupplierMoney && needsReview,
       lastDate: allDates.length ? allDates[allDates.length - 1] : '',
       searchText: [
         ...materials,
@@ -631,7 +679,8 @@ function SupplySuppliersPanel({
                       <span style={{color:C.textSec,fontSize:'11px'}}>Поставки: <b style={{color:C.text}}>{stats.deliveries.length}</b></span>
                       <span style={{color:C.textSec,fontSize:'11px'}}>Накладные: <b style={{color:C.text}}>{stats.warehouseInvoices.length}</b></span>
                       <span style={{color:C.textSec,fontSize:'11px'}}>Каталог: <b style={{color:C.text}}>{stats.catalog.length}</b></span>
-                      {stats.total > 0 && <span style={{fontSize:'11px',fontWeight:'700',color:C.success,padding:'3px 8px',borderRadius:'999px',backgroundColor:C.successLight,border:'1px solid '+C.successBorder}}>{formatMoney(stats.total)}</span>}
+                      {stats.total > 0 && <span title="Складские накладные, счета и самостоятельные поставки без повторного учёта однозначно связанных строк. Не является долгом или суммой оплат." style={{fontSize:'11px',fontWeight:'700',color:stats.totalNeedsReview ? C.warning : C.success,padding:'3px 8px',borderRadius:'999px',backgroundColor:stats.totalNeedsReview ? C.warningLight : C.successLight,border:'1px solid '+(stats.totalNeedsReview ? C.warningBorder : C.successBorder)}}><span>{stats.totalNeedsReview ? 'Сумма до сверки:' : 'Сумма документов:'}</span> <b>{formatMoney(stats.total)}</b></span>}
+                      {stats.totalNeedsReview && <span title="Сумма включает документы, связь которых нельзя определить однозначно. Проверьте счета и поставки." style={{fontSize:'11px',color:C.warning,fontWeight:'700'}}>Связи требуют сверки</span>}
                       {canEditSuppliers&&(
                         <div style={{display:'flex',gap:'6px',flexWrap:'wrap'}}>
                           {['директор','зам_директора','бухгалтер'].includes(user?.role) && <button type="button" onClick={event=>{event.stopPropagation();const ids=supplier._supplierIds || [supplier.id]; const primary=suppliers.find(item=>ids.includes(item.id) && item.hasSupplierAccount && (!item.canonicalSupplierId || item.canonicalSupplierId===item.id)) || suppliers.find(item=>item.id===supplier.id) || supplier; setMergeSupplier(primary);}} style={{...btnG,minHeight:44}}>Объединить</button>}

@@ -115,3 +115,53 @@ test.each(['прораб','кладовщик'])('%s does not see procurement mo
   expect(document.body).toHaveTextContent('TEST42');
   expect(document.body).not.toHaveTextContent(/60\s*000|Оплачен/);
 });
+
+
+const chain = {supplierId:12,companyId:2,offerId:31,requestId:21};
+const bill = {id:63,...chain,invoiceNumber:'C-63',amount:1650,status:'На утверждении'};
+const delivery = {id:93,...chain,materialName:'Кирпич',totalPrice:82.5,status:'В пути'};
+
+test('registry total counts billed partial shipments once but preserves all document rows', () => {
+  render(<SupplySuppliersPanel {...props()} suppliers={[primary]}
+    supplierInvoices={[bill,{id:64,supplierId:12,companyId:2,amount:1000},{id:65,supplierId:12,companyId:2,amount:800}]}
+    supplyDeliveries={[delivery,{...delivery,id:94,totalPrice:100}]} />);
+  expect(screen.getByText('3 450,00 ₽')).toBeInTheDocument();
+  expect(screen.queryByText('3 632,50 ₽')).not.toBeInTheDocument();
+  expect(screen.getByText('Сумма документов:')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Основной'));
+  expect(screen.getAllByText('Поставка · Кирпич')).toHaveLength(2);
+});
+
+test('different offers, missing identifiers and independent deliveries are not suppressed', () => {
+  render(<SupplySuppliersPanel {...props()} suppliers={[primary]} supplierInvoices={[bill]}
+    supplyDeliveries={[delivery,{...delivery,id:94,offerId:32,totalPrice:300},{...delivery,id:95,offerId:null,totalPrice:200},
+      {...delivery,id:96,requestId:22,totalPrice:40},{...delivery,id:97,companyId:3,totalPrice:900}]} />);
+  expect(screen.getByText('2 190,00 ₽')).toBeInTheDocument();
+});
+
+test('existing warehouse link keeps its priority and excludes only its linked delivery', () => {
+  render(<SupplySuppliersPanel {...props()} suppliers={[primary]}
+    supplierInvoices={[{...bill,warehouseInvoiceId:71}]}
+    invoices={[{id:71,supplierId:12,companyId:2,totalWithVat:1650,supplyDeliveryId:93}]}
+    supplyDeliveries={[delivery,{...delivery,id:94,offerId:32,totalPrice:100}]} />);
+  expect(screen.getByText('1 750,00 ₽')).toBeInTheDocument();
+});
+
+test('uncertain partial coverage is not silently discarded and calls for review', () => {
+  render(<SupplySuppliersPanel {...props()} suppliers={[primary]} supplierInvoices={[{...bill,amount:50}]} supplyDeliveries={[delivery]}/>);
+  expect(screen.getByText('132,50 ₽')).toBeInTheDocument();
+  expect(screen.getByText('Сумма до сверки:')).toBeInTheDocument();
+  expect(screen.getByText('Связи требуют сверки')).toBeInTheDocument();
+});
+
+test('two active bills with the same chain are not assumed to cover shipment', () => {
+  render(<SupplySuppliersPanel {...props()} suppliers={[primary]} supplierInvoices={[bill,{...bill,id:66,amount:100}]}
+    supplyDeliveries={[delivery]} />);
+  expect(screen.getByText('1 832,50 ₽')).toBeInTheDocument();
+  expect(screen.getByText('Связи требуют сверки')).toBeInTheDocument();
+});
+
+test('an annulled invoice does not suppress a delivery', () => {
+  render(<SupplySuppliersPanel {...props()} suppliers={[primary]} supplierInvoices={[{...bill,status:'Аннулирован'}]} supplyDeliveries={[delivery]}/>);
+  expect(screen.getByText('1 732,50 ₽')).toBeInTheDocument();
+});
