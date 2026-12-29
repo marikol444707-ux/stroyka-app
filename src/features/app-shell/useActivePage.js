@@ -34,6 +34,10 @@ function restoredPage(key) {
 export function useActivePage(user, context) {
   const actor = user ? [user.id, user.role, user.supportDataSession ? 'support' : 'normal'].join(':') : '';
   const key = preferenceKey(user, context);
+  const pendingCompany = !key && positiveId(user?.id) && canOpenAccounting(user?.role)
+    && !user?.supportDataSession && context?.mode === 'company' && !context.error
+    && (context.loading || !context.context)
+    ? (positiveId(context.selectedCompanyId) ? String(context.selectedCompanyId) : '') : null;
   const [selection, setSelection] = useState(null);
   // Don't keep a previous login's in-memory selection (including A→B→A).
   if (selection && selection.actor !== actor) setSelection(null);
@@ -46,17 +50,27 @@ export function useActivePage(user, context) {
       const candidate = typeof next === 'function' ? next(current) : next;
       // Preserve the ordinary navigation state and remember only the
       // accounting section, never a document, object, audit or form.
-      return {actor, key, page:candidate};
+      return {actor, key, pendingCompany, page:candidate};
     });
-  }, [actor, key]);
+  }, [actor, key, pendingCompany]);
 
   useLayoutEffect(() => {
-    if (!key || !explicit || selection.key !== key) return;
+    if (!explicit) return;
+    if (selection.pendingCompany !== null && pendingCompany === null) {
+      // A direct link may navigate before the first membership response.
+      // Bind it once to the verified company, never to a different known id.
+      const canBind = key && (!selection.pendingCompany ||
+        selection.pendingCompany === String(context?.selectedCompanyId));
+      setSelection(previous => previous === selection
+        ? {...previous, key:canBind ? key : null, pendingCompany:null} : previous);
+      return;
+    }
+    if (!key || selection.key !== key) return;
     try {
       if (selection.page === 'accounting') window.sessionStorage.setItem(key, 'accounting');
       else window.sessionStorage.removeItem(key);
     } catch (_error) { /* navigation still works without browser storage */ }
-  }, [key, explicit, selection]);
+  }, [key, explicit, selection, pendingCompany, context?.selectedCompanyId]);
 
   return [page, setPage];
 }

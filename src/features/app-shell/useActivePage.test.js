@@ -80,6 +80,30 @@ test('explicit navigation while context loads wins over old preference, and func
   });
   rerender({context:contextFor(2)});
   expect(result.current[0]).toBe('warehouse');
+  expect(sessionStorage.getItem(key())).toBeNull();
+  expect(renderHook(usePage,{initialProps:{context:contextFor(2)}}).result.current[0]).toBe('dashboard');
+});
+
+test('quick action before first context clears the restored section after verification and reload', () => {
+  sessionStorage.setItem(key(),'accounting');
+  window.history.replaceState({},'','/app?quickAction=assignments');
+  const first = renderHook(usePage,{initialProps:{context:{mode:'company',context:null,loading:true}}});
+  act(() => first.result.current[1]('assignments'));
+  window.history.replaceState({},'','/app');
+  first.rerender({context:contextFor(2)});
+  expect(first.result.current[0]).toBe('assignments');
+  expect(sessionStorage.getItem(key())).toBeNull();
+  first.unmount();
+  expect(renderHook(usePage,{initialProps:{context:contextFor(2)}}).result.current[0]).toBe('dashboard');
+});
+
+test('pending navigation bound to company A cannot overwrite company B preference', () => {
+  sessionStorage.setItem(key(7,3),'accounting');
+  const first = renderHook(usePage,{initialProps:{context:contextFor(2,user.role,{loading:true})}});
+  act(() => first.result.current[1]('projects'));
+  first.rerender({context:contextFor(3)});
+  expect(first.result.current[0]).toBe('projects');
+  expect(sessionStorage.getItem(key(7,3))).toBe('accounting');
 });
 
 test('other company does not overwrite stored preferred page and another login cannot inherit in-memory page', () => {
