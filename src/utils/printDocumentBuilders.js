@@ -250,6 +250,12 @@ export const buildDailyObjectReportDocContent = (date, context = {}) => {
   return html;
 };
 
+// Format the day only. Keep any recorded time and the original keys for sorting and weather.
+const journalDate = value => docEsc(String(value ?? '').replace(
+  /^(\d{4}-\d{2}-\d{2})(T(?=\d{2}:)|(?=\s|$))/,
+  (_, day, separator) => formatRuDate(day) + (separator ? ' ' : '')
+));
+
 export const buildJPRDocContent = (projectOrName, context = {}) => {
   const {
     companyRequisites = null,
@@ -303,7 +309,7 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
   html += '<div class="jpr-row"><span><b>Местоположение:</b></span><span>' + docEsc(project.address || project.city || '____________') + '</span></div>';
   html += '<div class="jpr-row"><span><b>Застройщик (тех. заказчик):</b></span><span>' + docEsc(project.client || '____________') + '</span></div>';
   html += '<div class="jpr-row"><span><b>Лицо, осуществляющее строительство:</b></span><span>' + docEsc(orgName) + '</span></div>';
-  html += '<div class="jpr-row"><span><b>Срок строительства:</b></span><span>' + docEsc(project.startDate || '__.__.____') + ' — ' + docEsc(project.deadline || '__.__.____') + '</span></div>';
+  html += '<div class="jpr-row"><span><b>Срок строительства:</b></span><span>' + journalDate(project.startDate || '__.__.____') + ' — ' + journalDate(project.deadline || '__.__.____') + '</span></div>';
   html += '<div class="jpr-row"><span><b>Дата формирования выгрузки:</b></span><span>' + docEsc(identity.generatedLabel) + ' (Москва)</span></div>';
   html += '<div class="jpr-section"><h3>Раздел 1. Список инженерно-технического персонала, занятых строительством</h3>';
   html += '<table class="jpr-table"><tr><th>№</th><th>ФИО</th><th>Должность</th><th>Дата начала</th><th>Дата окончания</th><th>Подпись</th></tr>';
@@ -319,7 +325,7 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
   } else {
     Object.keys(byDate).sort().forEach((date) => {
       const weather = weatherForDate(weatherLog,project,date);
-      html += '<p style="font-weight:700;margin-top:8px">' + docEsc(date) + (weather ? ' · 🌤 ' + docEsc(weather.condition) + ', ' + docEsc(weather.temperature) + '°C' : '') + '</p>';
+      html += '<p style="font-weight:700;margin-top:8px">' + journalDate(date) + (weather ? ' · 🌤 ' + docEsc(weather.condition) + ', ' + docEsc(weather.temperature) + '°C' : '') + '</p>';
       Object.keys(byDate[date]).forEach((masterName) => {
         html += '<p style="font-size:11px;margin:3px 0;color:#444">Исполнитель по записи: <b>' + docEsc(masterName) + '</b></p>';
         html += '<table class="jpr-table"><tr><th>№</th><th>Вид работ</th><th>Раздел сметы</th><th>Ед.</th><th>Кол-во</th><th>Нормативы</th><th>ИТР</th><th>Подтвердил запись в системе</th></tr>';
@@ -338,7 +344,7 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
   html += '<p>Связанные записи АОСР из системы; наличие подписанного оригинала не проверено. Заполните остальные документы по факту.</p>';
   html += '<table class="jpr-table"><tr><th>№</th><th>Документ, номер</th><th>Работа</th><th>Дата документа</th><th>Статус записи</th><th>Представитель, подпись</th></tr>';
   acts.forEach((act, index) => {
-    html += '<tr><td>' + (index + 1) + '</td><td>АОСР ' + docEsc(act.actNumber || '') + '</td><td>' + docEsc(act.workName || '') + '</td><td>' + docEsc(act.actDate || '') + '</td><td>' + docEsc(act.status || '') + '</td><td></td></tr>';
+    html += '<tr><td>' + (index + 1) + '</td><td>АОСР ' + docEsc(act.actNumber || '') + '</td><td>' + docEsc(act.workName || '') + '</td><td>' + journalDate(act.actDate || '') + '</td><td>' + docEsc(act.status || '') + '</td><td></td></tr>';
   });
   if (!acts.length) html += '<tr><td>1</td><td colspan="5">Нет загруженных записей с подтверждённой принадлежностью объекту.</td></tr>';
   html += '</table></div>';
@@ -349,7 +355,7 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
   } else {
     html += '<table class="jpr-table"><tr><th>№</th><th>Дата</th><th>Материал</th><th>Поставщик</th><th>Партия</th><th>Сертификат</th><th>Результат</th></tr>';
     inspections.forEach((item, index) => {
-      html += '<tr><td>' + (index + 1) + '</td><td>' + docEsc(item.receivedAt || '') + '</td><td>' + docEsc(item.materialName || '') + '</td><td>' + docEsc(item.supplier || '') + '</td><td>' + docEsc(item.batchNumber || '—') + '</td><td>' + docEsc(item.certificateNumber || item.passportNumber || '—') + '</td><td>' + docEsc(item.visualInspectionResult || (item.inspected ? 'Проверено' : '—')) + '</td></tr>';
+      html += '<tr><td>' + (index + 1) + '</td><td>' + journalDate(item.receivedAt || '') + '</td><td>' + docEsc(item.materialName || '') + '</td><td>' + docEsc(item.supplier || '') + '</td><td>' + docEsc(item.batchNumber || '—') + '</td><td>' + docEsc(item.certificateNumber || item.passportNumber || '—') + '</td><td>' + docEsc(item.visualInspectionResult || (item.inspected ? 'Проверено' : '—')) + '</td></tr>';
     });
     html += '</table>';
   }
@@ -367,7 +373,7 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
   } else {
     html += '<table class="jpr-table"><tr><th>№</th><th>Дата</th><th>Кем выдано</th><th>Описание нарушения</th><th>Срок</th><th>Статус</th></tr>';
     prescs.forEach((item, index) => {
-      html += '<tr><td>' + (index + 1) + '</td><td>' + docEsc(item.issuedAt || item.date || '') + '</td><td>' + docEsc(item.issuedBy || '') + ' (' + docEsc(item.issuedByRole || '') + ')</td><td>' + docEsc(item.violation || item.description || '') + '</td><td>' + docEsc(item.deadline || '') + '</td><td>' + docEsc(item.status || '') + '</td></tr>';
+      html += '<tr><td>' + (index + 1) + '</td><td>' + journalDate(item.issuedAt || item.date || '') + '</td><td>' + docEsc(item.issuedBy || '') + ' (' + docEsc(item.issuedByRole || '') + ')</td><td>' + docEsc(item.violation || item.description || '') + '</td><td>' + journalDate(item.deadline || '') + '</td><td>' + docEsc(item.status || '') + '</td></tr>';
     });
     html += '</table>';
   }

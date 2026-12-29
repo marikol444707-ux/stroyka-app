@@ -375,6 +375,33 @@ describe('DOC-04 executive draft forms', () => {
     expect(html).toContain('Перечень не подтверждает связь');
     expect(() => buildAOSKDocContent('Школа', context)).toThrow(/неоднознач/i);
   });
+  test('ЖПР печатает календарные даты и сохраняет порядок, погоду и номера документов', () => {
+    const scope = { companyId: 2, projectId: 11 };
+    const work = { ...scope, status: 'Подтверждено', masterName: 'Мастер', quantity: 2, unit: 'м' };
+    const html = buildJPRDocContent({ ...project, startDate: '2026-12-26', deadline: '2027-06-30' }, {
+      ...context,
+      generatedAt: '2027-01-02T21:10:00Z',
+      workJournal: [
+        { ...work, date: '2027-01-01', description: 'Окраска' },
+        { ...work, date: '2026-12-31', description: 'Монтаж' },
+      ],
+      weatherLog: [{ ...scope, date: '2026-12-31', condition: 'Облачно', temperature: 3 }],
+      hiddenActs: [{ ...own, actNumber: 'А-2026-11-10', actDate: '2026-12-30' }],
+      materialInspections: [{ ...scope, materialName: 'Кабель', receivedAt: '2026-12-27' }],
+      prescriptionsList: [{ ...scope, issuedAt: '2026-12-28T11:25:00Z', deadline: '04.01.2027' }],
+    });
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const text = doc.body.textContent;
+    expect(text).toContain('26.12.2026 — 30.06.2027');
+    expect(text).toContain('31.12.2026 · 🌤 Облачно');
+    expect(text).toContain('01.01.2027');
+    expect(text.indexOf('31.12.2026')).toBeLessThan(text.indexOf('01.01.2027'));
+    expect(text).toContain('А-2026-11-10');
+    expect(text).toContain('03.01.2027');
+    const cells = [...doc.querySelectorAll('td')].map(cell => cell.textContent);
+    expect(cells).toEqual(expect.arrayContaining(['30.12.2026', '27.12.2026', '28.12.2026 11:25:00Z', '04.01.2027']));
+  });
+
   test('ЖПР has seven sections and reports only confirmed ownership of acts and prescriptions', () => {
     const html = buildJPRDocContent(project, {...context, prescriptionsList: [
       {...own, issuedBy: 'OWN-PRESC', deadline: '2026-12-29'},
@@ -394,7 +421,7 @@ describe('DOC-04 executive draft forms', () => {
     for (const str of ['FOREIGN-ACT', 'LEGACY-ACT', 'ANNULLED-ACT', 'FOREIGN-PRESC', 'LEGACY-PRESC']) expect(html).not.toContain(str);
     const presc = [...doc.querySelectorAll('tr')].find(row=>row.textContent.includes('OWN-PRESC'));
     expect(presc.cells[1].textContent).toBe('');
-    expect(presc.cells[4].textContent).toBe('2026-12-29');
+    expect(presc.cells[4].textContent).toBe('29.12.2026');
   });
   test('executive package is a checklist rather than a claim of acceptance', () => {
     const html = buildExecPackageDocContent(project, context);
