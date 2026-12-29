@@ -20,7 +20,8 @@ import CustomerWarranty from '../features/customer-cabinet/CustomerWarranty';
 import CustomerHiddenActs from '../features/customer-cabinet/CustomerHiddenActs';
 import PreviewModal from './PreviewModal';
 import ImagePreviewModal from './ImagePreviewModal';
-import { Search, Eye, Check, X, Plus, Building2, ChartNoAxesCombined, Camera, ClipboardCheck, ListChecks, Calculator, Files, Folder, Wallet, MessageSquare, ShieldCheck } from 'lucide-react';
+import CabinetWorkSearch from './CabinetWorkSearch';
+import { Eye, Check, X, Plus, Building2, ChartNoAxesCombined, Camera, ClipboardCheck, ListChecks, Calculator, Files, Folder, Wallet, MessageSquare, ShieldCheck } from 'lucide-react';
 import { formatQuantity, formatRub } from '../utils/formatMoney';
 import { AccountAccessButton } from '../features/account/AccountProfileModal';
 import { API } from '../api';
@@ -266,29 +267,9 @@ export default function CustomerCabinetPage(props) {
                       <b style={{ color: C.info, fontSize: '12px' }}>📅 Сегодня сделано: {todayList.length} работ</b>
                     </div>
                   )}
-                  <div style={{ position: 'relative', marginBottom: '8px' }}>
-                    <Search
-                      size={13}
-                      style={{
-                        position: 'absolute',
-                        left: '10px',
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        color: C.textMuted,
-                      }}
-                    />
-                    <input
-                      placeholder="🔍 Поиск работы"
-                      value={listSearch}
-                      onChange={(e) => setListSearch(e.target.value)}
-                      style={{ ...inp, marginBottom: 0, paddingLeft: '30px', fontSize: '12px', padding: '6px 8px 6px 30px' }}
-                    />
-                  </div>
-                  <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
-                    {last30
-                      .filter((entry) => matchSearch(listSearch, entry.description))
-                      .slice(0, 30)
-                      .map((entry) => (
+                  <CabinetWorkSearch entries={last30} query={listSearch} onChange={setListSearch}
+                    matchSearch={matchSearch} C={C} inp={inp}>
+                    {(entry) => (
                         <div
                           key={entry.id}
                           style={{
@@ -310,8 +291,8 @@ export default function CustomerCabinetPage(props) {
                             <WorkJournalPhotos urls={entry.photoUrl} fileSrc={fileSrc} onOpen={setShowPhotoModal}/>
                           </div>
                         </div>
-                      ))}
-                  </div>
+                    )}
+                  </CabinetWorkSearch>
                 </div>
               );
             })()}

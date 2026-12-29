@@ -13,7 +13,8 @@ import { API } from '../api';
 import ProjectHiddenWorksActSignatureModal from './ProjectHiddenWorksActSignatureModal';
 import PreviewModal from './PreviewModal';
 import ImagePreviewModal from './ImagePreviewModal';
-import { Search, Eye, Check, Plus, Upload, ChevronRight, ClipboardCheck, Files, BookOpen, HardHat, Boxes, ListChecks } from 'lucide-react';
+import CabinetWorkSearch from './CabinetWorkSearch';
+import { Eye, Check, Plus, Upload, ChevronRight, ClipboardCheck, Files, BookOpen, HardHat, Boxes, ListChecks } from 'lucide-react';
 import { createSupervisorActForm } from '../features/documents/projectDocumentInitialForms';
 import { confirmedQualityJournalRows, qualityJournalOwnerId } from '../utils/projectObjectLinksUtils';
 import { qualityJournalScopeKey } from '../utils/qualityJournalScope';
@@ -269,29 +270,9 @@ export default function SupervisorCabinetPage(props) {
                       <b style={{ color: C.info, fontSize: '12px' }}>📅 Сегодня принято: {todayList.length} раб.</b>
                     </div>
                   )}
-                  <div style={{ position: 'relative', marginBottom: '8px' }}>
-                    <Search
-                      size={13}
-                      style={{
-                        position: 'absolute',
-                        left: '10px',
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        color: C.textMuted,
-                      }}
-                    />
-                    <input
-                      placeholder="🔍 Поиск работы или мастера"
-                      value={listSearch}
-                      onChange={(e) => setListSearch(e.target.value)}
-                      style={{ ...inp, marginBottom: 0, paddingLeft: '30px', fontSize: '12px', padding: '6px 8px 6px 30px' }}
-                    />
-                  </div>
-                  <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
-                    {last30
-                      .filter((entry) => matchSearch(listSearch, entry.description, entry.masterName || entry.master_name))
-                      .slice(0, 30)
-                      .map((entry) => (
+                  <CabinetWorkSearch entries={last30} query={listSearch} onChange={setListSearch}
+                    matchSearch={matchSearch} C={C} inp={inp} includeMaster>
+                    {(entry) => (
                         <div
                           key={entry.id}
                           style={{
@@ -313,8 +294,8 @@ export default function SupervisorCabinetPage(props) {
                             <WorkJournalPhotos urls={entry.photoUrl} fileSrc={fileSrc} onOpen={setShowPhotoModal}/>
                           </div>
                         </div>
-                      ))}
-                  </div>
+                    )}
+                  </CabinetWorkSearch>
                 </div>
               );
             })()}
