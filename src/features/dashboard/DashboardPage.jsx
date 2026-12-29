@@ -522,9 +522,11 @@ export default function DashboardPage({
   const supplyOffersToReview = showDashboardExtra || (logisticsDay && canOpenSupplyWork) ? supplierOffersList.filter(o=>o.status==='Получено') : [];
   const supplyInvoicesToPay = showDashboardExtra || (logisticsDay && canOpenSupplyWork) ? supplierInvoicesList.filter(i=>i.status==='На утверждении'||i.status==='Утверждён'||i.status==='Частично оплачен'||!i.status) : [];
   const supplyInvoiceDebt = showDashboardExtra ? supplyInvoicesToPay.reduce((s,i)=>s+Math.max(0,Number(i.effectiveAmount ?? i.amount ?? i.totalAmount ?? 0)-Number(i.paidAmount||0)),0) : 0;
-  const supplyControlIssueRowsRaw = showDashboardExtra ? getSupplyControlIssues() : [];
+  // The accountant's warning list stays visible even when mobile details are collapsed.
+  const showSupplyWarnings = subscriptionRole === 'бухгалтер' ? canOpenAccountantSupply : showDashboardExtra;
+  const supplyControlIssueRowsRaw = showSupplyWarnings ? getSupplyControlIssues() : [];
   const supplyControlIssueRows = Array.isArray(supplyControlIssueRowsRaw) ? supplyControlIssueRowsRaw : [];
-  if (showDashboardExtra && supplyControlIssueRows.length > 0) risks.push({icon:'🛒',text:'Снабжение требует внимания: '+supplyControlIssueRows.length+' замеч.',severity:'danger',page:'supply'});
+  if (supplyControlIssueRows.length > 0) risks.push({icon:'🛒',text:'Снабжение требует внимания: '+supplyControlIssueRows.length+' замеч.',severity:'danger',page:'supply'});
   const directorSkillDate = showDashboardExtra ? (formatDocDate(dailyReportDate)||_today) : _today;
   const directorSkillDailyWorks = showDashboardExtra ? workJournalList.filter(w=>getWorkDocDate(w)===directorSkillDate) : [];
   const directorSkillEstimateIssues = showDashboardExtra && isLeadershipUser() ? getEstimateControlIssues().length : 0;
@@ -620,7 +622,8 @@ export default function DashboardPage({
   }
   const warnings = <DashboardRisksPanel emerald={emerald} isMobile={isMobile} risks={risks} setShowReimburseModal={safeSetShowReimburseModal} setActivePage={safeSetActivePage} setWarehouseTab={safeSetWarehouseTab} openProject={({projectId, tab, tabGroup}) => { safeSetExpandedProject(projectId); if (typeof setActiveProjectTab === 'function') setActiveProjectTab(tab); if (typeof setActiveTabGroup === 'function') setActiveTabGroup(tabGroup); }}/>;
   const shortcuts = !companyContext?.loading && <DirectorSectionLinks emerald={emerald} isMobile={isMobile} role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>;
-  const summaryPanel = <DirectorSummaryPanel summaryRef={emerald ? summaryRef : undefined} recordsRef={emerald ? recordsRef : undefined} isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')} projectStats={unifiedDirectorSummary ? projectStats : null} includeArchived={directorSummary.includeArchived} onChangeArchive={directorSummary.setIncludeArchived}/>;
+  const summaryPanel = <DirectorSummaryPanel title={subscriptionRole === 'бухгалтер' ? 'Финансовая сводка' : undefined}
+    summaryRef={emerald ? summaryRef : undefined} recordsRef={emerald ? recordsRef : undefined} isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')} projectStats={unifiedDirectorSummary ? projectStats : null} includeArchived={directorSummary.includeArchived} onChangeArchive={directorSummary.setIncludeArchived}/>;
   const siteCompanyId = Number(companyContext?.selectedCompanyId);
   if (isSiteWorkRole && canOpenWorkProject && subscriptionRole === currentUserRole
     && hasConfirmedWorkContext && companyContext?.mode === 'company' && siteCompanyId > 0

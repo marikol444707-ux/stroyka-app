@@ -74,6 +74,19 @@ test('no permission or loading company hides the panel; unresolved counts are no
   expect(within(section).getAllByRole('button').map(button=>button.textContent)).toEqual(['Реестр поручений']);
 });
 
+test('бухгалтер видит ссылки без ложных ошибок и нулей до получения поручений своей компании',()=>{
+  const ctx={...companyContext,selectedCompany:{role:'бухгалтер'}};
+  const actor={...user,role:'бухгалтер'};
+  const {rerender}=render(<Workflow ctx={ctx} actor={actor} initialTasks={[]}/>);
+  const panel=within(screen.getByRole('region',{name:'Поручения на главной'}));
+  expect(panel.queryByText(/Счётчики недоступны/)).not.toBeInTheDocument();
+  expect(panel.getByRole('button',{name:'Мои дела'})).toBeVisible();
+  rerender(<Workflow ctx={ctx} actor={actor} initialTasks={[{...tasks[0],assignedRole:'бухгалтер'}]}/>);
+  expect(panel.getByRole('button',{name:'Мои дела 1'})).toBeVisible();
+  fireEvent.click(panel.getByRole('button',{name:'Все поручения'}));
+  expect(screen.getByText('Моё открытое')).toBeInTheDocument();
+});
+
 test('scope link cannot be applied after change of company or user or in a group context',()=>{
   const link={intent:'scope',scope:'mine',userId:7,companyId:12};
   expect(assignmentScopeFromLink(link,user,12,'company')).toBe('mine');

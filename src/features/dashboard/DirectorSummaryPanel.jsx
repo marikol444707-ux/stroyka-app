@@ -26,6 +26,7 @@ const formatMetric = (metric) => {
 };
 
 export default function DirectorSummaryPanel({
+  title = 'Сводка директора',
   summaryRef, recordsRef,
   summaryState = {},
   recordsState = {},
@@ -64,7 +65,7 @@ export default function DirectorSummaryPanel({
   return (
     <section
       ref={summaryRef} tabIndex={summaryRef ? -1 : undefined}
-      aria-label="Сводка директора"
+      aria-label={title}
       style={{
         marginBottom: isMobile ? '12px' : '20px',
         overflowWrap: 'anywhere',
@@ -76,7 +77,7 @@ export default function DirectorSummaryPanel({
     >
       <div style={{display: 'flex', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', marginBottom: '12px'}}>
         <div>
-          <h2 style={{margin: 0, fontSize: isMobile ? '16px' : '18px', color: 'var(--day-ink, #f8fafc)'}}>Сводка директора</h2>
+          <h2 style={{margin: 0, fontSize: isMobile ? '16px' : '18px', color: 'var(--day-ink, #f8fafc)'}}>{title}</h2>
           <p style={{margin: '4px 0 0', color: 'var(--day-muted, #94a3b8)', fontSize: '12px'}}>
             Остатки, обязательства и отклонения раскрываются до первичных записей
           </p>
