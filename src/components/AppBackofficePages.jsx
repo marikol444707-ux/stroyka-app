@@ -70,6 +70,7 @@ export default function AppBackofficePages({ activePage, ui, constants, state, a
   } = state;
   const {
     addPiecework,
+    activeEstimatesForProject,
     addStaffDoc,
     buildAOSKContent,
     buildActContent,
@@ -241,6 +242,7 @@ export default function AppBackofficePages({ activePage, ui, constants, state, a
           buildBrigadeActContent={buildBrigadeActContent}
           estimatesList={estimatesList}
           loadEstimateDetails={loadEstimateDetails}
+          activeEstimatesForProject={activeEstimatesForProject}
           accountingDocProject={accountingDocProject}
           setAccountingDocProject={setAccountingDocProject}
           projectPlanDone={projectPlanDone}
