@@ -54,7 +54,9 @@ describe('ProjectMaterialsControlPanel pagination', () => {
     expect(screen.getByText('Показано 160 из 161. Заявку можно создать прямо в колонке «Статус».')).toBeInTheDocument();
     expect(screen.getByText('Материал 160')).toBeInTheDocument();
     expect(screen.queryByText('Материал 161')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Показать ещё 1 материалов' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё 1 материал' }));
+    expect(screen.getByText('Материал 161')).toBeInTheDocument();
+    expect(screen.queryByText(/^Показать ещё/)).not.toBeInTheDocument();
   });
 
   test('passes the stored project owner to material actions', () => {
@@ -67,4 +69,48 @@ describe('ProjectMaterialsControlPanel pagination', () => {
       expect.objectContaining({key: 'material-1'}),
     );
   });
+});
+
+test('mobile labels use the remaining count and expand each list independently', () => {
+  const norms = rows.slice(0, 10).map((row, i) => ({
+    ...row, name: 'Норма ' + (i + 1), works: i === 0 ? [{ name: 'Монтаж' }] : [], normSources: [],
+  }));
+  renderPanel({
+    isMobile: true, rows: rows.slice(0, 48), normRows: norms.slice(0, 9),
+    normCtrl: { overRows: norms, withoutNormRows: [] },
+  });
+  expect(screen.getByText('1 расчёт')).toBeInTheDocument();
+  expect(screen.queryByText('Материал 48')).toBeNull();
+  fireEvent.click(screen.getByText('Показать ещё 3 материала'));
+  expect(screen.getByText('Материал 48')).toBeInTheDocument();
+  expect(screen.queryByText('Норма 9')).toBeNull();
+  fireEvent.click(screen.getByText('Показать ещё 1 строку норм'));
+  expect(screen.getByText('Норма 9')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Показать ещё 2 отклонения'));
+  expect(screen.getByText('Норма 10')).toBeInTheDocument();
+  expect(screen.queryByText(/^Показать ещё/)).toBeNull();
+});
+
+test('search, material status and work package expose their actual selection', () => {
+  const items = [
+    { ...rows[0], planQty: 1, planDetails: [{ packageName: 'Монтаж' }] },
+    rows[1],
+  ];
+  renderPanel({ rows: items, buildRowsForPackage: () => items.slice(0, 1) });
+  const button = (name, pressed) => screen.getByRole('button', { name, pressed });
+  const search = screen.getByRole('textbox', { name: 'Поиск материала, раздела или работы' });
+  fireEvent.change(search, { target: { value: 'Материал 2' } });
+  expect(screen.queryByText('Материал 1')).toBeNull();
+  fireEvent.change(search, { target: { value: '' } });
+  fireEvent.click(button('Смета: 1', false));
+  expect(button('Смета: 1', true)).toBeInTheDocument();
+  expect(screen.queryByText('Материал 2')).toBeNull();
+  fireEvent.click(button('Все: 2', false));
+  fireEvent.click(button('Монтаж', false));
+  expect(button('Монтаж', true)).toBeInTheDocument();
+  expect(screen.queryByText('Материал 2')).toBeNull();
+  fireEvent.click(button('Весь объект', false));
+  expect(screen.getByText('Материал 2')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '1 строка сметы', expanded: false }));
+  expect(screen.getByRole('button', { name: '1 строка сметы', expanded: true })).toBeInTheDocument();
 });

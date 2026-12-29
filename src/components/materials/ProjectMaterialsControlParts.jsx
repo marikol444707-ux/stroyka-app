@@ -49,6 +49,7 @@ export function MaterialsFilterBar({query, setQuery, filter, setFilter, filterOp
   return (
     <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '10px'}}>
       <input
+        aria-label="Поиск материала, раздела или работы"
         value={query}
         onChange={e => setQuery(e.target.value)}
         placeholder="Поиск материала, раздела или работы..."
@@ -68,6 +69,7 @@ export function MaterialsFilterBar({query, setQuery, filter, setFilter, filterOp
           <button
             key={opt.id}
             type="button"
+            aria-pressed={filter === opt.id}
             onClick={() => setFilter(opt.id)}
             style={{
               padding: '8px 10px',
