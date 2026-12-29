@@ -1,4 +1,5 @@
 import { useCrmQueue } from '../crm/useCrmQueue';
+import { useActivePage } from './useActivePage';
 import { useAccountingTab } from '../accounting/useAccountingTab';
 import { useEstimateSelection } from '../estimates/useEstimateSelection';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
@@ -65,7 +66,7 @@ import {
 import { createMeasurementDocForm } from '../project-measurements/projectMeasurementInitialForms';
 
 export function useAppMainState(companyContextKey = '', user, companyContext) {
-  const [activePage, setActivePage] = useState('dashboard');
+  const [activePage, setActivePage] = useActivePage(user, companyContext);
   const [initialDataLoaded, setInitialDataLoaded] = useState(false);
   const [activeProjectTab, setActiveProjectTab] = useState('Общее');
   const [activeTabGroup, setActiveTabGroup] = useState(null);
