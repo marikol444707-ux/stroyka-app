@@ -399,7 +399,23 @@ describe('DOC-04 executive draft forms', () => {
     expect(text).toContain('А-2026-11-10');
     expect(text).toContain('03.01.2027');
     const cells = [...doc.querySelectorAll('td')].map(cell => cell.textContent);
-    expect(cells).toEqual(expect.arrayContaining(['30.12.2026', '27.12.2026', '28.12.2026 11:25:00Z', '04.01.2027']));
+    expect(cells).toEqual(expect.arrayContaining(['30.12.2026', '27.12.2026', '28.12.2026 14:25:00 МСК', '04.01.2027']));
+  });
+
+  test('ЖПР переводит только даты с явной зоной и сохраняет локальное время', () => {
+    const html = buildJPRDocContent(project, {
+      ...context,
+      materialInspections: [{ ...own, materialName: 'Кабель', receivedAt: '2027-01-01T00:05:00+05:00' }],
+      prescriptionsList: [
+        { ...own, issuedAt: '2026-12-31T22:30:00Z', deadline: '2027-01-01' },
+        { ...own, issuedAt: '2026-12-30T12:45' },
+      ],
+    });
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const cells = [...doc.querySelectorAll('td')].map(cell => cell.textContent);
+    expect(cells).toEqual(expect.arrayContaining([
+      '31.12.2026 22:05:00 МСК', '01.01.2027 01:30:00 МСК', '01.01.2027', '30.12.2026 12:45',
+    ]));
   });
 
   test('ЖПР has seven sections and reports only confirmed ownership of acts and prescriptions', () => {
