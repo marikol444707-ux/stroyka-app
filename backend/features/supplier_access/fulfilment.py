@@ -18,14 +18,36 @@ def invoice_payment_status(status, amount, paid):
 
 
 def assert_delivery_chain(cur, delivery):
-    cur.execute('''SELECT o.id FROM supplier_offers o JOIN supply_requests r
+    cur.execute('''SELECT o.id, to_jsonb(r)->>'delivery_warehouse_target' AS request_warehouse_target
+                    FROM supplier_offers o JOIN supply_requests r
                     ON r.id=o.request_id AND r.company_id=o.company_id
                    WHERE o.id=%s AND r.id=%s AND o.company_id=%s
                      AND o.supplier_id=%s AND r.project=%s FOR SHARE OF o,r''',
                 (delivery.get('offer_id'), delivery.get('request_id'), delivery.get('company_id'),
                  delivery.get('supplier_id'), delivery.get('project')))
-    if not cur.fetchone():
+    chain = cur.fetchone()
+    if not chain:
         raise HTTPException(409, 'Нарушена связь поставки с компанией, заявкой или поставщиком')
+    return chain
+
+
+def require_delivery_receipt_destination(cur, delivery):
+    """Check the dispatch against the locked, authorized request before any stock write.
+
+    The caller holds the delivery's row lock. assert_delivery_chain holds a
+    share lock on the request/offer through posting and on replay. The target
+    is read from the database, never from the receipt payload.
+    """
+    from ..supply_requests.delivery_destination import DeliveryDestinationError, shipment_destination
+
+    chain = assert_delivery_chain(cur, delivery)
+    request_target = (chain['request_warehouse_target'] if isinstance(chain, dict)
+                      else chain[1])
+    try:
+        return shipment_destination(delivery.get('project'), request_target,
+                                    delivery.get('delivery_warehouse_target'))
+    except DeliveryDestinationError as exc:
+        raise HTTPException(exc.status_code, str(exc)) from exc
 
 
 def save_delivery_check_result(get_db, snapshot, result, authorize):

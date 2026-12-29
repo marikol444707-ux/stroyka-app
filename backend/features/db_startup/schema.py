@@ -723,6 +723,7 @@ def init_db():
         ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT NOW();
         ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS items_json TEXT;
         ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS work_package VARCHAR(100);
+        ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS delivery_warehouse_target TEXT CHECK (delivery_warehouse_target IN ('main','object'));
         -- Multi-tenancy подготовка (см. ONBOARDING — план «единый кабинет поставщика»)
         -- Пока не используется в коде, но колонки добавлены чтобы при миграции не делать ALTER большим таблицам
         CREATE TABLE IF NOT EXISTS platform_accounts (
@@ -1278,6 +1279,7 @@ def init_db():
         );
         ALTER TABLE supply_deliveries ADD COLUMN IF NOT EXISTS company_id INT;
         ALTER TABLE supply_deliveries ADD COLUMN IF NOT EXISTS work_package VARCHAR(100);
+        ALTER TABLE supply_deliveries ADD COLUMN IF NOT EXISTS delivery_warehouse_target TEXT CHECK (delivery_warehouse_target IN ('main','object'));
         CREATE TABLE IF NOT EXISTS supply_claims (
             id SERIAL PRIMARY KEY,
             delivery_id INT,

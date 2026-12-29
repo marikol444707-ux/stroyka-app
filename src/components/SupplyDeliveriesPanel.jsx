@@ -5,6 +5,7 @@ import SupplierGoodsReturn from '../features/supplier-payments/SupplierGoodsRetu
 import ScanInvoiceModal from './ScanInvoiceModal';
 import UnifiedReceiptReview from './UnifiedReceiptReview';
 import { hasProblem, hasReceipt, receiptShortage } from '../utils/deliveryReceipt';
+import { deliveryWarehouse } from '../utils/deliveryWarehouse';
 
 const unresolved = claim => ['Открыта', 'В работе'].includes(claim?.status);
 
@@ -112,7 +113,7 @@ function SupplyDeliveriesPanel({
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'8px',flexWrap:'wrap',marginBottom:'10px'}}>
         <div>
           <b style={{color:C.text,fontSize:'14px'}}>🚚 Поставки и приёмка</b>
-          <p style={{color:C.textSec,fontSize:'11px',margin:'2px 0 0'}}>Отгрузка поставщика → AI-сверка накладной → приёмка на склад объекта → претензия при проблеме.</p>
+          <p style={{color:C.textSec,fontSize:'11px',margin:'2px 0 0'}}>Отгрузка поставщика → AI-сверка накладной → приёмка на назначенный склад → претензия при проблеме.</p>
         </div>
         {openClaimsCount>0 && <span style={badge(C.danger,C.dangerLight,C.dangerBorder)}>⚠️ Претензий: {openClaimsCount}</span>}
       </div>
@@ -132,6 +133,7 @@ function SupplyDeliveriesPanel({
       {visibleDeliveries.map(delivery=>{
         const problem = hasProblem(delivery);
         const done = hasReceipt(delivery);
+        const destination = deliveryWarehouse(delivery.project || delivery.projectName, delivery.deliveryWarehouseTarget);
         const shortage = receiptShortage(delivery);
         const stC = problem?C.danger:done?C.success:C.info;
         const stBg = problem?C.dangerLight:done?C.successLight:C.infoLight;
@@ -146,6 +148,8 @@ function SupplyDeliveriesPanel({
               <div style={{flex:'1 1 260px'}}>
                 <b style={{color:C.text,fontSize:'13px'}}>{delivery.materialName}</b>
                 <p style={{color:C.textSec,margin:'3px 0',fontSize:'12px'}}>{delivery.shippedQuantity || delivery.plannedQuantity} {delivery.unit} · 🏗 {delivery.project || '—'} · {delivery.supplierName || 'Поставщик'}</p>
+                <p style={{color:C.textSec,margin:'3px 0',fontSize:'12px'}}>Склад назначения: {destination.label}</p>
+                {!done && destination.blocked && <p style={{color:C.warning,margin:'3px 0',fontSize:'12px'}}>Физическая приёмка пока недоступна — требуется сверка маршрута поставки.</p>}
                 {done && <p style={{color:C.textSec,margin:'3px 0',fontSize:'12px'}}>
                   {delivery.receivedQuantity == null ? 'Принятое количество не указано' : `Принято: ${delivery.receivedQuantity} ${delivery.unit}`}
                   {shortage > 0 ? ` · Недостача: ${shortage} ${delivery.unit}` : ''}

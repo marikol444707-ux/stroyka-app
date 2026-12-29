@@ -42,7 +42,10 @@ class ReleaseChecks(unittest.TestCase):
                 CREATE TABLE demo_requests(id serial PRIMARY KEY);
                 CREATE TABLE company_payments(id serial PRIMARY KEY,company_id int,amount numeric,status text);
                 CREATE TABLE users(id int PRIMARY KEY);
-                CREATE TABLE supply_deliveries(id int PRIMARY KEY);
+                CREATE TABLE supply_requests(id int PRIMARY KEY,company_id int,project text);
+                CREATE TABLE supply_deliveries(id int PRIMARY KEY,company_id int,project text);
+                INSERT INTO supply_requests VALUES (91,2,'Участок'),(92,2,'Основной склад');
+                INSERT INTO supply_deliveries VALUES (93,2,'Участок'),(94,2,'Основной склад');
                 CREATE TABLE warehouse_invoices(id int PRIMARY KEY, company_id int);
                 INSERT INTO warehouse_invoices VALUES (81,2),(82,NULL);
                 CREATE TABLE warehouse_receipt_lots(id int PRIMARY KEY);
@@ -182,7 +185,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertTrue(checked['rollback_verified'])
             self.assertEqual(checked['duplicate_groups'], 0)
             self.assertEqual(checked['missing_numbers'], 0)
-            self.assertEqual(sorted(int(step[:4]) for step in checked['seconds']), list(range(143, 188)))
+            self.assertEqual(sorted(int(step[:4]) for step in checked['seconds']), list(range(143, 189)))
             self.assertIn('0151_site_rate_money', checked['seconds'])
             self.assertIn('0152_hidden_act_review', checked['seconds'])
             self.assertIn('0153_customer_act_payments', checked['seconds'])
@@ -220,6 +223,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertIn('0185_referral_partners', checked['seconds'])
             self.assertIn('0186_receipt_quality_docs', checked['seconds'])
             self.assertIn('0187_receipt_order_header', checked['seconds'])
+            self.assertIn('0188_supply_delivery_destination', checked['seconds'])
             self.assertEqual(checked['api_columns'], ['company_id','owner_scope','project_id'])
             with self.db.cursor() as cur:
                 cur.execute("SELECT id,agreement_number FROM unexpected_works ORDER BY id")
@@ -232,7 +236,19 @@ class ReleaseChecks(unittest.TestCase):
             upgrade()
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0187_receipt_order_header')
+                self.assertEqual(cur.fetchone()[0],'0188_supply_delivery_destination')
+                # Legacy records keep accounting project and no explicit physical decision.
+                for table, object_id, main_id in (('supply_requests',91,92), ('supply_deliveries',93,94)):
+                    cur.execute(f'SELECT id,company_id,project,delivery_warehouse_target FROM {table} ORDER BY id')
+                    self.assertEqual(cur.fetchall(), [(object_id,2,'Участок',None),(main_id,2,'Основной склад',None)])
+                    cur.execute(f'UPDATE {table} SET delivery_warehouse_target=%s WHERE id=%s', ('main',object_id))
+                    with self.assertRaises(psycopg2.errors.CheckViolation):
+                        cur.execute(f'UPDATE {table} SET delivery_warehouse_target=%s WHERE id=%s', ('object',main_id))
+                    with self.assertRaises(psycopg2.errors.CheckViolation):
+                        cur.execute(f'UPDATE {table} SET delivery_warehouse_target=%s WHERE id=%s', ('unknown',object_id))
+                    cur.execute(f'SELECT project,delivery_warehouse_target FROM {table} WHERE id=%s', (object_id,))
+                    self.assertEqual(cur.fetchone(), ('Участок','main'))
+                    cur.execute(f'UPDATE {table} SET delivery_warehouse_target=NULL WHERE id=%s', (object_id,))
                 # Both an owned legacy receipt and an unassigned one survive without
                 # inventing a company or implicitly freezing current requisites.
                 cur.execute('SELECT id,company_id,receipt_order_header FROM warehouse_invoices ORDER BY id')

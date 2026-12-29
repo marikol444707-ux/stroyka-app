@@ -39,3 +39,13 @@ test('warns on historical delivery without frozen parties', () => {
   }]} />);
   expect(screen.getByText(/Историческая поставка без сохранённых реквизитов/)).toBeInTheDocument();
 });
+
+test('shows selected main warehouse separately from procurement project', () => {
+  render(<SupplyDeliveriesPanel {...props} supplyDeliveries={[{
+    id:3, status:'В пути', materialName:'Кабель', shippedQuantity:2, unit:'м',
+    project:'Лицей', deliveryWarehouseTarget:'main',
+  }]}/>);
+  expect(screen.getByText(/🏗 Лицей/)).toBeInTheDocument();
+  expect(screen.getByText('Склад назначения: Основной склад')).toBeInTheDocument();
+  expect(screen.getByText(/Физическая приёмка пока недоступна/)).toBeInTheDocument();
+});

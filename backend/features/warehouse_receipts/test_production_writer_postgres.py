@@ -66,6 +66,7 @@ class ProductionWriterPostgresTests(unittest.TestCase):
                 # The stock writer also resolves the current journal ownership columns.
                 from ..supplier_payments.test_cancellations_postgres import migration
                 cls.main._ensure_journal_source_columns(cur)
+                cls.main._ensure_supply_runtime_columns(cur)
                 migration(cur, '0023_quality_journal_owners.py')
         finally:
             conn.close()
@@ -163,6 +164,58 @@ class ProductionWriterPostgresTests(unittest.TestCase):
         self.assertEqual(sum(conn.commits for conn in self.connections), 0)
         self.assertTrue(all(conn.closed for conn in self.connections))
         self.assertGreater(sum(conn.rollbacks for conn in self.connections), 0)
+
+    def direct_receipt(self, *, replay=False):
+        return self.main._receive_supply_delivery_record(
+            self.deliveries[0], {'receivedQuantity': 1.5, 'qualityStatus': 'Недостача',
+                                 'warehouseTarget': 'object', 'deliveryWarehouseTarget': 'object'},
+            x_company_id='2', x_company_mode='company', _current_user=self.user,
+            connection=self.observed_connection(), after_commit=[], read_only_replay=replay,
+        )
+
+    def test_direct_quantity_cannot_post_when_saved_request_and_shipment_disagree(self):
+        from fastapi import HTTPException
+        for request, shipment in (('main', None), (None, 'main'), ('main', 'object')):
+            with self.subTest(request=request, shipment=shipment):
+                self.query('UPDATE supply_requests SET delivery_warehouse_target=%s WHERE id=%s',
+                           (request, self.request_id))
+                self.query('UPDATE supply_deliveries SET delivery_warehouse_target=%s WHERE id=%s',
+                           (shipment, self.deliveries[0]))
+                self.before = self.snapshot()
+                with self.assertRaises(HTTPException) as error:
+                    self.direct_receipt()
+                self.assertEqual(error.exception.status_code, 409)
+                self.assertIn('расходятся', error.exception.detail)
+                self.assert_rolled_back()
+
+    def test_direct_quantity_cannot_override_saved_main_route_with_client_object(self):
+        from fastapi import HTTPException
+        self.query("UPDATE supply_requests SET delivery_warehouse_target='main' WHERE id=%s",
+                   (self.request_id,))
+        self.query("UPDATE supply_deliveries SET delivery_warehouse_target='main' WHERE id=%s",
+                   (self.deliveries[0],))
+        self.before = self.snapshot()
+        with self.assertRaises(HTTPException) as error:
+            self.direct_receipt()
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertIn('Основной склад', error.exception.detail)
+        self.assert_rolled_back()
+
+    def test_direct_replay_revalidates_route_without_rewriting_receipt(self):
+        from fastapi import HTTPException
+        self.confirm()
+        self.query("UPDATE supply_requests SET delivery_warehouse_target='main' WHERE id=%s",
+                   (self.request_id,))
+        before = self.snapshot()
+        callbacks = list(self.callback_snapshots)
+        with self.assertRaises(HTTPException) as error:
+            self.direct_receipt(replay=True)
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertIn('расходятся', error.exception.detail)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.callback_snapshots, callbacks)
+        self.assertEqual(sum(conn.commits for conn in self.connections), 1)
+        self.assertTrue(all(conn.closed for conn in self.connections))
 
     def test_multiline_shortage_commits_real_stock_invoices_claims_and_evidence_once(self):
         result = self.confirm()
