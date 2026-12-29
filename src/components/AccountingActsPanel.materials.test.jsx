@@ -13,11 +13,11 @@ const work = {
 };
 const hint = /в сметной записи не указан расход материалов/i;
 
-function show(works, report = act) {
+function show(works, report = act, options = {}) {
   const props = {
     ...ui, listSearch: '', newAct: {}, matchSearch: () => true, workJournal: works,
     interimActs: [report], isFinanceRole: true, showPreview: jest.fn(),
-    buildActContent: jest.fn(() => 'Документ'), setShowPayActModal: jest.fn(),
+    buildActContent: jest.fn(() => 'Документ'), setShowPayActModal: jest.fn(), ...options,
   };
   render(<AccountingActsPanel {...props} />);
   return props;
@@ -48,4 +48,39 @@ test.each([
 ])('подсказка только для связанного действующего дневного отчёта %j', change => {
   show([work], { ...act, ...change });
   expect(screen.queryByText(hint)).not.toBeInTheDocument();
+});
+
+test.each([
+  ['2026-12-31', '2027-01-03', '31.12.2026 — 03.01.2027'],
+  ['2028-02-29', '29.02.2028', '29.02.2028'],
+  ['2026-12-31', null, 'с 31.12.2026'],
+  [null, '2027-01-03', 'по 03.01.2027'],
+  [undefined, null, 'период не указан'],
+])('период отчёта %s — %s не меняет данные документа', (periodStart, periodEnd, label) => {
+  const report = {...act, periodStart, periodEnd};
+  const props = show([], report);
+  expect(screen.getByText('Цех · Все разделы · ' + label)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', {name:'Просмотреть документ'}));
+  expect(props.buildActContent).toHaveBeenCalledWith({...act, periodStart, periodEnd});
+});
+
+test('в списке работ дата читается по-русски, ключ раскрытия и порядок остаются исходными', () => {
+  const props = show([
+    {...work, date:'2026-12-31'},
+    {...work, id:14, confirmedAt:'2027-01-02T00:10:00+03:00'},
+  ], act, {expandedProject:'act-Цех', setExpandedActDate:jest.fn(), setExpandedProject:jest.fn()});
+  const days = screen.getAllByRole('button', {name:/^(02\.01\.2027|31\.12\.2026)/});
+  expect(days).toHaveLength(2);
+  expect(days[0]).toHaveTextContent('02.01.2027');
+  expect(days[0]).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(days[0]);
+  expect(props.setExpandedActDate).toHaveBeenCalledWith('Цех_2027-01-02');
+  const project = screen.getByRole('button', {name:/Цех/, expanded:true});
+  fireEvent.click(project);
+  expect(props.setExpandedProject).toHaveBeenCalledWith(null);
+});
+
+test('для работы без даты не показывается вымышленное число', () => {
+  show([work], act, {expandedProject:'act-Цех'});
+  expect(screen.getByRole('button', {name:/Без даты/})).toBeVisible();
 });

@@ -17,9 +17,19 @@ import {
 } from 'lucide-react';
 import { API } from '../api';
 import ContractSettlementPanel from '../features/work-material-accounting/ContractSettlementPanel';
+import { formatRuDate } from '../utils/ruDate';
 import { formatRub } from '../utils/formatMoney';
 import { journalActClaims, journalActLabel, isCancelledAct, parseActWorkIds } from '../utils/actedWorkJournal';
 import FormErrorNotice from './common/FormErrorNotice';
+
+function actPeriod(act) {
+  const start = formatRuDate(act.periodStart);
+  const end = formatRuDate(act.periodEnd);
+  if (start && end) return start === end ? start : start + ' — ' + end;
+  if (start) return 'с ' + start;
+  if (end) return 'по ' + end;
+  return 'период не указан';
+}
 
 export default function AccountingActsPanel({
   companyContext, user,
@@ -168,22 +178,22 @@ export default function AccountingActsPanel({
             const dates = Object.keys(worksByDate).sort((a, b) => b.localeCompare(a));
             return (
               <div key={projectName} style={{ ...card, marginBottom: '8px', backgroundColor: C.bgWhite, borderLeft: '3px solid ' + C.accent }}>
-                <div
-                  style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', flexWrap: 'wrap', gap: '8px' }}
+                <button type="button" aria-expanded={isProjectOpen}
+                  style={{ width: '100%', minHeight: 44, background: 'transparent', textAlign: 'left', font: 'inherit', border: 0, padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', flexWrap: 'wrap', gap: '8px' }}
                   onClick={() => setExpandedProject(isProjectOpen ? null : 'act-' + projectName)}
                 >
-                  <div>
+                  <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                     <b style={{ color: C.text, fontSize: '14px' }}>🏗 {projectName}</b>
-                    <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>
+                    <span style={{ display: 'block', color: C.textSec, margin: '2px 0', fontSize: '11px' }}>
                       {group.works.length + ' работ · ' + dates.length + ' дн.'}
                       {group.estimateChangesTotal > 0 ? ' · 🆕 ' + formatRub(group.estimateChangesTotal) + ' непредв.' : ''}
-                    </p>
-                  </div>
-                  <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                    </span>
+                  </span>
+                  <span style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                     <b style={{ color: C.success, fontSize: '15px' }}>{formatRub(group.total)}</b>
                     {isProjectOpen ? <ChevronUp size={14} color={C.textMuted} /> : <ChevronDown size={14} color={C.textMuted} />}
-                  </div>
-                </div>
+                  </span>
+                </button>
                 {isProjectOpen && (
                   <div style={{ borderTop: '1px solid ' + C.border }}>
                     {dates.map(date => {
@@ -199,17 +209,17 @@ export default function AccountingActsPanel({
                       const masters = Object.keys(worksByMaster).sort();
                       return (
                         <div key={date} style={{ borderBottom: '1px solid ' + C.border }}>
-                          <div
-                            style={{ padding: '8px 14px 8px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
+                          <button type="button" aria-expanded={isDateOpen}
+                            style={{ width: '100%', minHeight: 44, padding: '8px 12px', border: 0, background: 'transparent', font: 'inherit', display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
                             onClick={() => setExpandedActDate(isDateOpen ? null : projectName + '_' + date)}
                           >
-                            <span style={{ color: C.text, fontSize: '12px', fontWeight: '600' }}>📅 {date}</span>
-                            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                            <span style={{ color: C.text, fontSize: '12px', fontWeight: '600' }}>{formatRuDate(date) || 'Без даты'}</span>
+                            <span style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
                               <span style={{ color: C.textSec, fontSize: '11px' }}>{dayWorks.length + ' · ' + masters.length + ' маст.'}</span>
                               <b style={{ color: C.success, fontSize: '12px' }}>{formatRub(daySum)}</b>
                               {isDateOpen ? <ChevronUp size={12} color={C.textMuted} /> : <ChevronDown size={12} color={C.textMuted} />}
-                            </div>
-                          </div>
+                            </span>
+                          </button>
                           {isDateOpen && (
                             <div style={{ padding: '0 14px 8px 34px', backgroundColor: C.bg }}>
                               {masters.map(masterName => (
@@ -348,7 +358,7 @@ export default function AccountingActsPanel({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
               <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                 <b style={{ color: C.text, fontSize: '13px' }}>{actLabel(act) + ' №' + act.id + ' · ' + act.masterName}</b>
-                <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{act.project + ' · ' + (act.workPackage || 'Все разделы') + ' · ' + act.periodStart + ' — ' + act.periodEnd}</p>
+                <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{act.project + ' · ' + (act.workPackage || 'Все разделы') + ' · ' + actPeriod(act)}</p>
                 <div style={{ display: 'flex', gap: '12px', marginTop: '4px', flexWrap: 'wrap' }}>
                   <span style={{ fontSize: '12px', color: C.text }}>{(isDailyAct ? 'Стоимость работ: ' : (isDraftAct(act) || isReviewedAct(act) ? 'План: ' : 'Начислено: ')) + formatRub(isDraftAct(act) || isReviewedAct(act) ? (actPlanAmount(act) || totalAmount) : totalAmount)}</span>
                   {!isDailyAct && !isDraftAct(act) && !isReviewedAct(act) && <span style={{ fontSize: '12px', color: C.success }}>{'Оплачено: ' + formatRub(paidAmount)}</span>}
