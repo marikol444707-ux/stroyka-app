@@ -1,4 +1,5 @@
 import React from 'react';
+import { ruCount } from '../utils/ruPlural';
 
 export default function ProjectMaterialsStockPanel({
   projectName,
@@ -103,8 +104,9 @@ export default function ProjectMaterialsStockPanel({
         </button>
       </div>
 
-      <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '8px', marginBottom: '10px'}}>
+      <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(180px, 100%), 1fr))', gap: '8px', marginBottom: '10px'}}>
         <input
+          aria-label="Поиск по остаткам на объекте"
           value={search}
           onChange={e => setSearch(e.target.value)}
           placeholder="Поиск: название, категория, пакет"
@@ -119,6 +121,7 @@ export default function ProjectMaterialsStockPanel({
           }}
         />
         <select
+          aria-label="Пакет работ"
           value={workPackage}
           onChange={e => setWorkPackage(e.target.value)}
           style={{
@@ -150,7 +153,7 @@ export default function ProjectMaterialsStockPanel({
         </div>
       ) : (
         <>
-        <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(220px,1fr))', gap: '8px'}}>
+        <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(220px, 100%), 1fr))', gap: '8px'}}>
           {shownMaterials.map(m => {
             const onMain = mainStockMap[m.name] || 0;
             const qty = Number(m.quantity || 0);
@@ -159,6 +162,8 @@ export default function ProjectMaterialsStockPanel({
 
             return (
               <div key={m.id} style={{
+                minWidth: 0,
+                overflowWrap: 'anywhere',
                 padding: '10px',
                 borderRadius: '8px',
                 backgroundColor: C.bgWhite,
@@ -176,7 +181,7 @@ export default function ProjectMaterialsStockPanel({
                     📁 {m.workPackage || m.work_package}
                   </span>
                 )}
-                <div style={{display: 'flex', justifyContent: 'space-between', marginTop: '4px'}}>
+                <div style={{display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', marginTop: '4px'}}>
                   <span style={{
                     fontSize: '11px',
                     color: empty ? C.textMuted : low ? C.danger : C.success,
@@ -217,7 +222,7 @@ export default function ProjectMaterialsStockPanel({
               fontWeight: '700'
             }}
           >
-            Показать ещё {Math.min(hiddenMaterials, loadStep)} материалов
+            Показать ещё {ruCount(Math.min(hiddenMaterials, loadStep), 'материал', 'материала', 'материалов')}
           </button>
         )}
         <p style={{color: C.textMuted, fontSize: '11px', margin: '8px 0 0'}}>
