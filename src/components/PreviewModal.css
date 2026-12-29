@@ -1,3 +1,12 @@
+dialog.document-preview-overlay {
+  margin: 0;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+}
+dialog.document-preview-overlay::backdrop { background: transparent; }
 .document-preview-overlay { box-sizing:border-box; padding-top:max(8px, var(--safe-top)); padding-right:max(8px, var(--safe-right)); padding-bottom:max(8px, var(--safe-bottom)); padding-left:max(8px, var(--safe-left)); }
 .document-preview-header { flex-shrink:0; gap:12px; flex-wrap:wrap; }
 .document-preview-header > b { min-width:0; overflow-wrap:anywhere; }

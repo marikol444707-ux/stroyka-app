@@ -361,10 +361,18 @@ export default function AccountingDocumentsPanel({
             {!validMonth && <span role="alert">Укажите месяц в формате ГГГГ-ММ</span>}
           </label>}
           <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:8,marginTop:10}}>
-            {docs.filter(([doc])=>canSeeProfit || !['КС-2','КС-3'].includes(doc)).map(([doc,label])=>
-              <button key={doc} disabled={(['М-29','М-8'].includes(doc) && (!validMonth || loadingReport)) || (['КС-2','КС-3'].includes(doc) && !statementScope) || (doc === '📦 Потребность' && !planReady)} onClick={()=>handleDocAction(doc,selectedProject)} style={{...btnB,fontSize:12}}>
+            {docs.filter(([doc])=>canSeeProfit || !['КС-2','КС-3'].includes(doc)).map(([doc,label])=>{
+              const monthly = doc === 'М-29' || doc === 'М-8';
+              // Keep the opener focused during loading so the dialog can return focus to it.
+              const pending = monthly && loadingReport;
+              return <button key={doc}
+                disabled={(monthly && !validMonth) || (['КС-2','КС-3'].includes(doc) && !statementScope) || (doc === '📦 Потребность' && !planReady)}
+                aria-disabled={pending || undefined}
+                onClick={pending ? undefined : () => handleDocAction(doc,selectedProject)}
+                style={{...btnB,fontSize:12,...(pending ? {opacity:0.6,cursor:'wait'} : {})}}>
                 <FileText size={13}/><span>{doc}</span> · {label}
-              </button>)}
+              </button>;
+            })}
           </div>
           {category==='Объект и приёмка' && activeSigned && <SignedKsOriginalsPanel
             key={statementScope+'/'+activeSigned} companyId={statementCompanyId} project={selectedProject}

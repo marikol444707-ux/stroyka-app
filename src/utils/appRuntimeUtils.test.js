@@ -71,6 +71,25 @@ describe('doPrint HTML boundary', () => {
     expect(frame.contentDocument.querySelector('img')).not.toHaveAttribute('onerror');
   });
 
+  test.each([true, false])('keeps keyboard focus in an open preview during print (open=%s)', open => {
+    const dialog = document.createElement('dialog');
+    dialog.open = open;
+    document.body.appendChild(dialog);
+    try {
+      doPrint('<p>Проверка печати</p>');
+      const frame = document.querySelector('iframe');
+      frame.contentWindow.focus = jest.fn();
+      frame.contentWindow.print = jest.fn();
+      jest.advanceTimersByTime(300);
+      expect(frame.contentWindow.focus).toHaveBeenCalledTimes(open ? 0 : 1);
+      expect(frame.contentWindow.print).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(2000);
+      expect(frame.isConnected).toBe(false);
+    } finally {
+      dialog.remove();
+    }
+  });
+
   test('applies landscape only to marked wide previews', () => {
     doPrint('<section data-print-layout="torg12-landscape">Накладная</section>');
     let frame=document.querySelector('iframe');
