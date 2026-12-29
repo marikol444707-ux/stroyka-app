@@ -2061,35 +2061,40 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
           {platformFollowups.map(item=>{
             const colors = followupStatusColor(item.status,item.dueDate);
             const closed = ['done','cancelled'].includes(item.status);
-            return (<div key={item.id} style={{...card,padding:'12px',marginBottom:'8px'}}>
-              <div style={{display:'grid',gridTemplateColumns:'minmax(220px,1fr) minmax(180px,260px) auto',gap:'10px',alignItems:'center'}}>
-                <div style={{minWidth:0}}>
-                  <b style={{color:C.text,fontSize:'13px',display:'block',overflowWrap:'anywhere'}}>{item.title || 'Задача без названия'}</b>
-                  <p style={{color:C.textSec,fontSize:'11px',margin:'3px 0 0',overflowWrap:'anywhere'}}>{item.companyName || 'компания не выбрана'} · {item.sourceLabel} · {item.channelLabel}</p>
-                  <p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>{item.contactName || 'контакт не указан'}{item.contactValue?' · '+item.contactValue:''}{item.billingDocumentNumber?' · счет '+item.billingDocumentNumber:''}</p>
-                  {item.notes && <p style={{color:C.textMuted,fontSize:'10px',margin:'4px 0 0',overflowWrap:'anywhere'}}>{item.notes}</p>}
+            const title = item.title || 'Задача без названия';
+            const date = /^\d{4}-\d{2}-\d{2}$/.test(item.dueDate) && new Date(item.dueDate);
+            const validDate = date && Number.isFinite(date.getTime()) && date.toISOString().startsWith(item.dueDate);
+            return (<article key={item.id} aria-label={title} className="owner-followup" style={card}>
+                <div>
+                  <header>
+                    <b>{title}</b>
+                    <span style={badge(colors.color,colors.bg,colors.border)}>{item.statusLabel}</span>
+                  </header>
+                  <p>{[item.companyName || 'компания не выбрана', item.sourceLabel, item.channelLabel].filter(Boolean).join(' · ')}</p>
+                  <p>{item.contactName || 'контакт не указан'}{item.contactValue?' · '+item.contactValue:''}{item.billingDocumentNumber?' · счет '+item.billingDocumentNumber:''}</p>
+                  {item.notes && <p>{item.notes}</p>}
                 </div>
                 <div>
-                  <p style={{color:C.textSec,fontSize:'11px',margin:'0 0 4px'}}>Следующий контакт: <b>{item.dueDate || 'не указан'}</b></p>
-                  <p style={{color:C.textMuted,fontSize:'10px',margin:0}}>Ответственный: {item.responsibleName || '—'}{item.result?' · итог: '+item.result:''}</p>
+                  <p>Следующий контакт: <b>{validDate
+                    ? <time dateTime={item.dueDate}>{formatPaymentLockDate(item.dueDate)}</time>
+                    : item.dueDate || 'не указан'}</b></p>
+                  <p>Ответственный: {item.responsibleName || '—'}{item.result?' · итог: '+item.result:''}</p>
                 </div>
-                <div style={{display:'flex',gap:'6px',justifyContent:'flex-end',alignItems:'center',flexWrap:'wrap'}}>
-                  <span style={badge(colors.color,colors.bg,colors.border)}>{item.statusLabel}</span>
-                  {!closed && <SubmitButton onClick={()=>updateFollowup(item,{status:'contacted'})} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Связались</SubmitButton>}
-                  {!closed && <SubmitButton onClick={()=>updateFollowup(item,{status:'waiting'})} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Ждем</SubmitButton>}
-                  {!closed && <button onClick={async ()=>{
+                {!closed && <div className="owner-followup-actions">
+                  <SubmitButton onClick={()=>updateFollowup(item,{status:'contacted'})} style={{...btnG,minHeight:44,padding:'8px'}}>Связались</SubmitButton>
+                  <SubmitButton onClick={()=>updateFollowup(item,{status:'waiting'})} style={{...btnG,minHeight:44,padding:'8px'}}>Ждем</SubmitButton>
+                  <button onClick={async ()=>{
                     const result = (await askText('Итог контакта:', item.result || ''));
                     if (result === null) return;
                     updateFollowup(item,{status:'done',result});
-                  }} style={{...btnGr,padding:'5px 10px',fontSize:'11px'}}>Закрыть</button>}
-                  {!closed && <button onClick={async ()=>{
+                  }} style={{...btnGr,minHeight:44,padding:'8px'}}>Закрыть</button>
+                  <button onClick={async ()=>{
                     const dueDate = (await askText('Новая дата контакта (ГГГГ-ММ-ДД):', item.dueDate || new Date().toISOString().split('T')[0]));
                     if (!dueDate) return;
                     updateFollowup(item,{dueDate,status:'open'});
-                  }} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Дата</button>}
-                </div>
-              </div>
-            </div>);
+                  }} style={{...btnG,minHeight:44,padding:'8px'}}>Дата</button>
+                </div>}
+            </article>);
           })}
         </div>)}
 

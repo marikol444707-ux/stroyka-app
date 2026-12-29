@@ -57,3 +57,33 @@ test('сокращённое меню не даёт открыть платёж 
   fireEvent.click(only);
   expect(select).toHaveBeenCalledWith('followups');
 });
+
+test.each(['system_owner','platform_admin','platform_support','billing_admin'])(
+  '%s — срок, действия и возврат из рабочей очереди без отправки', async role => {
+    const read = global.fetch;
+    const queue = [
+      {id:41, title:'Связаться по заявке', dueDate:'2028-02-29', companyName:'Ангар', status:'open',
+        contactValue:'контакт'.repeat(30), responsibleName:'ответственный'.repeat(15)},
+      {id:42, title:'Задача завершена', status:'done'},
+      {id:43, title:'Задача отменена', status:'cancelled', dueDate:'уточняется'},
+    ];
+    global.fetch = jest.fn(async (url, options) => url.startsWith('/system/followups?')
+      ? {ok:true, json:async()=>queue} : read(url, options));
+    render(page(role));
+    await screen.findByText('🏢 Активные компании');
+    fireEvent.click(screen.getByRole('button',{name:/Рабочая очередь/}));
+    const task = within(screen.getByRole('article',{name:queue[0].title}));
+    expect(task.getByText('29.02.2028')).toHaveAttribute('datetime',queue[0].dueDate);
+    expect(task.getByText(/контактко/)).toHaveTextContent(queue[0].contactValue);
+    expect(task.getByText(/Ответственный:/)).toHaveTextContent(queue[0].responsibleName);
+    expect(task.getAllByRole('button').map(b=>b.textContent)).toEqual(['Связались','Ждем','Закрыть','Дата']);
+    for (const item of queue.slice(1)) {
+      const row = within(screen.getByRole('article',{name:item.title}));
+      expect(row.queryByRole('button')).toBeNull();
+      expect(row.getByText(item.dueDate || 'не указан')).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole('button',{name:'К обзору'}));
+    expect(screen.getByRole('button',{name:/Рабочая очередь/})).toBeVisible();
+    expect(global.fetch.mock.calls.every(([,options])=>!options?.method || options.method==='GET')).toBe(true);
+  }
+);
