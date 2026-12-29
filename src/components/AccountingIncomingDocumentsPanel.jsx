@@ -5,6 +5,7 @@ import { askText } from '../utils/actionDialogs';
 import React from 'react';
 import { formatRuDate } from '../utils/ruDate';
 import SupplierPaymentButton from '../features/supplier-payments/SupplierPaymentButton';
+import InvoiceLineList from './InvoiceLineList';
 import AccountingDocumentAttachment from './AccountingDocumentAttachment';
 import { AlertTriangle, CheckCircle2, CreditCard, Eye, FileText, Link2, MessageSquare, Upload, XCircle } from 'lucide-react';
 import { API } from '../api';
@@ -710,21 +711,24 @@ export default function AccountingIncomingDocumentsPanel({
           ))}
         </div>
 
-        <div style={{ display: 'grid', gap: '6px', marginBottom: '12px' }}>
-          {(row.controls.length ? row.controls : (inv.items || [])).slice(0, 12).map((item, index) => {
-            const sourceItem = row.controls.length ? item : {};
-            const name = item.canonicalName || item.name || sourceItem.name || '';
-            const qty = item.incomingText || [item.quantity, item.unit].filter(Boolean).join(' ');
-            const lineSum = item.lineSumText || (item.lineSum ? money(item.lineSum) : '');
-            return (
-              <div key={index} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '8px', alignItems: 'center', padding: '8px', borderRadius: '8px', border: '1px solid ' + C.border, backgroundColor: C.bgAlt }}>
-                <b style={{ color: C.text, fontSize: '12px' }}>{name}</b>
-                <span style={{ color: C.textSec, fontSize: '11px' }}>{qty || '—'}</span>
-                <span style={{ color: C.textSec, fontSize: '11px' }}>{lineSum || '—'}</span>
-                {sourceItem.status ? renderStatusBadge(sourceItem.status) : null}
-              </div>
-            );
-          })}
+        <div style={{ marginBottom: '12px' }}>
+          <InvoiceLineList key={inv.id} items={row.controls.length ? row.controls : (inv.items || [])}
+            step={12} buttonStyle={btnG}>
+            {lines => lines.map((item, index) => {
+              const sourceItem = row.controls.length ? item : {};
+              const name = item.canonicalName || item.name || sourceItem.name || '';
+              const qty = item.incomingText || [item.quantity, item.unit].filter(Boolean).join(' ');
+              const lineSum = item.lineSumText || (item.lineSum ? money(item.lineSum) : '');
+              return (
+                <div key={index} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '8px', alignItems: 'center', marginTop: index ? 6 : 0, padding: '8px', borderRadius: '8px', border: '1px solid ' + C.border, backgroundColor: C.bgAlt }}>
+                  <b style={{ color: C.text, fontSize: '12px', overflowWrap: 'anywhere' }}>{name}</b>
+                  <span style={{ color: C.textSec, fontSize: '11px' }}>{qty || '—'}</span>
+                  <span style={{ color: C.textSec, fontSize: '11px' }}>{lineSum || '—'}</span>
+                  {sourceItem.status ? renderStatusBadge(sourceItem.status) : null}
+                </div>
+              );
+            })}
+          </InvoiceLineList>
         </div>
 
         {inv.accountingComment && <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 12px' }}>Комментарий: {inv.accountingComment}</p>}
