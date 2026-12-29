@@ -211,3 +211,18 @@ test('registry preview and the expanded work table have separate accessible scro
   expect(root.querySelector('.performer-closing-scroll[tabindex="0"] .performer-closing-table')).not.toBeNull();
   expect(root.querySelectorAll('th')).toHaveLength(10);
 });
+
+
+test('a closing month requires a complete valid Russian period and preserves the previous confirmed filter',()=>{
+ show([]);
+ expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent('200,00 ₽');
+ const field=screen.getByLabelText('Месяц закрытия');
+ const current=field.value;
+ fireEvent.change(field,{target:{value:''}});
+ expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent('200,00 ₽');
+ expect(screen.getByText('Введите мм.гггг. Применённый период: '+current+'.')).toBeInTheDocument();
+ fireEvent.change(field,{target:{value:'01.2000'}});
+ expect(screen.queryByText('Выплачено / остаток')).toBeNull();
+ fireEvent.change(field,{target:{value:current}});
+ expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent('200,00 ₽');
+});

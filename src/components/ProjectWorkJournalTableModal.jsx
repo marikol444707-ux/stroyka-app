@@ -1,3 +1,4 @@
+import RussianPeriodField from './common/RussianPeriodField';
 import React from 'react';
 import { Eye, X } from 'lucide-react';
 import { formatRub } from '../utils/formatMoney';
@@ -68,8 +69,8 @@ export default function ProjectWorkJournalTableModal({
           ) : (
             <div>
               <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(110px,1fr))', gap: '8px', marginBottom: '12px'}}>
-                <input type="date" value={journalFilter.from} onChange={event => setJournalFilter({...journalFilter, from: event.target.value})} title="Период с" style={{...inp, marginBottom: 0, fontSize: '11px'}}/>
-                <input type="date" value={journalFilter.to} onChange={event => setJournalFilter({...journalFilter, to: event.target.value})} title="Период по" style={{...inp, marginBottom: 0, fontSize: '11px'}}/>
+                <RussianPeriodField label="Период с" value={journalFilter.from} onChange={value => setJournalFilter({...journalFilter, from: value})} style={{...inp,fontSize:'11px'}}/>
+                <RussianPeriodField label="Период по" value={journalFilter.to} onChange={value => setJournalFilter({...journalFilter, to: value})} style={{...inp,fontSize:'11px'}}/>
                 <select value={journalFilter.sectionName} onChange={event => setJournalFilter({...journalFilter, sectionName: event.target.value})} style={{...inp, marginBottom: 0, fontSize: '11px'}}>
                   <option value="">Все разделы</option>
                   {sections.map(section => <option key={section} value={section}>{section}</option>)}

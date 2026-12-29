@@ -1,3 +1,4 @@
+import RussianPeriodField from './common/RussianPeriodField';
 import {isNpd} from '../features/payments/NpdReceipt';
 import RegistryExcel from './RegistryExcel';
 import ToolDeductionPanel from './ToolDeductionPanel';
@@ -520,7 +521,7 @@ export default function AccountingPerformerClosingPanel({
 
       <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '10px' }}>
-          <label className="form-date">Месяц закрытия · мм.гггг<input type="month" value={month} onChange={event => { setMonth(event.target.value); setActionError(''); }} style={{ ...inp, marginBottom: 0 }} /></label>
+          <RussianPeriodField kind="month" label="Месяц закрытия" value={month} onChange={value => { setMonth(value); setActionError(''); }} style={inp} />
           <select value={projectFilter} onChange={event => setProjectFilter(event.target.value)} style={{ ...inp, marginBottom: 0 }}>
             <option value="">Все объекты</option>
             {projectNames.map(name => <option key={name} value={name}>{name}</option>)}
