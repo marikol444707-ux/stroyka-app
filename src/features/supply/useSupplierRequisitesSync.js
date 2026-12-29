@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { groupSuppliers, supplierIdentityKeys } from '../../utils/supplierUtils';
+import { groupSuppliers, supplierIdentityKeys, pickSupplierAccountGroup } from '../../utils/supplierUtils';
 
 const normalizeSupplierIdentity = value => String(value || '')
   .toLowerCase()
@@ -25,7 +25,7 @@ export function useSupplierRequisitesSync({
       phone: user?.phone || '',
     });
     const supplierGroups = groupSuppliers(suppliers || []);
-    const my = supplierGroups.find(supplier => {
+    const my = pickSupplierAccountGroup(supplierGroups, currentUserId, supplier => {
       const supplierUserId = supplier.userId || supplier.user_id || '';
       const supplierEmail = String(supplier.email || supplier.supplierEmail || supplier.supplier_email || '').toLowerCase();
       const identityKeys = supplier._supplierIdentityKeys || supplierIdentityKeys(supplier);
@@ -33,7 +33,7 @@ export function useSupplierRequisitesSync({
         || (supplierEmail && currentUserEmail && supplierEmail === currentUserEmail)
         || (normalizeSupplierIdentity(supplier.name) && normalizeSupplierIdentity(supplier.name) === currentUserName)
         || currentUserKeys.some(key => identityKeys.includes(key));
-    }) || (supplierGroups.length === 1 ? supplierGroups[0] : null);
+    });
     if (!my) return;
     setSupplierRequisites(prev => ({
       ...prev,
