@@ -53,3 +53,10 @@ test.each(['0', '4'])('подсказка сохраняет ограничен�
   expect(props.setConfirmingEntry).toHaveBeenCalledWith(null);
   expect(props.confirmJ).not.toHaveBeenCalled();
 });
+
+test.each([['1','176,40 ₽'], ['0.5','88,20 ₽'], ['0.25','44,10 ₽']])(
+  'показывает сумму мастеру с копейками за принятый объём %s', (quantity, amount) => {
+    show({quantity:1, _ppu:176.40}, quantity);
+    expect(screen.getByText('К оплате мастеру:')).toHaveTextContent(amount);
+  }
+);
