@@ -63,3 +63,39 @@ test.each([true, false])('нулевой минимум не добавляет 
   expect(screen.queryByText('0')).toBeNull();
   expect(screen.queryByText(/Ниже минимума 0/)).toBeNull();
 });
+
+test.each([48, 120])('после раскрытия фокус на первом новом остатке, шаг %i', step => {
+  const rows = Array.from({ length: 2 * step + 1 }, (_, index) => ({
+    ...material, id:index + 1, name:'Материал ' + (index + 1),
+  }));
+  renderStock(rows, step === 48);
+  for (const first of [step + 1, 2 * step + 1]) {
+    const button = screen.getByRole('button', {name:/Показать ещё/});
+    button.focus();
+    fireEvent.click(button);
+    const row = screen.getByText('Материал ' + first).parentElement;
+    expect(row).toHaveFocus();
+    expect(row).toHaveAttribute('tabindex','-1');
+  }
+  expect(screen.queryByRole('button', {name:/Показать ещё/})).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent('Показано ' + rows.length + ' из ' + rows.length);
+  const search = screen.getByRole('textbox');
+  search.focus();
+  fireEvent.change(search,{target:{value:'Материал 1'}});
+  expect(search).toHaveFocus();
+  fireEvent.change(search,{target:{value:''}});
+  expect(search).toHaveFocus();
+  expect(screen.queryByText('Материал ' + (step + 1))).toBeNull();
+});
+
+test('после отсева нулевых остатков фокус учитывает отфильтрованный порядок', () => {
+  const rows = Array.from({length:99}, (_, i)=>({...material,id:i+1,name:'Крепёж ' + (i+1),quantity:i%2}));
+  renderStock(rows);
+  fireEvent.click(screen.getByRole('button',{name:'Показать ещё 1 материал'}));
+  expect(screen.getByText('Крепёж 98').parentElement).toHaveFocus();
+  const filter = screen.getByRole('button',{name:'Только положительные'});
+  filter.focus();
+  fireEvent.click(filter);
+  expect(filter).toHaveFocus();
+  expect(screen.getByText('Крепёж 1')).toBeInTheDocument();
+});
