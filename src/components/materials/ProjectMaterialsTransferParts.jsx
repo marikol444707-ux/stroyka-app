@@ -1,7 +1,6 @@
 import { proposedIssueForm, isInternalIssue } from '../../utils/materialIssueForm';
 import React from 'react';
 import { Check, Package, Trash2, X } from 'lucide-react';
-import { materialRecipientUserId } from '../../utils/materialPersonIdentity';
 
 export function TransferMetricCards({
   C,
@@ -204,52 +203,36 @@ export function TransferQuantityBlock({
 
 export function TransferRecipientSelect({
   inp,
-  newTransfer,
   setNewTransfer,
-  requesterOptions,
-  staff,
+  recipients,
+  selectedRecipient,
+  recipientNotice,
 }) {
-  const namedStaff = name => staff.filter(person => person.name === name);
-  const uniqueStaff = name => {
-    const matches = namedStaff(name);
-    return matches.length === 1 ? matches[0] : null;
-  };
-  const recipientValue = person => materialRecipientUserId(person)
-    ? 'user:' + materialRecipientUserId(person) : person.name;
-  return (
+  return (<div style={{display:'grid',gap:4,minWidth:0}}>
     <select
       aria-label="Кому передать"
-      value={newTransfer.toUserId ? 'user:' + newTransfer.toUserId : newTransfer.toPerson}
+      value={selectedRecipient ? 'user:' + selectedRecipient.userId : ''}
+      disabled={!recipients.length}
       onChange={e => {
-        const rawValue = e.target.value;
-        const selected = rawValue.startsWith('user:') ? staff.find(st => String(materialRecipientUserId(st)) === rawValue.slice(5)) : null;
-        const requesterUser = !selected ? uniqueStaff(rawValue) : null;
-        const person = selected || requesterUser;
+        const person = recipients.find(row => 'user:' + row.userId === e.target.value);
         setNewTransfer(prev => ({
           ...prev,
           issueForm: undefined,
-          toPerson: person ? person.name : rawValue,
+          toPerson: person ? person.name : '',
           toPersonRole: person ? person.role : '',
-          toUserId: materialRecipientUserId(person),
+          toUserId: person ? person.userId : '',
         }));
       }}
-      style={{...inp, marginBottom: 0}}
+      style={{...inp, marginBottom: 0, width:'100%', minWidth:0}}
     >
       <option value="">Кому передать *</option>
-      {requesterOptions.requesters.length > 0 && (
-        <optgroup label="📋 Заявляли этот материал">
-          {requesterOptions.requesters.map((r, i) => (
-            <option key={'req-' + i} disabled={namedStaff(r.name).length > 1} value={uniqueStaff(r.name) ? recipientValue(uniqueStaff(r.name)) : r.name}>⭐ {r.name} ({r.role}) — просил {r.quantity} {r.unit}</option>
-          ))}
-        </optgroup>
-      )}
-        <optgroup label={requesterOptions.requesters.length > 0 ? '👥 Остальные исполнители' : '👥 Исполнители'}>
-        {staff
-          .filter(s => ['мастер', 'бригадир', 'субподрядчик'].includes((s.role || '').toLowerCase()) && (!requesterOptions.requesterNames.has(s.name) || namedStaff(s.name).length > 1))
-          .map(s => <option key={s.id} value={recipientValue(s)}>{s.name} ({s.role})</option>)}
-      </optgroup>
+      {recipients.map(person => <option key={person.userId} value={'user:' + person.userId}>
+        {person.name} ({person.role}){recipients.some(other => other !== person && other.name === person.name && other.role === person.role)
+          ? ' · учётка №' + person.userId : ''}
+      </option>)}
     </select>
-  );
+    {recipientNotice && <small role="status" style={{overflowWrap:'anywhere'}}>{recipientNotice}</small>}
+  </div>);
 }
 
 export function MaterialTransferForm({
@@ -276,8 +259,9 @@ export function MaterialTransferForm({
   normalizeUnit,
   convertUnits,
   fmtQty,
-  requesterOptions,
-  staff,
+  recipients,
+  selectedRecipient,
+  recipientNotice,
   workPackageOptions,
   needsWorkPackage,
   missingWorkPackage,
@@ -358,10 +342,10 @@ export function MaterialTransferForm({
 
         <TransferRecipientSelect
           inp={inp}
-          newTransfer={newTransfer}
           setNewTransfer={setNewTransfer}
-          requesterOptions={requesterOptions}
-          staff={staff}
+          recipients={recipients}
+          selectedRecipient={selectedRecipient}
+          recipientNotice={recipientNotice}
         />
 
         <label style={{gridColumn:'1 / -1',minWidth:0,fontSize:13}}>
