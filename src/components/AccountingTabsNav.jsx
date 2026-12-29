@@ -1,4 +1,5 @@
 import React from 'react';
+import { ACCOUNTING_SECTIONS as SECTIONS, isAccountingTabVisible } from '../features/accounting/accountingTabs';
 
 const LABELS = {
   incoming: 'Входящие',
@@ -16,22 +17,11 @@ const LABELS = {
   audit: 'Аудит',
 };
 
-const SECTIONS = [
-  ['Сводка', ['summary']],
-  ['Документы', ['incoming', 'supplierDocs', 'contracts', 'acts', 'saby']],
-  ['Деньги', ['payments', 'cash', 'exchange']],
-  ['Расчёты с людьми', ['performerClosing', 'salary', 'expenses']],
-  ['По объектам', ['documents']],
-  ['Контроль', ['reconciliation', 'audit']],
-];
-
 export default function AccountingTabsNav({
   role, accountingTab, setAccountingTab, setShowForm, isLeadership, loadAuditLog, btnO, btnG,
 }) {
   function visible(tab) {
-    if (['cash', 'exchange', 'saby'].includes(tab)) return ['директор', 'бухгалтер'].includes(role);
-    if (['salary', 'performerClosing', 'acts'].includes(tab)) return role !== 'зам_директора';
-    return tab !== 'audit' || isLeadership;
+    return isAccountingTabVisible(tab, role, isLeadership);
   }
 
   function open(tab) {
