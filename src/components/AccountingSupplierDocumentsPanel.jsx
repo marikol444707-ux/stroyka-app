@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatRuDate } from '../utils/ruDate';
 import { AlertTriangle, ChevronDown, ChevronUp, Eye, FileText, Link2, RefreshCw, Search } from 'lucide-react';
 import { API } from '../api';
 import { MainWarehouseReturn } from '../features/supplier-payments/SupplierGoodsReturn';
@@ -11,7 +12,6 @@ import {
   supplierMatchesRecord,
   supplierSourceInfo,
 } from '../utils/supplierUtils';
-import { formatRuDate } from '../utils/ruDate';
 import { formatRub } from '../utils/formatMoney';
 import { supplierInvoiceSettlement } from '../utils/supplierInvoiceSettlement';
 
