@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { API } from '../api';
 import { C as themeColors } from '../constants/uiTheme';
 import ControlDay from './ControlDay';
+import ControlWorkRecords from './ControlWorkRecords';
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 import { visibleProjectsForUser } from '../utils/accessUtils';
 import RoleAppShell from './RoleAppShell';
@@ -24,12 +25,6 @@ export function recordMatchesProject(row, project) {
   const rowName = String(row.projectName || row.project || '').trim();
   return Boolean(name) && name === rowName;
 }
-
-const measureText = (fmtMeasure, quantity, unit) => (
-  typeof fmtMeasure === 'function'
-    ? fmtMeasure(quantity, unit)
-    : [quantity, unit].filter((part) => part !== undefined && part !== null && String(part) !== '').join(' ')
-);
 
 export default function ConstructionControlCabinetPage(props) {
   const {projects, user, refreshData} = props;
@@ -202,31 +197,7 @@ function ObjectControl({
           </section>}
           {section === 'works' && (
             <section aria-label="Работы и акты" style={{ ...card, padding: '16px' }}>
-              <h3 style={{ marginTop: 0, color: colors.text }}>Работы</h3>
-              {works.length === 0 ? <p style={{ color: colors.textMuted }}>По этому объекту работ пока нет.</p> : works.slice(0, 30).map((entry) => (
-                <article key={entry.id} style={{ padding: '8px 0', borderBottom: '1px solid ' + colors.border }}>
-                  <b>{entry.description || 'Работа'}</b>
-                  <p style={{ margin: '2px 0 0', color: colors.textSec, fontSize: '12px' }}>
-                    {[entry.status, entry.masterName || entry.master_name, entry.confirmedAt || entry.date, measureText(fmtMeasure, entry.quantity, entry.unit)].filter(Boolean).join(' · ')}
-                  </p>
-                </article>
-              ))}
-              <h3 style={{ color: colors.text }}>Акты скрытых работ</h3>
-              {acts.length === 0 ? <p style={{ color: colors.textMuted }}>Актов по объекту пока нет.</p> : acts.slice(0, 20).map((act) => (
-                <article key={act.id} style={{ padding: '8px 0', borderBottom: '1px solid ' + colors.border }}>
-                  <b>{[act.actNumber, act.workName].filter(Boolean).join(' · ') || 'Акт'}</b>
-                  <p style={{ margin: '2px 0 0', color: colors.textSec, fontSize: '12px' }}>
-                    {[measureText(fmtMeasure, act.quantity, act.unit), act.workDate || act.date].filter(Boolean).join(' · ')}
-                  </p>
-                </article>
-              ))}
-              <h3 style={{ color: colors.text }}>Акты осмотра</h3>
-              {inspections.length === 0 ? <p style={{ color: colors.textMuted }}>Актов осмотра пока нет.</p> : inspections.slice(0, 20).map((act) => (
-                <article key={act.id} style={{ padding: '8px 0', borderBottom: '1px solid ' + colors.border }}>
-                  <b>{[act.actNumber, act.actType].filter(Boolean).join(' · ') || 'Осмотр'}</b>
-                  <p style={{ margin: '2px 0 0', color: colors.textSec, fontSize: '12px' }}>{[act.description, act.date].filter(Boolean).join(' · ')}</p>
-                </article>
-              ))}
+              <ControlWorkRecords works={works} acts={acts} inspections={inspections} fmtMeasure={fmtMeasure}/>
             </section>
           )}
           {section === 'remarks' && (
