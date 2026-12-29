@@ -12,7 +12,9 @@ export default function ProjectMaterialsStockPanel({
   const [search, setSearch] = React.useState('');
   const [workPackage, setWorkPackage] = React.useState('');
   const [positiveOnly, setPositiveOnly] = React.useState(true);
-  const [visibleLimit, setVisibleLimit] = React.useState(48);
+  const loadStep = isMobile ? 48 : 120;
+  const [page, setPage] = React.useState(null);
+  const firstNewCard = React.useRef(null);
 
   const objectMaterials = React.useMemo(
     () => materials.filter(m => m.project === projectName),
@@ -45,12 +47,19 @@ export default function ProjectMaterialsStockPanel({
   }, [objectMaterials, positiveOnly, search, workPackage]);
 
   React.useEffect(() => {
-    setVisibleLimit(isMobile ? 48 : 120);
-  }, [isMobile, projectName, positiveOnly, search, workPackage]);
+    setPage(null);
+  }, [loadStep, projectName, positiveOnly, search, workPackage]);
 
-  const shownMaterials = filteredMaterials.slice(0, visibleLimit);
+  // Only an explicit request for another batch moves focus.
+  React.useLayoutEffect(() => {
+    const row = firstNewCard.current;
+    if (!row) return;
+    row.focus({ preventScroll: true });
+    row.scrollIntoView?.({ block: 'start' });
+  }, [page]);
+
+  const shownMaterials = filteredMaterials.slice(0, page?.limit ?? loadStep);
   const hiddenMaterials = Math.max(0, filteredMaterials.length - shownMaterials.length);
-  const loadStep = isMobile ? 48 : 120;
 
   const mainStockMap = {};
 
@@ -154,14 +163,14 @@ export default function ProjectMaterialsStockPanel({
       ) : (
         <>
         <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(220px, 100%), 1fr))', gap: '8px'}}>
-          {shownMaterials.map(m => {
+          {shownMaterials.map((m, index) => {
             const onMain = mainStockMap[m.name] || 0;
             const qty = Number(m.quantity || 0);
             const low = Boolean(m.minQuantity) && qty < Number(m.minQuantity);
             const empty = qty <= 0;
 
             return (
-              <div key={m.id} style={{
+              <div key={m.id} {...(index === page?.firstNew ? { ref: firstNewCard, tabIndex: -1 } : {})} style={{
                 minWidth: 0,
                 overflowWrap: 'anywhere',
                 padding: '10px',
@@ -207,10 +216,14 @@ export default function ProjectMaterialsStockPanel({
         {hiddenMaterials > 0 && (
           <button
             type="button"
-            onClick={() => setVisibleLimit(limit => Math.min(filteredMaterials.length, limit + loadStep))}
+            onClick={() => setPage({
+              firstNew: shownMaterials.length,
+              limit: Math.min(filteredMaterials.length, shownMaterials.length + loadStep),
+            })}
             style={{
               width: '100%',
               justifyContent: 'center',
+              minHeight: '44px',
               marginTop: '10px',
               padding: '9px 12px',
               borderRadius: '10px',
@@ -225,7 +238,7 @@ export default function ProjectMaterialsStockPanel({
             Показать ещё {ruCount(Math.min(hiddenMaterials, loadStep), 'материал', 'материала', 'материалов')}
           </button>
         )}
-        <p style={{color: C.textMuted, fontSize: '11px', margin: '8px 0 0'}}>
+        <p role="status" style={{color: C.textMuted, fontSize: '11px', margin: '8px 0 0'}}>
           Показано {shownMaterials.length} из {filteredMaterials.length}.
         </p>
         </>
