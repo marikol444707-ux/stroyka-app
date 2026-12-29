@@ -548,3 +548,22 @@ test('manual recovery keeps the invoice draft and opens the existing review', ()
     saveError: '',
   });
 });
+
+
+test('legacy return submits the old tool and one atomic request, no separate history call', async () => {
+  global.fetch = jest.fn(async () => ({ok:true,json:async()=>({ok:true,historyId:19})}));
+  const refreshData=jest.fn(), setShowReturnToolModal=jest.fn(), setReturnToolCondition=jest.fn();
+  const actions=createActions({returnToolCondition:'Исправен',refreshData,setShowReturnToolModal,setReturnToolCondition});
+  const tool={id:5,name:'Дрель',cost:500,status:'У мастера',location:'У мастера',masterId:77,masterName:'Мастер',project:'Объект',issueType:'Временно'};
+  await actions.returnTool(tool);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const [url, options]=fetch.mock.calls[0];
+  expect(url.split('?')[0]).toBe('/api/tools/5');
+  const params=new URLSearchParams(url.split('?')[1]);
+  expect(params.get('return_condition')).toBe('Исправен');
+  expect(params.get('return_date')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(options.method).toBe('PUT');
+  expect(JSON.parse(options.body)).toEqual(tool);
+  expect(refreshData).toHaveBeenCalled();
+  expect(setShowReturnToolModal).toHaveBeenCalledWith(null);
+});

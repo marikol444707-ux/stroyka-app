@@ -404,6 +404,50 @@ class InventoryTenantRouteTests(unittest.TestCase):
         self.assertNotIn(4, insert[1])
         self.assertTrue(connection.committed)
 
+    def test_legacy_return_keeps_original_project_in_history_and_commits_together(self):
+        cursor = sample_cursor()
+        cursor.tools[0].update(status='У мастера', location='У мастера', master_id=77,
+                               master_name='Исполнитель', issue_type='Временно')
+        routes, connection = build(cursor)
+        user, scope = director()
+        old = Tool(name='Дрель A', status='У мастера', location='У мастера', project='Склад',
+                   masterId=77, masterName='Исполнитель', issueType='Временно')
+        result = routes[("PUT", "/tools/{tool_id}")](tool_id=1, tool=old, current_user=user,
+            return_condition='Исправен', return_date='2026-12-29', **scope)
+        self.assertTrue(result['ok'])
+        locked = next(sql for sql, args in cursor.calls if 'FROM tools WHERE id=%s AND company_id=%s' in sql)
+        self.assertIn('FOR UPDATE',locked)
+        update = next(call for call in cursor.calls if call[0].startswith('UPDATE tools'))
+        self.assertEqual(update[1],('На складе','Основной склад',1,2))
+        history = next(call for call in cursor.calls if call[0].startswith('INSERT INTO tool_history'))
+        self.assertEqual(history[1],(1,'Дрель A','Возврат','У мастера','Основной склад','Исполнитель',
+                                     'Склад','Временно','Исправен','2026-12-29','Анна','project',2,12))
+        self.assertTrue(connection.committed)
+
+    def test_legacy_return_conflict_and_history_failure_do_not_commit(self):
+        user, scope = director()
+        old = Tool(name='Дрель A', status='У мастера', location='У мастера', project='Склад',
+                   masterId=77, masterName='Исполнитель', issueType='Временно')
+        for stale in (True, False):
+            with self.subTest(stale=stale):
+                cursor=sample_cursor()
+                cursor.tools[0].update(status='У мастера',location='У мастера',master_id=78 if stale else 77,
+                                       master_name='Исполнитель',issue_type='Временно')
+                execute=cursor.execute
+                def fail_history(sql, params=()):
+                    if sql.startswith('INSERT INTO tool_history'):
+                        raise RuntimeError('simulated history insert failure')
+                    return execute(sql,params)
+                cursor.execute=fail_history
+                routes, connection=build(cursor)
+                with self.assertRaises(HTTPException if stale else RuntimeError):
+                    routes[("PUT", "/tools/{tool_id}")](tool_id=1,tool=old,current_user=user,
+                        return_condition='Исправен',return_date='2026-12-29',**scope)
+                self.assertFalse(connection.committed)
+                self.assertTrue(connection.rolled_back)
+                if stale:
+                    self.assertFalse(any(sql.startswith('UPDATE tools') for sql, _ in cursor.calls))
+
     def test_inventory_list_update_delete_and_items_hide_the_other_company(self):
         cursor = sample_cursor()
         routes, _connection = build(cursor)

@@ -80,10 +80,11 @@ def register_inventory_module(app, deps):
             raise HTTPException(status_code=403, detail="Объект не относится к выбранной компании")
         return "project", int(_row_value(matching[0], "id", 0, 0))
 
-    def tool_row_for_company(cur, tool_id, company_id):
+    def tool_row_for_company(cur, tool_id, company_id, *, lock=False):
         cur.execute(
-            "SELECT id,project,location,master_id,master_name,owner_scope,company_id,project_id "
-            "FROM tools WHERE id=%s AND company_id=%s",
+            "SELECT id,project,location,master_id,master_name,owner_scope,company_id,project_id"
+            + (",status,name,issue_type" if lock else "")
+            + " FROM tools WHERE id=%s AND company_id=%s" + (" FOR UPDATE" if lock else ""),
             (tool_id, company_id),
         )
         row = cur.fetchone()
@@ -91,8 +92,8 @@ def register_inventory_module(app, deps):
             raise HTTPException(status_code=404, detail="Инструмент не найден в выбранной компании")
         return row
 
-    def require_tool_actor_access(cur, tool_id, actor, company_id):
-        row = tool_row_for_company(cur, tool_id, company_id)
+    def require_tool_actor_access(cur, tool_id, actor, company_id, *, lock=False):
+        row = tool_row_for_company(cur, tool_id, company_id, lock=lock)
         role = actor.get("role") or ""
         if all_company_data(actor) or role in ("кладовщик", "снабженец"):
             return row
@@ -204,17 +205,77 @@ def register_inventory_module(app, deps):
         finally:
             cur.close(); conn.close()
 
+    def return_legacy_tool(cur, tool_id, tool, actor, company_id, condition, operated):
+        # The old UI used PUT followed by POST /tool-history, losing the old
+        # project before the history insert. Lock and take the source from DB.
+        row = require_tool_actor_access(cur, tool_id, actor, company_id, lock=True)
+        has_custody = tool_policy.schema_present(cur)
+        if tool_policy.enabled():
+            raise HTTPException(409, 'Возвращайте инструмент через операции карточки')
+        if has_custody:
+            cur.execute('SELECT custody_version FROM tools WHERE id=%s AND company_id=%s', (tool_id, company_id))
+            if cur.fetchone()['custody_version']:
+                raise HTTPException(409, 'Возвращайте инструмент через операции карточки')
+        statuses = {'Исправен': ('На складе', 'Основной склад'),
+                    'Требует ремонта': ('На ремонте', 'Ремонт'),
+                    'Сломан': ('На ремонте', 'Ремонт'),
+                    'Утерян': ('Утерян', 'Утерян')}
+        if condition not in statuses:
+            raise HTTPException(400, 'Выберите состояние инструмента')
+        stored_status = _row_value(row, 'status', 8)
+        stored_issue_type = _row_value(row, 'issue_type', 10) or ''
+        if stored_status != 'У мастера' or stored_issue_type not in ('', 'Временно'):
+            raise HTTPException(409, 'Возврат доступен только для временно выданного инструмента. Обновите карточку.')
+        # Compare the displayed source state, not the requested new state.
+        expected = [(tool.status, stored_status), (tool.location, _row_value(row, 'location', 2)),
+                    (tool.project, _row_value(row, 'project', 1)), (tool.masterId, _row_value(row, 'master_id', 3)),
+                    (tool.masterName, _row_value(row, 'master_name', 4)), (tool.issueType, stored_issue_type)]
+        if any((left or '') != (right or '') for left, right in expected):
+            raise HTTPException(409, 'Инструмент изменился. Обновите карточку перед возвратом.')
+        project = _row_value(row, 'project', 1) or ''
+        if actor.get('role') == 'прораб' and project:
+            project_access(actor, project)
+        source_scope, source_project_id = resolve_project_owner(cur, project, company_id)
+        if source_project_id != _row_value(row, 'project_id', 7) or source_scope != _row_value(row, 'owner_scope', 5):
+            raise HTTPException(409, 'Требуется сверка исходного объекта инструмента')
+        if not operated:
+            raise HTTPException(400, 'Укажите дату возврата')
+        date = tool_policy.operation_date({'date': operated})
+        status, location = statuses[condition]
+        cur.execute("""UPDATE tools SET status=%s,location=%s,project='',project_id=NULL,
+            master_id=NULL,master_name='',issue_type='',owner_scope='company'
+            WHERE id=%s AND company_id=%s""", (status, location, tool_id, company_id))
+        if cur.rowcount != 1:
+            raise HTTPException(409, 'Инструмент изменился одновременно с запросом')
+        fields = "tool_id,tool_name,action,from_location,to_location,master_name,project,issue_type,condition,date,created_by"
+        values = (tool_id, _row_value(row, 'name', 9), 'Возврат', _row_value(row, 'location', 2),
+                  location, _row_value(row, 'master_name', 4), project, stored_issue_type,
+                  condition, date, actor.get('name') or '')
+        if has_custody:
+            fields += ",master_id"
+            values += (_row_value(row, 'master_id', 3),)
+        fields += ",owner_scope,company_id,project_id"
+        values += (source_scope, company_id, source_project_id)
+        cur.execute("INSERT INTO tool_history (" + fields + ") VALUES (" +
+                    ",".join(["%s"] * len(values)) + ") RETURNING id", values)
+        return {"ok": True, "historyId": _row_value(cur.fetchone(), 'id')}
+
     @app.put("/tools/{tool_id}")
     def update_tool(
         tool_id: int, tool: tool_model,
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(require_roles(*warehouse_roles, "главный_инженер")),
+        return_condition: Optional[str] = None,
+        return_date: Optional[str] = None,
     ):
         conn = get_db(); conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             _context, actor, company_id = selected_actor(cur, current_user, "update", x_company_id, x_company_mode, (*warehouse_roles, "главный_инженер"))
+            if return_condition is not None:
+                result = return_legacy_tool(cur, tool_id, tool, actor, company_id, return_condition, return_date)
+                conn.commit(); return result
             require_tool_actor_access(cur, tool_id, actor, company_id)
             money(tool.cost)
             tool_records.guard_catalog(cur, tool_id, tool)
