@@ -1,5 +1,6 @@
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
+import { formatRuDate } from '../utils/ruDate';
 import { canCreateAssignment } from '../features/assignments/canCreateAssignment';
 import { AssignmentLink } from '../features/notifications/AssignmentLink';
 import { RecordFocus } from '../features/navigation/RecordFocus';
@@ -29,6 +30,7 @@ import {
 // Preserve legacy imports used by existing screens/tests.
 export { isTaskAssignedToUser, isTaskOverdue, moscowDateKey };
 
+const assignmentDate = value => formatRuDate(moscowDateKey(value));
 const REVIEW_STATUS = 'На проверке';
 const DEFAULT_ROLE_OPTIONS = [
   'прораб',
@@ -258,7 +260,7 @@ function AssignmentReportEntry({report, API, C, latest = false, legacyReturn = f
   const label = report.status === 'Закрытие' ? 'Комментарий при закрытии'
     : report.status === 'На доработке' || (!report.status && legacyReturn) ? 'Причина возврата'
     : latest ? 'Последний отчет' : 'Отчет';
-  const reportDate = moscowDateKey(report.createdAt);
+  const reportDate = assignmentDate(report.createdAt);
   return (
     <div style={{ marginTop: '8px', padding: '10px 12px', borderRadius: '8px', backgroundColor: C.bg, border: '1px solid ' + C.border }}>
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', color: C.textSec, fontSize: '11px', marginBottom: '4px', overflowWrap: 'anywhere' }}>
@@ -310,6 +312,7 @@ function AssignmentCard({
     ? canCloseOrdinaryAssignment(task, user, latestReport)
     : ['директор', 'зам_директора', 'главный_инженер', 'прораб', 'стройконтроль', 'технадзор'].includes(user?.role || '');
   const overdue = isTaskOverdue(task);
+  const dueLabel = assignmentDate(task.dueDate);
   const assigned = [task.assignedRole && roleLabel(task.assignedRole), task.assignedTo].filter(Boolean).join(' / ');
 
   const runAccept = async () => {
@@ -345,7 +348,7 @@ function AssignmentCard({
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '8px', color: C.textSec, fontSize: '12px' }}>
             {task.projectName && <span><ClipboardList size={12} style={{ verticalAlign: '-2px' }} /> {task.projectName}</span>}
             {assigned && <span><UserCheck size={12} style={{ verticalAlign: '-2px' }} /> {assigned}</span>}
-            {task.dueDate && <span><Calendar size={12} style={{ verticalAlign: '-2px' }} /> до {String(task.dueDate).slice(0, 10)}</span>}
+            {dueLabel && <span><Calendar size={12} style={{ verticalAlign: '-2px' }} /> до {dueLabel}</span>}
           </div>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: isMobile ? 'flex-start' : 'flex-end' }}>
@@ -370,11 +373,11 @@ function AssignmentCard({
         <dl style={{display:'grid', gridTemplateColumns:'auto 1fr', gap:8, color:C.text, overflowWrap:'anywhere'}}>
           <dt>Поручение</dt><dd>№ {task.id}</dd>
           <dt>Автор</dt><dd>{task.createdBy || 'Не указан'}</dd>
-          <dt>Создано</dt><dd>{moscowDateKey(task.createdAt) || 'Дата не указана'}</dd>
+          <dt>Создано</dt><dd>{assignmentDate(task.createdAt) || 'Дата не указана'}</dd>
           {task.acceptedBy && <><dt>Принял</dt><dd>{task.acceptedBy}</dd></>}
           {task.closedBy && <><dt>Закрыл</dt><dd>{task.closedBy}</dd></>}
-          {task.closedAt && <><dt>Закрыто</dt><dd>{moscowDateKey(task.closedAt) || 'Дата не указана'}</dd></>}
-          {task.archivedAt && <><dt>В архиве с</dt><dd>{moscowDateKey(task.archivedAt)}</dd></>}
+          {task.closedAt && <><dt>Закрыто</dt><dd>{assignmentDate(task.closedAt) || 'Дата не указана'}</dd></>}
+          {task.archivedAt && <><dt>В архиве с</dt><dd>{assignmentDate(task.archivedAt) || 'Дата не указана'}</dd></>}
         </dl>
       )}
       {task.description && (

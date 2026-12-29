@@ -102,7 +102,7 @@ test('incoming counts and dashboard link use the same ordinary reports in the ex
   render(<Workflow initialTasks={[...tasks,...reviews]}/>);
   fireEvent.click(screen.getByRole('button',{name:'На согласование 1'}));
   expect(screen.getByRole('heading',{name:incomingTask.title})).toBeInTheDocument();
-  expect(screen.getByText(/Исполнитель · № 101 · 2026-12-24/)).toBeInTheDocument();
+  expect(screen.getByText(/Исполнитель · № 101 · 24\.12\.2026/)).toBeInTheDocument();
   expect(screen.getByRole('button',{name:'Принять отчёт и закрыть'})).toBeInTheDocument();
   reviews.slice(1).forEach(row=>expect(screen.queryByRole('heading',{name:row.title})).not.toBeInTheDocument());
   expect(screen.queryByText('Моё открытое')).not.toBeInTheDocument();
