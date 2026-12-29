@@ -141,3 +141,67 @@ test('считает материалы выбранного объекта и �
   expect(screen.getByRole('button',{name:'Работы и акты'})).toHaveTextContent('0');
   expect(screen.queryByText('Кладка стен')).toBeNull();
 });
+
+const rows = (n, fields) => Array.from({length:n}, (_, i) => ({
+  id:i+1, projectId:9, companyId:2, ...fields(i+1),
+}));
+
+test('доступно продолжение каждого списка, в том числе третья порция работ', () => {
+  renderCabinet({
+    workJournal:rows(61, id=>({description:'Работа №'+id})),
+    hiddenActs:rows(21, id=>({actNumber:'А-'+id})),
+    supervisorActs:rows(21, id=>({actNumber:'О-'+id})),
+  });
+  const more = name => screen.getByRole('button',{name});
+  expect(screen.getAllByRole('article')).toHaveLength(70);
+  fireEvent.click(more(/Показать ещё.*Работы/));
+  expect(screen.getByText('Работа №60')).toBeVisible();
+  expect(screen.queryByText('Работа №61')).toBeNull();
+  expect(screen.queryByText('А-21')).toBeNull();
+  fireEvent.click(more(/Показать ещё.*Работы/));
+  fireEvent.click(more(/Показать ещё.*Акты скрытых работ/));
+  fireEvent.click(more(/Показать ещё.*Акты осмотра/));
+  expect(screen.getByText('Работа №61')).toBeVisible();
+  expect(screen.getByText('О-21')).toBeVisible();
+  expect(screen.getByText('А-21')).toBeVisible();
+  expect(screen.queryByRole('button',{name:/Показать ещё/})).toBeNull();
+});
+
+test('поиск идёт по видимым данным до ограничения списка и сбрасывается при смене объекта', () => {
+  renderCabinet({
+    user:{...user,assignedProjects:['Школа','Корпус']}, projects:[project,{id:10,name:'Корпус',companyId:2}],
+    workJournal:[...rows(31,id=>({description:'Работа №'+id,master_name:id===31?'Алёна':'Мастер',internal:'Скрыто'})),
+      {id:32,projectId:10,companyId:2,description:'Скрыто в корпусе'}],
+    hiddenActs:[...rows(21,id=>({actNumber:'А-'+id,workDate:'2026-01-10'})),
+      {id:22,projectId:9,companyId:3,actNumber:'Скрыто в другой компании'}],
+    supervisorActs:rows(21,id=>({actNumber:'О-'+id,description:id===21?'Испытание':'Обход'})),
+  });
+  const search = () => screen.getByRole('searchbox');
+  const find = value => fireEvent.change(search(),{target:{value}});
+  find('  АЛЕНА  ');
+  expect(screen.getByText('Работа №31')).toBeVisible();
+  expect(screen.getAllByRole('article')).toHaveLength(1);
+  find('а-21');
+  expect(screen.getByText('А-21')).toBeVisible();
+  find('10.01.2026');
+  expect(screen.getByText('А-1')).toBeVisible();
+  find('испытание');
+  expect(screen.getByText('О-21')).toBeVisible();
+  find('Скрыто');
+  expect(screen.queryByRole('article')).toBeNull();
+  expect(screen.getByText(/Ничего не найдено/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'Очистить поиск'}));
+  expect(search()).toHaveFocus();
+  expect(screen.getAllByRole('article')).toHaveLength(70);
+  find('Мастер');
+  fireEvent.change(screen.getByLabelText('Объект'),{target:{value:'10'}});
+  expect(search()).toHaveValue('');
+  expect(screen.getByText('Скрыто в корпусе')).toBeVisible();
+  expect(screen.getAllByRole('article')).toHaveLength(1);
+});
+
+test('для пустого объекта нет лишнего поиска', () => {
+  renderCabinet({workJournal:[],hiddenActs:[]});
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.getByText('По этому объекту работ пока нет.')).toBeVisible();
+});
