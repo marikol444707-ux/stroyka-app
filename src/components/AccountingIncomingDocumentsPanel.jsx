@@ -3,6 +3,7 @@ import RecordPaymentButton from './common/RecordPaymentButton';
 import { confirmAction } from '../utils/actionDialogs';
 import { askText } from '../utils/actionDialogs';
 import React from 'react';
+import { formatRuDate } from '../utils/ruDate';
 import SupplierPaymentButton from '../features/supplier-payments/SupplierPaymentButton';
 import AccountingDocumentAttachment from './AccountingDocumentAttachment';
 import { AlertTriangle, CheckCircle2, CreditCard, Eye, FileText, Link2, MessageSquare, Upload, XCircle } from 'lucide-react';
@@ -619,7 +620,7 @@ export default function AccountingIncomingDocumentsPanel({
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: '12px' }}>
           <div>
             <b style={{ color: C.text, fontSize: '15px' }}>Накладная № {inv.number || inv.id}</b>
-            <p style={{ color: C.textSec, fontSize: '12px', margin: '4px 0 0' }}>{inv.supplierName || 'Поставщик не указан'} · {inv.date || 'без даты'} · {inv.project || inv.location || 'без объекта'}</p>
+            <p style={{ color: C.textSec, fontSize: '12px', margin: '4px 0 0' }}>{inv.supplierName || 'Поставщик не указан'} · {formatRuDate(inv.date) || 'без даты'} · {inv.project || inv.location || 'без объекта'}</p>
           </div>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
             {renderStatusBadge(row.status)}
@@ -783,7 +784,7 @@ export default function AccountingIncomingDocumentsPanel({
               <div key={inv.id} style={{ ...card, padding: '14px', border: '1.5px solid ' + tone.border, backgroundColor: C.bg }}>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: '12px', alignItems: 'start' }}>
                   <div>
-                    <b style={{ color: C.text, fontSize: '13px' }}>№ {inv.number || inv.id} · {inv.date || 'без даты'}</b>
+                    <b style={{ color: C.text, fontSize: '13px' }}>№ {inv.number || inv.id} · {formatRuDate(inv.date) || 'без даты'}</b>
                     <p style={{ color: C.textSec, fontSize: '12px', margin: '3px 0 0' }}>{inv.supplierName || 'Поставщик не указан'}</p>
                     <p style={{ color: C.textMuted, fontSize: '11px', margin: '3px 0 0' }}>{inv.project || inv.location || 'без объекта'} · фото {row.photos.length} · строк {(inv.items || []).length || row.controls.length}</p>
                     <p style={{ color: linkedSupplierInvoice ? C.success : C.warning, fontSize: '11px', margin: '3px 0 0', fontWeight: 800 }}>

@@ -53,6 +53,14 @@ describe('Утверждение и долг по объекту',()=>{
  beforeEach(()=>{global.fetch=jest.fn();});
  afterEach(()=>{global.fetch=originalFetch;});
  const click=name=>fireEvent.click(screen.getByRole('button',{name}));
+ it.each(['ООО «Тест»','«Тест»','ООО "Тест"'])('показывает дату и сохраняет кавычки в названии %s',supplierName=>{
+  const bill={...invoice,supplierName,invoiceDate:'2026-02-01'};
+  render(<SupplySupplierInvoicesPanel {...base} supplierInvoices={[bill]}/>);
+  expect(screen.getByText(/01\.02\.2026/)).toBeVisible();
+  click('Утвердить счёт');
+  expect(screen.getByRole('group')).toHaveTextContent('Утвердить счёт № 1 от '+supplierName+' на 4 000,00 ₽?');
+  expect(global.fetch).not.toHaveBeenCalled();
+ });
  it('shows the exact invoice and allows cancellation and only one approval',async()=>{
   const reload=jest.fn();
   render(<SupplySupplierInvoicesPanel {...base} loadAll={reload} supplierInvoices={[invoice]}/>);

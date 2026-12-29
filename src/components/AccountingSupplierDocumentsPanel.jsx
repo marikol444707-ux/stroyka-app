@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatRuDate } from '../utils/ruDate';
 import { AlertTriangle, ChevronDown, ChevronUp, Eye, FileText, Link2, RefreshCw, Search } from 'lucide-react';
 import { API } from '../api';
 import { MainWarehouseReturn } from '../features/supplier-payments/SupplierGoodsReturn';
@@ -475,7 +476,7 @@ export default function AccountingSupplierDocumentsPanel({
                             {doc.type === 'warehouse' ? 'Накладная' : 'Счет/УПД'} № {doc.number || 'без номера'}
                           </b>
                           <p style={{color:C.textSec,fontSize:'12px',margin:'3px 0'}}>
-                            {(doc.date || 'без даты') + ' · ' + (doc.projectName || 'без объекта') + ' · ' + money(doc.amount)}
+                            {(formatRuDate(doc.date) || 'без даты') + ' · ' + (doc.projectName || 'без объекта') + ' · ' + money(doc.amount)}
                           </p>
                           {linkedInvoice && <p style={{color:C.success,fontSize:'11px',margin:'2px 0'}}><Link2 size={11}/> Связано со счетом № {linkedInvoice.invoiceNumber || linkedInvoice.id} · {money(settlement.original)}
                             {settlement.original !== settlement.effective && ' · с учётом корректировки ' + money(settlement.effective)}</p>}
@@ -503,7 +504,7 @@ export default function AccountingSupplierDocumentsPanel({
                           <b style={{color:C.text,fontSize:'12px',display:'block',marginBottom:'6px'}}>Предпросмотр точечной сверки</b>
                           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(140px,1fr))',gap:'8px',marginBottom:'8px'}}>
                             <span style={{color:C.textSec,fontSize:'11px'}}>Накладная<br/><b style={{color:C.text}}>{previewItem.number || docBackfillPreview.fallbackNumber || docBackfillPreview.warehouseInvoiceId}</b></span>
-                            <span style={{color:C.textSec,fontSize:'11px'}}>Дата<br/><b style={{color:C.text}}>{previewItem.date || doc.date || 'без даты'}</b></span>
+                            <span style={{color:C.textSec,fontSize:'11px'}}>Дата<br/><b style={{color:C.text}}>{formatRuDate(previewItem.date || doc.date) || 'без даты'}</b></span>
                             <span style={{color:C.textSec,fontSize:'11px'}}>Объект<br/><b style={{color:C.text}}>{previewItem.projectName || doc.projectName || 'без объекта'}</b></span>
                             <span style={{color:C.textSec,fontSize:'11px'}}>Сумма<br/><b style={{color:C.text}}>{money(previewItem.amount || docBackfillPreview.fallbackAmount)}</b></span>
                           </div>

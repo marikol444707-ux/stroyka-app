@@ -1,4 +1,5 @@
 import RecordPaymentButton from './common/RecordPaymentButton';
+import { formatRuDate } from '../utils/ruDate';
 import { ruCount } from '../utils/ruPlural';
 import { readRubleInput } from '../utils/paymentMoney';
 import DirectDeliveryPlan from '../features/supply/DirectDeliveryPlan';
@@ -24,6 +25,8 @@ function InvoiceApproval({ invoice, total, approve, btnGr, btnG }) {
   const button = { ...btnGr, minHeight:44, padding:'8px 12px', fontSize:13 };
   if (state === 'idle') return <button type="button" style={button} onClick={()=>setState('confirm')}>Утвердить счёт</button>;
   if (state === 'saved') return <span role="status">Счёт утверждён. Обновите список.</span>;
+  const name = String(invoice.supplierName || '').trim();
+  const supplier = !name ? 'поставщика' : /[«»"“”]/.test(name) ? name : `«${name}»`;
   const cancel = () => { if (!busy) { setError(''); setState('idle'); } };
   const confirm = async () => {
     if (busy) return;
@@ -39,7 +42,7 @@ function InvoiceApproval({ invoice, total, approve, btnGr, btnG }) {
   };
   return (
     <div role="group" aria-label="Утверждение счёта" style={{maxWidth:'100%',overflowWrap:'anywhere'}} onKeyDown={e=>{if(e.key==='Escape')cancel();}}>
-      <p role="status">Утвердить счёт № {invoice.invoiceNumber} от «{invoice.supplierName}» на {formatRub(total)}?</p>
+      <p role="status">Утвердить счёт № {invoice.invoiceNumber} от {supplier} на {formatRub(total)}?</p>
       {error && <p role="alert">{error}</p>}
       <p style={{fontSize:13, lineHeight:1.45}}>
         Для оплаты накладной нужно её фото. Если его нет, откройте «Бухгалтерия» → «Входящие документы» и нажмите «Добавить фото» у накладной.
@@ -291,7 +294,7 @@ function SupplySupplierInvoicesPanel({
                       <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',flexWrap:'wrap'}}>
                         <div style={{flex:1,minWidth:'200px'}}>
                           <b style={{color:C.text,fontSize:'13px'}}>{invoice.supplierName+' · № '+invoice.invoiceNumber}</b>
-                          <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{(invoice.invoiceDate||'')+(invoice.projectName?' · 🏗 '+invoice.projectName:'')+(invoice.description?' · '+invoice.description:'')}</p>
+                          <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{formatRuDate(invoice.invoiceDate)+(invoice.projectName?' · 🏗 '+invoice.projectName:'')+(invoice.description?' · '+invoice.description:'')}</p>
                           {(invoice.offerId||invoice.offer_id)&&<p style={{color:C.accent,margin:'2px 0',fontSize:'11px'}}>📨 Создан по выигранному КП #{invoice.offerId||invoice.offer_id}{invoice.materialName?' · '+invoice.materialName:''}{invoice.paymentTerms?' · условия: '+invoice.paymentTerms:''}</p>}
                           {requisitesLabel&&<p style={{color:invoice.paymentRequisites?C.success:C.warning,margin:'2px 0',fontSize:'11px'}}>🏦 {requisitesLabel}</p>}
                           {deliveryPlanning && <DirectDeliveryPlan {...deliveryPlanning} invoice={invoice}
