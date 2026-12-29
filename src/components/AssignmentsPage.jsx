@@ -1,5 +1,6 @@
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
+import { parseAiTaskPayload } from '../utils/aiControlDescriptionUtils';
 import { formatRuDate } from '../utils/ruDate';
 import { canCreateAssignment } from '../features/assignments/canCreateAssignment';
 import { AssignmentLink } from '../features/notifications/AssignmentLink';
@@ -31,6 +32,28 @@ import {
 export { isTaskAssignedToUser, isTaskOverdue, moscowDateKey };
 
 const assignmentDate = value => formatRuDate(moscowDateKey(value));
+
+// Keep manual text, document identifiers and stored payloads intact.
+const sourceDate = (match, prefix, iso) => {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== iso) return match;
+  return prefix + formatRuDate(iso);
+};
+
+const assignmentDescription = task => {
+  const text = task.description || '';
+  if (typeof text !== 'string' || !text) return text;
+  const { type } = parseAiTaskPayload(task);
+  // A material review raised by a user can have systemGenerated=false.
+  if (type === 'invoice_material_review' || (task.systemGenerated && text.includes('Накладная: №'))) {
+    return text.replace(/^(Накладная: №[^\r\n]* от )(\d{4}-\d{2}-\d{2})(?=, поставщик:|$)/gm, sourceDate);
+  }
+  if (type === 'work_room_link_review' || (task.systemGenerated && text.includes('Записи:'))) {
+    return text.replace(/^(\d+\. )(\d{4}-\d{2}-\d{2})(?= — )/gm, sourceDate);
+  }
+  return text;
+};
+
 const REVIEW_STATUS = 'На проверке';
 const DEFAULT_ROLE_OPTIONS = [
   'прораб',
@@ -382,7 +405,7 @@ function AssignmentCard({
       )}
       {task.description && (
         <p style={{ margin: '12px 0 0', color: C.text, fontSize: '13px', lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-          {task.description}
+          {assignmentDescription(task)}
         </p>
       )}
 
@@ -589,7 +612,7 @@ export default function AssignmentsPage({
         if (filters.scope === 'closed' && !isClosedTask(task)) return false;
         if (term) {
           const haystack = lower([task.title, task.description, task.projectName, task.assignedRole, task.assignedTo, latestReportOf(task)?.text].join(' '));
-          if (!haystack.includes(term)) return false;
+          if (!haystack.includes(term) && !lower(assignmentDescription(task)).includes(term)) return false;
         }
         return true;
       })
