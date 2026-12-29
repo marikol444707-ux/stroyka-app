@@ -7,12 +7,10 @@ import InvoiceLineList from './InvoiceLineList';
 import AccountingDocumentAttachment from './AccountingDocumentAttachment';
 import { buildAccountingInvoiceRows } from '../utils/accountingInvoices';
 import {
-  groupSuppliers,
-  normalizeSupplierRecordName,
   sourceMeta,
-  supplierMatchesRecord,
   supplierSourceInfo,
 } from '../utils/supplierUtils';
+import { buildAccountingSupplierLookup } from '../utils/accountingSupplierIdentity';
 import { formatRub } from '../utils/formatMoney';
 import { supplierInvoiceSettlement } from '../utils/supplierInvoiceSettlement';
 
@@ -66,44 +64,22 @@ export default function AccountingSupplierDocumentsPanel({
     return map;
   }, [supplierInvoices]);
 
-  const supplierById = React.useMemo(() => {
-    const map = new Map();
-    (suppliers || []).forEach(supplier => map.set(String(supplier.id), supplier));
-    return map;
-  }, [suppliers]);
-
-  const supplierGroups = React.useMemo(() => groupSuppliers(suppliers), [suppliers]);
+  const lookupSupplier = React.useMemo(() => buildAccountingSupplierLookup(suppliers), [suppliers]);
 
   const groups = React.useMemo(() => {
     const map = new Map();
-    const supplierGroupById = new Map();
-    supplierGroups.forEach(group => {
-      (group._supplierIds || [group.id]).forEach(id => {
-        if (id) supplierGroupById.set(String(id), group);
-      });
-    });
-    const findSupplierGroup = ({ supplierId, supplierName, record }) => {
-      if (supplierId && supplierGroupById.has(String(supplierId))) return supplierGroupById.get(String(supplierId));
-      const matchRecord = record || { supplierId, supplierName };
-      return supplierGroups.find(group => supplierMatchesRecord(group, matchRecord));
-    };
-    const ensureGroup = ({ supplierId, supplierName, record }) => {
-      const supplierGroup = findSupplierGroup({ supplierId, supplierName, record });
-      const supplier = supplierGroup || (supplierId ? supplierById.get(String(supplierId)) : null);
+    const ensureGroup = ({ supplierId, supplierName, record, documentKey }) => {
+      const {key, supplier, original, ids} = lookupSupplier(supplierId, record, documentKey);
       const name = supplier?.name || supplierName || 'Поставщик не указан';
-      const key = supplierGroup
-        ? `group:${supplierGroup.id}`
-        : supplierId
-          ? `id:${supplierId}`
-          : `name:${normalizeSupplierRecordName(name) || normalizeKey(name) || 'unknown'}`;
+      const originalName = supplierName || original?.name || 'Поставщик не указан';
       if (!map.has(key)) {
         map.set(key, {
           key,
           supplierId: supplierId || supplier?.id || null,
           supplierName: name,
           supplier,
-          supplierIds: supplier?._supplierIds || (supplier?.id ? [supplier.id] : []),
-          duplicateCount: supplier?._duplicateCount || 1,
+          supplierIds: ids,
+          duplicateCount: ids.length || 1,
           sourceInfo: supplierSourceInfo(supplier || {}, {}),
           docs: [],
           amount: 0,
@@ -115,7 +91,7 @@ export default function AccountingSupplierDocumentsPanel({
           mismatches: 0,
         });
       }
-      return map.get(key);
+      return {group: map.get(key), originalName};
     };
 
     const counted = new Set();
@@ -143,16 +119,13 @@ export default function AccountingSupplierDocumentsPanel({
       const sameSupplier = !sourceId || !billedId || String(sourceId) === String(billedId);
       const linkedSupplierInvoice = (sameOwner || (!settlement && !owner && !linkedOwner)) && sameSupplier ? linked : null;
       const supplierId = invoice.supplierId || invoice.supplier_id || linkedSupplierInvoice?.supplierId || linkedSupplierInvoice?.supplier_id;
-      const supplierName = invoice.supplierName || invoice.supplier_name || linkedSupplierInvoice?.supplierName;
-      const group = ensureGroup({ supplierId, supplierName, record: {
-        supplierId,
-        supplierName,
-        supplier: supplierName,
-      } });
+      const supplierName = invoice.supplierName || invoice.supplier_name || invoice.supplier || linkedSupplierInvoice?.supplierName || linkedSupplierInvoice?.supplier_name;
+      const {group, originalName} = ensureGroup({ supplierId, supplierName, record: invoice, documentKey: `warehouse:${invoice.id}` });
       const supplierAmount = Number(linkedSupplierInvoice?.amount || linkedSupplierInvoice?.totalAmount || 0);
       const amountMismatch = !settlement && supplierAmount > 0 && row.amount > 0 && Math.abs(supplierAmount - row.amount) > Math.max(1, row.amount * 0.05);
       const doc = {
         type: 'warehouse',
+        supplierName: originalName,
         id: `warehouse:${invoice.id}`,
         warehouseInvoice: invoice,
         supplierInvoice: linkedSupplierInvoice,
@@ -183,10 +156,11 @@ export default function AccountingSupplierDocumentsPanel({
 
     (supplierInvoices || []).forEach(invoice => {
       if (counted.has(invoice) || invoice.accountingRequired === false) return;
-      const group = ensureGroup({ supplierId: invoice.supplierId || invoice.supplier_id, supplierName: invoice.supplierName, record: invoice });
+      const {group, originalName} = ensureGroup({ supplierId: invoice.supplierId || invoice.supplier_id, supplierName: invoice.supplierName || invoice.supplier_name || invoice.supplier, record: invoice, documentKey: `supplier:${invoice.id}` });
       const amount = Number(invoice.amount || invoice.totalAmount || 0);
       group.docs.push({
         type: 'supplier',
+        supplierName: originalName,
         id: `supplier:${invoice.id}`,
         supplierInvoice: invoice,
         number: invoice.invoiceNumber || invoice.id,
@@ -214,10 +188,10 @@ export default function AccountingSupplierDocumentsPanel({
         }),
       }))
       .filter(group => !listSearch || (typeof matchSearch === 'function'
-        ? matchSearch(listSearch, group.supplierName, ...group.docs.map(doc => `${doc.number} ${doc.projectName}`))
-        : normalizeKey(group.supplierName).includes(normalizeKey(listSearch))))
+        ? matchSearch(listSearch, group.supplierName, ...group.docs.map(doc => `${doc.supplierName} ${doc.number} ${doc.projectName}`))
+        : [group.supplierName, ...group.docs.map(doc => doc.supplierName)].some(name => normalizeKey(name).includes(normalizeKey(listSearch)))))
       .sort((a, b) => b.amount - a.amount || a.supplierName.localeCompare(b.supplierName, 'ru'));
-  }, [rows, supplierInvoices, supplierById, supplierGroups, supplierInvoiceById, listSearch, matchSearch]);
+  }, [rows, supplierInvoices, lookupSupplier, supplierInvoiceById, listSearch, matchSearch]);
 
   const totals = React.useMemo(() => groups.reduce((acc, group) => {
     acc.suppliers += 1;
@@ -476,6 +450,7 @@ export default function AccountingSupplierDocumentsPanel({
                           <b style={{color:C.text,fontSize:'13px'}}>
                             {doc.type === 'warehouse' ? 'Накладная' : 'Счет/УПД'} № {doc.number || 'без номера'}
                           </b>
+                          <p style={{color:C.text,fontSize:'12px',margin:'3px 0',overflowWrap:'anywhere'}}>Поставщик: {doc.supplierName}</p>
                           <p style={{color:C.textSec,fontSize:'12px',margin:'3px 0'}}>
                             {(formatRuDate(doc.date) || 'без даты') + ' · ' + (doc.projectName || 'без объекта') + ' · ' + money(doc.amount)}
                           </p>

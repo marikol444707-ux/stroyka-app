@@ -86,3 +86,52 @@ test('accountant can review a pending main receipt from supplier documents in th
     }
   } finally {global.fetch=original;}
 });
+
+test('B8-1: different legal identities sharing contact details and stale relations stay separate', () => {
+  const suppliers = [
+    {id: 6, companyId: 2, name: 'Карточка А', inn: '1111111111', phone: '80000000000', email: 'shared@example.test', relatedSupplierIds: [6, 7], canonicalSupplierId: 6},
+    {id: 7, companyId: 2, name: 'Карточка Б', inn: '2222222222', phone: '80000000000', email: 'shared@example.test', relatedSupplierIds: [6, 7], canonicalSupplierId: 6},
+  ];
+  render(<AccountingSupplierDocumentsPanel C={{}} suppliers={suppliers}
+    invoices={[{id: 101, companyId: 2, supplierId: 6, supplierName: 'Имя А в УПД', number: 'А-101', total: 120, status: 'Принята'}]}
+    supplierInvoices={[{id: 202, companyId: 2, supplierId: 7, supplierName: 'Имя Б в счёте', invoiceNumber: 'Б-202', amount: 350}]}/>);
+  const a = screen.getByRole('button', {name: /Карточка А/});
+  const b = screen.getByRole('button', {name: /Карточка Б/});
+  expect(a).toHaveTextContent('1 док. · к расчёту 120,00 ₽');
+  expect(b).toHaveTextContent('1 док. · к расчёту 350,00 ₽');
+  expect(screen.queryByText(/дублей:/)).toBeNull();
+  fireEvent.click(a);
+  expect(screen.getByText('Поставщик: Имя А в УПД')).toBeInTheDocument();
+  expect(screen.queryByText('Поставщик: Имя Б в счёте')).toBeNull();
+  fireEvent.click(b);
+  expect(screen.getByText('Поставщик: Имя Б в счёте')).toBeInTheDocument();
+  expect(screen.queryByText('Поставщик: Имя А в УПД')).toBeNull();
+});
+
+test('B8-1: truly identical legal cards group but each row keeps its original name and is searchable', () => {
+  const identity = {companyId: 2, inn: '1111111111', kpp: '111111111', ogrn: '1111111111111'};
+  const suppliers = [{...identity, id: 6, name: 'Основная карточка'}, {...identity, id: 7, name: 'Историческая карточка'}];
+  render(<AccountingSupplierDocumentsPanel C={{}} suppliers={suppliers} listSearch="Историческое имя"
+    supplierInvoices={[
+      {id: 1, companyId: 2, supplierId: 6, supplierName: 'Первое имя', amount: 120},
+      {id: 2, companyId: 2, supplierId: 7, supplierName: 'Историческое имя', amount: 350},
+    ]}/>);
+  const group = screen.getByRole('button', {name: /Основная карточка/});
+  expect(group).toHaveTextContent('2 док. · к расчёту 470,00 ₽');
+  expect(group).toHaveTextContent('дублей: 2');
+  fireEvent.click(group);
+  expect(screen.getByText('Поставщик: Первое имя')).toBeInTheDocument();
+  expect(screen.getByText('Поставщик: Историческое имя')).toBeInTheDocument();
+});
+
+test('B8-1: documents without supplier ID are not attributed by name to a catalog card or each other', () => {
+  render(<AccountingSupplierDocumentsPanel C={{}} suppliers={[{id: 6, companyId: 2, name: 'Одинаковое имя', inn: '1111111111'}]}
+    supplierInvoices={[
+      {id: 1, companyId: 2, supplierId: 6, supplierName: 'Привязан', amount: 120},
+      {id: 2, companyId: 2, supplierName: 'Одинаковое имя', amount: 350},
+      {id: 3, companyId: 2, supplierName: 'Одинаковое имя', amount: 210},
+    ]}/>);
+  const groups = screen.getAllByRole('button', {name: /Одинаковое имя/});
+  expect(groups).toHaveLength(3);
+  [120, 210, 350].forEach(amount => expect(groups.some(el => el.textContent.includes(`1 док. · к расчёту ${amount},00 ₽`))).toBe(true));
+});
