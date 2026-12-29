@@ -18,6 +18,7 @@ import {
 } from './printDocumentShared';
 import { formatMoney, formatRub } from './formatMoney';
 import { paymentKopecks } from './paymentMoney';
+import { moscowTime } from './moscowTime';
 import { formatRuDate } from './ruDate';
 import { supplierInvoiceSettlement } from './supplierInvoiceSettlement';
 
@@ -250,11 +251,16 @@ export const buildDailyObjectReportDocContent = (date, context = {}) => {
   return html;
 };
 
-// Format the day only. Keep any recorded time and the original keys for sorting and weather.
-const journalDate = value => docEsc(String(value ?? '').replace(
-  /^(\d{4}-\d{2}-\d{2})(T(?=\d{2}:)|(?=\s|$))/,
-  (_, day, separator) => formatRuDate(day) + (separator ? ' ' : '')
-));
+// Convert explicit instants only. Calendar days and local times have no zone to shift.
+const journalDate = value => {
+  const text = String(value ?? '').trim();
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/.test(text)) {
+    const stamp = moscowTime(text, true);
+    if (stamp !== '—') return docEsc(stamp + ' МСК');
+  }
+  return docEsc(text.replace(/^(\d{4}-\d{2}-\d{2})(T(?=\d{2}:)|(?=\s|$))/,
+    (_, day, separator) => formatRuDate(day) + (separator ? ' ' : '')));
+};
 
 export const buildJPRDocContent = (projectOrName, context = {}) => {
   const {
