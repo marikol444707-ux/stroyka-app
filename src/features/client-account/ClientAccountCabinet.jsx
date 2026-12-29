@@ -26,6 +26,31 @@ function focusSection(id) {
   section?.focus({preventScroll:true});
 }
 
+function SupportGroup({id, title, items, preview, maximum, btnG, children}) {
+  const [expanded, setExpanded] = useState(false);
+  if (!items?.length) return null;
+  const remaining = items.length - preview;
+  const toggleLabel = expanded ? 'Свернуть' : 'Показать ещё ' + remaining;
+  return (
+    <div className="account-support-group">
+      <div className="account-support-heading">
+        <h3>{title} · {items.length}</h3>
+        {remaining > 0 && (
+          <button type="button" aria-controls={id} aria-expanded={expanded}
+            aria-label={toggleLabel + ' · ' + title} style={{...btnG,minHeight:44}}
+            onClick={()=>setExpanded(value=>!value)}>
+            {toggleLabel}
+          </button>
+        )}
+      </div>
+      {items.length >= maximum && <p>Список ограничен. Загружено записей — {items.length}.</p>}
+      <div id={id} className="account-support-rows">
+        {(expanded ? items : items.slice(0,preview)).map(children)}
+      </div>
+    </div>
+  );
+}
+
 function AccountWorkspace({user, setUser, C, card, btnG, API, handleLogout}) {
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -288,24 +313,32 @@ function AccountWorkspace({user, setUser, C, card, btnG, API, handleLogout}) {
           <section id="account-support" tabIndex={-1} style={{...card,padding:'16px'}}>
             <h2 style={{...sectionTitle,display:'flex',alignItems:'center',gap:'8px'}}><Headphones size={18}/> Поддержка и контакты</h2>
             <div style={{display:'grid',gap:'8px'}}>
-              {(dashboard?.followups || []).slice(0, 6).map(item => (
-                <div key={'f'+item.id} style={{border:'1px solid '+C.border,borderRadius:'8px',padding:'10px'}}>
-                  <div style={{display:'flex',justifyContent:'space-between',gap:'8px',alignItems:'center',marginBottom:'6px'}}>
-                    <b style={{color:C.text}}>{item.title || item.sourceLabel}</b>
-                    {chip(item.statusLabel || item.status, item.status === 'waiting' ? 'warning' : 'info')}
+              <SupportGroup id="account-followups" title="Задачи поддержки"
+                items={dashboard?.followups} preview={6} maximum={50}
+                btnG={btnG}>
+                {item => (
+                  <div key={'f'+item.id} style={{border:'1px solid '+C.border,borderRadius:'8px',padding:'10px'}}>
+                    <div className="account-support-heading">
+                      <b style={{color:C.text}}>{item.title || item.sourceLabel}</b>
+                      {chip(item.statusLabel || item.status, item.status === 'waiting' ? 'warning' : 'info')}
+                    </div>
+                    <div style={muted}>{item.companyName || 'Аккаунт'} · {item.responsibleName || 'без ответственного'} · {formatDate(item.dueDate)}</div>
                   </div>
-                  <div style={muted}>{item.companyName || 'Аккаунт'} · {item.responsibleName || 'без ответственного'} · {formatDate(item.dueDate)}</div>
-                </div>
-              ))}
-              {(dashboard?.supportSessions || []).slice(0, 4).map(item => (
-                <div key={'s'+item.id} style={{border:'1px solid '+C.border,borderRadius:'8px',padding:'10px'}}>
-                  <div style={{display:'flex',justifyContent:'space-between',gap:'8px',alignItems:'center',marginBottom:'6px'}}>
-                    <b style={{color:C.text}}>{item.reason || item.scopeLabel}</b>
-                    {chip(item.status || 'active', item.status === 'active' ? 'success' : 'info')}
+                )}
+              </SupportGroup>
+              <SupportGroup id="account-sessions" title="Сеансы поддержки"
+                items={dashboard?.supportSessions} preview={4} maximum={30}
+                btnG={btnG}>
+                {item => (
+                  <div key={'s'+item.id} style={{border:'1px solid '+C.border,borderRadius:'8px',padding:'10px'}}>
+                    <div className="account-support-heading">
+                      <b style={{color:C.text}}>{item.reason || item.scopeLabel}</b>
+                      {chip(item.status || 'active', item.status === 'active' ? 'success' : 'info')}
+                    </div>
+                    <div style={muted}>{item.companyName || 'Аккаунт'} · доступ до {formatDate(item.expiresAt)}</div>
                   </div>
-                  <div style={muted}>{item.companyName || 'Аккаунт'} · доступ до {formatDate(item.expiresAt)}</div>
-                </div>
-              ))}
+                )}
+              </SupportGroup>
               {!dashboard?.followups?.length && !dashboard?.supportSessions?.length && (
                 <p style={{...muted,margin:0}}>Открытых задач поддержки сейчас нет.</p>
               )}
