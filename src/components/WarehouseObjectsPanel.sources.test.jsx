@@ -231,3 +231,16 @@ test('a shared recipient must be selected again and a failed reload leaves no ca
   expect(sendButton()).toBeDisabled();
   expect(global.fetch).toHaveBeenCalledTimes(3);
 });
+
+
+test('warehouse object list is explicit when empty and does not invent any object',()=>{
+ const props={C:{},card:{},inp:{},projects:[],materials:[],visibleActiveProjects:v=>v,
+   selectedWarehouseProject:null,setSelectedWarehouseProject:jest.fn(),newTransfer:{},user:{role:'снабженец'},
+   companyContext:{mode:'company',selectedCompanyId:2},refreshData:jest.fn()};
+ const {rerender}=render(<WarehouseObjectsPanel {...props}/>);
+ expect(screen.getByText('Нет доступных активных объектов.')).toBeInTheDocument();
+ expect(screen.getByRole('button',{name:'Обновить список объектов'})).toBeInTheDocument();
+ rerender(<WarehouseObjectsPanel {...props} projects={[{id:1,name:'Назначенный объект'}]}/>);
+ expect(screen.queryByText('Нет доступных активных объектов.')).not.toBeInTheDocument();
+ expect(screen.getByText('Назначенный объект')).toBeInTheDocument();
+});

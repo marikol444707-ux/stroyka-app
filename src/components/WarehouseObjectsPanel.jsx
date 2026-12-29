@@ -1,3 +1,4 @@
+import WarehouseProjectEmpty from './WarehouseProjectEmpty';
 import useAsyncSubmit from '../hooks/useAsyncSubmit';
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
@@ -40,6 +41,7 @@ export default function WarehouseObjectsPanel({
   isLeadership,
   user,
   companyContext,
+  refreshData,
   setMaterialTransfers,
   setNewTransfer,
   setShowTransferForm,
@@ -364,6 +366,7 @@ export default function WarehouseObjectsPanel({
       {!selectedWarehouseProject ? (
         <div>
           <h3 style={{ color: C.text, marginBottom: '15px', fontSize: '15px', fontWeight: '700' }}>Материалы по объектам</h3>
+          {!visibleWarehouseProjects.length && <WarehouseProjectEmpty {...{companyContext,refreshData,C,btnG}}/>}
           {visibleWarehouseProjects.map(project => {
             const summary = projectStockSummaries.get(project.name) || { count: 0, total: 0 };
             return (

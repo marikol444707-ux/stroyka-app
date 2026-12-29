@@ -158,3 +158,19 @@ test('shows the missing quantity before submit and prevents a repeated movement 
   expect(screen.getByRole('button',{name:'Переместить и распечатать'})).toBeDisabled();
   expect(applyWarehouseMovement).toHaveBeenCalledTimes(1);
 });
+
+
+test('empty route explains the authorized list and can reload without adding a fake destination',async()=>{
+ const refreshData=jest.fn().mockResolvedValue(undefined);
+ const props={warehouseTab:'move',isMobile:true,C:{},card:{},inp:{},companyContext:{mode:'company',selectedCompanyId:2},
+  projects:[],visibleActiveProjects:v=>v,warehouseMain:[],materials:[],newMovement:{fromLocation:'Основной склад',toLocation:'',selectedMaterials:[]},
+  warehouseMovements:[],refreshData,user:{role:'кладовщик'}};
+ const {rerender}=render(<WarehouseOperationsPanel {...props}/>);
+ expect(screen.getByText('Нет доступных активных объектов.')).toBeInTheDocument();
+ expect(screen.getByLabelText('На объект или склад').options).toHaveLength(1);
+ fireEvent.click(screen.getByRole('button',{name:'Обновить список объектов'}));
+ await waitFor(()=>expect(refreshData).toHaveBeenCalledWith('warehouse'));
+ rerender(<WarehouseOperationsPanel {...props} projects={[{id:1,name:'Назначенный'}]}/>);
+ expect(screen.queryByText('Нет доступных активных объектов.')).not.toBeInTheDocument();
+ expect(screen.getByLabelText('На объект или склад').options[1]).toHaveTextContent('Назначенный');
+});

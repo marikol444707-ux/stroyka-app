@@ -1381,3 +1381,42 @@ test('CRM directory failure preserves a successful list and permits retry', asyn
   await act(async () => { await result.current.refreshData('crm'); });
   expect(setClients).toHaveBeenLastCalledWith(payload);
 });
+
+
+test.each(['кладовщик','снабженец'])('warehouse refresh reads existing authorized projects and retries failure for %s', async role => {
+  const setProjects=jest.fn(), rows=[{id:11,companyId:2,name:'Объект'}];
+  let fail=true;
+  const loaded={current:new Set()}, requests={current:new Map()};
+  global.fetch=jest.fn(async url=>url==='/api/projects' && fail ? {ok:false,status:503}
+    : {ok:true,headers:snapshotHeaders,json:async()=>url==='/api/projects'?rows:[]});
+  const context={...company(2),companies:[{companyId:2,role}]};
+  const {result}=renderHook(()=>useJournalHarness(context,{user:{id:4,role},setProjects,
+    mobileLoadedScopesRef:loaded,mobileApiRequestsRef:requests,roleFlagsForUser:()=>({role,isWarehouseRole:true})}));
+  await act(async()=>{await result.current.refreshData('warehouse');});
+  expect(setProjects).not.toHaveBeenCalled();
+  expect(loaded.current.has('mobile:warehouse')).toBe(false);
+  fail=false;
+  await act(async()=>{await result.current.refreshData('warehouse');});
+  expect(setProjects).toHaveBeenLastCalledWith(rows);
+  expect(fetch.mock.calls.filter(([url])=>url==='/api/projects')).toHaveLength(2);
+});
+
+test('warehouse project response from first A is ignored after A to B to A', async()=>{
+  const setProjects=jest.fn(), pending=[];
+  const loaded={current:new Set()}, requests={current:new Map()};
+  global.fetch=jest.fn(url=>url==='/api/projects'?new Promise(resolve=>pending.push(resolve))
+    : Promise.resolve({ok:true,headers:snapshotHeaders,json:async()=>[]}));
+  const overrides={setProjects,mobileLoadedScopesRef:loaded,mobileApiRequestsRef:requests};
+  const {result,rerender}=renderHook(({context})=>useJournalHarness(context,overrides),{initialProps:{context:company(2)}});
+  let first,second,third;
+  act(()=>{first=result.current.refreshData('warehouse');});
+  rerender({context:company(3)});
+  act(()=>{second=result.current.refreshData('warehouse');});
+  rerender({context:company(2)});
+  act(()=>{third=result.current.refreshData('warehouse');});
+  expect(pending).toHaveLength(3);
+  const response=rows=>({ok:true,json:async()=>rows});
+  await act(async()=>{pending[2](response([{id:22,name:'Текущий'}]));await third;});
+  await act(async()=>{pending[1](response([{id:33,name:'B'}]));pending[0](response([{id:11,name:'Старый A'}]));await Promise.all([first,second]);});
+  expect(setProjects.mock.calls).toEqual([[[{id:22,name:'Текущий'}]]]);
+});

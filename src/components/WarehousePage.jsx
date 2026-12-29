@@ -218,6 +218,7 @@ export default function WarehousePage(props) {
       {warehouseTab === 'objects' && (
         <WarehouseObjectsPanel
           companyContext={companyContext}
+          refreshData={refreshData}
           C={C}
           card={card}
           inp={inp}
