@@ -17,6 +17,7 @@
   border-radius: 14px;
 }
 .logistics-links:first-of-type button:first-child { background: var(--day-hover); }
+.logistics-links button:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
 .logistics-links small { font-size: 13px; color: var(--day-muted); font-weight: 400; }
 .logistics-links + .logistics-links { padding-top: 12px; border-top: 1px solid var(--day-line); }
 @container (max-width: 310px) {

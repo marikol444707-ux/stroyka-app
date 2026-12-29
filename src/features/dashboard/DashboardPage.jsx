@@ -427,6 +427,12 @@ export default function DashboardPage({
     if (!actions.canAccess('supply')) return;
     safeNavigateTo('supply');
     safeSetSupplyTab(tab);
+    if (tab === 'approved' || (canOpenSupplyWork && tab === 'all')) {
+      // A dashboard queue link should not inherit a search from another section.
+      actions.setListSearch?.('');
+      actions.setSupplyCollapsedProjects?.({});
+      actions.setSupplyExpandedId?.(null);
+    }
     safeSetShowSupplyForm(false);
     safeSetShowForm(false);
   };
@@ -742,6 +748,9 @@ export default function DashboardPage({
           warehouse={canOpenStorekeeperWarehouse && openWorkWarehouseTab}
           supply={canOpenStorekeeperSupply && openWorkSupplyTab}
           requests={queueSize(supplyRequests, supplyPendingRequests)}
+          approved={canOpenSupplyWork && !isLeadershipUser()
+            ? queueSize(supplyRequests, supplyPendingRequests.filter(r => r.status === 'Утверждена'))
+            : undefined}
           offers={canOpenSupplyWork ? queueSize(supplierOffers, supplyOffersToReview) : null}
           invoices={canOpenSupplyWork ? queueSize(supplierInvoices, supplyInvoicesToPay) : null}>
           {workInbox}
