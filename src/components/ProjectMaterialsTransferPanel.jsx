@@ -216,6 +216,7 @@ export default function ProjectMaterialsTransferPanel({
   const [busy, setBusy] = React.useState(false);
   const saving = React.useRef(false);
   const [remote, setRemote] = React.useState(null);
+  const [recipientState, setRecipientState] = React.useState(null);
   const role = companyContext?.selectedCompany?.role || user?.role;
   const writable = Number(companyId) > 0 && Number(projectId) > 0 && (!companyContext || (
     companyContext.mode === 'company' && Number(companyContext.selectedCompanyId) === Number(companyId) &&
@@ -232,6 +233,38 @@ export default function ProjectMaterialsTransferPanel({
     return () => { active.current = null; };
   }, [scope]);
   const companyHeaders = {'X-Company-Id': String(companyId), 'X-Company-Mode':'company'};
+  // The staff/payroll list and request authors are not the access list for stock.
+  // Always load eligible accounts for this exact company and project.
+  React.useLayoutEffect(() => {
+    setRecipientState(null);
+  }, [showTransferForm, scope]);
+  React.useEffect(() => {
+    if (!showTransferForm || !writable) return;
+    let current = true;
+    fetch(API + '/material-transfers/recipients?project_id=' + encodeURIComponent(projectId), {
+      headers: {'X-Company-Id': String(companyId), 'X-Company-Mode':'company'},
+    }).then(async response => {
+      if (!response.ok) throw new Error();
+      const rows = await response.json();
+      if (!Array.isArray(rows)) throw new Error();
+      const recipients = rows.filter(row => Number.isSafeInteger(row?.userId) && row.userId > 0 &&
+        typeof row.name === 'string' && row.name.trim() &&
+        ['мастер','бригадир','субподрядчик'].includes(row.role));
+      if (current) setRecipientState({scope, recipients});
+    }).catch(() => {
+      if (current) setRecipientState({scope, recipients:[], failed:true});
+    });
+    return () => { current = false; };
+  }, [showTransferForm, writable, companyId, projectId, scope]);
+  const currentRecipients = writable && recipientState?.scope === scope ? recipientState : null;
+  const recipients = currentRecipients?.recipients || [];
+  const selectedRecipient = recipients.find(row => String(row.userId) === String(newTransfer.toUserId) &&
+    row.name === newTransfer.toPerson && row.role === receiverRole);
+  const recipientNotice = !writable ? 'Выберите доступную компанию и объект.'
+    : !currentRecipients ? 'Загружаем доступных исполнителей…'
+    : currentRecipients.failed ? 'Не удалось загрузить исполнителей. Закройте форму и откройте снова.'
+    : !recipients.length ? 'Нет активных исполнителей с доступом к объекту и пакетам. Проверьте раздел «Люди → Доступ».'
+    : newTransfer.toPerson && !selectedRecipient ? 'Получатель не подтверждён для объекта. Выберите исполнителя заново.' : '';
   // The mobile project view can open before the warehouse data is loaded.
   React.useEffect(() => {
     if (!showTransferForm || !companyId || !projectId || invoices.length) return;
@@ -266,7 +299,7 @@ export default function ProjectMaterialsTransferPanel({
   const canSaveTransfer = writable && !checkHistory && !busy && !loadingInvoices && options.every(o => !o.choices.length || o.receipt) &&
     selectedTransferItems.length > 0 &&
     selectedTransferItems.every(item => transferItemQty(item) > 0) &&
-    !!newTransfer.toPerson &&
+    !!selectedRecipient &&
     !hasStockOverrun &&
     !missingWorkPackage;
 
@@ -283,35 +316,6 @@ export default function ProjectMaterialsTransferPanel({
     });
   };
   const matchingRequest = matchingRequestForItem(primaryTransferItem);
-
-  const requesterOptions = (() => {
-    const materialNames = selectedTransferItems.map(item => (item.materialName || '').toLowerCase().trim()).filter(Boolean);
-    const requesters = new Map();
-
-    supplyRequests
-      .filter(r => r.project === projectName && (r.status === 'Утверждена' || r.status === 'Подтверждена прорабом' || r.status === 'Новая'))
-      .forEach(r => {
-        if (materialNames.length > 0) {
-          const requestName = (r.materialName || '').toLowerCase();
-          const matchesAny = materialNames.some(matName => requestName.includes(matName.split(' ')[0]) || matName.includes(requestName.split(' ')[0] || ''));
-          if (!matchesAny) return;
-        }
-        if (r.createdBy && !requesters.has(r.createdBy)) {
-          requesters.set(r.createdBy, {
-            name: r.createdBy,
-            role: r.requestedByRole || '',
-            materialName: r.materialName,
-            quantity: r.quantity,
-            unit: r.unit,
-          });
-        }
-      });
-
-    return {
-      requesters: Array.from(requesters.values()),
-      requesterNames: new Set(requesters.keys()),
-    };
-  })();
 
   const saveTransfer = async () => {
     if (selectedTransferItems.length === 0 || !newTransfer.toPerson) return;
@@ -475,8 +479,9 @@ export default function ProjectMaterialsTransferPanel({
           normalizeUnit={normalizeUnit}
           convertUnits={convertUnits}
           fmtQty={fmtQty}
-          requesterOptions={requesterOptions}
-          staff={staff}
+          recipients={recipients}
+          recipientNotice={recipientNotice}
+          selectedRecipient={selectedRecipient}
           workPackageOptions={workPackageOptions}
           needsWorkPackage={needsWorkPackage}
           missingWorkPackage={missingWorkPackage}
