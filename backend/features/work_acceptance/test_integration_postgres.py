@@ -224,8 +224,12 @@ class WorkAcceptanceIntegrationPostgresTests(unittest.TestCase):
             self.assertEqual(row["total"], 120)
 
     def manual_item(self, quantity=5):
-        self.sql("UPDATE brigade_contracts SET work_package=%s WHERE id=%s",
-                 (self.f["workPackage"], self.contract_id))
+        # The fixture already owns a signed legacy contract in the default package.
+        # The production resolver normalizes NULL/empty package to "Основная";
+        # never mutate the frozen contract to prepare a test.
+        package = self.sql("""SELECT COALESCE(NULLIF(work_package,''),'Основная')
+            FROM brigade_contracts WHERE id=%s""", (self.contract_id,))[0][0]
+        self.assertEqual(package, self.f["workPackage"])
         data = {"contractId": self.contract_id, "name": "Synthetic manual work",
                 "unit": "ч", "quantity": quantity, "priceBrigade": 350,
                 "priceSmeta": 0, "workPackage": self.f["workPackage"]}
