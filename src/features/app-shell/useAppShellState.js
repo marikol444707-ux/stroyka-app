@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { API } from '../../api';
+import { ROLES } from '../../constants/roles';
 import { detectMobileLayout } from '../../constants/uiTheme';
 import { restoreCookieSession } from '../auth/sessionRestore';
 import {
@@ -325,7 +326,8 @@ export function useAuthenticatedAppBootstrapEffect({
 
     if (['мастер', 'субподрядчик', 'бригадир'].includes(user.role)) {
       if (typeof loadMasterProfile === 'function') loadMasterProfile();
-      setActivePage('works');
+      // A verified, permitted saved section may already be restored by useActivePage.
+      setActivePage(page => ROLES[user.role].includes(page) ? page : 'works');
     }
 
     try {
