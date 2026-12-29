@@ -263,8 +263,12 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
     setDocumentDraft(prev => ({...prev, lines:prev.lines.map((line, i) => i === index ? {...line,[key]:value} : line)}));
   };
   const showQuantity = !requiredDelivery && Boolean(delivery) && !complete && result?.status !== 'match';
+  // Without an original the saved shipping details are read-only. With an
+  // original, quantity fallback must not silently post the old document day.
+  const showDocumentEditor = !delivery || payload.originalUrls.length > 0 || scan.manualEntry;
+  const quantityDateBlocked = showDocumentEditor && (!documentDateValid || documentChanged || documentDraft[dateKey] !== initialPayload.document[dateKey]);
   const confirmQuantity = async () => {
-    if (!showQuantity || submitting.current) return;
+    if (!showQuantity || quantityDateBlocked || submitting.current) return;
     const quantity = Number(String(acceptedQty).replace(',', '.'));
     const shipped = Number(delivery.shippedQuantity ?? delivery.plannedQuantity);
     if (!Number.isFinite(quantity) || quantity < 0 || (Number.isFinite(shipped) && shipped >= 0 && quantity > shipped)) {
@@ -314,7 +318,9 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
               </label>}
       </div>}
       <label>Качество: {delivery.materialName}<select aria-label={`Качество ${delivery.materialName}`} value={qualityStatus} disabled={busy || !!taskId} onChange={event => setQualityStatus(event.target.value)}>{['Принято','Частично','Недостача','Брак','Несоответствие'].map(value => <option key={value}>{value}</option>)}</select></label>
-      <button type="button" disabled={busy || !!taskId || String(acceptedQty).trim() === ''} onClick={confirmQuantity}>Подтвердить приёмку</button>
+      <button type="button" disabled={busy || !!taskId || quantityDateBlocked || String(acceptedQty).trim() === ''} onClick={confirmQuantity}>Подтвердить приёмку</button>
+      {!showDocumentEditor && initialPayload.document.waybillDate && <p>Дата накладной поставщика: {formatRuDate(initialPayload.document.waybillDate)}</p>}
+      {quantityDateBlocked && <p role="status">Проверьте дату документа и выполните сверку. Приёмка по количеству не применяет изменённые реквизиты.</p>}
       {onOptionalScan && <button type="button" disabled={busy} onClick={onOptionalScan}>Сканировать накладную</button>}
     </fieldset>}
     {delivery ? <p>Сканы приёмщика — {payload.originalUrls.length}. Документы поставщика указаны в карточке отгрузки.</p>
@@ -326,7 +332,7 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
       <label><input type="radio" name="manual-receipt-source" checked={fromSupplier} disabled={busy} onChange={() => editDocument('documentType', documentDraft.documentType === 'inventory_act' ? 'delivery_note' : documentDraft.documentType || 'delivery_note')}/> От поставщика (накладная)</label>
       <label><input type="radio" name="manual-receipt-source" checked={!fromSupplier} disabled={busy} onChange={() => editDocument('documentType', 'inventory_act')}/> Без поставщика</label>
     </fieldset>}
-    {!complete && !busy && result?.status !== 'existing_receipt' && !(result?.status === 'match' && !remaining.length) && <details open={Boolean(scan.recognitionError) || Boolean(scan.manualEntry)}>
+    {showDocumentEditor && !complete && !busy && result?.status !== 'existing_receipt' && !(result?.status === 'match' && !remaining.length) && <details open={Boolean(scan.recognitionError) || Boolean(scan.manualEntry)}>
       <summary>Проверить или исправить распознанные реквизиты и строки</summary>
       <p>Изменения не создают приход. Сверьте данные с оригиналом.</p>
       <label>Тип документа<select aria-label="Тип документа" disabled={initialPayload.document.documentType === 'payment_invoice'} value={documentDraft.documentType} onChange={e=>editDocument('documentType',e.target.value)}>

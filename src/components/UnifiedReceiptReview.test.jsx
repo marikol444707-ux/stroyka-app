@@ -680,3 +680,22 @@ test('a different original resets the invalid date draft even when the recognize
   fireEvent.click(newButton);
   expect(next).toHaveBeenCalledWith(expect.objectContaining({originalUrls:['/new-original'],receiptDocument:expect.objectContaining({waybillDate:'2026-10-18'})}));
 });
+
+test('linked quantity-only receipt shows saved date read-only, not an editable ignored date', () => {
+  render(<UnifiedReceiptReview API="/api" scan={{...scan, delivery:{id:15,materialName:'Цемент',unit:'т',shippedQuantity:10},originalUrls:[]}} onOptionalScan={jest.fn()}/>);
+  expect(screen.getByText('Дата накладной поставщика: 18.10.2026')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Дата документа')).not.toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Подтвердить приёмку'})).toBeEnabled();
+});
+
+test('scanned linked quantity fallback rejects impossible and edited dates', async () => {
+  fetch.mockResolvedValue(response({status:'review'}));
+  render(<UnifiedReceiptReview API="/api" scan={{...scan,delivery:{id:15,materialName:'Цемент',unit:'т',shippedQuantity:10}}}/>);
+  await screen.findByRole('alert');
+  const date=screen.getByLabelText('Дата документа'), button=screen.getByRole('button',{name:'Подтвердить приёмку'});
+  for(const value of ['31.02.2026','29.12','abc','19.10.2026']){
+    fireEvent.change(date,{target:{value}});
+    expect(button).toBeDisabled();fireEvent.click(button);
+  }
+  expect(fetch.mock.calls.filter(call=>call[0].endsWith('/receive'))).toHaveLength(0);
+});
