@@ -74,17 +74,32 @@ test('no permission or loading company hides the panel; unresolved counts are no
   expect(within(section).getAllByRole('button').map(button=>button.textContent)).toEqual(['Реестр поручений']);
 });
 
-test('бухгалтер видит ссылки без ложных ошибок и нулей до получения поручений своей компании',()=>{
-  const ctx={...companyContext,selectedCompany:{role:'бухгалтер'}};
-  const actor={...user,role:'бухгалтер'};
+test.each(['бухгалтер', 'кладовщик'])('%s видит ссылки без ложных ошибок и нулей до получения поручений своей компании', role=>{
+  const ctx={...companyContext,selectedCompany:{role}};
+  const actor={...user,role};
   const {rerender}=render(<Workflow ctx={ctx} actor={actor} initialTasks={[]}/>);
   const panel=within(screen.getByRole('region',{name:'Поручения на главной'}));
   expect(panel.queryByText(/Счётчики недоступны/)).not.toBeInTheDocument();
   expect(panel.getByRole('button',{name:'Мои дела'})).toBeVisible();
-  rerender(<Workflow ctx={ctx} actor={actor} initialTasks={[{...tasks[0],assignedRole:'бухгалтер'}]}/>);
+  rerender(<Workflow ctx={ctx} actor={actor} initialTasks={[{...tasks[0],assignedRole:role}]}/>);
   expect(panel.getByRole('button',{name:'Мои дела 1'})).toBeVisible();
   fireEvent.click(panel.getByRole('button',{name:'Все поручения'}));
   expect(screen.getByText('Моё открытое')).toBeInTheDocument();
+});
+
+test('кладовщик открывает свои дела без счётчика и не получает числа по чужой компании',()=>{
+  const ctx={...companyContext,selectedCompany:{role:'кладовщик'}};
+  const actor={...user,role:'кладовщик'};
+  const {rerender}=render(<Workflow ctx={ctx} actor={actor} allowed={false}/>);
+  expect(screen.queryByRole('region',{name:'Поручения на главной'})).toBeNull();
+  rerender(<Workflow ctx={ctx} actor={actor} initialTasks={[{...tasks[0],companyId:13,assignedRole:'кладовщик'}]}/>);
+  const panel=within(screen.getByRole('region',{name:'Поручения на главной'}));
+  expect(panel.getByRole('button',{name:'Мои дела'})).toBeVisible();
+  rerender(<Workflow ctx={ctx} actor={actor} initialTasks={[]}/>);
+  expect(panel.getByRole('button',{name:'Просрочены'})).toBeVisible();
+  fireEvent.click(panel.getByRole('button',{name:'Мои дела'}));
+  expect(screen.getByRole('heading',{name:'Поручения'})).toBeVisible();
+  expect(screen.queryByText('Моё открытое')).toBeNull();
 });
 
 test('scope link cannot be applied after change of company or user or in a group context',()=>{
