@@ -18,7 +18,7 @@ import {
 import { API } from '../api';
 import ContractSettlementPanel from '../features/work-material-accounting/ContractSettlementPanel';
 import { formatRub } from '../utils/formatMoney';
-import { journalActClaims, journalActLabel } from '../utils/actedWorkJournal';
+import { journalActClaims, journalActLabel, isCancelledAct, parseActWorkIds } from '../utils/actedWorkJournal';
 import FormErrorNotice from './common/FormErrorNotice';
 
 export default function AccountingActsPanel({
@@ -78,19 +78,16 @@ export default function AccountingActsPanel({
   });
   const journalClaims = journalActClaims(interimActs);
   const workPayTotal = (work) => Number(work.executionTotal ?? work.execution_total ?? 0);
-  const parseActWorkIds = (act) => {
-    const raw = act?.workJournalIds ?? act?.work_journal_ids ?? [];
-    if (Array.isArray(raw)) return raw.map(id => Number(id)).filter(Boolean);
-    if (typeof raw === 'string') {
-      try {
-        const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed.map(id => Number(id)).filter(Boolean) : [];
-      } catch {
-        return raw.split(',').map(id => Number(String(id).trim())).filter(Boolean);
-      }
+  // Only an explicit empty list on a loaded, confirmed estimate row is evidence of missing usage.
+  const emptyUsage = new Set();
+  for (const work of workJournal || []) {
+    if (work.status !== 'Подтверждено' || !(Number(work.estimateId) > 0) || !(Number(work.companyId) > 0)) continue;
+    const usage = work.materialsUsed;
+    if (usage === null || (Array.isArray(usage) && usage.length === 0) ||
+        (typeof usage === 'string' && /^\s*\[\s*\]\s*$/.test(usage))) {
+      emptyUsage.add(work.companyId + ':' + work.id);
     }
-    return [];
-  };
+  }
   const actPackageOptions = Array.from(new Set([
     ...((estimatesList || [])
       .filter(est => !newAct.project || est.projectName === newAct.project || est.project_name === newAct.project)
@@ -342,12 +339,14 @@ export default function AccountingActsPanel({
         const paidAmount = Number(act.paidAmount || 0);
         const totalAmount = Number(act.totalAmount || 0);
         const remaining = actRemaining(act);
-        const actWorkCount = parseActWorkIds(act).length;
+        const workIds = parseActWorkIds(act.workJournalIds ?? act.work_journal_ids);
         const isDailyAct = isDailyReport(act);
+        const checkMaterials = isDailyAct && !isCancelledAct(act) &&
+          workIds.some(id => emptyUsage.has(act.companyId + ':' + id));
         return (
           <div key={act.id} style={{ ...card, padding: '14px', marginBottom: '8px', borderLeft: '3px solid ' + (act.status === 'Оплачен' ? C.success : remaining > 0 && paidAmount > 0 ? C.warning : C.textSec) }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
-              <div>
+              <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                 <b style={{ color: C.text, fontSize: '13px' }}>{actLabel(act) + ' №' + act.id + ' · ' + act.masterName}</b>
                 <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{act.project + ' · ' + (act.workPackage || 'Все разделы') + ' · ' + act.periodStart + ' — ' + act.periodEnd}</p>
                 <div style={{ display: 'flex', gap: '12px', marginTop: '4px', flexWrap: 'wrap' }}>
@@ -358,9 +357,16 @@ export default function AccountingActsPanel({
                   {actToolDeduction(act)>0 && <span> · Инструмент: {formatRub(actToolDeduction(act))}</span>}
                   {isDailyAct && <span style={{ fontSize: '12px', color: C.info }}>Дневной отчёт · оплата по отдельному акту</span>}
                   {(isDraftAct(act) || isReviewedAct(act)) && <span style={{ fontSize: '12px', color: C.info }}>{isDraftAct(act) ? 'Черновик · план, не подтверждённый долг' : 'Проверенный расчёт · долг ещё не подтверждён'}</span>}
-                  {actWorkCount > 0 && <span style={{ fontSize: '12px', color: C.accent }}>{'ЖПР: ' + actWorkCount}</span>}
+                  {workIds.length > 0 && <span style={{ fontSize: '12px', color: C.accent }}>{'ЖПР: ' + workIds.length}</span>}
                   {!isDailyAct && remaining > 0 && <span style={{ fontSize: '12px', color: C.danger, fontWeight: '700', padding: '2px 8px', borderRadius: '6px', backgroundColor: C.dangerLight }}>{'⚠️ Недоплата: ' + formatRub(remaining)}</span>}
                 </div>
+                {checkMaterials && (
+                  <p style={{ margin: '8px 0 0', padding: '10px 12px', borderRadius: '8px',
+                    border: '1px solid ' + C.warningBorder, backgroundColor: C.warningLight,
+                    color: C.text, fontSize: '13px', lineHeight: 1.45 }}>
+                    В сметной записи не указан расход материалов. Если материалы использовали, проверьте оприходование и остаток на объекте.
+                  </p>
+                )}
               </div>
               <div style={{flexWrap:'wrap', display: 'flex', gap: '8px', alignItems: 'center' }}>
                 <span style={badge(act.status === 'Оплачен' ? C.success : act.status === 'Частично оплачен' ? C.warning : C.textSec, act.status === 'Оплачен' ? C.successLight : act.status === 'Частично оплачен' ? C.warningLight : C.bgGray, act.status === 'Оплачен' ? C.successBorder : act.status === 'Частично оплачен' ? C.warningBorder : C.border)}>
