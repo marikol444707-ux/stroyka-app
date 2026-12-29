@@ -41,7 +41,7 @@ export default function DashboardAssignmentsPanel({ tasks, user, companyContext,
         </>}
         <button type="button" style={style} onClick={()=>open('all')}>{scoped ? 'Все поручения' : 'Реестр поручений'}</button>
       </div>
-      {scoped && !stats && <p style={{color:'#94a3b8',fontSize:12,margin:'6px 0 0'}}>Счётчики недоступны — откройте реестр.</p>}
+      {scoped && !stats && role !== 'бухгалтер' && <p style={{color:'#94a3b8',fontSize:12,margin:'6px 0 0'}}>Счётчики недоступны — откройте реестр.</p>}
     </section>
   );
 }

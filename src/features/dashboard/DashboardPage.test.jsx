@@ -676,6 +676,28 @@ test.each([false,true])('accountant opens the existing accounting registers from
   expect(nav.queryByText(/₽|Оплатить|Создать/)).not.toBeInTheDocument();
 });
 
+test.each([true,false])('контроль снабжения бухгалтера не зависит от раскрытия подробностей, mobile=%s',isMobile=>{
+  const user={id:40,role:'бухгалтер',companyId:12};
+  const companyContext={mode:'company',selectedCompanyId:12,selectedCompany:{companyId:12,role:user.role}};
+  const supplyControlIssues=jest.fn(()=>[{id:1},{id:2}]);
+  const setActivePage=jest.fn();
+  const view=allowed=><DashboardPage ui={{C:{},isMobile}} data={{user,companyContext,initialDataLoaded:true}}
+    actions={{canAccess:page=>page==='accounting'||(allowed && page==='supply'),
+      setAccountingTab:jest.fn(),setSupplyTab:jest.fn(),supplyControlIssues,setActivePage}}/>;
+  const {rerender}=render(view(true));
+  const control=within(screen.getByRole('region',{name:'Контроль бухгалтера'}));
+  expect(control.queryByText('Нет текущих предупреждений')).not.toBeInTheDocument();
+  fireEvent.click(control.getByRole('button',{name:'Снабжение требует внимания: 2 замеч.'}));
+  expect(setActivePage).toHaveBeenCalledWith('supply');
+  supplyControlIssues.mockClear();
+  rerender(view(false));
+  expect(supplyControlIssues).not.toHaveBeenCalled();
+  expect(control.queryByText(/Снабжение требует внимания/)).not.toBeInTheDocument();
+  supplyControlIssues.mockReturnValue([]);
+  rerender(view(true));
+  expect(control.getByText('Нет текущих предупреждений')).toBeVisible();
+});
+
 test('бухгалтерия показывает свои реестры, не выполняет платежей и не дублирует предупреждения',()=>{
   const user={id:40,role:'бухгалтер',companyId:12};
   const companyContext={mode:'company',selectedCompanyId:12,selectedCompany:{companyId:12,role:user.role}};
@@ -819,7 +841,9 @@ test.each(['директор','зам_директора','бухгалтер'])
   render(<DashboardPage ui={{C:{}}} data={{initialDataLoaded:true,
     user:{role,companyId:12},companyContext:{mode:'company',selectedCompanyId:12,selectedCompany:{companyId:12,role}},
     projects:[{id:5,name:'Учебный объект',status:'В работе'}]}}/>);
-  const summary=screen.getByRole('region',{name:'Сводка директора'});
+  const title=role==='бухгалтер'?'Финансовая сводка':'Сводка директора';
+  const summary=screen.getByRole('region',{name:title});
+  expect(within(summary).getByRole('heading',{name:title})).toBeVisible();
   const projectWidget=screen.getByTestId('existing-project-summary');
   expect(mockStatsGrid).toHaveBeenCalledTimes(1);
   expect(mockStatsGrid.mock.calls[0][0].dashboardProjects).toHaveLength(1);
