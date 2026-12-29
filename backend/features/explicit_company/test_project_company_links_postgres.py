@@ -25,7 +25,7 @@ from backend.features.supplier_access.test_postgres_chain_support import connect
 SCHEMA = """
 -- Minimal foreign key targets from the existing supply chain, used by revision 0155.
 CREATE TABLE users(id integer PRIMARY KEY);
-CREATE TABLE supply_deliveries(id integer PRIMARY KEY);
+CREATE TABLE supply_deliveries(id integer PRIMARY KEY, project text);
 CREATE TABLE warehouse_invoices(id integer PRIMARY KEY, company_id integer);
 INSERT INTO warehouse_invoices(id, company_id) VALUES (1, 7), (2, NULL);
 CREATE TABLE warehouse_receipt_lots(id integer PRIMARY KEY);
@@ -68,7 +68,8 @@ CREATE TABLE work_journal (
 CREATE TABLE supply_requests (
     id integer PRIMARY KEY,
     project_id integer,
-    company_id integer
+    company_id integer,
+    project text
 );
 CREATE TABLE contracts (
     id integer PRIMARY KEY,
@@ -316,7 +317,7 @@ class ProjectCompanyLinksPostgresTests(unittest.TestCase):
         self.assertEqual(self.sql("SELECT owner_scope,company_id FROM api_errors"),[('company',7)])
         self.assertEqual(
             self.sql("SELECT version_num FROM alembic_version"),
-            [("0187_receipt_order_header",)],
+            [("0188_supply_delivery_destination",)],
 
         )
         self.assertEqual(self.sql("SELECT id,company_id,receipt_order_header FROM warehouse_invoices ORDER BY id"), [(1,7,None),(2,None,None)])
