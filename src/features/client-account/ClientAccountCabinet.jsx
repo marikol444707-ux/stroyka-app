@@ -26,6 +26,24 @@ function focusSection(id) {
   section?.focus({preventScroll:true});
 }
 
+function supportSessionInfo({ status, closedAt, expiresAt }) {
+  const closed = status === 'closed';
+  const active = status === 'active';
+  const expired = status === 'expired';
+  if (!closed && !active && !expired) return { label: 'Статус не указан', tone: 'info' };
+
+  const value = closed ? closedAt : expiresAt;
+  const date = typeof value === 'string' && value ? new Date(value) : null;
+  const when = date && Number.isFinite(date.getTime())
+    ? date.toLocaleString('ru-RU', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' })
+    : 'нет данных';
+  return {
+    label: closed ? 'Закрыт' : active ? 'Действует' : 'Срок истёк',
+    tone: active ? 'success' : expired ? 'warning' : 'info',
+    detail: (closed ? 'Дата закрытия' : 'Срок действия') + ' · ' + when,
+  };
+}
+
 function SupportGroup({id, title, items, preview, maximum, btnG, children}) {
   const [expanded, setExpanded] = useState(false);
   if (!items?.length) return null;
@@ -44,7 +62,7 @@ function SupportGroup({id, title, items, preview, maximum, btnG, children}) {
         )}
       </div>
       {items.length >= maximum && <p>Список ограничен. Загружено записей — {items.length}.</p>}
-      <div id={id} className="account-support-rows">
+      <div id={id} role="list" aria-label={title} className="account-support-rows">
         {(expanded ? items : items.slice(0,preview)).map(children)}
       </div>
     </div>
@@ -317,7 +335,7 @@ function AccountWorkspace({user, setUser, C, card, btnG, API, handleLogout}) {
                 items={dashboard?.followups} preview={6} maximum={50}
                 btnG={btnG}>
                 {item => (
-                  <div key={'f'+item.id} style={{border:'1px solid '+C.border,borderRadius:'8px',padding:'10px'}}>
+                  <div role="listitem" key={'f'+item.id} style={{border:'1px solid '+C.border,borderRadius:'8px',padding:'10px'}}>
                     <div className="account-support-heading">
                       <b style={{color:C.text}}>{item.title || item.sourceLabel}</b>
                       {chip(item.statusLabel || item.status, item.status === 'waiting' ? 'warning' : 'info')}
@@ -329,15 +347,20 @@ function AccountWorkspace({user, setUser, C, card, btnG, API, handleLogout}) {
               <SupportGroup id="account-sessions" title="Сеансы поддержки"
                 items={dashboard?.supportSessions} preview={4} maximum={30}
                 btnG={btnG}>
-                {item => (
-                  <div key={'s'+item.id} style={{border:'1px solid '+C.border,borderRadius:'8px',padding:'10px'}}>
-                    <div className="account-support-heading">
-                      <b style={{color:C.text}}>{item.reason || item.scopeLabel}</b>
-                      {chip(item.status || 'active', item.status === 'active' ? 'success' : 'info')}
+                {item => {
+                  const session = supportSessionInfo(item);
+                  return (
+                    <div role="listitem" key={'s'+item.id} style={{border:'1px solid '+C.border,borderRadius:'8px',padding:'10px'}}>
+                      <div className="account-support-heading">
+                        <b style={{color:C.text}}>{item.reason || item.scopeLabel}</b>
+                        {chip(session.label, session.tone)}
+                      </div>
+                      <div style={muted}>
+                        {item.companyName || 'Аккаунт'}{session.detail && ' · ' + session.detail}
+                      </div>
                     </div>
-                    <div style={muted}>{item.companyName || 'Аккаунт'} · доступ до {formatDate(item.expiresAt)}</div>
-                  </div>
-                )}
+                  );
+                }}
               </SupportGroup>
               {!dashboard?.followups?.length && !dashboard?.supportSessions?.length && (
                 <p style={{...muted,margin:0}}>Открытых задач поддержки сейчас нет.</p>

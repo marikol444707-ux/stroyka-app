@@ -123,3 +123,36 @@ test('смена аккаунта сбрасывает раскрытие, ко�
   expect(screen.queryByRole('button',{name:/Показать ещё/})).toBeNull();
   expect(screen.queryByText(/Список ограничен/)).toBeNull();
 });
+
+test.each(['account_owner','account_admin'])('сеансы поддержки показывают состояние и верную дату без действий управления, %s', async role=>{
+  const data = supportData('А',0,0);
+  const expiresAt = '2026-12-31T18:15:00';
+  data.supportSessions = [
+    {id:1,reason:'Проверка',status:'closed',closedAt:'2026-12-27T09:05:00',expiresAt},
+    {id:2,reason:'Помощь',status:'active',expiresAt},
+    {id:3,reason:'Настройка',status:'expired',expiresAt:'2026-12-20T13:45:00'},
+    {id:4,reason:'Без статуса',expiresAt},
+    {id:5,reason:'Новый статус',status:'pending',expiresAt},
+    {id:6,reason:'Без даты',status:'closed',expiresAt},
+  ];
+  global.fetch = jest.fn(async url=>({ok:true,json:async()=>url==='/account/dashboard'?data:[]}));
+  render(<ClientAccountCabinet {...props} user={{role,id:1,accountId:3}}/>);
+  const sessions = within(await screen.findByRole('list',{name:'Сеансы поддержки'}));
+  const rows = sessions.getAllByRole('listitem');
+  expect(rows).toHaveLength(4);
+  expect(rows[0]).toHaveTextContent(/Закрыт.*Дата закрытия · 27\.12\.2026.*09:05/);
+  expect(rows[0]).not.toHaveTextContent('31.12.2026');
+  expect(rows[1]).toHaveTextContent(/Действует.*Срок действия · 31\.12\.2026.*18:15/);
+  expect(rows[2]).toHaveTextContent(/Срок истёк.*Срок действия · 20\.12\.2026.*13:45/);
+  expect(rows[3]).toHaveTextContent('Статус не указан');
+  expect(rows[3]).not.toHaveTextContent('Срок действия');
+  const count = global.fetch.mock.calls.length;
+  fireEvent.click(screen.getByRole('button',{name:/Показать ещё.*сеансы поддержки/i}));
+  const expanded = sessions.getAllByRole('listitem');
+  expect(expanded[4]).toHaveTextContent('Статус не указан');
+  expect(expanded[4]).not.toHaveTextContent('pending');
+  expect(expanded[5]).toHaveTextContent('Дата закрытия · нет данных');
+  expect(expanded[5]).not.toHaveTextContent('31.12.2026');
+  expect(sessions.queryByRole('button')).toBeNull();
+  expect(global.fetch).toHaveBeenCalledTimes(count);
+});
