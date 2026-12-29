@@ -46,3 +46,20 @@ test.each([[true, 48, 1, 'материал'], [true, 48, 3, 'материала'
     expect(screen.getByText('Без остатка')).toBeInTheDocument();
   }
 );
+
+test.each([true, false])('нулевой минимум не добавляет отдельный ноль в карточку, mobile=%s', mobile => {
+  renderStock([
+    { ...material, id: 1, name: 'Крепёж', quantity: 8, minQuantity: 0 },
+    { ...material, id: 2, name: 'Краска', quantity: 0, minQuantity: 0 },
+    { ...material, id: 3, name: 'Плита', quantity: 2, minQuantity: '3' },
+    { ...material, id: 4, name: 'Профиль', quantity: 4, minQuantity: 4 },
+  ], mobile);
+  expect(screen.getByText('На объекте: 8 шт')).toBeVisible();
+  expect(screen.queryByText('0')).toBeNull();
+  expect(screen.getByText(/Ниже минимума 3/)).toBeVisible();
+  expect(screen.queryByText(/Ниже минимума 4/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Только положительные' }));
+  expect(screen.getByText('На объекте: 0 шт')).toBeVisible();
+  expect(screen.queryByText('0')).toBeNull();
+  expect(screen.queryByText(/Ниже минимума 0/)).toBeNull();
+});

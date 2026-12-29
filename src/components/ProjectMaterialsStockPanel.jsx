@@ -157,7 +157,7 @@ export default function ProjectMaterialsStockPanel({
           {shownMaterials.map(m => {
             const onMain = mainStockMap[m.name] || 0;
             const qty = Number(m.quantity || 0);
-            const low = m.minQuantity && qty < Number(m.minQuantity);
+            const low = Boolean(m.minQuantity) && qty < Number(m.minQuantity);
             const empty = qty <= 0;
 
             return (
