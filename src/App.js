@@ -73,7 +73,7 @@ function App() {
     API,
     user
   });
-  const appMainState = useAppMainState(`${user?.id}:${companyContext.mode}:${companyContext.selectedCompanyId}`);
+  const appMainState = useAppMainState(`${user?.id}:${companyContext.mode}:${companyContext.selectedCompanyId}`, user, companyContext);
   usePreviewInvalidation({
     user,
     companyContext,

@@ -13,6 +13,6 @@ afterEach(() => {
   // Cabinet navigation persists in the browser, while each test starts fresh.
   const storage = window.localStorage;
   for (const key of Object.keys(storage)) {
-    if (key.startsWith('stroyka.platformTab:')) storage.removeItem(key);
+    if (key.startsWith('stroyka.platformTab:') || key.startsWith('stroyka.accountingTab:')) storage.removeItem(key);
   }
 });

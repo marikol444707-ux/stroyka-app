@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatRub } from '../../utils/formatMoney';
+import { formatRub, formatQuantity } from '../../utils/formatMoney';
 
 const money = value => formatRub(Number(value));
 const cell = { padding: 8, minWidth: 130, textAlign: 'left', verticalAlign: 'top' };
@@ -8,6 +8,34 @@ const header = { ...cell, minWidth: 90 };
 function minimum(rows, key) {
   const values = rows.map(row => row[key]).filter(value => typeof value === 'number' && Number.isFinite(value));
   return values.length > 1 ? Math.min(...values) : null;
+}
+
+// The model's free-form text is not a verified explanation of the ranking.
+// Explain the server's actual recommendation using only comparable values.
+function factualExplanation(ranking, best) {
+  if (!best) return 'Нет данных для пояснения выбранного предложения.';
+  const others = ranking.filter(row => row !== best);
+  if (!others.length) return 'Только одно КП допущено к сравнению по всей заявке.';
+
+  const known = (row, key) => typeof row[key] === 'number' && Number.isFinite(row[key]);
+  function metric(key, label, describe, extreme, compare) {
+    if (!known(best, key)) return null;
+    const value = best[key];
+    const prefix = label + ': ' + describe(value);
+    if (!others.every(row => known(row, key))) return prefix + '.';
+    const reference = extreme(...others.map(row => row[key]));
+    return prefix + ' — ' + compare(value, reference) + ' (' + describe(reference) + ').';
+  }
+  const score = metric('score', 'Итоговый балл', formatQuantity, Math.max,
+    (value, reference) => value > reference ? 'выше баллов остальных КП'
+      : value === reference ? 'равен лучшему баллу другого КП' : 'ниже лучшего балла другого КП');
+  const total = metric('totalPrice', 'Сумма всей заявки', money, Math.min,
+    (value, reference) => value < reference ? 'ниже суммы любого другого КП'
+      : value === reference ? 'равна минимальной сумме другого КП' : 'выше минимальной суммы другого КП');
+  const delivery = metric('deliveryDays', 'Доставка', value => formatQuantity(value) + ' дн.', Math.min,
+    (value, reference) => value < reference ? 'быстрее остальных КП'
+      : value === reference ? 'совпадает с минимальным сроком другого КП' : 'дольше минимального срока другого КП');
+  return [score, total, delivery].filter(Boolean).join(' ') || 'Нет данных для пояснения выбранного предложения.';
 }
 
 function MarkedValue({ children, marked, label, colors }) {
@@ -22,7 +50,8 @@ export default function CommercialComparison({
 }) {
   if (!result) return null;
   const ranking = result.ranking || [];
-  const best = ranking.find(row => row.offerId === result.bestOfferId) || ranking[0];
+  const recommended = result.bestOfferId == null ? null : ranking.find(row => row.offerId === result.bestOfferId);
+  const best = recommended || ranking[0];
   const cheapest = minimum(ranking, 'totalPrice');
   const fastest = minimum(ranking, 'deliveryDays');
   const canChoose = !hasSelectedOffer && typeof onChooseOffer === 'function' && selectableOfferIds.length > 0;
@@ -58,8 +87,7 @@ export default function CommercialComparison({
         <p style={{ marginBottom: 0, fontSize: 13 }}>{hasSelectedOffer ? 'Результат сравнения показан для справки.' : 'Откройте предложение, проверьте количество, сумму и условия оплаты. Подтвердите заказ в карточке поставщика.'}</p>
         {!hasSelectedOffer && onShowOffer && <button type="button" onClick={() => onShowOffer(result.bestOfferId)} style={{ marginTop: 12, padding: '10px 14px', background: C.success, color: '#fff', border: 0, borderRadius: 8, cursor: 'pointer', fontWeight: 600 }}>Открыть предложение</button>}
       </div>
-      <p style={{ fontSize: 13 }}>{result.aiText ? 'Почему этот вариант: '+result.aiText : 'Сравнение готово. Пояснение ИИ сейчас недоступно.'}</p>
-      {ranking.length === 1 && <p style={{ fontSize: 13 }}>Из полученных предложений только это покрывает всю заявку.</p>}
+      <p style={{ fontSize: 13 }}>Почему этот вариант (по расчёту): {factualExplanation(ranking, recommended)}</p>
       {ranking.length > 0 && <>
         <div tabIndex={0} role="region" aria-label="Условия по поставщикам" style={{ maxWidth: '100%', overflowX: 'auto' }}>
           <table aria-label="Условия КП по поставщикам" style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>

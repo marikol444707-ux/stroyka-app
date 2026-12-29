@@ -35,6 +35,7 @@ export default function RegisterPage({
   const isTeamInvite = Boolean(regInviteInfo?.supplierTeam);
   const isSupplierInvite = regInviteInfo?.role === 'поставщик' && !isTeamInvite;
   const isCompanyEmployeeInvite = Boolean(regInviteInfo?.role && regInviteInfo.role !== 'поставщик' && !isTeamInvite);
+  const requisitesMismatch = isSupplierInvite && loginError === 'Реквизиты не совпадают с приглашённым поставщиком';
   const [repeatPassword, setRepeatPassword] = React.useState('');
   const [pdConsent, setPdConsent] = React.useState(false);
   const [privacyAccepted, setPrivacyAccepted] = React.useState(false);
@@ -115,10 +116,13 @@ export default function RegisterPage({
             <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>📋 Данные компании (можно заполнить позже в кабинете)</b>
             <input placeholder="Название компании *" value={regSupplierData.companyName} onChange={(e) => setRegSupplierData({ ...regSupplierData, companyName: e.target.value })} style={inp} />
             <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              <input placeholder="ИНН" value={regSupplierData.inn} onChange={(e) => setRegSupplierData({ ...regSupplierData, inn: e.target.value })} style={{ ...inp, marginBottom: '8px' }} />
+              <input placeholder="ИНН" aria-describedby="supplier-invite-requisites-help" value={regSupplierData.inn} onChange={(e) => setRegSupplierData({ ...regSupplierData, inn: e.target.value })} style={{ ...inp, marginBottom: '8px' }} />
               <input placeholder="КПП" value={regSupplierData.kpp} onChange={(e) => setRegSupplierData({ ...regSupplierData, kpp: e.target.value })} style={{ ...inp, marginBottom: '8px' }} />
             </div>
-            <input placeholder="ОГРН/ОГРНИП" value={regSupplierData.ogrn} onChange={(e) => setRegSupplierData({ ...regSupplierData, ogrn: e.target.value })} style={inp} />
+            <input placeholder="ОГРН/ОГРНИП" aria-describedby="supplier-invite-requisites-help" value={regSupplierData.ogrn} onChange={(e) => setRegSupplierData({ ...regSupplierData, ogrn: e.target.value })} style={inp} />
+            <p id="supplier-invite-requisites-help" style={{ fontSize: '12px', lineHeight: 1.5, color: C.textMuted, margin: '0 0 12px' }}>
+              Укажите ИНН и ОГРН/ОГРНИП именно той организации, которой адресовано приглашение.
+            </p>
             <input placeholder="Юридический адрес" value={regSupplierData.legalAddress} onChange={(e) => setRegSupplierData({ ...regSupplierData, legalAddress: e.target.value })} style={inp} />
             <input placeholder="Телефон" value={regSupplierData.phone} onChange={(e) => setRegSupplierData({ ...regSupplierData, phone: e.target.value })} style={inp} />
             <input placeholder="Банк" value={regSupplierData.bank} onChange={(e) => setRegSupplierData({ ...regSupplierData, bank: e.target.value })} style={inp} />
@@ -151,7 +155,9 @@ export default function RegisterPage({
           />
         </div>
 
-        {loginError && <p style={{ color: C.danger, fontSize: '13px', marginTop: '12px', marginBottom: 0 }}>{loginError}</p>}
+        {loginError && <p role="alert" style={{ color: C.danger, fontSize: '13px', marginTop: '12px', marginBottom: 0 }}>
+          {loginError}{requisitesMismatch && ' Сверьте ИНН и ОГРН/ОГРНИП с документами приглашённой организации. Если они верны, попросите отправителя проверить карточку поставщика и приглашение.'}
+        </p>}
 
         <button onClick={submitRegistration} disabled={checkingInvite || invalidInvite || !consentsReady}
           style={{ ...btnO, ...((checkingInvite || invalidInvite || !consentsReady) ? {opacity: 0.6, cursor: 'not-allowed'} : {}), width: '100%', padding: '13px', justifyContent: 'center', fontSize: '15px', marginTop: '12px', marginBottom: '10px' }}>

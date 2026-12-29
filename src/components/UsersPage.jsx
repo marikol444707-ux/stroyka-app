@@ -325,6 +325,8 @@ function UsersPage({
     .map(e => (e.workPackage || e.work_package || 'Основная').trim() || 'Основная')));
   const companyRoles = COMPANY_USER_ROLES.filter(r => user?.role !== 'зам_директора' || !['директор','зам_директора'].includes(r));
   const packageScopedRoles = ['прораб','мастер','субподрядчик','бригадир'];
+  const performerRoles = ['мастер','субподрядчик','бригадир'];
+  const canCreateStaffCard = ['директор','зам_директора'].includes(user?.role);
   const projectPackageOptions = Array.from(new Set(
     (estimatesList || [])
       .filter(e => (e.projectName || e.project_name || e.project || '') === (newUser.projectName || ''))
@@ -342,6 +344,7 @@ function UsersPage({
     setNewUser({
       ...newUser,
       role,
+      createStaffCard: !editingItem && canCreateStaffCard && performerRoles.includes(role),
       projectId: keepProject ? newUser.projectId : '',
       projectName: keepProject ? newUser.projectName : '',
       assignedProjects: keepProject ? (newUser.assignedProjects || []) : [],
@@ -466,6 +469,16 @@ function UsersPage({
             <button aria-label="Сгенерировать и скопировать пароль" onClick={generatePassword} title="Сгенерировать и скопировать пароль" style={{...btnG,padding:'6px 10px',margin:0}}><RefreshCw size={13}/></button>
           </div>
           <select aria-label="Роль сотрудника" value={newUser.role} onChange={e=>handleRoleChange(e.target.value)} style={{...inp,marginBottom:0}}>{companyRoles.map(r=><option key={r} value={r}>{ROLE_LABELS[r]||r}</option>)}</select>
+          {!editingItem && canCreateStaffCard && performerRoles.includes(newUser.role) && (
+            <div style={{border:'1px solid '+C.border,borderRadius:8,padding:10}}>
+              <label style={{display:'flex',alignItems:'flex-start',gap:8,color:C.text}}>
+                <input type="checkbox" checked={newUser.createStaffCard===true}
+                  onChange={e=>setNewUser({...newUser,createStaffCard:e.target.checked})}/>
+                Создать связанную карточку сотрудника для расчётов
+              </label>
+              <small style={{color:C.textSec}}>Условия оплаты заполните в «Персонале». Если карточка уже есть, назначьте доступ из неё.</small>
+            </div>
+          )}
           {projectScopedRoles.includes(newUser.role) && !objectAssignmentRoles.includes(newUser.role) && (<select aria-label="Объект сотрудника" value={newUser.projectId} onChange={e=>updateProject(e.target.value)} style={{...inp,marginBottom:0}}><option value=''>Привязать к проекту *</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>)}
           {objectAssignmentRoles.includes(newUser.role) && (
             <fieldset aria-label="Объекты сотрудника" style={{gridColumn:'1 / -1',border:'1.5px solid '+(C.border||'#ccc'),borderRadius:'8px',padding:'8px 10px'}}>

@@ -68,6 +68,41 @@ it('sums each contract debt without offsetting another contract advance', () => 
   expect(screen.getByText('Остаток').parentElement).toHaveTextContent('1 000,00 ₽');
 });
 
+
+it('separates preview amounts of drafts from the active contract balance', () => {
+  render(<ProjectBrigadesList {...props} brigadeContracts={[
+    {...contracts[2], doneAmount:1764, paidAmount:0},
+    {...contracts[1], doneAmount:9000, paidAmount:1000},
+  ]} />);
+  expect(screen.getByText('Всего к оплате бригадам').parentElement).toHaveTextContent('0,00 ₽');
+  expect(screen.getByText('Черновики · 1:')).toHaveTextContent('1 764,00 ₽');
+  expect(screen.getByText(/Сумму к выплате подтверждают документы/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', {name:/История и черновики/}));
+  expect(screen.getByText('Предварительно: 1 764,00 ₽')).toBeInTheDocument();
+  expect(screen.getByText('Сумма по записи: 9 000,00 ₽')).toBeInTheDocument();
+  expect(screen.queryByText('К оплате: 1 764,00 ₽')).not.toBeInTheDocument();
+});
+
+it('does not present an unknown draft settlement as zero or change active totals', () => {
+  render(<ProjectBrigadesList {...props} brigadeContracts={[
+    {...contracts[0], doneAmount:2000, paidAmount:500},
+    {...contracts[2], settlementVersion:2, settlementSummary:{needsReconciliation:true}},
+  ]} />);
+  expect(screen.getByText('Всего к оплате бригадам').parentElement).toHaveTextContent('2 000,00 ₽');
+  expect(screen.getByText('Остаток').parentElement).toHaveTextContent('1 500,00 ₽');
+  expect(screen.getByText('Черновики · 1:')).toHaveTextContent('—');
+});
+
+it('does not expose draft amounts to a role without settlement visibility', () => {
+  render(<ProjectBrigadesList {...props} showSettlement={false} brigadeContracts={[
+    {...contracts[2], doneAmount:1764, paidAmount:0},
+  ]} />);
+  expect(screen.queryByText(/Черновики · 1:/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', {name:/История и черновики/}));
+  expect(screen.getByText('Бригада Юг')).toBeInTheDocument();
+  expect(screen.queryByText(/1 764/)).not.toBeInTheDocument();
+});
+
 jest.mock('../utils/actionDialogs', () => ({
   ...jest.requireActual('../utils/actionDialogs'),
   confirmAction: (...args) => globalThis.confirm(...args),

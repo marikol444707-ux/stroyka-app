@@ -1,4 +1,5 @@
 import { useCrmQueue } from '../crm/useCrmQueue';
+import { useAccountingTab } from '../accounting/useAccountingTab';
 import { useEstimateSelection } from '../estimates/useEstimateSelection';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { EMPTY_ESTIMATE_CHANGE } from '../../utils/estimateChangeUtils';
@@ -63,7 +64,7 @@ import {
 } from '../settings/settingsInitialForms';
 import { createMeasurementDocForm } from '../project-measurements/projectMeasurementInitialForms';
 
-export function useAppMainState(companyContextKey = '') {
+export function useAppMainState(companyContextKey = '', user, companyContext) {
   const [activePage, setActivePage] = useState('dashboard');
   const [initialDataLoaded, setInitialDataLoaded] = useState(false);
   const [activeProjectTab, setActiveProjectTab] = useState('Общее');
@@ -222,7 +223,7 @@ export function useAppMainState(companyContextKey = '') {
   const [showAiAssistant, setShowAiAssistant] = useState(false);
   const [showQRModal, setShowQRModal] = useState(null);
   const [consentChecked, setConsentChecked] = useState(false);
-  const [accountingTab, setAccountingTab] = useState('summary');
+  const [accountingTab, setAccountingTab] = useAccountingTab(user, companyContext);
   const [accountingDocProject, setAccountingDocProject] = useState('');
   const [suppliersTab, setSuppliersTab] = useState('active');
   const [personnelTab, setPersonnelTab] = useState('staff');

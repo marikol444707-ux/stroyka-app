@@ -11,6 +11,11 @@ class CompanyUserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         support.CustomerExtraWorksTests.setUpClass.__func__(cls)
+        # The isolated supply fixture starts from init_db, not the full migration chain.
+        cls().sql('ALTER TABLE staff ADD COLUMN IF NOT EXISTS company_scope_verified BOOLEAN NOT NULL DEFAULT FALSE')
+        # GET /users reads login-block state even before any login in this fixture.
+        from ..auth_login.attempt_limits import LOGIN_ATTEMPT_BUCKETS_SQL
+        cls().sql(LOGIN_ATTEMPT_BUCKETS_SQL)
 
     def test_directory_and_commands_cannot_target_another_company(self):
         director=self.fixture['users']['director'];foreign=self.fixture['users']['stranger']
@@ -28,6 +33,36 @@ class CompanyUserTests(unittest.TestCase):
         self.assertEqual(self.sql('SELECT company_id FROM users WHERE id=%s',(row['id'],)),[(2,)])
         self.assertEqual(self.sql('SELECT company_id,role,active FROM user_company_roles WHERE user_id=%s',(row['id'],)),[(2,'бухгалтер',True)])
         self.api(director,'POST','/users',dict(body,email='forbidden@example.test',role='system_owner'),expected=403)
+
+    def test_create_performer_access_with_explicit_staff_card(self):
+        director=self.fixture['users']['director']
+        body={'name':'New performer','email':'new-performer@example.test','password':'local-test-password',
+              'role':'мастер','assignedProjects':[self.fixture['project']],
+              'assignedPackages':[self.fixture['workPackage']], 'createStaffCard':True}
+        row=self.api(director,'POST','/users',body)
+        uid,sid=row['id'],row['staffId']
+        self.assertGreater(sid,0)
+        self.assertEqual(self.sql('SELECT company_id,company_scope_verified,email_work,role,salary,pay_type,project,status FROM staff WHERE id=%s',(sid,)),
+                         [(2,True,body['email'],'мастер',0,'',self.fixture['project'],'Активен')])
+        self.assertEqual(self.sql('SELECT company_id,staff_id,role,active FROM user_company_roles WHERE user_id=%s',(uid,)),[(2,sid,'мастер',True)])
+        listing=next(item for item in self.api(director,'GET','/users') if item['id']==uid)
+        self.assertEqual(listing['staffId'],sid)
+        self.api(director,'PUT',f'/users/{uid}',body,expected=400)
+        self.api(director,'POST','/users',dict(body,email='wrong-role@example.test',role='бухгалтер'),expected=400)
+        self.api(director,'POST','/users',dict(body,email='inactive-performer@example.test',active=False),expected=400)
+        legacy=self.api(director,'POST','/users',dict(body,email='login-only@example.test',createStaffCard=False))
+        self.assertIsNone(legacy['staffId'])
+        self.assertEqual(self.sql('SELECT id FROM staff WHERE email_work=%s',('login-only@example.test',)),[])
+        foreign_email='foreign-personnel@example.test'
+        self.sql("INSERT INTO staff(name,email_work,role,company_id,company_scope_verified,status) VALUES('Foreign',%s,'мастер',3,TRUE,'Активен')",(foreign_email,))
+        owned=self.api(director,'POST','/users',dict(body,email=foreign_email))
+        self.assertEqual(self.sql('SELECT company_id FROM staff WHERE id=%s',(owned['staffId'],)),[(2,)])
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM staff WHERE company_id=3 AND email_work=%s',(foreign_email,)),[(1,)])
+        duplicate='existing-personnel@example.test'
+        self.sql("INSERT INTO staff(name,email_work,role,company_id,company_scope_verified,status) VALUES('Existing',%s,'мастер',2,TRUE,'Активен')",(duplicate,))
+        self.api(director,'POST','/users',dict(body,email=duplicate),expected=409)
+        self.assertEqual(self.sql('SELECT id FROM users WHERE email=%s',(duplicate,)),[])
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM staff WHERE company_id=2 AND email_work=%s',(duplicate,)),[(1,)])
 
     def test_shared_identity_changes_only_selected_membership(self):
         director=self.fixture['users']['director'];target=self.fixture['users']['accountant'];uid=target['id']
@@ -74,6 +109,10 @@ class CompanyUserTests(unittest.TestCase):
             with self.assertRaises(Exception):
                 self.api(self.fixture['users']['director'],'POST','/users',{'name':'Rollback','email':'rollback-user@example.test','password':'test-password','role':'бухгалтер'})
             self.assertEqual(self.sql("SELECT COUNT(*) FROM users WHERE email='rollback-user@example.test'"),[(0,)])
+            with self.assertRaises(Exception):
+                self.api(self.fixture['users']['director'],'POST','/users',{'name':'Rollback performer','email':'rollback-performer@example.test','password':'test-password','role':'мастер','assignedProjects':[self.fixture['project']],'assignedPackages':[self.fixture['workPackage']], 'createStaffCard':True})
+            self.assertEqual(self.sql("SELECT COUNT(*) FROM users WHERE email='rollback-performer@example.test'"),[(0,)])
+            self.assertEqual(self.sql("SELECT COUNT(*) FROM staff WHERE email_work='rollback-performer@example.test'"),[(0,)])
         finally:
             self.sql('DROP TRIGGER reject_company_user_audit ON audit_log')
             self.sql('DROP FUNCTION reject_company_user_audit()')
