@@ -251,8 +251,8 @@ function SupplySupplierInvoicesPanel({
       </div>
 
       <div style={{position:'relative',marginBottom:'12px'}}>
-        <Search size={13} style={{position:'absolute',left:'10px',top:'50%',transform:'translateY(-50%)',color:C.textMuted}}/>
-        <input placeholder='🔍 Поиск по поставщику, № счёта, объекту' value={listSearch} onChange={e=>setListSearch(e.target.value)} style={{...inp,marginBottom:0,paddingLeft:'30px',fontSize:'12px',padding:'6px 8px 6px 30px'}}/>
+        <Search size={13} aria-hidden="true" style={{position:'absolute',pointerEvents:'none',left:'10px',top:'50%',transform:'translateY(-50%)',color:C.textMuted}}/>
+        <input aria-label="Поиск по счетам поставщиков" placeholder='Поиск по поставщику, № счёта, объекту' value={listSearch} onChange={e=>setListSearch(e.target.value)} style={{...inp,marginBottom:0,paddingLeft:'30px',fontSize:'12px',padding:'6px 8px 6px 30px'}}/>
       </div>
 
       {filtered.length===0 ? (

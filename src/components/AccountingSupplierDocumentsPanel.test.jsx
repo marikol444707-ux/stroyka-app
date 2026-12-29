@@ -23,6 +23,15 @@ test('two partial deliveries share one settlement, including credit and its reve
   expect(group()).toHaveTextContent('долг 500,00 ₽');
 });
 
+test('тысячи, копейки и знак рубля остаются вместе в шапке и документе',()=>{
+  render(panel([{...base,id:16,invoiceNumber:'С-16',amount:32140,paidAmount:1500}],[]));
+  expect(group().textContent).toContain('32\u00a0140,00\u00a0₽');
+  expect(group().textContent).toContain('1\u00a0500,00\u00a0₽');
+  expect(group().textContent).toContain('30\u00a0640,00\u00a0₽');
+  fireEvent.click(group());
+  expect(screen.getByText(/без даты · без объекта/).textContent).toContain('32\u00a0140,00\u00a0₽');
+});
+
 test('missing invoice cannot turn a linked shipment into new debt',()=>{
   const {rerender}=render(panel([]));
   expect(group()).not.toHaveTextContent(/долг/);
