@@ -97,3 +97,14 @@ it.each(['system_owner','platform_admin','platform_support','billing_admin','acc
     unmount();
   }
 );
+
+it.each(['мастер','субподрядчик','бригадир'])('worker bootstrap preserves an allowed restored section for %s', async role=>{
+  global.fetch=jest.fn(async()=>({ok:true}));
+  const input=props(role);input.storageScope={companyId:2};
+  renderHook(()=>useAuthenticatedAppBootstrapEffect(input));
+  await act(async()=>{});
+  const update=input.setActivePage.mock.calls[0][0];
+  expect(update('history')).toBe('history');
+  expect(update('dashboard')).toBe('works');
+  expect(update('accounting')).toBe('works');
+});

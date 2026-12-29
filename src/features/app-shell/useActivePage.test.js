@@ -132,3 +132,50 @@ test('disabled sessionStorage does not prevent navigation', () => {
     expect(result.current[0]).toBe('accounting');
   } finally {get.mockRestore();put.mockRestore();}
 });
+
+test.each([
+  ['директор','warehouse'], ['кладовщик','warehouse'], ['снабженец','supply'],
+  ['бухгалтер','personnel'], ['прораб','projects'], ['сметчик','estimates'],
+  ['мастер','history'], ['бригадир','documents'], ['менеджер_crm','crm'],
+])('reload keeps the allowed section for %s (%s)', (role, section) => {
+  const actor = {id: 7, role};
+  const context = contextFor(2, role);
+  const first = renderHook(usePage, {initialProps:{actor,context}});
+  act(() => first.result.current[1](section));
+  expect(sessionStorage.getItem(key(7,2,role))).toBe(section);
+  first.unmount();
+  const next = renderHook(usePage,{initialProps:{actor,context:contextFor(2,role,{loading:true})}});
+  expect(next.result.current[0]).toBe('dashboard');
+  next.rerender({actor,context});
+  expect(next.result.current[0]).toBe(section);
+  act(()=>next.result.current[1]('dashboard'));
+  expect(sessionStorage.getItem(key(7,2,role))).toBeNull();
+});
+
+test.each(['accounting','settings','receiveInvoice','warehouse:123','project/42','system_view','__proto__'])
+('stockkeeper does not restore a forbidden or non-section value (%s)', value=>{
+  const actor={id:7,role:'кладовщик'};
+  sessionStorage.setItem(key(7,2,actor.role),value);
+  expect(renderHook(usePage,{initialProps:{actor,context:contextFor(2,actor.role)}}).result.current[0]).toBe('dashboard');
+});
+
+test('both current actor role and exact verified membership must permit the saved screen',()=>{
+  const actor={id:7,role:'директор'};
+  const context=contextFor(2,'кладовщик');
+  sessionStorage.setItem(key(7,2,actor.role,'кладовщик'),'accounting');
+  const first=renderHook(usePage,{initialProps:{actor,context}});
+  expect(first.result.current[0]).toBe('dashboard');
+  act(()=>first.result.current[1]('warehouse'));
+  expect(sessionStorage.getItem(key(7,2,actor.role,'кладовщик'))).toBe('warehouse');
+});
+
+test('company switch never persists the former company selection as the new preference',()=>{
+  const actor={id:7,role:'директор'};
+  const first=renderHook(usePage,{initialProps:{actor,context:contextFor(2,actor.role)}});
+  act(()=>first.result.current[1]('warehouse'));
+  sessionStorage.setItem(key(7,3,actor.role),'supply');
+  first.rerender({actor,context:contextFor(3,actor.role)});
+  expect(sessionStorage.getItem(key(7,3,actor.role))).toBe('supply');
+  first.unmount();
+  expect(renderHook(usePage,{initialProps:{actor,context:contextFor(3,actor.role)}}).result.current[0]).toBe('supply');
+});
