@@ -7,6 +7,33 @@ import {
 } from './supply/SupplyRequestsListParts';
 import { supplyRequestListGroup } from '../utils/supplyUtils';
 
+const MOBILE_PAGE = 20;
+
+function RequestCards({ group, requests, cardProps }) {
+  const [limit, setLimit] = React.useState(MOBILE_PAGE);
+  const { C, isMobile, supplyExpandedId } = cardProps;
+  const opened = requests.find(request => request.id === supplyExpandedId);
+  const ordered = opened ? [opened, ...requests.filter(request => request !== opened)] : requests;
+  const visible = isMobile ? ordered.slice(0, limit) : ordered;
+  const more = Math.min(MOBILE_PAGE, requests.length - visible.length);
+
+  return (
+    <div style={{ paddingLeft: '12px', borderLeft: '2px solid ' + C.border, marginLeft: '8px', overflowWrap: 'anywhere' }}>
+      {visible.map(request => (
+        <SupplyRequestCard key={request.id} {...cardProps} request={request} />
+      ))}
+      {more > 0 && (
+        <button type="button" onClick={() => setLimit(count => count + MOBILE_PAGE)}
+          aria-label={['Показать ещё ' + more, group.project, group.label].filter(Boolean).join(' · ')}
+          style={{ ...cardProps.btnG, width:'100%', minHeight:44, padding:'10px 12px',
+            justifyContent:'center', whiteSpace:'normal', overflowAnchor:'none' }}>
+          Показать ещё {more} · {visible.length} из {requests.length}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function SupplyRequestsList(props) {
   const {
     C,
@@ -14,7 +41,6 @@ function SupplyRequestsList(props) {
     badge,
     list,
     groupRequest = supplyRequestListGroup,
-    isMobile = false,
     supplyCollapsedProjects,
     setSupplyCollapsedProjects,
   } = props;
@@ -47,9 +73,6 @@ function SupplyRequestsList(props) {
       )}
       {groups.map(({ group, requests }) => {
         const collapsed = supplyCollapsedProjects[group.key];
-        const opened = requests.find(request => request.id === props.supplyExpandedId);
-        const ordered = opened ? [opened, ...requests.filter(request => request !== opened)] : requests;
-        const visibleRequests = isMobile ? ordered.slice(0, 20) : ordered;
         return (
           <div key={group.key} style={{ marginBottom: '12px' }}>
             <SupplyRequestsProjectHeader
@@ -67,20 +90,8 @@ function SupplyRequestsList(props) {
               })}
             />
             {!collapsed && (
-              <div style={{ paddingLeft: '12px', borderLeft: '2px solid ' + C.border, marginLeft: '8px' }}>
-                {visibleRequests.map(request => (
-                  <SupplyRequestCard
-                    key={request.id}
-                    {...props}
-                    request={request}
-                  />
-                ))}
-                {visibleRequests.length < requests.length && (
-                  <div style={{padding:'10px 12px',color:C.textMuted,fontSize:'11px',textAlign:'center'}}>
-                    Показаны последние {visibleRequests.length} из {requests.length}. Используйте поиск или откройте на компьютере для полного списка.
-                  </div>
-                )}
-              </div>
+              <RequestCards key={JSON.stringify([props.user?.id, props.companyContext?.selectedCompanyId ?? requests[0]?.companyId])}
+                group={group} requests={requests} cardProps={props} />
             )}
           </div>
         );
