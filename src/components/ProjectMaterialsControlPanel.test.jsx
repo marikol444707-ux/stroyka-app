@@ -114,3 +114,16 @@ test('search, material status and work package expose their actual selection', (
   fireEvent.click(screen.getByRole('button', { name: '1 строка сметы', expanded: false }));
   expect(screen.getByRole('button', { name: '1 строка сметы', expanded: true })).toBeInTheDocument();
 });
+
+test.each([true, false])('источники показывают день документа без сдвига, мобильный вид %s', isMobile => {
+  const item = { qty: 2, unit: 'м' };
+  renderPanel({ isMobile, rows: [{
+    ...rows[0],
+    invoiceDetails: [{ ...item, number: 'А-2026-01-10', date: '2026-12-29' }],
+    supplyDetails: [{ ...item, supplierName: 'База' }, { ...item, number: '2', date: '30.12.2026' }],
+    movementDetails: [{ ...item, to: 'Цех', date: '2026-12-28T23:50:00-05:00' }],
+  }] });
+  expect(screen.getByText('Накладные: №А-2026-01-10 · 2 м · 29.12.2026')).toBeVisible();
+  expect(screen.getByText('Поставки: База · 2 м; №2 · 2 м · 30.12.2026')).toBeVisible();
+  expect(screen.getByText('Перемещения: Цех · 2 м · 28.12.2026')).toBeVisible();
+});
