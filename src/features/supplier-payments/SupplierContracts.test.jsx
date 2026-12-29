@@ -36,7 +36,7 @@ test('company mismatch never displays foreign documents',async()=>{
 test('a reviewed contract stays marked and the check action is already pressed',async()=>{
  global.fetch=jest.fn(async()=>({ok:true,json:async()=>({...context,items:[{id:10,status:'reviewed',sourceFileId:31,sourceFileUrl:'/tenant-files/31/content',snapshot:{number:'C',date:'2026-09-20',buyer,supplier}}]})}));
  render(<Panel {...props} role="директор"/>);
- expect(await screen.findByText(/проверен/)).toBeInTheDocument();
+ expect(await screen.findByText('№ C от 20.09.2026 · проверен')).toBeInTheDocument();
  fireEvent.click(screen.getByText('Изменить'));
  expect(screen.getByRole('button',{name:'Проверить договор'})).toHaveAttribute('aria-pressed','true');
  expect(screen.getByText('Реквизиты и условия проверены')).toBeInTheDocument();

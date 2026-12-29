@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import ContractPartyFields from './ContractPartyFields';
+import {formatRuDate} from '../../utils/ruDate';
 import {CONTRACT_REVIEW_ROLES, SUPPLIER_CONTRACT_CHECK_PLACE} from './contractCheckPlace';
 import {legalDraft} from './contractReviewClient';
 import './SupplierContractReviewPanel.css';
@@ -79,7 +80,7 @@ function Contracts({API,companyId,supplierId,userId,role}){
     <p>Проверка договора: {SUPPLIER_CONTRACT_CHECK_PLACE}.</p>
     {canReview&&<button type="button" onClick={()=>edit()}>Добавить договор</button>}
     {data.items.length===0&&<p>Договоров пока нет.</p>}
-    {data.items.map(item=><article key={item.id} className="supplier-contract-item"><h4>№ {item.snapshot.number} от {item.snapshot.date}{item.status==='reviewed'?' · проверен':''}{item.archived?' · в архиве':''}</h4>
+    {data.items.map(item=><article key={item.id} className="supplier-contract-item"><h4>№ {item.snapshot.number} от {formatRuDate(item.snapshot.date)}{item.status==='reviewed'?' · проверен':''}{item.archived?' · в архиве':''}</h4>
      <a href={`${API}${item.sourceFileUrl}`} target="_blank" rel="noopener noreferrer">Открыть договор</a>
      {item.snapshot.addenda?.map(a=><p key={a.sourceFileId}><a href={`${API}/tenant-files/${a.sourceFileId}/content`} target="_blank" rel="noopener noreferrer">Допсоглашение № {a.number}</a></p>)}
      {!item.archived&&canReview&&<div className="contract-actions"><button onClick={()=>edit(item)}>Изменить</button><button onClick={()=>edit(item,true)}>Добавить допсоглашение</button></div>}
