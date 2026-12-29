@@ -1201,18 +1201,13 @@ def register_supply_request_write_module(app, deps):
                 "(material_name,quantity,unit,project,project_id,delivery_address,company_id,work_package,created_by,date,notes,selected_suppliers,"
                 "status,requested_by_role,requested_by_id,urgency,category,"
                 "prorab_id,prorab_name,prorab_confirmed_at,"
-                "director_id,director_name,director_approved_at,items_json) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+                "director_id,director_name,director_approved_at,delivery_warehouse_target,items_json) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
                 (agg_name, agg_qty, agg_unit, project_name, project_id, r.deliveryAddress.strip(), company_id, request_package, created_by, r.date, r.notes,
                  selected_suppliers, initial_status, role, requested_by_id, r.urgency, r.category,
                  prorab_id, prorab_name, prorab_at,
-                 director_id, director_name, director_at, items_json))
+                 director_id, director_name, director_at, target, items_json))
             new_id = cur.fetchone()['id']
-            if target is not None:
-                cur.execute('UPDATE supply_requests SET delivery_warehouse_target=%s WHERE id=%s AND company_id=%s',
-                    (target, new_id, company_id))
-                if cur.rowcount != 1:
-                    raise HTTPException(409, 'Компания заявки изменилась')
             cur.execute(SUPPLY_SELECT + " WHERE id=%s", (new_id,))
             row = cur.fetchone()
             conn.commit()

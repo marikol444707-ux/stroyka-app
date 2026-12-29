@@ -18,7 +18,9 @@ class SupplyReadRoleTests(unittest.TestCase):
         offers = (ROOT / "backend/features/supplier_offers/routes.py").read_text(encoding="utf-8")
         self.assertEqual(requests.count('tuple(dict.fromkeys((*SUPPLY_INTERNAL_ROLES, "главный_инженер")))'), 3)
         self.assertIn("with_supply_view_role(SUPPLY_INTERNAL_ROLES)", offers)
-        self.assertIn('role == "главный_инженер" and action not in ("confirm_prorab","approve_director")', requests)
+        self.assertIn('role == "главный_инженер" and action not in ("confirm_prorab","approve_director","set_delivery_target")', requests)
+        self.assertIn("if action == 'set_delivery_target':", requests)
+        self.assertIn("if role not in DESTINATION_ROLES:", requests)
         self.assertIn('(_current_user or {}).get("role") or "") == "главный_инженер"', (
             ROOT / "backend/features/quality_journals/records.py"
         ).read_text(encoding="utf-8"))
