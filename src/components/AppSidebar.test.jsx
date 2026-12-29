@@ -4,6 +4,7 @@ import '@testing-library/jest-dom';
 
 import AppSidebar from './AppSidebar';
 import { buildAppMenuItems } from './AppMenuItems';
+import { businessDate } from '../utils/moscowTime';
 
 const makeProps = (overrides = {}) => ({
   isMobile: false,
@@ -89,27 +90,31 @@ test('Control menu follows selected company role without adding any page', () =>
 });
 
 test('CRM sidebar reads the current queue including an empty queue without an extra request', () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date('2026-12-29T21:01:00Z'));
   const previous = global.fetch;
   global.fetch = jest.fn(async () => ({ok:true,json:async () => []}));
   const props = makeProps({activePage:'crm',menuItems:[{id:'crm',label:'CRM'}],
     user:{id:1,role:'менеджер_crm'},companyContext:{mode:'company',selectedCompanyId:1}});
-  const today = new Date().toISOString().slice(0,10);
+  const today = businessDate();
   try {
     const {rerender} = render(<AppSidebar {...props} crmLeads={[{nextContactAt:today}]}/>);
     expect(screen.getByLabelText(/1 обращений/)).toBeInTheDocument();
     rerender(<AppSidebar {...props} crmLeads={[]}/>);
     expect(screen.queryByLabelText(/обращений/)).toBeNull();
     expect(global.fetch).not.toHaveBeenCalled();
-  } finally { global.fetch = previous; }
+  } finally { global.fetch = previous; jest.useRealTimers(); }
 });
 
 test('CRM sidebar ignores delayed counts from the previous company on other pages', async () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date('2026-12-29T21:01:00Z'));
   const previous = global.fetch;
   const requests = [];
   global.fetch = jest.fn(() => new Promise(resolve => requests.push(rows => resolve({ok:true,json:async () => rows}))));
   const props = id => makeProps({activePage:'site',menuItems:[{id:'crm',label:'CRM'}],
     user:{id:1,role:'менеджер_crm'},companyContext:{mode:'company',selectedCompanyId:id}});
-  const due = {nextContactAt:new Date().toISOString().slice(0,10)};
+  const due = {nextContactAt:businessDate()};
   try {
     const {rerender} = render(<AppSidebar {...props(1)}/>);
     rerender(<AppSidebar {...props(2)}/>);
@@ -119,5 +124,5 @@ test('CRM sidebar ignores delayed counts from the previous company on other page
     expect(screen.getByLabelText(/1 обращений/)).toBeInTheDocument();
     rerender(<AppSidebar {...props(3)}/>);
     expect(screen.queryByLabelText(/обращений/)).toBeNull();
-  } finally { global.fetch = previous; }
+  } finally { global.fetch = previous; jest.useRealTimers(); }
 });

@@ -5,9 +5,10 @@ import { useAppNavigationRuntime } from '../navigation/appNavigationRuntime';
 import AppSecondaryPages from '../../components/AppSecondaryPages';
 import * as ui from '../../constants/uiTheme';
 import {CRM_STAGES} from '../../constants/catalogs';
+import { businessDate } from '../../utils/moscowTime';
 
 jest.mock('../../app/lazyComponents', () => ({CrmPage: require('./CrmPage').default}));
-const today = new Date().toISOString().slice(0,10);
+const today = businessDate();
 const manager = 'менеджер_crm';
 const companyContext = {mode:'company', selectedCompanyId:7, selectedCompany:{companyId:7,role:manager}};
 const leads = [
