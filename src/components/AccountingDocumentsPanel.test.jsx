@@ -101,13 +101,19 @@ test.each([
   ['two active versions', [{},{}], false],
   ['wrong company', [{companyId:3}], false],
   ['unambiguous plan', [{}], true],
+  ['materials only', [{smetaType:'Материалы'}], true],
+  ['both kinds', [{},{smetaType:'Материалы',id:12}], true],
+  ['partial materials beside complete customer', [{},{smetaType:'Материалы',id:12,sectionsLoaded:false,sections:[]}], false],
+  ['duplicate materials', [{smetaType:'Материалы'},{smetaType:'Материалы',id:12}], false],
 ])('plan, exceptions and invoice confirmation require complete source data (%s)', (_, entries, visible) => {
   const project = {companyId:2,id:7,name:'Секция'};
-  const plan = {companyId:2,projectId:7,projectName:project.name,status:'Активная',
+  const plan = {id:11,companyId:2,projectId:7,projectName:project.name,status:'Активная',
     sectionsLoaded:true,sections:[{items:[]}]};
   const invoice = {id:1,companyId:2,project:project.name,number:'СВОЯ',amount:120};
+  const estimates=entries.map(e=>({...plan,...e}));
+  const selector=(_,kind)=>estimates.filter(e=>e.companyId===2 && (e.smetaType||'Заказчик')===kind);
   render(<AccountingDocumentsPanel C={{}} card={{}} btnO={{}} btnG={{}} btnB={{}}
-    accountingDocProject={project.name} projects={[project]} estimatesList={entries.map(e=>({...plan,...e}))}
+    accountingDocProject={project.name} projects={[project]} estimatesList={estimates} activeEstimatesForProject={selector}
     invoices={[invoice,{...invoice,id:2,companyId:3,number:'ЧУЖАЯ'},{...invoice,id:3,projectId:9,number:'ДРУГАЯ'}]}
     projectPlanDone={()=>({done:0})} badge={()=>({})}
     warehouseInvoiceEstimateControl={()=>[{name:'Лист',severity:'success',status:'Подтверждено'}]}
@@ -120,6 +126,7 @@ test.each([
   expect(screen.queryByText(/ЧУЖАЯ|ДРУГАЯ/)).toBeNull();
   expect(Boolean(screen.queryByText('подтверждено сметой'))).toBe(visible);
   expect(Boolean(screen.queryByText('Сверка недоступна'))).toBe(!visible);
+  expect(screen.getByRole('button',{name:/Потребность в материалах/}).disabled).toBe(!visible);
 });
 
 test('object accounting loads summary estimate rows before showing the plan', async () => {
@@ -132,7 +139,7 @@ test('object accounting loads summary estimate rows before showing the plan', as
     loadEstimateDetails={loadEstimateDetails}
     projectPlanDone={()=>({done:0})} badge={()=>({})}
     materialControlSummaryForProject={()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[],planSum:587})} />);
-  expect(loadEstimateDetails).toHaveBeenCalled();
+  await waitFor(()=>expect(loadEstimateDetails).toHaveBeenCalled());
   expect(loadEstimateDetails.mock.calls[0][0][0].id).toBe(11);
 });
 
@@ -288,4 +295,86 @@ test('М-8 discards old request when selected month changes',async()=>{
     await waitFor(()=>expect(screen.getByRole('button',{name:/М-8.*Лимитно-заборная/})).not.toBeDisabled());
     expect(preview).not.toHaveBeenCalled();
   }finally{global.fetch=oldFetch;}
+});
+
+
+const localPlan = (project,id,kind='Заказчик',complete=false) => ({
+  id, companyId:project.companyId, projectId:project.id, projectName:project.name,
+  status:'Активная',smetaType:kind,sectionsLoaded:complete,sections:complete?[{items:[{name:'Кабель'}]}]:[],
+});
+const planTestProps = { C:{},card:{},btnB:{},btnO:{},btnG:{},projectPlanDone:()=>({done:0}),badge:()=>({}),
+  materialControlSummaryForProject:()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[],planSum:587}),
+};
+const selectorFor = estimates => (project,kind) => estimates.filter(e=>e.companyId===project.companyId
+  && e.projectId===project.id && e.status==='Активная' && !e.isTemplate && e.smetaType===kind);
+test('cold accounting loads both plan kinds for exactly the selected project, and waits for confirmed list snapshot',async()=>{
+  const project={id:7,companyId:2,name:'Секция'};
+  const other={id:8,companyId:3,name:'Склад'};
+  const estimates=[localPlan(project,11),localPlan(project,12,'Материалы'),localPlan(other,13),
+    {...localPlan(project,14),status:'Черновик'},localPlan(project,15,'Расценки')];
+  let finish;
+  const loader=jest.fn(()=>new Promise(resolve=>{finish=resolve;}));
+  const preview=jest.fn(),build=jest.fn(()=>'<p>Потребность</p>');
+  const view=(rows,load=loader)=> <AccountingDocumentsPanel {...planTestProps}
+    projects={[project,other]} accountingDocProject={project.name} estimatesList={rows} vatScope="2/бухгалтер/9"
+    activeEstimatesForProject={selectorFor(rows)} loadEstimateDetails={load}
+    showPreview={preview} buildMaterialRequirementContent={build}/>;
+  const {rerender}=render(view(estimates));
+  await waitFor(()=>expect(loader).toHaveBeenCalledTimes(1));
+  expect(loader.mock.calls[0][0].map(e=>e.id)).toEqual([11,12]);
+  expect(screen.getByText('Загружаем строки активных смет заказчика и материалов…')).toBeInTheDocument();
+  const button=screen.getByRole('button',{name:/Потребность в материалах/});
+  expect(button).toBeDisabled();
+  fireEvent.click(button);
+  expect(build).not.toHaveBeenCalled();
+  const replacement=jest.fn();
+  rerender(view(estimates,replacement));
+  expect(replacement).not.toHaveBeenCalled();
+  const complete=estimates.map(e=>[11,12].includes(e.id)?{...e,sectionsLoaded:true,sections:[{items:[{name:'Кабель'}]}]}:e);
+  // A resolved GET alone is not proof; a full current list must replace it.
+  finish(complete);
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Повторить загрузку смет'})).toBeInTheDocument());
+  expect(button).toBeDisabled();
+  rerender(view(complete));
+  expect(button).toBeEnabled();
+  fireEvent.click(button);
+  expect(build).toHaveBeenCalledWith(project.name);
+  expect(preview).toHaveBeenCalledWith('<p>Потребность</p>','Потребность материалов — '+project.name);
+});
+
+test('plan detail failure requires explicit retry; switching company invalidates old request',async()=>{
+  const one={id:7,companyId:2,name:'Секция'};
+  const two={id:8,companyId:3,name:'Секция'};
+  const a=[localPlan(one,11,'Материалы')],b=[localPlan(two,12,'Материалы')];
+  let resolveOld;
+  const loader=jest.fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockImplementationOnce(()=>new Promise(resolve=>{resolveOld=resolve;}))
+    .mockImplementation(()=>new Promise(()=>{}));
+  const view=(project,rows,scope)=> <AccountingDocumentsPanel {...planTestProps}
+    accountingDocProject={project.name} projects={[project]} estimatesList={rows} vatScope={scope}
+    loadEstimateDetails={loader} activeEstimatesForProject={selectorFor(rows)}/>;
+  const {rerender}=render(view(one,a,'2/бухгалтер/9'));
+  const retry=await screen.findByRole('button',{name:'Повторить загрузку смет'});
+  expect(screen.getByRole('alert')).toHaveTextContent('Не удалось загрузить строки активных смет');
+  expect(loader).toHaveBeenCalledTimes(1);
+  fireEvent.click(retry);
+  await waitFor(()=>expect(loader).toHaveBeenCalledTimes(2));
+  expect(loader.mock.calls[1][1]()).toBe(true);
+  rerender(view(two,b,'3/бухгалтер/9'));
+  await waitFor(()=>expect(loader).toHaveBeenCalledTimes(3));
+  expect(loader.mock.calls[1][1]()).toBe(false);
+  expect(loader.mock.calls[2][0].map(e=>e.id)).toEqual([12]);
+  resolveOld(a);
+  expect(screen.getByRole('button',{name:/Потребность в материалах/})).toBeDisabled();
+  expect(screen.queryByText('Не удалось загрузить строки активных смет. План и расхождения недоступны.')).not.toBeInTheDocument();
+});
+
+test('complete raw plan omitted by actual active selector does not confirm the accounting plan',()=>{
+  const p={id:7,companyId:2,name:'Секция'};
+  const rows=[localPlan(p,11,'Заказчик',true),localPlan(p,12,'Материалы',true)];
+  render(<AccountingDocumentsPanel {...planTestProps} accountingDocProject={p.name} projects={[p]}
+    estimatesList={rows} activeEstimatesForProject={(_,kind)=>kind==='Заказчик'?[rows[0]]:[]}/>);
+  expect(screen.getByText('Не все активные сметы подтверждены для выбранного объекта.')).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:/Потребность в материалах/})).toBeDisabled();
 });

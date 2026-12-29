@@ -8,7 +8,8 @@ import React, { useState } from 'react';
 import {statementToday} from '../utils/print/signedStatements';
 import {journalRowMatchesProject} from '../features/work-journal/journalProjectMatch';
 import { Eye, FileText } from 'lucide-react';
-import { estimateHasLoadedSections, estimateKind, estimatePackage } from '../utils/estimateUtils';
+import { estimateHasLoadedSections, estimateKind } from '../utils/estimateUtils';
+import { materialPlanProof } from '../utils/materialPlanProof';
 import { sameStoredProjectOwner, uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
 import { contractsForProject } from '../features/projects/projectContractScope';
 import { expenseBasis, financeRowMatchesProject, portfolioTotals, projectProfit } from '../utils/projectEconomyUtils';
@@ -55,6 +56,7 @@ export default function AccountingDocumentsPanel({
   brigadeContracts,
   materialControlSummaryForProject,
   loadEstimateDetails,
+  activeEstimatesForProject,
   invoices,
   warehouseInvoiceEstimateControl,
   badge,
@@ -81,25 +83,35 @@ export default function AccountingDocumentsPanel({
 }) {
   const [journalError, setJournalError] = useState(null);
   const selectedProject = uniqueStoredProjectForName(projects, accountingDocProject);
-  const pendingEstimateDetails = (estimatesList || []).filter(estimate => (
+  const scope = selectedProject && [selectedProject.companyId ?? selectedProject.company_id,selectedProject.id].join('/');
+  const pendingEstimateDetails = React.useMemo(() => (estimatesList || []).filter(estimate => (
     selectedProject
     && sameStoredProjectOwner(selectedProject, estimate)
     && estimate.status === 'Активная'
     && !estimate.isTemplate
-    && estimateKind(estimate) === 'Заказчик'
-    && estimate.sectionsLoaded === false
-  ));
-  const pendingEstimateKey = pendingEstimateDetails.map(estimate => estimate.id).sort().join(',');
-  React.useEffect(() => {
-    if (!pendingEstimateKey || typeof loadEstimateDetails !== 'function') return undefined;
-    Promise.resolve(loadEstimateDetails(pendingEstimateDetails)).catch(() => {});
-    return undefined;
-    // pendingEstimateDetails is derived from the current list snapshot.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingEstimateKey, loadEstimateDetails]);
+    && ['Заказчик','Материалы'].includes(estimateKind(estimate))
+    && (estimate.sectionsLoaded === false || !estimateHasLoadedSections(estimate) || !Array.isArray(estimate.sections))
+  )), [estimatesList, selectedProject]);
+  const [planRetry, setPlanRetry] = useState(0);
+  const [planLoad, setPlanLoad] = useState(null);
+  const detailLoader = React.useRef(loadEstimateDetails);
+  React.useLayoutEffect(() => { detailLoader.current = loadEstimateDetails; }, [loadEstimateDetails]);
+  // The runtime recreates the loader on render. Start only for a new plan
+  // snapshot or an explicit retry, and invalidate synchronously on scope change.
+  React.useLayoutEffect(() => {
+    if (!pendingEstimateDetails.length || typeof detailLoader.current !== 'function') return undefined;
+    let active = true;
+    const loader = detailLoader.current;
+    const update = phase => {
+      if (active) setPlanLoad({pending:pendingEstimateDetails, scope, vatScope, phase});
+    };
+    update('loading');
+    Promise.resolve().then(() => active && loader(pendingEstimateDetails, () => active))
+      .then(() => update('waiting'), () => update('error'));
+    return () => { active = false; };
+  }, [pendingEstimateDetails, scope, vatScope, planRetry]);
 
   const [statement, setStatement] = useState({});
-  const scope = selectedProject && [selectedProject.companyId ?? selectedProject.company_id,selectedProject.id].join('/');
   const statementScope = scope && Number(statementCompanyId)>0
     && Number(statementCompanyId)===Number(selectedProject.companyId??selectedProject.company_id)
     && typeof fileSrc==='function' ? vatScope+'/'+scope : null;
@@ -213,7 +225,11 @@ export default function AccountingDocumentsPanel({
     if (doc === 'ИГД') showPreview(buildIGDContent(project.name), 'ИГД — ' + project.name);
     if (doc === '📦 Пакет') showPreview(profile => buildExecPackageContent(project, profile), 'Пакет исполнительной — ' + project.name, project);
     if (doc === 'М-2' && scope && !m2Request.current) {setM2Error(false);setM2Scope(scope);}
-    if (doc === '📦 Потребность') showPreview(buildMaterialRequirementContent(project.name), 'Потребность материалов — ' + project.name);
+    if (doc === '📦 Потребность') {
+      const proof = materialPlanProof(project, estimatesList, activeEstimatesForProject);
+      if (proof.ready && !materialControlSummaryForProject(project).unavailable)
+        showPreview(buildMaterialRequirementContent(project.name), 'Потребность материалов — ' + project.name);
+    }
     if (doc === '🔥 Свар') showPreview(buildSpecJournalContent(project.name, 'welding'), 'Журнал сварочных работ — ' + project.name);
     if (doc === '🧱 Бет') showPreview(buildSpecJournalContent(project.name, 'concrete'), 'Журнал бетонных работ — ' + project.name);
     if (doc === '⚙️ Монт') showPreview(buildSpecJournalContent(project.name, 'assembly'), 'Журнал монтажа — ' + project.name);
@@ -244,12 +260,15 @@ export default function AccountingDocumentsPanel({
     const factCost = expByCategory ? totals.expenses : accExp + paymentJournalOut + directExp;
     const margin = expByCategory ? totals.profit : projectProfit(selectedProject, factCost);
     const materialControl = materialControlSummaryForProject(selectedProject);
-    // A summary-only estimate is not evidence of a zero plan or an overrun.
-    const activePlans = (estimatesList || []).filter(e => sameStoredProjectOwner(selectedProject, e)
-      && e.status === 'Активная' && !e.isTemplate && estimateKind(e) === 'Заказчик');
-    const planReady = !materialControl.unavailable && activePlans.length > 0
-      && new Set(activePlans.map(estimatePackage)).size === activePlans.length
-      && activePlans.every(e => e.sectionsLoaded !== false && estimateHasLoadedSections(e));
+    // Use the same complete-plan proof as the printable requirements report.
+    const proof = materialPlanProof(selectedProject, estimatesList, activeEstimatesForProject);
+    const planReady = !materialControl.unavailable && proof.ready;
+    const loadPhase = pendingEstimateDetails.length && planLoad?.pending === pendingEstimateDetails
+      && planLoad.scope === scope && planLoad.vatScope === vatScope ? planLoad.phase : '';
+    const loadingPlan = loadPhase === 'loading';
+    const planMessage = loadingPlan ? 'Загружаем строки активных смет заказчика и материалов…'
+      : loadPhase === 'error' ? 'Не удалось загрузить строки активных смет. План и расхождения недоступны.'
+      : (materialControl.error || proof.reason || 'Для сверки нужны строки активной сметы. Сейчас план и расхождения недоступны.');
     const materialRiskRows = materialControl.outsideRows.length + materialControl.stockMismatchRows.length;
     const moneyText = (value) => formatRub(Number(value || 0));
     const projectInvoices = (invoices || []).filter(invoice => {
@@ -340,7 +359,7 @@ export default function AccountingDocumentsPanel({
           </label>}
           <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:8,marginTop:10}}>
             {docs.filter(([doc])=>canSeeProfit || !['КС-2','КС-3'].includes(doc)).map(([doc,label])=>
-              <button key={doc} disabled={(['М-29','М-8'].includes(doc) && (!validMonth || loadingReport)) || (['КС-2','КС-3'].includes(doc) && !statementScope)} onClick={()=>handleDocAction(doc,selectedProject)} style={{...btnB,fontSize:12}}>
+              <button key={doc} disabled={(['М-29','М-8'].includes(doc) && (!validMonth || loadingReport)) || (['КС-2','КС-3'].includes(doc) && !statementScope) || (doc === '📦 Потребность' && !planReady)} onClick={()=>handleDocAction(doc,selectedProject)} style={{...btnB,fontSize:12}}>
                 <FileText size={13}/><span>{doc}</span> · {label}
               </button>)}
           </div>
@@ -371,6 +390,7 @@ export default function AccountingDocumentsPanel({
               }
             }}/>}
           {category === 'Материалы и учёт' && m2Error && <p role="alert">Не удалось подтвердить реквизиты выбранной компании. Проверьте ИНН и наименование, затем повторите предпросмотр М-2.</p>}
+          {category === 'Материалы и учёт' && !planReady && <p>Ведомость потребности доступна после подтверждения полного плана. Статус загрузки — в карточке «Материалы по смете» ниже.</p>}
           {category === 'Материалы и учёт' && <p>М-8 отражает выдачу исполнителям; перемещение на объект (М-11) не является такой выдачей.</p>}
           {category === 'Материалы и учёт' && loadingReport && <p role="status">Проверяем данные отчёта и реквизиты…</p>}
           {category === 'Материалы и учёт' && reportError && <p role="alert">
@@ -397,7 +417,9 @@ export default function AccountingDocumentsPanel({
 
         <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg, border: '1.5px solid ' + (!planReady ? C.border : materialControl.toBuyRows.length ? C.warningBorder : C.successBorder) }}>
           <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>📦 Материалы по смете: контроль для бухгалтерии</b>
-          {!planReady && <p role="status">{materialControl.error || 'Для сверки нужны строки активной сметы. Сейчас план и расхождения недоступны.'}</p>}
+          {!planReady && <p role={loadPhase === 'error' ? 'alert' : 'status'}>{planMessage}</p>}
+          {pendingEstimateDetails.length > 0 && !loadingPlan && typeof loadEstimateDetails === 'function'
+            && <button type="button" style={btnO} onClick={() => setPlanRetry(value => value + 1)}>Повторить загрузку смет</button>}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '10px' }}>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>План материалов</p><b style={{ color: C.text, fontSize: '14px' }}>{planReady ? formatRub(materialControl.planSum || 0) : '—'}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Получено/накладные</p><b style={{ color: C.success, fontSize: '14px' }}>{materialControl.unavailable ? '—' : formatRub(materialControl.suppliedSum || 0)}</b></div>
@@ -410,7 +432,7 @@ export default function AccountingDocumentsPanel({
           <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid ' + C.border }}>
             <b style={{ color: C.text, fontSize: '12px', display: 'block', marginBottom: '6px' }}>Накладные: объект → поставщик → материал → основание по смете</b>
             {invoiceBasisRows.length === 0 ? (
-              <p style={{ color: C.textMuted, fontSize: '11px', margin: 0 }}>По выбранному объекту приходных накладных пока нет.</p>
+              <p style={{ color: C.textMuted, fontSize: '11px', margin: 0 }}>По выбранному объекту прямых приходных накладных пока нет. Материалы могут поступать также перемещениями со склада.</p>
             ) : (
               <div style={{ display: 'grid', gap: '8px' }}>
                 {invoiceBasisRows.slice(0, 20).map(row => {
