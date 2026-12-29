@@ -1295,3 +1295,89 @@ test('CRM очищает очередь при смене компании и н
     global.fetch = previous;
   }
 });
+
+test.each(['директор', 'зам_директора'])('cold CRM loads the existing client directory for %s', async role => {
+  const client = {id: 42, companyId: 2, name: 'Тестовый заказчик'};
+  const setClients = jest.fn(), setLeads = jest.fn();
+  global.fetch = jest.fn(async url => ({
+    ok: true, headers: snapshotHeaders,
+    json: async () => url.endsWith('/clients') ? [client] : [],
+  }));
+  const {result} = renderHook(() => useJournalHarness(company(2), {
+    activePage: 'crm', user: {id: 1, role}, setClients, setLeads,
+    roleFlagsForUser: () => ({role, isLeadershipRole: true}),
+  }));
+  await act(async () => { await result.current.refreshData('crm'); });
+  expect(fetch.mock.calls.filter(([url]) => url.endsWith('/clients'))).toHaveLength(1);
+  expect(setClients).toHaveBeenLastCalledWith([client]);
+  expect(setLeads).toHaveBeenLastCalledWith([]);
+});
+
+test('CRM manager does not load the hidden client directory', async () => {
+  const role = 'менеджер_crm';
+  global.fetch = jest.fn(async () => ({ok:true, headers:snapshotHeaders, json:async () => []}));
+  const {result} = renderHook(() => useJournalHarness(company(2), {
+    activePage:'crm', user:{id:3,role}, roleFlagsForUser:() => ({role}),
+  }));
+  await act(async () => { await result.current.refreshData('crm'); });
+  expect(fetch.mock.calls.some(([url]) => url.endsWith('/clients'))).toBe(false);
+});
+
+test('CRM directory ignores late A/B responses after returning to company A', async () => {
+  const role = 'директор', setClients = jest.fn(), setLeads = jest.fn();
+  const pending = [];
+  const options = {
+    user:{id:1,role}, activePage:'crm', setClients, setLeads,
+    mobileApiRequestsRef:{current:new Map()}, mobileLoadedScopesRef:{current:new Set()},
+    roleFlagsForUser:() => ({role,isLeadershipRole:true}),
+  };
+  global.fetch = jest.fn(url => url.endsWith('/clients')
+    ? new Promise(resolve => pending.push(row => resolve({ok:true,json:async () => [row]})))
+    : Promise.resolve({ok:true,headers:snapshotHeaders,json:async () => []}));
+  const {result,rerender} = renderHook(({id}) => {
+    const member = {companyId:id,role};
+    return useJournalHarness({...company(id),companies:[member],selectedCompany:member},options);
+  }, {initialProps:{id:2}});
+  const first = result.current.refreshData('crm');
+  rerender({id:3});
+  expect(setClients).toHaveBeenLastCalledWith([]);
+  const second = result.current.refreshData('crm');
+  rerender({id:2});
+  const latest = result.current.refreshData('crm');
+  expect(pending).toHaveLength(3);
+  setClients.mockClear();
+  const newest = {id:30,companyId:2};
+  await act(async () => {
+    pending[2](newest);
+    await latest;
+    pending[1]({id:20,companyId:3});
+    pending[0]({id:10,companyId:2});
+    await Promise.all([first,second]);
+  });
+  expect(setClients).toHaveBeenCalledTimes(1);
+  expect(setClients).toHaveBeenLastCalledWith([newest]);
+});
+
+test('CRM directory failure preserves a successful list and permits retry', async () => {
+  const role = 'директор', setClients = jest.fn(), setLeads = jest.fn();
+  let payload = [{id:1,companyId:2}];
+  const scopes = {current:new Set()};
+  global.fetch = jest.fn(async url => url.endsWith('/clients')
+    ? {ok:payload!==null,status:503,json:async () => payload}
+    : {ok:true,headers:snapshotHeaders,json:async () => []});
+  const {result} = renderHook(() => useJournalHarness(company(2), {
+    activePage:'crm', user:{id:1,role}, setClients, setLeads,
+    mobileLoadedScopesRef:scopes,
+    roleFlagsForUser:() => ({role,isLeadershipRole:true}),
+  }));
+  await act(async () => { await result.current.refreshData('crm'); });
+  expect(setClients).toHaveBeenLastCalledWith(payload);
+  setClients.mockClear();
+  payload = null;
+  await act(async () => { await result.current.refreshData('crm'); });
+  expect(setClients).not.toHaveBeenCalled();
+  expect(scopes.current.has('mobile:crm')).toBe(false);
+  payload = [{id:2,companyId:2}];
+  await act(async () => { await result.current.refreshData('crm'); });
+  expect(setClients).toHaveBeenLastCalledWith(payload);
+});
