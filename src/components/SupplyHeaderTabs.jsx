@@ -30,7 +30,6 @@ function SupplyHeaderTabs({
   btnO,
   btnG,
   role,
-  isLeadership,
   canCreate,
   curTab,
   tabs,
@@ -39,14 +38,14 @@ function SupplyHeaderTabs({
   setSupplyTab,
   setShowForm,
 }) {
-  const subtitle =
-    ['мастер','субподрядчик','бригадир'].includes(role)
-      ? 'Создавайте заявки на материалы для объекта'
-      : role === 'прораб'
-        ? 'Подтверждайте заявки мастеров и создавайте свои'
-        : isLeadership
-          ? 'Утверждайте заявки и проверяйте остатки на складе'
-          : 'Утверждённые заявки на закупку';
+  const subtitle = {
+    mine: 'Ваши заявки на материалы',
+    all: 'Заявки на всех этапах',
+    approved: tabs?.some(tab => tab.id === 'all')
+      ? 'Только утверждённые заявки. Для других статусов выберите «Все».'
+      : 'Только утверждённые заявки',
+    inbox: role === 'прораб' ? 'Новые заявки на подтверждение' : 'Новые заявки и заявки, подтверждённые прорабом',
+  }[curTab];
 
   const showCreateButton = canCreate && typeof setShowSupplyForm === 'function' && curTab !== 'catalog' && curTab !== 'invoices' && curTab !== 'suppliers' && curTab !== 'deliveries';
 
@@ -65,10 +64,10 @@ function SupplyHeaderTabs({
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'20px',flexWrap:'wrap',gap:'10px'}}>
         <div>
           <b style={{color:C.text,fontSize:'18px',display:'block'}}>Снабжение</b>
-          {activeSection?.id === 'requests' && <p style={{color:C.textSec,fontSize:'12px',margin:'2px 0 0'}}>{subtitle}</p>}
+          {activeSection?.id === 'requests' && <p style={{color:C.textSec,fontSize:'14px',margin:'4px 0 0'}}>{subtitle}</p>}
         </div>
         {showCreateButton && (
-          <button aria-expanded={Boolean(showSupplyForm)} onClick={()=>setShowSupplyForm(!showSupplyForm)} style={btnO}>
+          <button type="button" aria-expanded={Boolean(showSupplyForm)} onClick={()=>setShowSupplyForm(!showSupplyForm)} style={{...btnO,minHeight:44}}>
             {showSupplyForm ? 'Скрыть форму' : <><Plus size={16}/>Новая заявка</>}
           </button>
         )}
@@ -82,7 +81,7 @@ function SupplyHeaderTabs({
           return <button
             type="button" key={section.id} aria-pressed={active}
             onClick={() => { if (!active) selectTab(section.children[0].id); }}
-            style={{...(active?btnO:btnG),fontSize:'13px',minHeight:40,padding:'8px 14px'}}
+            style={{...(active?btnO:btnG),fontSize:'13px',minHeight:44,padding:'8px 14px'}}
           >{section.label}</button>;
         })}
       </nav>
@@ -93,7 +92,7 @@ function SupplyHeaderTabs({
             <button
               type="button" key={tab.id} aria-pressed={curTab === tab.id}
               onClick={() => selectTab(tab.id)}
-              style={{...(curTab===tab.id?btnO:btnG),fontSize:'12px',padding:'7px 12px'}}
+              style={{...(curTab===tab.id?btnO:btnG),fontSize:'13px',minHeight:44,padding:'7px 12px'}}
             >{tab.id === 'suppliers' ? 'Реестр поставщиков' : tab.label}</button>
           ))}
         </div>
