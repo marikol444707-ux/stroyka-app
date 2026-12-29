@@ -43,7 +43,8 @@ class ReleaseChecks(unittest.TestCase):
                 CREATE TABLE company_payments(id serial PRIMARY KEY,company_id int,amount numeric,status text);
                 CREATE TABLE users(id int PRIMARY KEY);
                 CREATE TABLE supply_deliveries(id int PRIMARY KEY);
-                CREATE TABLE warehouse_invoices(id int PRIMARY KEY);
+                CREATE TABLE warehouse_invoices(id int PRIMARY KEY, company_id int);
+                INSERT INTO warehouse_invoices VALUES (81,2),(82,NULL);
                 CREATE TABLE warehouse_receipt_lots(id int PRIMARY KEY);
                 CREATE TABLE suppliers(id int PRIMARY KEY);
                 CREATE TABLE supplier_invoices(id int PRIMARY KEY);
@@ -169,7 +170,7 @@ class ReleaseChecks(unittest.TestCase):
             def run(*cmd, check=True):
                 result = subprocess.run(cmd,env=env,cwd=repo,text=True,capture_output=True,timeout=45)
                 if check:
-                    self.assertEqual(result.returncode,0,result.stderr[-1700:])
+                    self.assertEqual(result.returncode,0,result.stderr[-8000:])
                 return result
             def upgrade(head='head',check=True):
                 return run(sys.executable,'-m','alembic','upgrade',head,check=check)
@@ -181,7 +182,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertTrue(checked['rollback_verified'])
             self.assertEqual(checked['duplicate_groups'], 0)
             self.assertEqual(checked['missing_numbers'], 0)
-            self.assertEqual(sorted(int(step[:4]) for step in checked['seconds']), list(range(143, 187)))
+            self.assertEqual(sorted(int(step[:4]) for step in checked['seconds']), list(range(143, 188)))
             self.assertIn('0151_site_rate_money', checked['seconds'])
             self.assertIn('0152_hidden_act_review', checked['seconds'])
             self.assertIn('0153_customer_act_payments', checked['seconds'])
@@ -216,6 +217,9 @@ class ReleaseChecks(unittest.TestCase):
             self.assertIn('0182_crm_owner_schema', checked['seconds'])
             self.assertIn('0183_user_consents', checked['seconds'])
             self.assertIn('0184_ks_requisites', checked['seconds'])
+            self.assertIn('0185_referral_partners', checked['seconds'])
+            self.assertIn('0186_receipt_quality_docs', checked['seconds'])
+            self.assertIn('0187_receipt_order_header', checked['seconds'])
             self.assertEqual(checked['api_columns'], ['company_id','owner_scope','project_id'])
             with self.db.cursor() as cur:
                 cur.execute("SELECT id,agreement_number FROM unexpected_works ORDER BY id")
@@ -228,7 +232,11 @@ class ReleaseChecks(unittest.TestCase):
             upgrade()
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0186_receipt_quality_docs')
+                self.assertEqual(cur.fetchone()[0],'0187_receipt_order_header')
+                # Both an owned legacy receipt and an unassigned one survive without
+                # inventing a company or implicitly freezing current requisites.
+                cur.execute('SELECT id,company_id,receipt_order_header FROM warehouse_invoices ORDER BY id')
+                self.assertEqual(cur.fetchall(), [(81,2,None),(82,None,None)])
                 cur.execute("SELECT count(*) FROM company_records WHERE company_id IS NULL")
                 self.assertEqual(cur.fetchone()[0], 0)
                 cur.execute("""SELECT p.company_id,p.amount::text,k.document_id FROM project_payments p
