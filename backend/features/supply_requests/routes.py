@@ -4,6 +4,7 @@ from ..company_context.service import effective_company_actors
 from ..warehouse_history.clock import movement_timestamp
 from .stock_check import stock_checks, unit_key
 from .decisions import APPROVED, cancel_approved, check_lines
+from .delivery_destination import DeliveryDestinationError, requested_destination, changed_destination, effective_destination, DESTINATION_ROLES
 import json
 from typing import Optional
 
@@ -1092,6 +1093,19 @@ def register_supply_request_write_module(app, deps):
                 raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
             project_id = exact_project.project_id
             project_name = exact_project.project_name
+            target = getattr(r, 'deliveryWarehouseTarget', None)
+            if target is not None:
+                _, destination_actor = resolve_resource_company_actor(cur, _current_user, company_id, 'create',
+                    claimed_company_id=company_id, x_company_id=x_company_id, x_company_mode=x_company_mode,
+                    allowed_roles=DESTINATION_ROLES, platform_staff_roles=PLATFORM_STAFF_ROLES,
+                    client_account_roles=CLIENT_ACCOUNT_ROLES)
+                require_project_or_warehouse_access(destination_actor, project_name)
+                if not has_package_access(destination_actor, request_package or 'Основная'):
+                    raise HTTPException(403, 'Нет доступа к разделу заявки')
+                try:
+                    target = requested_destination(project_name, target, destination_actor.get('role'))
+                except DeliveryDestinationError as exc:
+                    raise HTTPException(exc.status_code, str(exc)) from exc
             # Legacy visibility reads selected_suppliers even before RFQ dispatch.
             # Only persist the selected, connected cabinets, never inferred aliases.
             if selected_suppliers:
@@ -1194,6 +1208,11 @@ def register_supply_request_write_module(app, deps):
                  prorab_id, prorab_name, prorab_at,
                  director_id, director_name, director_at, items_json))
             new_id = cur.fetchone()['id']
+            if target is not None:
+                cur.execute('UPDATE supply_requests SET delivery_warehouse_target=%s WHERE id=%s AND company_id=%s',
+                    (target, new_id, company_id))
+                if cur.rowcount != 1:
+                    raise HTTPException(409, 'Компания заявки изменилась')
             cur.execute(SUPPLY_SELECT + " WHERE id=%s", (new_id,))
             row = cur.fetchone()
             conn.commit()
@@ -1236,7 +1255,8 @@ def register_supply_request_write_module(app, deps):
                     raise HTTPException(403,"Объединение доступно прорабу, директору и заместителю директора")
                 cur.execute("SELECT pg_advisory_xact_lock(%s,%s)",(1735289201,company))
                 cur.execute("""SELECT id,project_id,project,category,work_package,delivery_address,items_json,
-                            material_name,quantity,unit,urgency,notes FROM supply_requests
+                            material_name,quantity,unit,urgency,notes,
+                            to_jsonb(supply_requests)->>'delivery_warehouse_target' AS delivery_warehouse_target FROM supply_requests
                     WHERE id=ANY(%s) AND company_id=%s AND status='Новая'
                       AND requested_by_role IN ('мастер','бригадир','субподрядчик')
                       AND prorab_confirmed_at IS NULL AND director_approved_at IS NULL
@@ -1249,6 +1269,9 @@ def register_supply_request_write_module(app, deps):
                 if not base["project_id"] or any(row[k] != base[k] for row in rows
                         for k in ("project_id","project","category","work_package","delivery_address")):
                     raise HTTPException(409,"Выберите один объект, категорию, раздел и адрес доставки")
+                targets = {effective_destination(row["project"], row.get("delivery_warehouse_target")) for row in rows}
+                if len(targets) != 1:
+                    raise HTTPException(409, "Выберите заявки с одинаковым складом назначения")
                 require_project_access(actor,base["project"])
                 try:
                     resolve_supply_project(cur,company_id=company,project_id=base["project_id"],project_name=base["project"])
@@ -1285,6 +1308,9 @@ def register_supply_request_write_module(app, deps):
                      next((r["urgency"] for r in rows if r["urgency"] and r["urgency"]!="обычная"),base["urgency"]),
                      category,json.dumps(items,ensure_ascii=False),reason))
                 new_id = cur.fetchone()["id"]
+                if targets == {"main"} and base["project"] != "Основной склад":
+                    cur.execute("UPDATE supply_requests SET delivery_warehouse_target=%s WHERE id=%s AND company_id=%s",
+                                ("main", new_id, company))
                 cur.execute("UPDATE supply_requests SET reject_reason=%s WHERE id=ANY(%s) AND company_id=%s",
                             (f"В общей заявке №{new_id}",ids,company))
                 insert_audit_event(cur,user_id=actor["id"],user_name=actor["name"],user_role=actor["role"],
@@ -1347,7 +1373,7 @@ def register_supply_request_write_module(app, deps):
             conn.close()
             raise
         role = effective_user.get("role") or ""
-        if role not in SUPPLY_ROLES or (role == "главный_инженер" and action not in ("confirm_prorab","approve_director")):
+        if role not in SUPPLY_ROLES or (role == "главный_инженер" and action not in ("confirm_prorab","approve_director","set_delivery_target")):
             cur.close()
             conn.close()
             raise HTTPException(status_code=403, detail="Роль в выбранной компании не позволяет менять заявки снабжения")
@@ -1364,6 +1390,43 @@ def register_supply_request_write_module(app, deps):
             if not has_package_access(effective_user, package_name or "Основная"):
                 conn.close()
                 raise HTTPException(status_code=403, detail="Нет доступа к разделу сметы заявки: " + (package_name or "Основная"))
+        if action == 'set_delivery_target':
+            from ..audit_ownership.runtime import insert_audit_event
+            conn.autocommit = False
+            try:
+                if role not in DESTINATION_ROLES:
+                    raise HTTPException(403, 'Нет права менять склад назначения')
+                # Ship and change share the company lock, then the request row lock.
+                cur.execute('SELECT pg_advisory_xact_lock(%s,%s)', (1735289201, req['company_id']))
+                cur.execute('''SELECT id,project,project_id,company_id,status,COALESCE(work_package,'') AS work_package,items_json,
+                    to_jsonb(supply_requests)->>'delivery_warehouse_target' AS delivery_warehouse_target
+                    FROM supply_requests WHERE id=%s AND company_id=%s FOR UPDATE''', (id, req['company_id']))
+                locked = cur.fetchone()
+                if not locked or any(locked.get(k) != req.get(k) for k in ('project','company_id','work_package','items_json')):
+                    raise HTTPException(409, 'Заявка изменилась. Обновите список')
+                cur.execute('SELECT id FROM supply_deliveries WHERE request_id=%s AND company_id=%s LIMIT 1', (id, req['company_id']))
+                target = changed_destination(locked['project'], data.get('deliveryWarehouseTarget'), role,
+                    locked['status'], has_shipments=bool(cur.fetchone()))
+                cur.execute('UPDATE supply_requests SET delivery_warehouse_target=%s WHERE id=%s AND company_id=%s',
+                    (target, id, req['company_id']))
+                if cur.rowcount != 1:
+                    raise HTTPException(409, 'Назначение не сохранено')
+                insert_audit_event(cur,user_id=user_id,user_name=user_name,user_role=role,
+                    action='set_delivery_target',entity_type='supply_request',entity_id=id,
+                    description='Склад назначения: ' + ('Основной склад' if effective_destination(locked['project'], target) == 'main' else locked['project']),
+                    project_name=locked['project'],owner_scope='company',company_id=req['company_id'],project_id=locked.get('project_id'))
+                cur.execute(SUPPLY_SELECT + ' WHERE id=%s AND company_id=%s', (id, req['company_id']))
+                result = _supply_response_for_role(cur.fetchone(), effective_user)
+                conn.commit()
+                return result
+            except DeliveryDestinationError as exc:
+                conn.rollback()
+                raise HTTPException(exc.status_code, str(exc)) from exc
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                cur.close(); conn.close()
         if action == 'cancel' and req['status'] in APPROVED:
             conn.autocommit = False
             try:

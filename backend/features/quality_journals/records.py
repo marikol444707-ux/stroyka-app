@@ -1036,6 +1036,9 @@ def _receive_supply_delivery_record(
             except ModuleNotFoundError:
                 from features.supplier_access.fulfilment import assert_delivery_chain
             assert_delivery_chain(cur, delivery)
+            # WIP: do not accidentally post a main-warehouse order into the object's stock.
+            if delivery.get('delivery_warehouse_target') == 'main' and delivery.get('project') != 'Основной склад':
+                raise HTTPException(409, 'Приёмка на Основной склад по заявке ещё не подключена')
         except Exception:
             conn.rollback()
             cur.close(); conn.close()

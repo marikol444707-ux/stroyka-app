@@ -7,6 +7,7 @@ import { SUPPLIER_CATEGORIES } from '../constants/catalogs';
 import SupplyTemplates from '../features/supply/SupplyTemplates';
 import { templateItemsForProject } from '../features/supply/templateItems';
 import { formatRub } from '../utils/formatMoney';
+import SupplyDestinationField from './supply/SupplyDestinationField';
 function SupplyRequestForm({
   API, companyContext, user,
   C,
@@ -67,6 +68,7 @@ function SupplyRequestForm({
     setNewSupplyReq({
       ...newSupplyReq,
       project: projectName,
+      deliveryWarehouseTarget: undefined,
       workPackage: nextDefault,
       items: templateItemsForProject(items, nextPackages),
     });
@@ -87,6 +89,9 @@ function SupplyRequestForm({
           <option value="срочная">🔴 Срочная</option>
         </select>
       </div>
+      <SupplyDestinationField project={newSupplyReq.project} role={companyContext?.selectedCompany?.role || role}
+        value={newSupplyReq.deliveryWarehouseTarget} disabled={pending} style={inp}
+        onChange={deliveryWarehouseTarget=>setNewSupplyReq({...newSupplyReq, deliveryWarehouseTarget})}/>
       <SupplyTemplates API={API} companyContext={companyContext} user={user} C={C}
         draft={newSupplyReq} setDraft={setNewSupplyReq} disabled={pending}
         getProjectWorkPackageOptions={getProjectWorkPackageOptions} />

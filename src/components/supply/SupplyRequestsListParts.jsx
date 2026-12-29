@@ -1,3 +1,4 @@
+import SupplyDestinationField, { DESTINATION_ROLES, defaultDestination } from './SupplyDestinationField';
 import SubmitButton from '../common/SubmitButton';
 import React from 'react';
 import { companyStamp, useCompanyZone } from '../../utils/moscowTime';
@@ -637,6 +638,8 @@ export function SupplyRequestCard(props) {
   const mayApprove = !request.outsideEstimate || director;
   const [reason,setReason]=React.useState(null);
   const [cancelling,setCancelling]=React.useState(false);
+  const [savingDestination,setSavingDestination]=React.useState(false);
+  const [destinationError,setDestinationError]=React.useState('');
   const [stC, stBg, stBd] = statusColors(request.status);
   const isMine = request.createdBy === user.name || request.requestedById === user.id;
   const expanded = supplyExpandedId === request.id;
@@ -661,6 +664,18 @@ export function SupplyRequestCard(props) {
   const canDispatchKp = !['Отклонена','Отменена'].includes(request.status)
     && ['директор', 'зам_директора', 'снабженец'].includes(effectiveRole);
   const needsSupplierDispatch = ['Утверждена', 'КП запрошены'].includes(request.status) && supplierOffersForRequest.length === 0;
+  const canEditDestination = Number(companyContext?.selectedCompanyId || companyContext?.selectedCompany?.companyId || 0) === Number(request.companyId) && Number(request.companyId) > 0 && companyContext?.mode !== 'all_companies' && DESTINATION_ROLES.includes(effectiveRole) && ['Новая','Подтверждена прорабом','Утверждена','КП запрошены','КП получены','КП выбрано','Счёт получен','Счёт выставлен'].includes(request.status) && request.project !== 'Основной склад';
+  const setDestination = async target => {
+    if (!canEditDestination || savingDestination || target === (request.deliveryWarehouseTarget || defaultDestination(request.project))) return;
+    setSavingDestination(true);setDestinationError('');
+    try {
+      const response=await fetch((API || '')+'/supply-requests/'+request.id, {method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'set_delivery_target',companyId:request.companyId,deliveryWarehouseTarget:target})});
+      const data=await response.json();
+      if (!response.ok || String(data?.id)!==String(request.id) || data?.deliveryWarehouseTarget!==target) throw new Error(typeof data?.detail==='string'?data.detail:'Изменение не подтверждено. Обновите заявку.');
+      await refreshData?.('supply');
+    } catch (error) {setDestinationError(error.message || 'Не удалось изменить склад назначения');}
+    finally {setSavingDestination(false);}
+  };
 
   return (
     <article id={'supply-request-' + request.id} aria-label={'Заявка #' + request.id} style={{ ...card, padding: '14px', marginBottom: '8px' }}>
@@ -683,6 +698,9 @@ export function SupplyRequestCard(props) {
             </>
           )}
           <p style={{ color: C.textMuted, margin: '0', fontSize: '11px' }}><span>Заявка #{request.id}</span>{' · ' + companyStamp(request.createdAt || request.date,zone) + ' · ' + (request.createdBy || '') + (request.requestedByRole ? ' (' + request.requestedByRole + ')' : '')}</p>
+          <SupplyDestinationField project={request.project} role={effectiveRole} value={request.deliveryWarehouseTarget}
+            onChange={canEditDestination ? setDestination : undefined} disabled={savingDestination} style={inp}/>
+          {destinationError && <p role="alert">{destinationError}</p>}
           {renderSupplyRequestOrigin(request, { omitWorkNames: displayedWorkNames })}
           {request.notes && !supplyRequestOrigin(request) && <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '11px', fontStyle: 'italic' }}>«{request.notes}»</p>}
           {request.outsideEstimate && <p><b>Вне сметы</b>
