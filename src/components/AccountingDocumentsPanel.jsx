@@ -205,10 +205,13 @@ export default function AccountingDocumentsPanel({
           Number(row?.companyId) !== companyId || (doc === 'М-29' && Number(row?.projectId) !== projectId))) {
           throw new Error('journal scope mismatch');
         }
+        const periodLabel = new Intl.DateTimeFormat('ru-RU', {
+          month: 'long', year: 'numeric', timeZone: 'UTC',
+        }).format(Date.UTC(year, monthNumber - 1, 1));
         if (doc === 'М-8') {
-          showPreview(buildM8Content(project, '', from, to, rows, profile), 'М-8 Лимитно-заборная — ' + project.name + ' · ' + month);
+          showPreview(buildM8Content(project, '', from, to, rows, profile), 'М-8 Лимитно-заборная — ' + project.name + ' · ' + periodLabel);
         } else {
-          showPreview(buildM29Content(project, from, to, rows, profile), 'М-29 — ' + project.name + ' · ' + month);
+          showPreview(buildM29Content(project, from, to, rows, profile), 'М-29 — ' + project.name + ' · ' + periodLabel);
         }
       } catch {
         if (!request.signal.aborted && reportRequest.current===request) setReportError(doc);

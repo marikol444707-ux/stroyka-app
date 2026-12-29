@@ -212,10 +212,12 @@ test.each([2,3])('M-29 uses the loaded profile only for the selected company (%s
       accountingDocProject={project.name} projects={[project]} projectPlanDone={()=>({done:0})}
       materialControlSummaryForProject={()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[]})}
       badge={()=>null} showPreview={preview} buildM29Content={build}/>);
+    fireEvent.change(screen.getByLabelText('Месяц отчёта М-29 и М-8'),{target:{value:'2024-02'}});
     fireEvent.click(screen.getByRole('button',{name:/М-29.*Расход материалов/}));
     await waitFor(()=>expect(preview).toHaveBeenCalledTimes(profileOwner===2?1:0));
     await waitFor(()=>expect(screen.queryByRole('alert')?.textContent?.includes('Печать М-29 недоступна')||false).toBe(profileOwner!==2));
-    expect(build.mock.calls).toEqual(profileOwner===2?[[project,expect.any(String),expect.any(String),journal,profile]]:[]);
+    expect(build.mock.calls).toEqual(profileOwner===2?[[project,'2024-02-01','2024-02-29',journal,profile]]:[]);
+    if(profileOwner===2) expect(preview).toHaveBeenCalledWith('<p>М-29</p>',expect.stringMatching(/^М-29 — Секция · февраль 2024/));
     for(const [,o] of global.fetch.mock.calls) expect(o.headers).toEqual({'X-Company-Mode':'company','X-Company-Id':'2'});
   }finally{global.fetch=oldFetch;}
 });
@@ -264,6 +266,7 @@ test.each(['ok','wrong-company','wrong-profile','unavailable'])('М-8 loads scop
     if(mode==='ok'){
       await waitFor(()=>expect(preview).toHaveBeenCalledTimes(1));
       expect(build).toHaveBeenCalledWith(project,'','2026-02-01','2026-02-28',rows,profile);
+      expect(preview).toHaveBeenCalledWith('<p>М-8</p>',expect.stringMatching(/^М-8 Лимитно-заборная — Секция · февраль 2026/));
     }else{
       await waitFor(()=>expect(screen.getByRole('alert')).toHaveTextContent('Печать М-8 недоступна'));
       expect(build).not.toHaveBeenCalled();
