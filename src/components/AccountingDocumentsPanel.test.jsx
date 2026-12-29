@@ -287,12 +287,20 @@ test('М-8 discards old request when selected month changes',async()=>{
       accountingDocProject={project.name} projects={[project]} projectPlanDone={()=>({done:0})}
       materialControlSummaryForProject={()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[]})}
       badge={()=>null} showPreview={preview} buildM8Content={build}/>);
-    fireEvent.click(screen.getByRole('button',{name:/М-8.*Лимитно-заборная/}));
+    const opener=screen.getByRole('button',{name:/М-8.*Лимитно-заборная/});
+    opener.focus();
+    fireEvent.click(opener);
+    expect(opener).toHaveFocus();
+    expect(opener).not.toBeDisabled();
+    expect(opener).toHaveAttribute('aria-disabled','true');
+    fireEvent.click(opener);
+    fireEvent.click(screen.getByRole('button',{name:/М-29.*Расход материалов/}));
+    expect(fetch).toHaveBeenCalledTimes(2);
     const signal=fetch.mock.calls[0][1].signal;
     fireEvent.change(screen.getByLabelText('Месяц отчёта М-29 и М-8'),{target:{value:'2025-02'}});
     expect(signal.aborted).toBe(true);
     complete({ok:true,json:async()=>[]});
-    await waitFor(()=>expect(screen.getByRole('button',{name:/М-8.*Лимитно-заборная/})).not.toBeDisabled());
+    await waitFor(()=>expect(opener).not.toHaveAttribute('aria-disabled','true'));
     expect(preview).not.toHaveBeenCalled();
   }finally{global.fetch=oldFetch;}
 });

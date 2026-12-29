@@ -92,3 +92,25 @@ test.each(['torg12','upd'])('wide %s document has a keyboard-focusable independe
   expect(print).toHaveBeenCalledWith(expect.stringContaining('Последняя графа'));
   expect(print).toHaveBeenCalledWith(expect.stringContaining('data-print-layout'));
 });
+
+test.each(['Escape', 'button'])('preview takes focus and returns it to the opener on %s', how => {
+  function Documents() {
+    const [open, setOpen] = React.useState(false);
+    return <>
+      <button onClick={() => setOpen(true)}>Открыть М-8</button>
+      {open && <PreviewModal title="М-8" content="<p>Карта</p>" onClose={() => setOpen(false)} />}
+    </>;
+  }
+  render(<Documents />);
+  const opener = screen.getByRole('button', { name: 'Открыть М-8' });
+  opener.focus();
+  fireEvent.click(opener);
+  const dialog = screen.getByRole('dialog', { name: 'М-8' });
+  const close = screen.getByRole('button', { name: 'Закрыть' });
+  expect(close).toHaveFocus();
+  expect(dialog).toContainElement(close);
+  if (how === 'Escape') fireEvent.keyDown(close, { key: 'Escape' });
+  else fireEvent.click(close);
+  expect(dialog).not.toBeInTheDocument();
+  expect(opener).toHaveFocus();
+});
