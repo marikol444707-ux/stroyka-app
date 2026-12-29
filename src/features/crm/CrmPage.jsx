@@ -10,11 +10,17 @@ import { takeRememberedCrmLead } from './crmLeadLink';
 import { phoneMask } from '../public-site/phoneMask';
 import { leadReviewStatus, publicComparisonUrlFromLeadNotes } from './leadUtils';
 import { formatRub } from '../../utils/formatMoney';
+import { formatRuDate } from '../../utils/ruDate';
 import { promptAction } from '../../utils/actionDialogs';
 import FormErrorNotice from '../../components/common/FormErrorNotice';
 import ClientsPage from '../../components/ClientsPage';
 import OpportunityCandidatesPanel from './OpportunityCandidatesPanel';
 import { isCrmDueToday } from './crmDueToday';
+
+function formatCrmDateTime(value) {
+  const time = String(value || '').match(/^\d{4}-\d{2}-\d{2}[T ](\d{2}:\d{2})/);
+  return time ? formatRuDate(value) + ' ' + time[1] : formatRuDate(value);
+}
 
 const EMPTY_LEAD = {
   name: '',
@@ -520,11 +526,11 @@ export default function CrmPage({
         {(lead.nextContactAt || lead.nextTaskDueDate) && (
           <p style={{ color: attention.overdue ? C.danger : C.warning, margin: '7px 0 0', fontSize: '12px', fontWeight: 700 }}>
             {attention.overdue && <AlertTriangle size={12} style={{ verticalAlign: '-2px', marginRight: '4px' }} />}
-            {lead.nextContactAt ? 'Следующий контакт: ' + lead.nextContactAt : 'Ближайшая задача: ' + lead.nextTaskDueDate}
+            {lead.nextContactAt ? 'Следующий контакт: ' + formatCrmDateTime(lead.nextContactAt) : 'Ближайшая задача: ' + formatCrmDateTime(lead.nextTaskDueDate)}
           </p>
         )}
         {lead.responsibleName ? <p style={{ color: C.textSec, margin: '7px 0 0', fontSize: '12px' }}>Ответственный: {lead.responsibleName}</p> : null}
-        {lead.budget ? <p style={{ color: C.success, margin: '7px 0 0', fontSize: '13px', fontWeight: 800 }}>{String(lead.createdBy || '').trim().toLowerCase() === 'сайт' || String(lead.source || '').includes('Сайт') ? 'Предварительная оценка: ' : ''}{formatRub(Number(lead.budget))}{lead.createdAt ? ' · ' + String(lead.createdAt).slice(0, 10) : ''}</p> : null}
+        {lead.budget ? <p style={{ color: C.success, margin: '7px 0 0', fontSize: '13px', fontWeight: 800 }}>{String(lead.createdBy || '').trim().toLowerCase() === 'сайт' || String(lead.source || '').includes('Сайт') ? 'Предварительная оценка: ' : ''}{formatRub(Number(lead.budget))}{lead.createdAt ? ' · ' + formatRuDate(lead.createdAt) : ''}</p> : null}
         {lead.projectId ? <p style={{ color: C.success, margin: '7px 0 0', fontSize: '12px' }}>Связанный объект #{lead.projectId}</p> : null}
         {photos.length > 0 && (
           <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', marginTop: '8px' }}>
@@ -747,7 +753,7 @@ export default function CrmPage({
                 <p style={{ color: C.textSec, fontSize: 12, margin: '6px 0 0' }}>Смена статуса ещё не записывалась.</p>
               ) : safeList(details.stageHistory).map(item => (
                 <p key={item.id || item.changedAt} style={{ color: C.textSec, fontSize: 12, margin: '4px 0 0' }}>
-                  {(item.fromStage || 'создание') + ' → ' + (item.toStage || '')}{item.changedBy ? ' · ' + item.changedBy : ''}{item.changedAt ? ' · ' + String(item.changedAt).slice(0, 16) : ''}
+                  {(item.fromStage || 'создание') + ' → ' + (item.toStage || '')}{item.changedBy ? ' · ' + item.changedBy : ''}{item.changedAt ? ' · ' + formatCrmDateTime(item.changedAt) : ''}
                 </p>
               ))}
             </section>
@@ -1057,7 +1063,7 @@ function DocumentsPanel({ C, inp, btnG, btnR, fileSrc, details, detailsLoading, 
         <div key={doc.id} style={{ padding: '8px 0', borderTop: '1px solid ' + C.border, display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center' }}>
           <div style={{ minWidth: 0 }}>
             <b style={{ color: C.text, fontSize: '12px', display: 'block', overflowWrap: 'anywhere' }}><FileText size={12} /> {doc.docType || 'Документ'} · {doc.title || 'без названия'}</b>
-            <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '11px' }}>{[doc.number, doc.docDate, doc.status].filter(Boolean).join(' · ')}</p>
+            <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '11px' }}>{[doc.number, formatRuDate(doc.docDate), doc.status].filter(Boolean).join(' · ')}</p>
           </div>
           <div style={{ display: 'flex', gap: '5px', flex: '0 0 auto' }}>
             {doc.fileUrl && <a href={fileSrc ? fileSrc(doc.fileUrl) : doc.fileUrl} target="_blank" rel="noreferrer" style={{ ...btnG, padding: '5px 8px', fontSize: '11px', textDecoration: 'none' }}>Файл</a>}
@@ -1085,7 +1091,7 @@ function TasksPanel({ C, inp, btnG, taskForm, setTaskForm, tasks, users, createT
         <div key={task.id} style={{ padding: '8px 0', borderTop: '1px solid ' + C.border, display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
           <div>
             <b style={{ color: C.text, fontSize: '12px' }}>{task.title}</b>
-            <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '11px' }}>{[task.dueDate, task.assignedTo, task.status].filter(Boolean).join(' · ')}</p>
+            <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '11px' }}>{[formatCrmDateTime(task.dueDate), task.assignedTo, task.status].filter(Boolean).join(' · ')}</p>
           </div>
           {task.status !== 'Закрыта' && <button aria-label="Завершить задачу" title="Завершить задачу" onClick={() => closeTask(task)} style={{ ...btnG, padding: '5px 8px', fontSize: '11px' }}><Check size={11} /></button>}
         </div>

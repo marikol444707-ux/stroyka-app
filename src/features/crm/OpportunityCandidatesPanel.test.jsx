@@ -126,6 +126,8 @@ test('filters the company queue by text, source and deadline without another API
   render(<OpportunityCandidatesPanel API="/api" C={{ text: '#111', textSec: '#555', border: '#ddd' }} />);
 
   expect(await screen.findByText('Ремонт школы')).toBeInTheDocument();
+  expect(screen.getByText(/до 31\.12\.2999/)).toBeVisible();
+  expect(screen.getByText(/до 01\.01\.2000/)).toBeVisible();
   fireEvent.change(screen.getByRole('searchbox', { name: 'Поиск по находкам' }), { target: { value: 'кровля' } });
   expect(screen.queryByText('Ремонт школы')).not.toBeInTheDocument();
   expect(screen.getByText('Ремонт кровли')).toBeInTheDocument();
