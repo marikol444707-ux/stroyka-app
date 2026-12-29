@@ -7,9 +7,21 @@ import './estimatorDay.css';
 
 const icons = {'Проект / Обмеры':Ruler, 'Сверки смет':Scale, 'Сверка ЖПР':BookOpen};
 
+const normalize = value => value.trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
+
 export default function EstimatorDay({projects, estimates, openRegister, openProjectRegister, openTab,
   links, renderProject, limit, openAll, children}) {
-  const {options} = estimateRegisterScope(projects);
+  const [query, setQuery] = React.useState('');
+  const [pages, setPages] = React.useState(1);
+  const input = React.useRef(null);
+  const {options} = React.useMemo(() => estimateRegisterScope(projects), [projects]);
+  const term = normalize(query);
+  const matches = term ? options.filter(({label}) => normalize(label).includes(term)) : options;
+  const shown = pages * limit;
+  const search = value => {
+    setQuery(value);
+    setPages(1);
+  };
   const items = Array.isArray(estimates) ? estimates.filter(e => e && !isArchivedEstimate(e) && !e.isTemplate) : [];
   return (
     <div className="day-grid estimator-day">
@@ -21,7 +33,19 @@ export default function EstimatorDay({projects, estimates, openRegister, openPro
           </nav>
         </div>
         {!options.length && <p>Нет активных объектов</p>}
-        {options.slice(0,limit).map(({label, value, project}) => {
+        {(options.length > 1 || query) && (
+          <div className="estimator-search">
+            <input type="search" ref={input} value={query} onChange={event=>search(event.target.value)}
+              placeholder="Название объекта" aria-label="Поиск объекта для сверки"/>
+            {query && <button type="button" onClick={()=>{ search(''); input.current.focus(); }}>Очистить поиск</button>}
+            <span role="status">
+              {term && options.length > 0 && (matches.length
+                ? 'Найдено ' + matches.length + ' из ' + options.length
+                : 'Объект не найден. Измените запрос.')}
+            </span>
+          </div>
+        )}
+        {matches.slice(0,shown).map(({label, value, project}) => {
           const versions = items.filter(e => sameStoredProjectOwner(project,e));
           return (
             <div key={value} className="estimator-object">
@@ -53,6 +77,11 @@ export default function EstimatorDay({projects, estimates, openRegister, openPro
             </div>
           );
         })}
+        {term && matches.length > shown && (
+          <button type="button" className="estimator-open" onClick={()=>setPages(count=>count+1)}>
+            Показать ещё {Math.min(limit, matches.length - shown)} · {shown} из {matches.length}
+          </button>
+        )}
         {options.length > limit && <button type="button" className="estimator-open" onClick={openAll}>Все объекты ({options.length})</button>}
       </section>
       <section className="day-focus" aria-label="Контроль сметчика">

@@ -29,3 +29,15 @@
 .estimator-day .estimator-links button { flex: 1 1 116px; }
 .estimator-day .estimator-title button { background: var(--day-hover); }
 .estimator-day .estimator-open { border: none; width: 100%; }
+.estimator-search {display:flex; flex-wrap:wrap; align-items:center; gap:8px}
+.estimator-search input {
+  flex:1 1 190px; min-width:0; min-height:44px; max-width:100%; padding:10px 12px;
+  font:inherit; font-size:16px; color:var(--day-ink); background:var(--day-paper);
+  border:1px solid var(--day-line); border-radius:12px;
+}
+.estimator-search input::placeholder {color:var(--day-muted)}
+.estimator-day .estimator-search button {
+  padding:8px 12px; color:var(--day-green); background:var(--day-hover); font-size:14px; font-weight:600;
+}
+.estimator-search [role="status"] {flex-basis:100%; font-size:14px; color:var(--day-muted)}
+.estimator-search [role="status"]:empty {display:none}

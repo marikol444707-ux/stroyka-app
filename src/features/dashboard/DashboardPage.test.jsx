@@ -1055,3 +1055,49 @@ test('accounting project count is scoped to a ready accountant with accounting a
     expect(mockStatsGrid.mock.calls.some(([props]) => props.accountingProjectLabel != null)).toBe(false);
   }
 });
+
+test.each([true,false])('поиск сметчика работает за пределами первых карточек, телефон %s', isMobile => {
+  const role = 'сметчик';
+  const projects = [
+    ...Array.from({length:6}, (_,i)=>({id:i+1,companyId:12,name:'Ангар '+(i+1)})),
+    {id:7,companyId:12,name:'Цех ёмкостей'},
+    {id:8,companyId:12,name:'Цех ёмкостей'},
+    {id:9,companyId:12,name:'Цех старый',status:'Завершён'},
+    {id:10,companyId:55,name:'Цех другой компании'},
+  ];
+  const actions = {canAccess:page=>['projects','estimates'].includes(page),navigateTo:jest.fn(),
+    setExpandedProject:jest.fn(),setActiveProjectTab:jest.fn(),setActiveTabGroup:jest.fn(),
+    setEstimatesTab:jest.fn(),setEstimateProjectFilter:jest.fn(),setEstimateSearch:jest.fn(),setSelectedEstimate:jest.fn()};
+  const view = (companyId,id=3) => <DashboardPage ui={{C:{},isMobile}} actions={actions}
+    data={{initialDataLoaded:true,user:{id,role,companyId},projects,
+      companyContext:{mode:'company',selectedCompanyId:companyId,selectedCompany:{companyId,role}}}}/>;
+  const {rerender}=render(view(12));
+  const panel=()=>within(screen.getByRole('region',{name:'Сверка объёмов'}));
+  const input=()=>panel().getByRole('searchbox',{name:'Поиск объекта для сверки'});
+  const find=value=>fireEvent.change(input(),{target:{value}});
+  expect(panel().queryByText(/Цех ёмкостей/)).toBeNull();
+  find('  ЦЕХ   ЕМКОСТЕЙ ');
+  expect(panel().getByText('Найдено 2 из 8')).toBeVisible();
+  expect(panel().queryByText('Цех старый')).toBeNull();
+  expect(panel().queryByText('Цех другой компании')).toBeNull();
+  find('№8');
+  fireEvent.click(panel().getByRole('button',{name:'Сметы по объекту'}));
+  expect(actions.setEstimateProjectFilter).toHaveBeenCalledWith('project:12:8');
+  find('Ангар');
+  fireEvent.click(panel().getByRole('button',{name:/Показать ещё/}));
+  expect(panel().getAllByRole('button',{name:'Сметы по объекту'})).toHaveLength(6);
+  find('старый');
+  expect(panel().getByText(/Объект не найден/)).toBeVisible();
+  fireEvent.click(panel().getByRole('button',{name:'Очистить поиск'}));
+  expect(input()).toHaveFocus();
+  expect(panel().getAllByRole('button',{name:'Сметы по объекту'})).toHaveLength(isMobile?3:5);
+  expect(panel().getByRole('button',{name:'Все объекты (8)'})).toBeVisible();
+  find('Ангар');
+  rerender(view(12,4));
+  expect(input()).toHaveValue('');
+  find('Ангар');
+  rerender(view(55,4));
+  expect(panel().getByText('Цех другой компании')).toBeVisible();
+  expect(panel().queryByText('Ангар 1')).toBeNull();
+  expect(panel().queryByRole('searchbox')).toBeNull();
+});
