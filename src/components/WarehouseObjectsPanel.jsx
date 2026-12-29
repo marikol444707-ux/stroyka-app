@@ -675,20 +675,30 @@ export default function WarehouseObjectsPanel({
                             }>Указать {available} {item.unit}</SubmitButton>}
                           </> : <span>Останется после всех строк: {Number((stockQty - qty).toFixed(8))} {item.unit}</span>}
                         </div>
+                        {stock && stockQty === 0 && (
+                          <p role="status" style={{ margin: '6px 0 0', fontSize: '12px', color: C.text }}>
+                            Выдать пока нечего. Если материал уже поступил, проверьте входной контроль на объекте.
+                          </p>
+                        )}
                       </div>
                     );
                   })}
                 </div>
                 {selectedTransferItems.map(item => {
+                  if (toNum(stockForTransferItem(item)?.quantity) <= 0) return null;
                   const materialName = (item.materialName || '').toLowerCase().trim();
-                  const matchedRequest = (supplyRequests || []).find(request => {
+                  const matches = (supplyRequests || []).filter(request => {
                     if (request.project !== selectedWarehouseProject) return false;
+                    const company = request.companyId ?? request.company_id;
+                    const project = request.projectId ?? request.project_id;
+                    if (company != null && Number(company) !== transferCompany) return false;
+                    if (project != null && Number(project) !== Number(projectId)) return false;
                     if (request.status === 'Отменена' || request.status === 'Отклонена') return false;
-                    const requestName = (request.materialName || '').toLowerCase().trim();
-                    if (!materialName || !requestName) return false;
-                    return requestName.includes(materialName.split(' ')[0]) || materialName.includes(requestName.split(' ')[0]);
+                    return materialName && (request.materialName || '').toLowerCase().trim() === materialName;
                   });
-                  if (!matchedRequest) return null;
+                  if (matches.length !== 1) return null;
+                  const [matchedRequest] = matches;
+                  if (!matchedRequest.unit || toNum(matchedRequest.quantity) <= 0) return null;
                   if (_normalizeUnit(matchedRequest.unit) === _normalizeUnit(item.unit)) return null;
                   const conversion = convertUnits(item.materialName, matchedRequest.quantity, matchedRequest.unit, item.unit);
                   if (conversion) {
