@@ -131,6 +131,7 @@ export default function SupplyPage({
   const canViewSuppliers = ['директор', 'зам_директора', 'прораб', 'кладовщик', 'снабженец', 'бухгалтер'].includes(role);
   const canViewDeliveries = ['директор', 'зам_директора', 'прораб', 'кладовщик', 'снабженец', 'бухгалтер', 'главный_инженер'].includes(role);
   const [supplierLinkFocus, setSupplierLinkFocus] = React.useState(null);
+  const requestSearch = React.useRef(null);
   const [supplySourceFilter, setSupplySourceFilter] = React.useState('all');
 
   let tabs = [];
@@ -227,6 +228,14 @@ export default function SupplyPage({
     list = list.filter(request => request.id === supplyExpandedId || supplyRequestSourceBucket(request) === supplySourceFilter);
   }
   list = list.filter(request => matchSearch(listSearch, request.materialName, request.project, request.createdBy));
+
+  const isRequestsTab = !['catalog', 'invoices', 'suppliers', 'deliveries'].includes(curTab);
+  const filtered = !loading && list.length < roleScopedList.length;
+  const resetRequestFilters = () => {
+    setSupplySourceFilter('all');
+    setListSearch('');
+    requestSearch.current?.focus();
+  };
 
   const statusColors = (status) => {
     if (status === 'Утверждена') return [C.success, C.successLight, C.successBorder];
@@ -384,7 +393,7 @@ export default function SupplyPage({
         />
       </>)}
 
-      {curTab !== 'catalog' && curTab !== 'invoices' && curTab !== 'suppliers' && curTab !== 'deliveries' && showSupplyForm && (
+      {isRequestsTab && showSupplyForm && (
         <SupplyRequestForm
           API={API} companyContext={companyContext} user={user}
           C={C}
@@ -408,7 +417,7 @@ export default function SupplyPage({
         />
       )}
 
-      {curTab !== 'catalog' && curTab !== 'invoices' && curTab !== 'suppliers' && curTab !== 'deliveries' && (
+      {isRequestsTab && (
         <div className="section-actions" style={{ display: 'flex', gap: '7px', flexWrap: 'wrap', marginBottom: '10px' }}>
           {sourceOptions.map(option => {
             const active = supplySourceFilter === option.id;
@@ -419,7 +428,7 @@ export default function SupplyPage({
                 onClick={() => setSupplySourceFilter(option.id)}
                 aria-pressed={active}
                 style={{
-                  padding: '7px 11px',
+                  padding: '7px 11px', minHeight:44,
                   borderRadius: '8px',
                   border: '1.5px solid ' + (active ? C.accent : C.border),
                   backgroundColor: active ? C.accentLight : C.bg,
@@ -436,19 +445,31 @@ export default function SupplyPage({
         </div>
       )}
 
-      {curTab !== 'catalog' && curTab !== 'invoices' && curTab !== 'suppliers' && curTab !== 'deliveries' && (
+      {isRequestsTab && (
         <div style={{ position: 'relative', marginBottom: '12px' }}>
           <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: C.textMuted }} />
           <input
+            ref={requestSearch}
             aria-label="Поиск по материалу, объекту, автору" placeholder="Материал, объект или автор"
             value={listSearch}
             onChange={e => setListSearch(e.target.value)}
-            style={{ ...inp, marginBottom: 0, paddingLeft: '32px' }}
+            style={{ ...inp, marginBottom: 0, paddingLeft: '32px', minHeight:44, fontSize:16, outline:'revert', outlineOffset:2 }}
           />
         </div>
       )}
 
-      {curTab !== 'catalog' && curTab !== 'invoices' && curTab !== 'suppliers' && curTab !== 'deliveries' && (
+      {isRequestsTab && filtered && (
+        <div style={{ display:'flex', flexWrap:'wrap', alignItems:'center', gap:8, marginBottom:12 }}>
+          <span role="status" style={{ color:C.textSec, fontSize:14 }}>
+            {list.length ? 'Найдено ' + list.length + ' из ' + roleScopedList.length : 'Нет совпадений. Измените поиск или источник.'}
+          </span>
+          <button type="button" onClick={resetRequestFilters} style={{ ...btnG, minHeight:44 }}>
+            Сбросить фильтры заявок
+          </button>
+        </div>
+      )}
+
+      {isRequestsTab && (!filtered || list.length > 0) && (
         <SupplyRequestsList loading={loading}
           API={API}
           C={C}
