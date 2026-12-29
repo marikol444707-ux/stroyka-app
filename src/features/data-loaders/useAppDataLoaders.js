@@ -85,6 +85,14 @@ export const useAppDataLoaders = (ctx) => {
     return () => { crmGeneration.current += 1; };
   }, [journalScope, manager, user?.id, setLeads]);
 
+  // The client directory is shared by CRM and other screens; do not retain
+  // its previous-company rows while the next selection is loading.
+  useLayoutEffect(() => {
+    setClients?.([]);
+    // The setter belongs to app state; invalidate only on a scope change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [journalScope]);
+
   const journalRequests = useRef({ inspections: 0, cables: 0 });
   const journalStatuses = useRef({});
   const journalMounted = useRef(true);
@@ -930,9 +938,21 @@ export const useAppDataLoaders = (ctx) => {
     });
     if (page === 'crm') return loadMobileScopeOnce('mobile:crm', async () => {
       const generation = crmGeneration.current;
-      const leads = (isLeadershipRole || role === 'менеджер_crm')
-        ? await getApi('/crm/lead-summaries', [], 'crm:' + generation) : [];
-      if (generation === crmGeneration.current) setLeads(Array.isArray(leads) ? leads : []);
+      // The CRM embeds the client directory for leadership. Load it even if
+      // the separate Clients or Warehouse page has never been opened.
+      const [leads, clientRows] = await Promise.all([
+        (isLeadershipRole || role === 'менеджер_crm')
+          ? getApi('/crm/lead-summaries', [], 'crm:' + generation) : [],
+        isLeadershipRole ? getApi('/clients', null, 'crm-clients:' + generation) : null,
+      ]);
+      if (generation !== crmGeneration.current) return;
+      setLeads(Array.isArray(leads) ? leads : []);
+      if (isLeadershipRole) {
+        if (Array.isArray(clientRows)) setClients(clientRows);
+        // Keep a successful current-company list and permit retry on re-entry
+        // rather than caching a failed request as an empty directory.
+        else mobileLoadedScopesRef.current.delete('mobile:crm');
+      }
     });
     if (page === 'analytics') return loadMobileScopeOnce('mobile:analytics', async () => {
       if (canLoadEstimates) markEstimatesLoading(true);
