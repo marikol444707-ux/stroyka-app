@@ -2,6 +2,23 @@ import React from 'react';
 import { Plus } from 'lucide-react';
 import SupplyRequestForm from './SupplyRequestForm';
 import SupplyRequestsList from './SupplyRequestsList';
+import { supplyRequestListGroup } from '../utils/supplyUtils';
+
+function stageLabel(status) {
+  if (['Новая', 'Подтверждена прорабом'].includes(status)) return 'В работе';
+  if (status === 'Утверждена') return 'Утверждено';
+  if (status === 'Отклонена') return 'Отклонено';
+  if (status === 'Отменена') return 'Отменено';
+  return status || 'Без статуса';
+}
+
+function masterRequestGroup(request) {
+  const group = supplyRequestListGroup(request);
+  if (group.bucket !== 'review') return group;
+  // Estimate warnings describe the request snapshot, not delivery progress.
+  const stage = stageLabel(request.status);
+  return {...group, key:group.key + '|' + stage, label:stage + ' · замечание по смете'};
+}
 
 export default function MasterSupplyPage({
   API, companyContext, getProjectWorkPackageOptions,
@@ -36,19 +53,20 @@ export default function MasterSupplyPage({
   const myReqs = (supplyRequests || []).filter(
     request => request.createdBy === user.name || request.requestedById === user.id
   );
-  const pendingReqs = myReqs.filter(
-    request => request.status === 'Новая' || request.status === 'Подтверждена прорабом'
-  );
-  const approvedReqs = myReqs.filter(request => request.status === 'Утверждена');
-  const rejectedReqs = myReqs.filter(request => request.status === 'Отклонена');
+  const counts = new Map();
+  myReqs.forEach(request => {
+    const stage = stageLabel(request.status);
+    counts.set(stage, (counts.get(stage) || 0) + 1);
+  });
 
   const statusColors = (status) => {
-    if (status === 'Утверждена') return [C.success, C.successLight, C.successBorder];
-    if (status === 'Подтверждена прорабом') {
+    const stage = stageLabel(status);
+    if (['Утверждено', 'Поставлено'].includes(stage)) return [C.success, C.successLight, C.successBorder];
+    if (['Подтверждена прорабом', 'КП запрошены', 'В пути', 'Частично поставлено'].includes(status)) {
       return [C.info || C.accent, C.infoLight || C.accentLight, C.infoBorder || C.accentBorder || C.border];
     }
-    if (status === 'Отклонена') return [C.danger, C.dangerLight, C.dangerBorder];
-    if (status === 'Отменена') return [C.textMuted, C.bg, C.border];
+    if (['Отклонено', 'Проблема поставки'].includes(stage)) return [C.danger, C.dangerLight, C.dangerBorder];
+    if (stage === 'Отменено') return [C.textMuted, C.bg, C.border];
     return [C.warning, C.warningLight, C.warningBorder];
   };
 
@@ -62,22 +80,21 @@ export default function MasterSupplyPage({
         </button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '10px', marginBottom: '14px' }}>
-        <div style={{ ...card, padding: '12px', backgroundColor: C.warningLight, border: '1.5px solid ' + C.warningBorder }}>
-          <p style={{ color: C.warning, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>⏳ В работе</p>
-          <b style={{ color: C.warning, fontSize: '18px' }}>{pendingReqs.length}</b>
-        </div>
-        <div style={{ ...card, padding: '12px', backgroundColor: C.successLight, border: '1.5px solid ' + C.successBorder }}>
-          <p style={{ color: C.success, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>✅ Утверждено</p>
-          <b style={{ color: C.success, fontSize: '18px' }}>{approvedReqs.length}</b>
-        </div>
-        {rejectedReqs.length > 0 && (
-          <div style={{ ...card, padding: '12px', backgroundColor: C.dangerLight, border: '1.5px solid ' + C.dangerBorder }}>
-            <p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>❌ Отклонено</p>
-            <b style={{ color: C.danger, fontSize: '18px' }}>{rejectedReqs.length}</b>
-          </div>
-        )}
-      </div>
+      {counts.size > 0 && (
+        <section aria-label="Статусы моих заявок" style={{ display:'grid',
+          gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,140px),1fr))', gap:'10px', marginBottom:'14px' }}>
+          {Array.from(counts, ([stage, count]) => {
+            const [color, backgroundColor, border] = statusColors(stage);
+            return (
+              <div key={stage} style={{ ...card, padding:'12px', color, backgroundColor,
+                border:'1.5px solid ' + border, minWidth:0, overflowWrap:'anywhere' }}>
+                <p style={{ fontSize:'12px', margin:'0 0 4px', fontWeight:600 }}>{stage}</p>
+                <b style={{ fontSize:'18px' }}>{count}</b>
+              </div>
+            );
+          })}
+        </section>
+      )}
 
       {showSupplyForm && (
         <SupplyRequestForm
@@ -117,6 +134,7 @@ export default function MasterSupplyPage({
           btnR={btnR}
           badge={badge}
           list={myReqs}
+          groupRequest={masterRequestGroup}
           isMobile={isMobile}
           user={user}
           statusColors={statusColors}

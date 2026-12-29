@@ -13,6 +13,7 @@ function SupplyRequestsList(props) {
     card,
     badge,
     list,
+    groupRequest = supplyRequestListGroup,
     isMobile = false,
     supplyCollapsedProjects,
     setSupplyCollapsedProjects,
@@ -31,7 +32,7 @@ function SupplyRequestsList(props) {
 
   const byProject = new Map();
   (list || []).forEach(request => {
-    const group = supplyRequestListGroup(request);
+    const group = groupRequest(request);
     if (!byProject.has(group.key)) byProject.set(group.key, { group, requests: [] });
     byProject.get(group.key).requests.push(request);
   });

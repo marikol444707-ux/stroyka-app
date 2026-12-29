@@ -990,3 +990,44 @@ describe('deputy working day', () => {
     expect(screen.getAllByText(/Срок истёк:/)).toHaveLength(1);
   });
 });
+
+test.each([false, true])('accountant sees the same project count as the accounting summary (mobile: %s)', isMobile => {
+  const Stats = jest.requireActual('../../components/DashboardStatsGrid').default;
+  const Summary = jest.requireActual('../../components/AccountingSummaryPanel').default;
+  mockStatsGrid.mockImplementationOnce(props => <Stats {...props}/>);
+  const user = {role:'бухгалтер', companyId:4};
+  const companyContext = {mode:'company', selectedCompanyId:4, selectedCompany:{companyId:4, role:user.role}};
+  const projects = [
+    {id:1, companyId:4, status:'В работе'},
+    {id:2, company_id:'4', status:'В работе'},
+    {id:3, companyId:4, status:'Приостановлен'},
+    {id:4, companyId:4, status:'Завершён'},
+    {id:5, companyId:4, status:'В работе', archived:true},
+    {id:6, companyId:9, status:'В работе'},
+  ];
+  const actions = {canAccess:page => page === 'accounting', setAccountingTab:jest.fn(),
+    visibleActiveProjects:rows => selectableActiveProjectsForUser(rows,user)};
+  render(<DashboardPage ui={{C:{}, isMobile}} actions={actions}
+    data={{initialDataLoaded:true, user, companyContext, projects}}/>);
+  const card = screen.getByRole('button',{name:/Объекты/});
+  expect(within(card).getByText('В работе')).toBeVisible();
+  expect(within(card).getByText('2 из 4')).toBeVisible();
+  render(<Summary C={{}} card={{}} projects={projects} selectedCompanyId={4} invoices={[]} projectPayments={[]}/>);
+  expect(screen.getByText('Активных проектов').parentElement.querySelector('b')).toHaveTextContent(/^2 из 4$/);
+});
+
+test('accounting project count is scoped to a ready accountant with accounting access', () => {
+  const user = {role:'бухгалтер'};
+  const context = {mode:'company', selectedCompanyId:4, selectedCompany:{companyId:4, role:user.role}};
+  const view = (companyContext, role, page) => <DashboardPage ui={{C:{}}}
+    actions={{canAccess:key => page === key, setAccountingTab:jest.fn(), setSupplyTab:jest.fn()}}
+    data={{initialDataLoaded:true, user:{role}, companyContext, projects:[]}}/>;
+  const {rerender} = render(view(context,user.role,'accounting'));
+  expect(mockStatsGrid).toHaveBeenLastCalledWith(expect.objectContaining({accountingProjectLabel:'0 из 0'}));
+  for (const args of [[context,user.role,'supply'], [{...context,loading:true},user.role,'accounting'],
+    [context,'прораб','accounting']]) {
+    mockStatsGrid.mockClear();
+    rerender(view(...args));
+    expect(mockStatsGrid.mock.calls.some(([props]) => props.accountingProjectLabel != null)).toBe(false);
+  }
+});
