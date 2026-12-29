@@ -86,11 +86,11 @@ export function SupplyRequestsProjectHeader({
         border: '1.5px solid ' + (pendingCount > 0 ? C.warningBorder : C.border),
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: 0, flexWrap: 'wrap', overflowWrap: 'anywhere' }}>
         <span style={{ fontSize: '14px' }}>{collapsed ? '▶' : '▼'}</span>
         <b style={{ color: C.text, fontSize: '14px' }}>🏗 {project}</b>
         {groupLabel && (
-          <span style={badge(groupColor, groupBg, groupBorder)}>
+          <span style={{ ...badge(groupColor, groupBg, groupBorder), maxWidth: '100%', whiteSpace: 'normal' }}>
             {groupBucket === 'estimate' ? '📁 ' : groupBucket === 'review' ? '⚠️ ' : '✍️ '}
             {groupLabel}
           </span>
