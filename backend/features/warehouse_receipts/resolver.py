@@ -7,6 +7,7 @@ import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
 
 from ..supplier_offers.delivery_document import load_delivery_document_projections
+from ..supply_requests.delivery_destination import DeliveryDestinationError, shipment_destination
 from .duplicate_guard import normalize_invoice_date, normalize_invoice_number
 
 
@@ -247,7 +248,8 @@ def _candidate_view(batch):
     """Public choice shape, called only after whole-batch authorization."""
     return {key: batch.get(key) for key in (
         'id', 'companyId', 'supplierId', 'sourceSupplierInvoiceId', 'sourceInvoice',
-        'project', 'waybillNumber', 'waybillDate', 'documentParties', 'lines')}
+        'project', 'deliveryWarehouseTarget', 'deliveryWarehouseLocation', 'waybillNumber',
+        'waybillDate', 'documentParties', 'lines')}
 
 
 def _company_receipt_conflict(cur, document, company_id, *, exclude_ids=(), include_unreceived=False,
@@ -363,6 +365,8 @@ def resolve_receipt(cur, data, user, headers, deps):
         values.append(list(sources))
     cur.execute("""SELECT d.id,d.company_id AS "companyId",d.supplier_id AS "supplierId",
         d.offer_id AS "offerId",d.request_id AS "requestId",d.project,
+         to_jsonb(d)->>'delivery_warehouse_target' AS "deliveryWarehouseTarget",
+         to_jsonb(r)->>'delivery_warehouse_target' AS "requestWarehouseTarget",
         (to_jsonb(d)->>'source_supplier_invoice_id')::bigint AS "sourceSupplierInvoiceId",
         d.material_name AS "materialName",d.unit,d.shipped_quantity AS "shippedQuantity",
         COALESCE(d.received_quantity,0) AS "receivedQuantity",d.received_at AS "receivedAt",d.status,
@@ -425,6 +429,17 @@ def resolve_receipt(cur, data, user, headers, deps):
                    ('supplierId', 'requestId', 'project', 'sourceSupplierInvoiceId',
                     'waybillNumber', 'waybillDate')) for line in lines):
             return _review()
+        # A document match is not proof of permission to post stock; also
+        # require consistent saved warehouse destinations for the entire batch.
+        try:
+            targets = {shipment_destination(line['project'], line.get('requestWarehouseTarget'),
+                                            line.get('deliveryWarehouseTarget')) for line in lines}
+        except DeliveryDestinationError:
+            return _review()
+        if len(targets) != 1:
+            return _review()
+        target = targets.pop()
+        location = 'Основной склад' if target == 'main' else first['project']
         projections = load_delivery_document_projections(cur, ids, strict=True)
         passports = [projections.get(i) for i in ids]
         if any(not p or p.get('reviewRequired') for p in passports):
@@ -448,10 +463,12 @@ def resolve_receipt(cur, data, user, headers, deps):
             'id': batch['id'], 'companyId': company_id, 'supplierId': first['supplierId'],
             'project': first.get('project') or '',
             'projectId': first.get('projectId'),
+            'deliveryWarehouseTarget': target, 'deliveryWarehouseLocation': location,
             'sourceSupplierInvoiceId': first.get('sourceSupplierInvoiceId'),
             'waybillNumber': first['waybillNumber'], 'waybillDate': first['waybillDate'],
             'documentParties': passports[0],
-            'lines': [{**line, 'documentParties': projections[line['id']],
+            'lines': [{**{k: v for k, v in line.items() if k != 'requestWarehouseTarget'},
+                       'deliveryWarehouseTarget': target, 'documentParties': projections[line['id']],
                        'warehouseInvoiceId': receipts.get(line['id'])} for line in lines],
         })
     # Legacy rows without a complete persisted batch must never become invented batches.

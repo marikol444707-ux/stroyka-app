@@ -48,3 +48,11 @@ def changed_destination(project, target, role, status, *, has_shipments):
     if status not in EDITABLE_STATUSES or has_shipments:
         raise DeliveryDestinationError("Отгрузка уже создана или заявка закрыта. Назначение не меняется задним числом")
     return decision
+
+def shipment_destination(project, request_target=None, shipment_target=None):
+    """The saved dispatch must agree with the request, never with OCR/client input."""
+    request = effective_destination(project, request_target)
+    shipment = effective_destination(project, shipment_target)
+    if request != shipment:
+        raise DeliveryDestinationError("Назначения заявки и отгрузки расходятся")
+    return shipment

@@ -2,7 +2,7 @@ import unittest
 
 from .delivery_destination import (
     DESTINATION_ROLES, DeliveryDestinationError, changed_destination,
-    effective_destination, requested_destination,
+    effective_destination, requested_destination, shipment_destination,
 )
 
 
@@ -41,3 +41,20 @@ class DeliveryDestinationTests(unittest.TestCase):
             self.assertEqual(err.exception.status_code, 409)
         with self.assertRaises(DeliveryDestinationError):
             changed_destination("Объект", None, "директор", "Новая", has_shipments=False)
+
+    def test_receipt_requires_dispatch_snapshot_to_agree_with_request(self):
+        for args, target in (
+            (("Объект", None, None), "object"),
+            (("Объект", None, "object"), "object"),
+            (("Объект", "main", "main"), "main"),
+            (("Основной склад", None, None), "main"),
+        ):
+            with self.subTest(args=args):
+                self.assertEqual(shipment_destination(*args), target)
+        for args in (
+            ("Объект", "main", None), ("Объект", None, "main"),
+            ("Объект", "main", "object"), ("Объект", None, "bad"),
+            ("Основной склад", None, "object"),
+        ):
+            with self.subTest(args=args), self.assertRaises(DeliveryDestinationError):
+                shipment_destination(*args)

@@ -98,6 +98,8 @@ class ResolverTests(unittest.TestCase):
         self.assertEqual(result['status'], 'match')
         self.assertFalse(result['postingAllowed'])
         self.assertEqual(result['matchedBatch']['lines'][0]['id'], 31)
+        self.assertEqual(result['matchedBatch']['deliveryWarehouseTarget'], 'object')
+        self.assertEqual(result['matchedBatch']['deliveryWarehouseLocation'], 'School')
         loader.assert_called_once_with(cur, [31], strict=True)
         sql, params = next(call for call in cur.calls if 'FROM supply_deliveries d JOIN' in call[0])
         self.assertIn('d.company_id=%s AND (', sql)
@@ -105,6 +107,44 @@ class ResolverTests(unittest.TestCase):
         self.assertIn('d.work_package=ANY(%s)', sql)
         self.assertEqual(params, [2, 2, ['School'], ['Main']])
         self.assertTrue(all(sql.lstrip().startswith('SELECT') for sql, _ in cur.calls))
+
+    def test_linked_main_preview_keeps_accounting_project_and_saved_destination(self):
+        line = {**self.line, 'projectId': 12, 'requestWarehouseTarget': 'main',
+                'deliveryWarehouseTarget': 'main'}
+        cur = Cursor(lines=[line], batches=[self.batch])
+        with patch('backend.features.warehouse_receipts.resolver.load_delivery_document_projections',
+                   return_value={31: self.passport}):
+            result = self.resolve(cur, {**self.data, 'warehouseTarget': 'object'})
+        self.assertEqual(result['status'], 'match')
+        self.assertFalse(result['postingAllowed'])
+        batch = result['matchedBatch']
+        self.assertEqual((batch['project'], batch['projectId']), ('School', 12))
+        self.assertEqual(batch['deliveryWarehouseTarget'], 'main')
+        self.assertEqual(batch['deliveryWarehouseLocation'], 'Основной склад')
+        self.assertNotIn('requestWarehouseTarget', batch['lines'][0])
+        sql = next(sql for sql, _ in cur.calls if 'FROM supply_deliveries d JOIN' in sql)
+        self.assertIn("to_jsonb(d)->>'delivery_warehouse_target'", sql)
+        self.assertIn("to_jsonb(r)->>'delivery_warehouse_target'", sql)
+
+    def test_inconsistent_destination_never_discloses_or_matches_batch(self):
+        for request, shipment in [('main', None), (None, 'main'), ('main', 'object'), (None, 'invalid')]:
+            with self.subTest(request=request, shipment=shipment):
+                line = {**self.line, 'requestWarehouseTarget': request, 'deliveryWarehouseTarget': shipment}
+                with patch('backend.features.warehouse_receipts.resolver.load_delivery_document_projections') as loader:
+                    result = self.resolve(Cursor(lines=[line], batches=[self.batch]))
+                self.assertEqual(result['status'], 'review')
+                self.assertNotIn('matchedBatch', result)
+                self.assertNotIn('candidateBatches', result)
+                loader.assert_not_called()
+
+    def test_mixed_warehouse_targets_within_batch_require_review(self):
+        lines = [self.line, {**self.line, 'id': 32, 'requestWarehouseTarget': 'main',
+                            'deliveryWarehouseTarget': 'main'}]
+        with patch('backend.features.warehouse_receipts.resolver.load_delivery_document_projections') as loader:
+            result = self.resolve(Cursor(lines=lines, batches=[{**self.batch, 'delivery_ids': [31, 32]}]))
+        self.assertEqual(result['status'], 'review')
+        self.assertNotIn('matchedBatch', result)
+        loader.assert_not_called()
 
     def test_inaccessible_batch_line_never_disclosed(self):
         batch = {**self.batch, 'delivery_ids': [31, 99999]}
