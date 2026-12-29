@@ -1,3 +1,4 @@
+import { formatRuDate } from '../../utils/ruDate';
 import RussianPeriodField, { isDocumentDate } from '../common/RussianPeriodField';
 import SubmitButton from '../common/SubmitButton';
 import React from 'react';
@@ -540,7 +541,7 @@ export function WarehouseInvoiceCard({
         <div style={{minWidth:0}}>
           <b style={{color:C.text,fontSize:'14px'}}>{(inv.accountingRequired === false ? 'Складской приход № ' : 'Накладная № ')+inv.number}</b>
           <p style={{color:C.textSec,margin:'3px 0',fontSize:'12px'}}>
-            {[inv.date, inv.supplierName, inv.location==='Основной склад'?'Основной склад':inv.project||''].filter(Boolean).join(' · ')}
+            {[formatRuDate(inv.date), inv.supplierName, inv.location==='Основной склад'?'Основной склад':inv.project||''].filter(Boolean).join(' · ')}
           </p>
           <p style={{color:C.textSec,margin:'0',fontSize:'12px'}}>{'Принял: '+(inv.acceptedBy || 'не указан')+(inv.vat ? ' · '+inv.vat : '')+' · позиций: '+items.length}</p>
           {inv.accountingRequired === false && <p style={{color:C.success,margin:'3px 0 0',fontSize:'11px',fontWeight:'700'}}>Без поставщика · не является документом к оплате</p>}
