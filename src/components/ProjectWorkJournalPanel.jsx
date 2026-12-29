@@ -1,3 +1,4 @@
+import RussianPeriodField from './common/RussianPeriodField';
 import { weatherForDate } from '../features/weather/projectWeather';
 import {canPrepareStatement} from '../features/documents/statementPreview';
 import React from 'react';
@@ -179,8 +180,8 @@ export default function ProjectWorkJournalPanel({
             style={{...inp, marginBottom: 0, paddingLeft: '32px', fontSize: '12px', padding: '6px 8px 6px 32px'}}
           />
         </div>
-        <input type="date" value={dateFrom} onChange={event => setDateFrom(event.target.value)} style={{...inp,marginBottom:0,fontSize:'12px',padding:'6px 8px'}} />
-        <input type="date" value={dateTo} onChange={event => setDateTo(event.target.value)} style={{...inp,marginBottom:0,fontSize:'12px',padding:'6px 8px'}} />
+        <RussianPeriodField label="Период с" value={dateFrom} onChange={setDateFrom} style={{...inp,fontSize:'12px',padding:'6px 8px'}} />
+        <RussianPeriodField label="Период по" value={dateTo} onChange={setDateTo} style={{...inp,fontSize:'12px',padding:'6px 8px'}} />
         {queryMatches && (workJournalPage.loading || workJournalPage.error) && (
           <p style={{gridColumn:'1 / -1',color:workJournalPage.error ? C.danger : C.textMuted,fontSize:'11px',margin:'-2px 0 0'}}>
             {workJournalPage.error || 'Ищу записи ЖПР на сервере...'}

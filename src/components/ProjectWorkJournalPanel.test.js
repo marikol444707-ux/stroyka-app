@@ -229,3 +229,20 @@ test('shows the pending count from loaded journal rows, not the filtered list or
   expect(screen.getByText(/в загруженных записях \(5\)/)).toBeInTheDocument();
   expect(screen.getByText('Связанные журналы')).toBeInTheDocument();
 });
+
+
+test('Russian period filters keep the ISO server query and do not request invalid dates', async () => {
+ const loadWorkJournalPage=jest.fn();
+ render(<ProjectWorkJournalPanel {...buildProps('',{loadWorkJournalPage})}/>);
+ await waitFor(()=>expect(loadWorkJournalPage).toHaveBeenCalled());
+ fireEvent.change(screen.getByLabelText('Период с'),{target:{value:'12.07.2026'}});
+ await waitFor(()=>expect(loadWorkJournalPage).toHaveBeenLastCalledWith(expect.objectContaining({projectId:17,dateFrom:'2026-07-12',dateTo:''})));
+ expect(screen.queryByText('Штукатурка стен')).toBeNull();
+ const before=loadWorkJournalPage.mock.calls.length;
+ fireEvent.change(screen.getByLabelText('Период с'),{target:{value:'31.02.2026'}});
+ expect(loadWorkJournalPage).toHaveBeenCalledTimes(before);
+ expect(screen.queryByText('Штукатурка стен')).toBeNull();
+ fireEvent.change(screen.getByLabelText('Период с'),{target:{value:''}});
+ await waitFor(()=>expect(loadWorkJournalPage).toHaveBeenLastCalledWith(expect.objectContaining({dateFrom:''})));
+ expect(screen.getByText('Штукатурка стен')).toBeInTheDocument();
+});
