@@ -1032,12 +1032,12 @@ def _receive_supply_delivery_record(
                 client_account_roles=CLIENT_ACCOUNT_ROLES,
             )
             try:
-                from backend.features.supplier_access.fulfilment import assert_delivery_chain
+                from backend.features.supplier_access.fulfilment import require_delivery_receipt_destination
             except ModuleNotFoundError:
-                from features.supplier_access.fulfilment import assert_delivery_chain
-            assert_delivery_chain(cur, delivery)
+                from features.supplier_access.fulfilment import require_delivery_receipt_destination
+            receipt_target = require_delivery_receipt_destination(cur, delivery)
             # WIP: do not accidentally post a main-warehouse order into the object's stock.
-            if delivery.get('delivery_warehouse_target') == 'main' and delivery.get('project') != 'Основной склад':
+            if receipt_target == 'main' and delivery.get('project') != 'Основной склад':
                 raise HTTPException(409, 'Приёмка на Основной склад по заявке ещё не подключена')
         except Exception:
             conn.rollback()
