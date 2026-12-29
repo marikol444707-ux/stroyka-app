@@ -246,3 +246,22 @@ test('Russian period filters keep the ISO server query and do not request invali
  await waitFor(()=>expect(loadWorkJournalPage).toHaveBeenLastCalledWith(expect.objectContaining({dateFrom:''})));
  expect(screen.getByText('Штукатурка стен')).toBeInTheDocument();
 });
+
+test('даты групп ЖПР читаются по-русски, а порядок и погода сохраняют исходный день', () => {
+  const props = buildProps('');
+  const row = props.workJournal[0];
+  render(<ProjectWorkJournalPanel {...props}
+    workJournal={[
+      {...row, id:1, date:'2026-12-31'},
+      {...row, id:2, date:'2027-01-01'},
+      {...row, id:3, date:'2027-01-01', masterName:'Второй мастер'},
+    ]}
+    weatherLog={[{projectId:17, date:'2027-01-01', condition:'Снег', temperature:-2}]}
+  />);
+
+  const dates = screen.getAllByText(/^\d{2}\.\d{2}\.\d{4}$/);
+  expect(dates.map(el => el.textContent)).toEqual(['01.01.2027', '31.12.2026']);
+  expect(dates[0].parentElement).toHaveTextContent('Снег -2°C');
+  expect(screen.getByText(/Второй мастер/)).toBeVisible();
+  expect(screen.queryByText(/^\d{4}-\d{2}-\d{2}$/)).not.toBeInTheDocument();
+});
