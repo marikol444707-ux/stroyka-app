@@ -740,6 +740,9 @@ export default function DashboardPage({
           warehouse={canOpenStorekeeperWarehouse && openWorkWarehouseTab}
           supply={canOpenStorekeeperSupply && openWorkSupplyTab}
           requests={queueSize(supplyRequests, supplyPendingRequests)}
+          approved={canOpenSupplyWork && !isLeadershipUser()
+            ? queueSize(supplyRequests, supplyPendingRequests.filter(r => r.status === 'Утверждена'))
+            : undefined}
           offers={canOpenSupplyWork ? queueSize(supplierOffers, supplyOffersToReview) : null}
           invoices={canOpenSupplyWork ? queueSize(supplierInvoices, supplyInvoicesToPay) : null}>
           {workInbox}

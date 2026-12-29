@@ -27,17 +27,20 @@ function QuickLinks({label, items, open}) {
   );
 }
 
-export default function LogisticsDay({buyer, warehouse, supply, requests, offers, invoices, children}) {
+export default function LogisticsDay({buyer, warehouse, supply, requests, approved, offers, invoices, children}) {
   const requestText = requests != null ? 'В работе: ' + requests : '';
   const offerText = offers != null ? 'Получено КП: ' + offers : '';
+  const approvedLink = count => ['Утверждённые заявки' + (count != null ? ' · ' + count : ''), 'approved', FileCheck];
   const procurement = [
     ['Заявки и КП', 'all', ClipboardList, [requestText, offerText].filter(Boolean).join(' · ')],
+    // An unavailable count (null) must not hide an accessible tab.
+    ...(approved === undefined ? [] : [approvedLink(approved)]),
     ['Каталоги и цены', 'catalog', BookOpen],
     ['Поставки', 'deliveries', Truck],
     ['Счета', 'invoices', Receipt, invoices != null ? 'Не закрыто: ' + invoices : ''],
   ];
   const incoming = [
-    ['Утверждённые заявки' + (requests != null ? ' · ' + requests : ''), 'approved', FileCheck],
+    approvedLink(requests),
     ['Поставки по заявкам', 'deliveries', Truck],
   ];
   const title = buyer ? 'Заявки и поставки' : 'Движение за смену';

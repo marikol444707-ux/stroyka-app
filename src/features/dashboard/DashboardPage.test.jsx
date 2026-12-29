@@ -477,13 +477,13 @@ test.each(['снабженец','кладовщик'])('рабочая смен�
   const section=within(screen.getByRole('region',{name:title}));
   expect(container.textContent).not.toMatch(/654321|Оплата и история|Утвердить счёт|₽/);
   const buttons=section.getAllByRole('button');
-  expect(buttons).toHaveLength(buyer?4:8);
+  expect(buttons).toHaveLength(buyer?5:8);
   expect(section.getByText(buyer?'В работе: 1 · Получено КП: 1':'Утверждённые заявки · 1')).toBeInTheDocument();
   if (buyer) expect(section.getByText('Не закрыто: 1')).toBeInTheDocument();
   else expect(section.queryByText(/КП|Счета/)).toBeNull();
   buttons.forEach(button=>fireEvent.click(button));
   expect(actions.setWarehouseTab.mock.calls.flat()).toEqual(buyer?[]:['invoices','main','move','tools','inventory','warehouses']);
-  expect(actions.setSupplyTab.mock.calls.flat()).toEqual(buyer?['all','catalog','deliveries','invoices']:['approved','deliveries']);
+  expect(actions.setSupplyTab.mock.calls.flat()).toEqual(buyer?['all','approved','catalog','deliveries','invoices']:['approved','deliveries']);
   expect(actions.setShowSupplyForm.mock.calls.flat()).not.toContain(true);
   for (const source of [[],[{companyId:66,status:'Утверждена'}],[{status:'Утверждена'}]]) {
     rerender(view(source));
@@ -499,6 +499,29 @@ test.each(['снабженец','кладовщик'])('рабочая смен�
     expect(screen.queryByRole('region',{name:title})).toBeNull();
     expect(screen.queryByRole('navigation',{name:/Рабочие разделы (снабженца|кладовщика)/})).toBeNull();
   }
+});
+
+test.each([false,true])('снабженец открывает только утверждённые заявки выбранной компании (телефон %s)', isMobile => {
+  const role = 'снабженец';
+  const companyContext = {mode:'company',selectedCompanyId:12,selectedCompany:{role,companyId:12}};
+  const actions = {navigateTo:jest.fn(),setSupplyTab:jest.fn(),setShowSupplyForm:jest.fn(),
+    setShowForm:jest.fn(),canAccess:page=>page==='supply'};
+  const view = supplyRequests => <DashboardPage ui={{C:{},isMobile}} actions={actions}
+    data={{initialDataLoaded:true, user:{id:7,companyId:12,role}, companyContext, supplyRequests}}/>;
+  const approved = {status:'Утверждена',company_id:12};
+  const quoted = {status:'КП запрошены',companyId:12};
+  const {rerender} = render(view([approved,quoted,{...approved,company_id:55},{status:'Утверждена'}]));
+  const nav = within(screen.getByRole('navigation',{name:'Рабочие разделы снабженца'}));
+  expect(nav.getByText('В работе: 2')).toBeVisible();
+  fireEvent.click(nav.getByRole('button',{name:'Утверждённые заявки · 1'}));
+  expect(actions.navigateTo).toHaveBeenCalledWith('supply');
+  expect(actions.setSupplyTab).toHaveBeenCalledWith('approved');
+  expect(actions.setShowSupplyForm).toHaveBeenCalledWith(false);
+  expect(actions.setShowForm).toHaveBeenCalledWith(false);
+  rerender(view([quoted]));
+  expect(nav.getByText('Утверждённые заявки · 0')).toBeVisible();
+  rerender(view(undefined));
+  expect(nav.getByRole('button',{name:'Утверждённые заявки'})).toBeVisible();
 });
 
 test.each([false,true])('supply specialist has existing workspaces on the first screen (mobile: %s)', isMobile => {
