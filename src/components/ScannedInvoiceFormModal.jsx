@@ -1,3 +1,4 @@
+import RussianPeriodField, { isDocumentDate } from './common/RussianPeriodField';
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Check, Plus, X } from 'lucide-react';
@@ -6,12 +7,12 @@ import { createWarehouseInvoiceItemForm } from '../features/warehouse/warehouseI
 import { formatRub } from '../utils/formatMoney';
 import { invoiceUnitSelectValue } from '../utils/measureUtils';
 
-export function receiptBlockers(invoice = {}, { fileRequired = false, hasOriginal = false } = {}) {
+export function receiptBlockers(invoice = {}, { fileRequired = false, hasOriginal = false, dateInputValid = true } = {}) {
   const missing = [];
   if (invoice.physicalReceiptConfirmed !== true) missing.push('Подтвердите фактическое прибытие и количество');
   if (fileRequired && !hasOriginal) missing.push('Загрузите оригинал документа');
   if (!String(invoice.number || '').trim()) missing.push('Укажите номер документа');
-  if (!invoice.date) missing.push('Укажите дату документа');
+  if (!dateInputValid || !isDocumentDate(invoice.date)) missing.push('Укажите корректную дату документа');
   if (!invoice.location) missing.push('Выберите склад');
   if (!(invoice.items || []).some(item => item.name && Number(item.quantity) > 0)) missing.push('Добавьте хотя бы одну позицию');
   return missing;
@@ -38,6 +39,7 @@ export default function ScannedInvoiceFormModal({
 }) {
   const [rememberingTemplate, setRememberingTemplate] = React.useState(false);
   const [formError, setFormError] = React.useState('');
+  const [dateInputValid, setDateInputValid] = React.useState(true);
   const templateRequest = React.useRef(0);
   const templateBusy = React.useRef(false);
   const latestDraft = React.useRef(newInvoice);
@@ -127,7 +129,7 @@ export default function ScannedInvoiceFormModal({
 
   const save = async () => {
     if (String(newInvoice.vat).includes('уточните')) return alert('Проверьте ставку НДС по оригиналу');
-    const missing = receiptBlockers(newInvoice, { fileRequired, hasOriginal });
+    const missing = receiptBlockers(newInvoice, { fileRequired, hasOriginal, dateInputValid });
     if (missing.length) {
       setFormError(missing.join('. '));
       return;
@@ -175,7 +177,7 @@ export default function ScannedInvoiceFormModal({
   };
 
   const rememberInvoiceTemplate = async () => {
-    if (templateBusy.current) return;
+    if (templateBusy.current || (newInvoice.date && !dateInputValid)) return;
     const supplierName = String(newInvoice.supplier || newInvoice.newSupplierName || scanRecognition.supplierName || '').trim();
     if (!supplierName) return alert('Сначала укажите поставщика.');
     const items = (newInvoice.items || []).filter(item => item.name && Number(item.quantity) > 0);
@@ -244,7 +246,7 @@ export default function ScannedInvoiceFormModal({
   const isDraftNumber = /^SCAN-\d{8}-\d{4}$/i.test(String(newInvoice.number || ''));
   const supplierName = String(newInvoice.supplier || newInvoice.newSupplierName || '').trim();
   const noSupplierReceipt = !supplierName && !hasOriginal && (manualEntry || !realScan);
-  const saveBlockers = receiptBlockers(newInvoice, { fileRequired, hasOriginal });
+  const saveBlockers = receiptBlockers(newInvoice, { fileRequired, hasOriginal, dateInputValid });
   const canRememberTemplate = !inventoryOnly && isScannedInvoice && String(newInvoice.supplier || newInvoice.newSupplierName || scanRecognition.supplierName || '').trim();
 
   return (
@@ -293,7 +295,7 @@ export default function ScannedInvoiceFormModal({
           </label>
         )}
         <div style={{display:'grid',gridTemplateColumns:isMobile?'1fr':'1fr 1fr',gap:'8px'}}>
-          <input type='date' value={newInvoice.date||''} onChange={e=>patchInvoice({date:e.target.value})} style={inputStyle}/>
+          <RussianPeriodField required label="Дата документа" value={newInvoice.date || ''} onChange={date=>patchInvoice({date})} onValidityChange={setDateInputValid} style={inputStyle}/>
           <select value={newInvoice.vat||'Без НДС'} disabled={inventoryOnly} onChange={e=>patchInvoice({vat:e.target.value})} style={{...inputStyle,opacity:inventoryOnly?0.65:1}}>
             <option value='Без НДС'>Без НДС</option>
             {![undefined,'','Без НДС','С НДС 0%','С НДС 5%','С НДС 7%','С НДС 10%','С НДС 20%','С НДС 22%'].includes(newInvoice.vat) && <option value={newInvoice.vat}>{newInvoice.vat}</option>}
@@ -346,7 +348,7 @@ export default function ScannedInvoiceFormModal({
         {(saveBlockers.length > 0 || formError || newInvoice.saveError || newInvoice.locationError) && <p role="alert" style={{color:C.danger || '#b42318', fontSize:'13px', margin:'8px 0 0'}}>{saveBlockers.join('. ') || newInvoice.saveError || newInvoice.locationError || formError}</p>}
         <div className='mobile-actions'  style={{display:'flex',gap:'8px',marginTop:'12px',flexWrap:isMobile?'wrap':'nowrap'}}>
           {canRememberTemplate && (
-            <button onClick={rememberInvoiceTemplate} disabled={rememberingTemplate} style={{...btnG,flex:isMobile?'1 1 100%':undefined,justifyContent:'center',borderColor:C.accent,color:C.accent,opacity:rememberingTemplate?0.7:1}}>
+            <button onClick={rememberInvoiceTemplate} disabled={rememberingTemplate || Boolean(newInvoice.date && !dateInputValid)} style={{...btnG,flex:isMobile?'1 1 100%':undefined,justifyContent:'center',borderColor:C.accent,color:C.accent,opacity:rememberingTemplate?0.7:1}}>
               {rememberingTemplate ? 'Сохраняю...' : '🧠 Запомнить исправления'}
             </button>
           )}

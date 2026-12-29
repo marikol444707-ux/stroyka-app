@@ -81,8 +81,8 @@ function InventoryForm({initial,save}) {
 
 test.each(['number','date'])('edited inventory act cannot save with empty actual %s',async(field)=>{
   const save=jest.fn().mockResolvedValue(true);
-  const {container}=render(<InventoryForm save={save}/>);
-  const input=field==='number' ? screen.getByDisplayValue('ACT-12') : container.querySelector('input[type="date"]');
+  render(<InventoryForm save={save}/>);
+  const input=field==='number' ? screen.getByDisplayValue('ACT-12') : screen.getByLabelText('Дата документа');
   fireEvent.change(input,{target:{value:''}});
   fireEvent.click(screen.getByRole('button',{name:'Сохранить'}));
   await waitFor(()=>expect(save).not.toHaveBeenCalled());
