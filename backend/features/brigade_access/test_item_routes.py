@@ -124,6 +124,36 @@ class BrigadeContractItemsTest(unittest.TestCase):
         self.assertEqual(result[0]["rawDoneQuantity"], 150)
         self.assertTrue(result[0]["hasInvalidDoneQuantity"])
 
+    def test_manual_source_and_exact_project_are_read_without_customer_money(self):
+        for route, kwargs, row in [
+            ("/brigade-contract-items-all", {"project_name": None},
+             (1,7,"Разовая работа","ч",3,450,300,0,"","Основная","","Объект",3,"manual",9)),
+            ("/brigade-contract-items/{contract_id}", {"contract_id": 7},
+             (1,7,"","Разовая работа","ч",3,450,300,0,"Основная","",3,"manual",9)),
+        ]:
+            with self.subTest(route=route):
+                cursor = FakeCursor(rows=[row])
+                app, _ = build(cursor, actors=[{"companyId": 3, "id": 5, "role": "мастер"}])
+                result = app.routes[("GET", route)](**kwargs, x_company_id="3", x_company_mode="company", _current_user={})
+                self.assertEqual(result[0]["sourceType"], "manual")
+                self.assertEqual(result[0]["projectId"], 9)
+                self.assertEqual(result[0]["companyId"], 3)
+                self.assertEqual(result[0]["contractId"], 7)
+                self.assertEqual(result[0]["priceSmeta"], 0)
+                self.assertEqual(result[0]["priceBrigade"], 300)
+                self.assertEqual(result[0]["estimateItemKey"], "")
+                self.assertIn("bci.source_type", cursor.calls[0][0])
+                self.assertIn("bc.project_id", cursor.calls[0][0])
+                self.assertIn("bc.company_id=%s", cursor.calls[0][0])
+
+    def test_legacy_or_missing_source_is_not_inferred_as_manual(self):
+        for source in ("legacy", "pricelist", "estimate", None):
+            row = (1,7,"Работа","ч",3,450,300,0,"","Основная","","Объект",3,source,9)
+            app, _ = build(FakeCursor(rows=[row]), actors=[{"companyId": 3, "role": "мастер"}])
+            result = app.routes[("GET", "/brigade-contract-items-all")](
+                project_name=None, x_company_id="3", x_company_mode="company", _current_user={})
+            self.assertEqual(result[0]["sourceType"], source)
+
     def test_foreman_only_receives_brigade_price(self):
         for route, kwargs, row in [
             ("/brigade-contract-items-all", {"project_name": None},

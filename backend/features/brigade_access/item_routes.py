@@ -85,7 +85,8 @@ def register_brigade_contract_items_module(app, deps):
                 cur.execute(f"""SELECT bci.id,bci.contract_id,bci.description,bci.unit,bci.quantity,
                                       {amount_column('bci','price_smeta',cur)},{amount_column('bci','price_brigade',cur)},bci.done_quantity,bci.estimate_section,
                                       COALESCE(bci.work_package,''),COALESCE(bci.estimate_item_key,''),
-                                      bc.project_name,bc.company_id
+                                      bc.project_name,bc.company_id,
+                                      bci.source_type,bc.project_id
                                FROM brigade_contract_items bci
                                JOIN brigade_contracts bc ON bc.id=bci.contract_id
                                WHERE """ + " AND ".join(where) + " ORDER BY bci.id DESC", tuple(params))
@@ -114,6 +115,8 @@ def register_brigade_contract_items_module(app, deps):
                     "estimateSection": row[8] or "", "workPackage": row[9] or "",
                     "estimateItemKey": row[10] or "", "projectName": row[11] or "",
                     "companyId": row[12],
+                    "sourceType": row_get(row, "source_type", 13),
+                    "projectId": row_get(row, "project_id", 14),
                 })
                 if actor.get("role") == "прораб":
                     result[-1].pop("priceSmeta", None)
@@ -147,7 +150,7 @@ def register_brigade_contract_items_module(app, deps):
                 cur.execute(f"""SELECT bci.id,bci.contract_id,bci.estimate_section,bci.description,bci.unit,
                                       bci.quantity,{amount_column('bci','price_smeta',cur)},{amount_column('bci','price_brigade',cur)},bci.done_quantity,
                                       COALESCE(bci.work_package,''),COALESCE(bci.estimate_item_key,''),
-                                      bc.company_id
+                                      bc.company_id,bci.source_type,bc.project_id
                                FROM brigade_contract_items bci
                                JOIN brigade_contracts bc ON bc.id=bci.contract_id
                                WHERE bci.contract_id=%s AND """ + visibility_sql + " ORDER BY bci.id",
@@ -196,6 +199,8 @@ def register_brigade_contract_items_module(app, deps):
                         or done_quantity < 0 or (quantity > 0 and done_quantity > quantity),
                     "workPackage": row[9] or "", "estimateItemKey": row[10] or "",
                     "status": _status(quantity, done_quantity), "companyId": row[11],
+                    "sourceType": row_get(row, "source_type", 12),
+                    "projectId": row_get(row, "project_id", 13),
                 })
                 if actor.get("role") == "прораб":
                     result[-1].pop("priceSmeta", None)
