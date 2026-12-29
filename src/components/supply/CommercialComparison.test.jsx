@@ -38,3 +38,21 @@ test('opens the recommended offer without choosing or approving it', () => {
  expect(open).toHaveBeenCalledWith(9);
  expect(screen.getByText('Это рекомендация. Поставщик пока не выбран.')).toBeInTheDocument();
 });
+
+test('compares in supplier columns, marks distinct price and delivery winners, and invokes an explicit choice', () => {
+  const choose = jest.fn();
+  const ranking = [
+    { offerId: 1, supplier: 'Первый', totalPrice: 4000, deliveryDays: 2, vatIncluded: false },
+    { offerId: 2, supplier: 'Второй', totalPrice: 5000, deliveryDays: 0, vatIncluded: true },
+  ];
+  render(<CommercialComparison C={{}} compareResult={{ bestOfferId: 1, bestSupplier: 'Первый', ranking }}
+    selectableOfferIds={[2]} onChooseOffer={choose} />);
+  expect(screen.getByRole('columnheader', {name:'Первый'})).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', {name:'Второй'})).toBeInTheDocument();
+  expect(screen.getByRole('cell', {name: /4 000,00.*Лучшая цена/})).toBeInTheDocument();
+  expect(screen.getByRole('cell', {name: /0 дн\..*Самый короткий срок/})).toBeInTheDocument();
+  expect(screen.queryByRole('button', {name:'Выбрать КП: Первый'})).not.toBeInTheDocument();
+  expect(choose).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', {name:'Выбрать КП: Второй'}));
+  expect(choose).toHaveBeenCalledWith(2);
+});

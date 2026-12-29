@@ -568,3 +568,30 @@ test('text-only PDF draft explicitly requires comparison with original', async (
   expect(await screen.findByText(/PDF распознан только по тексту/)).toBeInTheDocument();
   expect(screen.queryByText('Оформить отдельный документ')).not.toBeInTheDocument();
 });
+
+test('uploads typed quality evidence in the matched company and leaves the waybill originals unchanged', async () => {
+  const resolved = {...match, matchedBatch:{...match.matchedBatch, companyId:7, projectId:11, project:'Объект'}};
+  fetch.mockResolvedValueOnce(response(resolved))
+    .mockResolvedValueOnce(response({contentUrl:'/tenant-files/84/content'}))
+    .mockResolvedValueOnce(response({ok:true, warehouseInvoiceIds:[91]}));
+  const done = jest.fn();
+  render(<UnifiedReceiptReview API="/api" scan={{...scan, companyId:7, projectId:11}} onConfirmed={done} />);
+  const certificate = await screen.findByLabelText('Сертификат: Цемент');
+  fireEvent.change(certificate, {target:{files:[new File(['fixture'], 'quality.pdf', {type:'application/pdf'})]}});
+  await screen.findByText(/Сертификат · quality.pdf/);
+  const [uploadUrl, upload] = fetch.mock.calls[1];
+  expect(uploadUrl).toBe('/api/upload-photo');
+  expect(upload.headers).toEqual({'X-Company-Id':'7', 'X-Company-Mode':'company'});
+  expect(upload.body.get('projectId')).toBe('11');
+  expect(upload.body.get('context')).toBe('receipt-quality');
+  fireEvent.change(screen.getByLabelText('Фактически принято: Цемент'), {target:{value:'10'}});
+  fireEvent.click(screen.getByLabelText(/Подтверждаю: поставка физически прибыла/));
+  fireEvent.click(screen.getByRole('button', {name:'Подтвердить фактическую приёмку'}));
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  const [confirmUrl, confirm] = fetch.mock.calls[2];
+  expect(confirmUrl).toBe('/api/warehouse-receipts/confirm');
+  expect(JSON.parse(confirm.body)).toMatchObject({
+    originalUrls:['/original'],
+    actualLines:[{deliveryId:1, qualityDocuments:[{kind:'certificate', url:'/tenant-files/84/content'}]}],
+  });
+});

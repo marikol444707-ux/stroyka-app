@@ -4,6 +4,7 @@ import json
 import re
 from datetime import datetime, timezone
 
+from .guest_quote_scope import guest_email
 from .rfq_requester_snapshot import (
     RfqRequesterSnapshotError,
     requester_snapshot_identity,
@@ -85,10 +86,16 @@ def _party(source):
 
 def _contact(source):
     source = source if isinstance(source, dict) else {}
+    via_email = source.get("source") == "verified_email"
+    user_id = source.get("id")
+    email = _text(source.get("email"), 255).lower()
+    if via_email and not guest_email(email):
+        raise OfferPartySnapshotError("offer_party_snapshot_invalid")
     return {
-        "userId": _positive_int(source.get("id")),
+        **({"source": "verified_email"} if via_email else {}),
+        "userId": None if via_email and user_id is None else _positive_int(user_id),
         "name": _text(source.get("name"), 255),
-        "email": _text(source.get("email"), 255).lower(),
+        "email": email,
         "phone": _text(source.get("phone"), 100),
     }
 
@@ -97,15 +104,16 @@ def build_offer_party_snapshot(
     *, offer_id, request_id, company_id, supplier_id, buyer, supplier, actor,
     frozen_at,
 ):
+    contact = _contact(actor)
     return {
-        "version": 1,
+        "version": 2 if contact.get("source") == "verified_email" else 1,
         "offerId": _positive_int(offer_id),
         "requestId": _positive_int(request_id),
         "companyId": _positive_int(company_id),
         "supplierId": _positive_int(supplier_id),
         "buyer": _party(buyer),
         "supplier": _party(supplier),
-        "supplierContact": _contact(actor),
+        "supplierContact": contact,
         "frozenAt": _text(frozen_at, 40, required=True),
     }
 
@@ -118,16 +126,19 @@ def validate_offer_party_snapshot(
             value = json.loads(value)
         except (TypeError, ValueError) as exc:
             raise OfferPartySnapshotError("offer_party_snapshot_invalid") from exc
-    if not isinstance(value, dict) or set(value) != set(_FIELDS) or value.get("version") != 1:
+    if not isinstance(value, dict) or set(value) != set(_FIELDS) or value.get("version") not in (1, 2):
         raise OfferPartySnapshotError("offer_party_snapshot_invalid")
     contact = value.get("supplierContact") or {}
+    via_email = value["version"] == 2
+    contact_fields = {"userId", "name", "email", "phone"} | ({"source"} if via_email else set())
     if (
         not isinstance(value.get("buyer"), dict)
         or set(value["buyer"]) != set(_PARTY_FIELDS)
         or not isinstance(value.get("supplier"), dict)
         or set(value["supplier"]) != set(_PARTY_FIELDS)
         or not isinstance(contact, dict)
-        or set(contact) != {"userId", "name", "email", "phone"}
+        or set(contact) != contact_fields
+        or (via_email and contact.get("source") != "verified_email")
     ):
         raise OfferPartySnapshotError("offer_party_snapshot_invalid")
     normalized = build_offer_party_snapshot(
@@ -135,7 +146,7 @@ def validate_offer_party_snapshot(
         company_id=value.get("companyId"), supplier_id=value.get("supplierId"),
         buyer=value.get("buyer"), supplier=value.get("supplier"),
         actor={"id": contact.get("userId"), "name": contact.get("name"),
-               "email": contact.get("email"), "phone": contact.get("phone")},
+               "email": contact.get("email"), "phone": contact.get("phone"), "source": contact.get("source")},
         frozen_at=value.get("frozenAt"),
     )
     expected = tuple(map(_positive_int, (offer_id, request_id, company_id, supplier_id)))

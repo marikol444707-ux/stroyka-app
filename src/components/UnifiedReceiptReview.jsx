@@ -32,6 +32,8 @@ export const receiptPayload = ({ parsed = {}, originalUrls = [], location = '', 
 };
 const positiveId = value => Number.isSafeInteger(Number(value)) && Number(value) > 0;
 const accepted = line => Boolean(line.receivedAt || line.warehouseInvoiceId) || ['Принято', 'Проблема'].includes(line.status);
+const qualityDocumentLabels = { certificate: 'Сертификат', quality_passport: 'Паспорт качества' };
+const qualityFileTypes = 'application/pdf,image/jpeg,image/png,image/webp';
 
 function requireReceipt(response, data, confirmed) {
   if (!response.ok || data?.ok !== true || data.detail || data.error || !confirmed) {
@@ -50,6 +52,8 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
   const [actual, setActual] = React.useState({});
   const [confirmed, setConfirmed] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  const [uploadingQuality, setUploadingQuality] = React.useState(false);
+  const qualityUpload = React.useRef(null);
   const [complete, setComplete] = React.useState(false);
   const [selectedCandidate, setSelectedCandidate] = React.useState('');
   const [selectionConfirmed, setSelectionConfirmed] = React.useState(false);
@@ -103,6 +107,7 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
     const token = generation;
     const current = ++token.current;
     setResult(null); setError(''); setActual({}); setConfirmed(false); setComplete(false); setBusy(false);
+    qualityUpload.current?.abort(); qualityUpload.current = null; setUploadingQuality(false);
     setSelectedCandidate(''); setSelectionConfirmed(false); choosing.current = false;
     if (!payload.originalUrls.length) {
       if (scan.manualEntry) {
@@ -116,7 +121,7 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
       .then(async response => { const data = await readApiJson(response); if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Не удалось сверить документ'); return data; })
       .then(data => { if (current === generation.current) setResult(data); })
       .catch(err => { if (current === generation.current) setError(err.message || SERVER_REJECTED_MESSAGE); });
-    return () => { token.current++; };
+    return () => { token.current++; qualityUpload.current?.abort(); };
   }, [API, payload, delivery, scan.manualEntry]);
   const paymentDocument = initialPayload.document.documentType === 'payment_invoice' || documentDraft.documentType === 'payment_invoice';
   const documentChanged = documentDraft !== payload.document;
@@ -150,12 +155,78 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
     return value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= Number(line.shippedQuantity);
   });
   const change = (id, key, value) => setActual(prev => ({ ...prev, [id]: { ...prev[id], [key]: value } }));
+  const qualityCompanyId = result?.matchedBatch?.companyId;
+  const qualityProjectId = result?.matchedBatch?.projectId;
+  const canUploadQuality = !destinationMismatch && !wrongDelivery && !documentChanged && positiveId(qualityCompanyId)
+    && (matchedLocation === 'Основной склад' || positiveId(qualityProjectId));
+
+  async function uploadQualityFile(event, line, kind) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || qualityUpload.current || submitting.current || !canUploadQuality) return;
+    if ((actual[line.id]?.qualityDocuments || []).length >= 10) return;
+    if (!qualityFileTypes.split(',').includes(file.type)) {
+      setError('Выберите PDF или изображение JPEG, PNG, WebP');
+      return;
+    }
+    const current = generation.current;
+    const controller = new AbortController();
+    qualityUpload.current = controller;
+    setUploadingQuality(true);
+    setError('');
+    const form = new FormData();
+    form.append('file', file);
+    form.append('context', 'receipt-quality');
+    if (matchedLocation !== 'Основной склад') {
+      form.append('projectId', String(qualityProjectId));
+      form.append('projectName', matchedLocation);
+    }
+    try {
+      const response = await fetch(API + '/upload-photo', {
+        method: 'POST', body: form, signal: controller.signal,
+        headers: {'X-Company-Id': String(qualityCompanyId), 'X-Company-Mode': 'company'},
+      });
+      const data = await readApiJson(response);
+      const url = data?.contentUrl || data?.url;
+      if (!response.ok || typeof url !== 'string' || !/^\/tenant-files\/[1-9][0-9]*\/content$/.test(url)) {
+        throw new Error(typeof data?.detail === 'string' ? data.detail : 'Не удалось сохранить файл качества');
+      }
+      if (current !== generation.current) return;
+      setActual(prev => {
+        const previous = prev[line.id] || {};
+        const documents = previous.qualityDocuments || [];
+        if (documents.some(doc => doc.url === url)) return prev;
+        return { ...prev, [line.id]: { ...previous, qualityDocuments: [...documents, {kind, url, name:file.name}] } };
+      });
+    } catch (error) {
+      if (!controller.signal.aborted && current === generation.current) setError(error.message || SERVER_REJECTED_MESSAGE);
+    } finally {
+      if (qualityUpload.current === controller) {
+        qualityUpload.current = null;
+        if (current === generation.current) setUploadingQuality(false);
+      }
+    }
+  }
+
   const submit = async () => {
-    if (paymentDocument || destinationMismatch || submitting.current || complete || !confirmed || !valid || documentDraft !== payload.document || result?.status !== 'match') return;
+    if (paymentDocument || destinationMismatch || qualityUpload.current || submitting.current || complete || !confirmed || !valid || documentDraft !== payload.document || result?.status !== 'match') return;
     submitting.current = true; setBusy(true); setError('');
     const current = generation.current;
     try {
-      const response = await fetch(API + '/warehouse-receipts/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, physicalReceiptConfirmed: true, actualLines: remaining.map(line => ({ deliveryId: line.id, receivedQuantity: Number(actual[line.id].receivedQuantity), qualityStatus: actual[line.id].qualityStatus || 'Принято', qualityNotes: actual[line.id].qualityNotes || '', claimDescription: actual[line.id].claimDescription || '' })) }) });
+      const actualLines = remaining.map(line => {
+        const row = actual[line.id];
+        const documents = row.qualityDocuments || [];
+        return {
+          deliveryId: line.id, receivedQuantity: Number(row.receivedQuantity),
+          qualityStatus: row.qualityStatus || 'Принято', qualityNotes: row.qualityNotes || '',
+          claimDescription: row.claimDescription || '',
+          ...(documents.length ? {qualityDocuments: documents.map(({kind, url}) => ({kind, url}))} : {}),
+        };
+      });
+      const response = await fetch(API + '/warehouse-receipts/confirm', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, physicalReceiptConfirmed: true, actualLines }),
+      });
       const data = await readApiJson(response);
       const ids = data?.warehouseInvoiceIds;
       const hasGoods = remaining.some(line => Number(actual[line.id].receivedQuantity) > 0);
@@ -276,14 +347,36 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
         <legend>{line.materialName} · {line.unit}</legend>
         {line.invoiceProgress && <p>По счёту #{line.invoiceProgress.sourceInvoiceId}: всего {line.invoiceProgress.orderedQuantity}, принято {line.invoiceProgress.acceptedQuantity}, осталось {line.invoiceProgress.remainingQuantity} {line.unit}.</p>}
         <p>Отгружено: {line.shippedQuantity}. {accepted(line) ? `Принято: ${line.receivedQuantity ?? 'не указано'}. Недостача: ${line.receivedQuantity == null ? 'не указана' : Math.max(0, Number(line.shippedQuantity) - Number(line.receivedQuantity))}. Строка закрыта.` : `Ожидает приёмки: ${line.shippedQuantity}.`}</p>
-        {accepted(line) ? <>{Array.isArray(line.receiptOriginalUrls) && line.receiptOriginalUrls.map((url,index)=><SupplyFileLink key={url} url={url} fileSrc={value=>API+value}>Оригинал принятой поставки {index+1}</SupplyFileLink>)}{line.warehouseInvoiceId && <p>Приходная накладная #{line.warehouseInvoiceId} {onOpenReceipt && <button type="button" onClick={() => onOpenReceipt(line.warehouseInvoiceId)}>Открыть приход</button>}</p>}</> : <>
+        {accepted(line) ? <>
+          {Array.isArray(line.qualityDocuments) && line.qualityDocuments.map(doc => (
+            <SupplyFileLink key={doc.url} url={doc.url} fileSrc={value=>API+value}>{qualityDocumentLabels[doc.kind] || 'Документ качества'}</SupplyFileLink>
+          ))}
+          {Array.isArray(line.receiptOriginalUrls) && line.receiptOriginalUrls.map((url,index)=><SupplyFileLink key={url} url={url} fileSrc={value=>API+value}>Оригинал принятой поставки {index+1}</SupplyFileLink>)}{line.warehouseInvoiceId && <p>Приходная накладная #{line.warehouseInvoiceId} {onOpenReceipt && <button type="button" onClick={() => onOpenReceipt(line.warehouseInvoiceId)}>Открыть приход</button>}</p>}</> : <>
           <label>Фактически принято: {line.materialName}<input type="number" min="0" max={line.shippedQuantity} step="any" value={actual[line.id]?.receivedQuantity ?? ''} onChange={e => change(line.id, 'receivedQuantity', e.target.value)} disabled={busy}/></label>
           <label>Качество: {line.materialName}<select value={actual[line.id]?.qualityStatus || 'Принято'} onChange={e => change(line.id, 'qualityStatus', e.target.value)} disabled={busy}>{['Принято','Частично','Недостача','Брак','Несоответствие'].map(value => <option key={value}>{value}</option>)}</select></label>
           <label>Примечания: {line.materialName}<textarea value={actual[line.id]?.qualityNotes || ''} onChange={e => change(line.id, 'qualityNotes', e.target.value)} disabled={busy}/></label>
           <label>Претензия: {line.materialName}<textarea value={actual[line.id]?.claimDescription || ''} onChange={e => change(line.id, 'claimDescription', e.target.value)} disabled={busy}/></label>
+          {canUploadQuality && <fieldset disabled={busy || uploadingQuality}>
+            <legend>Документы качества</legend>
+            {Object.entries(qualityDocumentLabels).map(([kind, label]) => (
+              <label key={kind}>{label}: {line.materialName}
+                <input type="file" accept={qualityFileTypes} disabled={(actual[line.id]?.qualityDocuments || []).length >= 10}
+                  onChange={event => uploadQualityFile(event, line, kind)} />
+              </label>
+            ))}
+            {(actual[line.id]?.qualityDocuments || []).map(doc => (
+              <div key={doc.url}>
+                {qualityDocumentLabels[doc.kind]} · {doc.name}
+                <button type="button" aria-label={'Убрать ' + doc.name}
+                  onClick={() => change(line.id, 'qualityDocuments', actual[line.id].qualityDocuments.filter(item => item.url !== doc.url))}>
+                  Убрать
+                </button>
+              </div>
+            ))}
+          </fieldset>}
         </>}
       </fieldset>)}
-      {remaining.length ? <><p>Недостача окончательна для этой отгрузки. Допоставка оформляется новой отгрузкой.</p><label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)}/>Подтверждаю: поставка физически прибыла, количество и состояние проверены.</label><button type="button" disabled={!confirmed || !valid || busy || destinationMismatch || documentDraft !== payload.document} onClick={submit}>Подтвердить фактическую приёмку</button></> : <p>Эта поставка уже принята. Повторная приёмка недоступна.</p>}
+      {remaining.length ? <><p>Недостача окончательна для этой отгрузки. Допоставка оформляется новой отгрузкой.</p><label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)}/>Подтверждаю: поставка физически прибыла, количество и состояние проверены.</label><button type="button" disabled={!confirmed || !valid || busy || uploadingQuality || destinationMismatch || documentChanged} onClick={submit}>Подтвердить фактическую приёмку</button></> : <p>Эта поставка уже принята. Повторная приёмка недоступна.</p>}
     </> : (result?.status === 'ambiguous' || sourceChoice) && candidates.length > 0 ? <>
       <p>{sourceChoice ? 'Выберите отгрузку по счёту. Затем загрузите фактическую накладную или УПД этой поставки.' : 'Найдены несколько отгрузок. Выберите нужную и подтвердите связь с оригиналом документа.'}</p>
       <fieldset><legend>{sourceChoice ? 'Отгрузки по счёту' : 'Подходящие отгрузки'}</legend>

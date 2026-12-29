@@ -1,0 +1,52 @@
+.email-quote {
+  box-sizing: border-box;
+  width: min(100%, 42rem);
+  margin: 0 auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  color: #17212b;
+}
+
+.email-quote fieldset {
+  display: grid;
+  gap: 1rem;
+  min-inline-size: 0;
+  border: 1px solid #d5dce3;
+  border-radius: .75rem;
+  padding: 1rem;
+}
+
+.email-quote label {
+  display: grid;
+  gap: .35rem;
+  overflow-wrap: anywhere;
+}
+
+.email-quote input, .email-quote textarea, .email-quote button {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid #9aabba;
+  border-radius: .5rem;
+  padding: .65rem;
+  font: inherit;
+}
+
+.email-quote button {
+  background: #2154a0;
+  color: white;
+  font-weight: 600;
+  min-height: 44px;
+}
+
+.email-quote button:disabled {
+  opacity: .7;
+}
+
+.email-quote .email-quote-vat {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.email-quote-vat input {
+  width: auto;
+}

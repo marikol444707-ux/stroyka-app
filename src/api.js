@@ -132,6 +132,8 @@ export const installAuthFetch = () => {
     '/auth/session',
     '/demo-request',
     '/site/referral-statistics',
+    '/supplier-offers/email-quote/access',
+    '/supplier-offers/email-quote/respond',
   ];
   const csrfMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
   const csrfPublicPaths = new Set(['/site/leads', '/site/lead-files']);

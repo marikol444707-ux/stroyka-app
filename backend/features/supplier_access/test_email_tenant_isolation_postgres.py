@@ -37,8 +37,9 @@ class EmailTenantIsolationPostgresTests(unittest.TestCase):
             SELECT 3,%s,status,prorab_confirmed_at,director_approved_at,
                    material_name,quantity,unit,'PRIVATE COMPANY B',work_package
             FROM supply_requests WHERE id=%s RETURNING id''', (project_b, request_a))[0][0]
-        self.sql('''INSERT INTO supplier_offers(request_id,company_id,supplier_id,status)
-            SELECT %s,3,supplier_id,status FROM supplier_offers WHERE request_id=%s''', (request_b, request_a))
+        self.sql('''INSERT INTO supplier_offers(request_id,company_id,supplier_id,status,requested_at,response_due_at)
+            SELECT %s,3,supplier_id,status,requested_at,response_due_at
+            FROM supplier_offers WHERE request_id=%s''', (request_b, request_a))
         recipient_b = self.sql('''INSERT INTO supply_request_recipients
             (company_id,request_id,supplier_id,target_supplier_id,supplier_user_id,
              visible_to_supplier,email_notification_status)
@@ -80,8 +81,24 @@ class EmailTenantIsolationPostgresTests(unittest.TestCase):
         self.assertNotIn('PRIVATE COMPANY B', body_a)
         self.assertIn('PRIVATE COMPANY B', body_b)
         self.assertNotIn('PRIVATE COMPANY A', body_b)
-        self.assertIn('supplyRequestId=' + str(request_a), body_a)
-        self.assertIn('supplyRequestId=' + str(request_b), body_b)
+        # SELL-03 uses an addressed email quote rather than a generic cabinet
+        # deep link. Exercise both real received links, keeping tenant evidence
+        # and rejecting any attempt to reuse the other buyer's recipient.
+        def read_quote(body):
+            links = [line for line in body.splitlines() if '/app?rfq=1#' in line]
+            self.assertEqual(len(links), 1, 'Expected exactly one addressed quote link')
+            response = self.client.post('/supplier-offers/email-quote/access',
+                                        json={'token': links[0].split('#',1)[1]})
+            self.assertEqual(response.status_code, 200, 'Addressed quote must open')
+            self.assertEqual(response.headers.get('cache-control'), 'no-store')
+            return response.json()
+
+        opened_a, opened_b = read_quote(body_a), read_quote(body_b)
+        self.assertEqual((opened_a['number'], opened_a['project']),
+                         (request_a, self.fixture['project']))
+        self.assertEqual((opened_b['number'], opened_b['project']), (request_b, project_b))
+        self.assertNotEqual(opened_a['buyer'], opened_b['buyer'])
+        self.assertNotIn(project_b, str(opened_a))
         self.assertEqual(self.state(recipient_a)[0], 'Отправлено')
         self.assertIsNotNone(self.state(recipient_a)[1])
         self.assertEqual(self.state(recipient_b), (EMAIL_UNCONFIRMED, None))

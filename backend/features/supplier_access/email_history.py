@@ -21,7 +21,7 @@ def attach_email_history(cur, request, rows):
         history=attempts.get(row['id'],[])
         row['emailAttempts']=history
         row['emailRetryAttemptId']=(history[0]['id'] if history and history[0]['outcome']=='rejected'
-            and row.get('emailNotificationStatus')==EMAIL_REJECTED and row.get('visibleToSupplier') else None)
+            and row.get('emailNotificationStatus')==EMAIL_REJECTED and (row.get('visibleToSupplier') or row.get('guestQuote')) else None)
     return rows
 
 
@@ -34,7 +34,7 @@ def queue_rejected_email(cur, request_id, company_id, recipient_id, attempt_id):
     if not cur.fetchone():
         raise HTTPException(409,'Заявка больше не допускает отправку КП')
     cur.execute('''SELECT email_notification_status FROM supply_request_recipients
-        WHERE id=%s AND request_id=%s AND company_id=%s AND visible_to_supplier=TRUE FOR UPDATE''',
+        WHERE id=%s AND request_id=%s AND company_id=%s AND (visible_to_supplier=TRUE OR to_jsonb(supply_request_recipients)->>'allow_guest_quote'='true') FOR UPDATE''',
         (recipient_id,request_id,company_id))
     row=cur.fetchone()
     if not row:

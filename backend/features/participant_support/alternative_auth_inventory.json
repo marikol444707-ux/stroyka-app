@@ -178,6 +178,24 @@
     "methods": [
       "POST"
     ],
+    "path": "/supplier-offers/email-quote/access",
+    "dependencies": [
+      "read_email_quote"
+    ]
+  },
+  {
+    "methods": [
+      "POST"
+    ],
+    "path": "/supplier-offers/email-quote/respond",
+    "dependencies": [
+      "respond_to_email_quote"
+    ]
+  },
+  {
+    "methods": [
+      "POST"
+    ],
     "path": "/ai-control/run-all",
     "dependencies": [
       "get_ai_control_runner",
