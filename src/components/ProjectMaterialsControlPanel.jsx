@@ -1,4 +1,5 @@
 import React from 'react';
+import { ruCount } from '../utils/ruPlural';
 import { ChevronDown, ChevronRight, ShoppingCart } from 'lucide-react';
 import MaterialProjectionDryRunPanel from './MaterialProjectionDryRunPanel';
 import {
@@ -321,6 +322,7 @@ export default function ProjectMaterialsControlPanel({
           <span style={{color: C.textSec, fontSize: '12px', fontWeight: '700'}}>Пакет работ:</span>
           <button
             type="button"
+            aria-pressed={!workPackage}
             onClick={() => setWorkPackage('')}
             style={{
               padding: '6px 10px',
@@ -339,10 +341,13 @@ export default function ProjectMaterialsControlPanel({
             <button
               key={name}
               type="button"
+              aria-pressed={workPackage === name}
               onClick={() => setWorkPackage(name)}
               style={{
                 padding: '6px 10px',
                 borderRadius: '999px',
+                maxWidth: '100%',
+                overflowWrap: 'anywhere',
                 border: '1.5px solid ' + (workPackage === name ? C.accentBorder : C.border),
                 backgroundColor: workPackage === name ? C.accentLight : C.bgWhite,
                 color: workPackage === name ? C.accent : C.textSec,
@@ -447,6 +452,7 @@ export default function ProjectMaterialsControlPanel({
                       {sourceDetails.length > 0 && (
                         <button
                           type="button"
+                          aria-expanded={isExpanded}
                           onClick={() => toggleExpandedRow(r.key)}
                           style={{
                             display: 'inline-flex',
@@ -464,7 +470,7 @@ export default function ProjectMaterialsControlPanel({
                           }}
                         >
                           {isExpanded ? <ChevronDown size={12}/> : <ChevronRight size={12}/>}
-                          {sourceDetails.length} строк сметы
+                          {ruCount(sourceDetails.length, 'строка', 'строки', 'строк')} сметы
                         </button>
                       )}
                       {r.reviewRequired && (r.reviewReasons || []).slice(0, 2).map(reason => (
@@ -579,7 +585,7 @@ export default function ProjectMaterialsControlPanel({
           onClick={() => setRowDisplayLimit(limit => Math.min(visibleRows.length, (limit || rowLimit) + rowLimit))}
           btnB={btnB}
         >
-          Показать ещё {Math.min(hiddenRows, rowLimit)} материалов
+          Показать ещё {ruCount(Math.min(hiddenRows, rowLimit), 'материал', 'материала', 'материалов')}
         </ShowMoreButton>
         <p style={{color: C.textMuted, fontSize: '11px', margin: '8px 0 0'}}>
           Показано {displayedRows.length} из {visibleRows.length}{visibleRows.length !== rows.length ? ' найденных' : ''}. Заявку можно создать прямо в колонке «Статус».
@@ -614,10 +620,11 @@ export default function ProjectMaterialsControlPanel({
                           {r.works.length > 0 && (
                             <button
                               type="button"
+                              aria-expanded={isExpanded}
                               onClick={() => toggleExpandedNormRow(r.key)}
                               style={{display: 'flex', alignItems: 'center', gap: '4px', marginTop: '5px', padding: '3px 7px', borderRadius: '999px', border: '1px solid ' + C.infoBorder, backgroundColor: C.infoLight, color: C.info, fontSize: '10px', fontWeight: '700', cursor: 'pointer'}}
                             >
-                              {isExpanded ? <ChevronDown size={12}/> : <ChevronRight size={12}/>} {r.works.length} расчетов
+                              {isExpanded ? <ChevronDown size={12}/> : <ChevronRight size={12}/>} {ruCount(r.works.length, 'расчёт', 'расчёта', 'расчётов')}
                             </button>
                           )}
                         </td>
@@ -630,7 +637,7 @@ export default function ProjectMaterialsControlPanel({
               </tbody>
             </table>
             <ShowMoreButton hiddenRows={hiddenNormRows} onClick={() => setShowAllNormRows(true)} btnB={btnB}>
-              Показать ещё {hiddenNormRows} строк норм
+              Показать ещё {ruCount(hiddenNormRows, 'строку', 'строки', 'строк')} норм
             </ShowMoreButton>
           </div>
         </div>
@@ -671,7 +678,7 @@ export default function ProjectMaterialsControlPanel({
               </tbody>
             </table>
             <ShowMoreButton hiddenRows={hiddenNormProblemRows} onClick={() => setShowAllNormProblemRows(true)} btnB={btnB}>
-              Показать ещё {hiddenNormProblemRows} отклонений
+              Показать ещё {ruCount(hiddenNormProblemRows, 'отклонение', 'отклонения', 'отклонений')}
             </ShowMoreButton>
           </div>
         </div>
