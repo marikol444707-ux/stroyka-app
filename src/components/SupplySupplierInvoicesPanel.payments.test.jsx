@@ -58,7 +58,10 @@ describe('Утверждение и долг по объекту',()=>{
   render(<SupplySupplierInvoicesPanel {...base} loadAll={reload} supplierInvoices={[invoice]}/>);
   click('Утвердить счёт');
   expect(screen.getByRole('group')).toHaveTextContent('Утвердить счёт № 1 от «Поставщик» на 4 000,00 ₽?');
+  expect(screen.getByRole('group')).toHaveTextContent(/Для оплаты накладной нужно её фото.*Входящие документы.*Добавить фото/);
+  expect(screen.getByRole('button',{name:'Подтвердить'})).toBeEnabled();
   click('Отмена');
+  expect(screen.queryByText(/Для оплаты накладной нужно её фото/)).not.toBeInTheDocument();
   expect(global.fetch).not.toHaveBeenCalled();
   click('Утвердить счёт');
   global.fetch.mockResolvedValueOnce({ok:true});
