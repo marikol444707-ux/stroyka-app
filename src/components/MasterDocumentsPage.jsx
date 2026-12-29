@@ -4,9 +4,19 @@ import { consentVariantOf } from '../constants/pdConsentText';
 import { useCompanyPdContext } from '../features/pd-consent/useCompanyPdContext';
 import { CheckCircle, Eye, Printer, Upload } from 'lucide-react';
 import ProjectHiddenWorksActSignatureModal from './ProjectHiddenWorksActSignatureModal';
+import { formatRuDate } from '../utils/ruDate';
 import { formatRub } from '../utils/formatMoney';
 import { profileForDocument, profileNeedsReveal } from '../utils/personalDataAccess';
 import { performerMissingRequisites } from '../utils/performerUtils';
+
+function actPeriod(act) {
+  const start = formatRuDate(act.periodStart);
+  const end = formatRuDate(act.periodEnd);
+  if (start && end) return start === end ? start : start + ' — ' + end;
+  if (start) return 'с ' + start;
+  if (end) return 'по ' + end;
+  return 'период не указан';
+}
 
 export default function MasterDocumentsPage({
   API,
@@ -206,10 +216,10 @@ export default function MasterDocumentsPage({
           const rest = actRemaining(act);
           return (
             <div key={act.id} style={{ padding: '12px', backgroundColor: C.bg, borderRadius: '8px', marginBottom: '8px', border: '1.5px solid ' + C.border }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', alignItems: 'flex-start' }}>
+                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                   <b style={{ fontSize: '13px', color: C.text }}>{(isDailyReport(act) ? 'Дневной отчёт №' : 'Акт №') + act.id}</b>
-                  <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{act.project + ' · ' + act.periodStart + ' — ' + act.periodEnd}</p>
+                  <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{[act.project, actPeriod(act)].filter(Boolean).join(' · ')}</p>
                   {isDailyReport(act) ? <p>Для проверки объёма. Оплата по итоговому акту.</p> : <>
                   <p style={{ color: C.text, margin: '1px 0', fontSize: '12px' }}>{((isDraftAct(act) || isReviewedAct(act)) ? 'План: ' : 'Начислено: ') + formatRub((isDraftAct(act) || isReviewedAct(act)) ? (actPlanAmount(act) || totalAmt) : totalAmt)}</p>
                   {toolDed > 0 && <p style={{ color: C.danger, margin: '1px 0', fontSize: '12px' }}>{'Удержания: -' + formatRub(toolDed)}</p>}
@@ -219,7 +229,7 @@ export default function MasterDocumentsPage({
                   {rest > 0 && <p style={{ color: C.danger, margin: '1px 0', fontSize: '12px', fontWeight: '600' }}>{'Остаток: ' + formatRub(rest)}</p>}
                   </>}
                 </div>
-                <button aria-label="Просмотреть документ" title="Просмотреть документ" onClick={() => showPreview(buildActContent(act), actLabel(act))} style={btnB}>
+                <button aria-label="Просмотреть документ" title="Просмотреть документ" onClick={() => showPreview(buildActContent(act), actLabel(act))} style={{ ...btnB, minHeight: 44, minWidth: 44, flexShrink: 0 }}>
                   <Eye size={14} />
                 </button>
               </div>
@@ -234,10 +244,10 @@ export default function MasterDocumentsPage({
         {myHiddenActs.map((act) => (
           <div key={act.id} style={{ padding: '12px', backgroundColor: C.bg, borderRadius: '8px', marginBottom: '8px', border: '1.5px solid ' + C.border }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-              <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ minWidth: 0, flex: '1 1 190px', overflowWrap: 'anywhere' }}>
                 <b style={{ fontSize: '13px', color: C.text }}>{act.actNumber || 'АОСР'} · {act.workName || 'Работа'}</b>
                 <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px' }}>
-                  {(act.projectName || '—') + ' · ' + (act.quantity || 0) + ' ' + (act.unit || '') + ' · ' + (act.workDate || 'без даты')}
+                  {(act.projectName || '—') + ' · ' + (act.quantity || 0) + ' ' + (act.unit || '') + ' · ' + (formatRuDate(act.workDate) || 'без даты')}
                 </p>
                 <span style={{
                   display: 'inline-flex',
