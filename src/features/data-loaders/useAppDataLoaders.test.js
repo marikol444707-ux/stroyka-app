@@ -1427,3 +1427,12 @@ test.each([true, false])('warehouse ignores stale responses after A to B to A (B
   rerender({context:{...company(2), loading:true}});
   expect(result.current.warehouseProjectsStatus).toBe('unavailable');
 });
+
+test('warehouse status does not promise directory refresh for a non-warehouse role', () => {
+  const role = 'бухгалтер';
+  const context = {...company(2), companies:[{companyId:2, role}]};
+  const {result} = renderHook(() => useJournalHarness(context, {
+    user:{id:4, role}, roleFlagsForUser:() => ({role, isWarehouseRole:false}),
+  }));
+  expect(result.current.warehouseProjectsStatus).toBe('noRefresh');
+});

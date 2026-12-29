@@ -327,3 +327,12 @@ test.each(['кладовщик', 'снабженец'])('warehouse separates a f
   expect(screen.getByRole('status')).toHaveTextContent('Архивные и завершённые');
   expect(global.fetch).not.toHaveBeenCalled();
 });
+
+test('warehouse hides an ineffective retry when the role cannot refresh projects', () => {
+  render(<WarehouseObjectsPanel C={{}} card={{}} inp={{}} projects={[]} materials={[]}
+    visibleActiveProjects={v => v} user={{role:'бухгалтер'}} newTransfer={{}}
+    companyContext={{mode:'company', selectedCompanyId:2}}
+    warehouseProjectsStatus="noRefresh" refreshData={jest.fn()} />);
+  expect(screen.getByText('Нет доступных активных объектов.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', {name:'Обновить список объектов'})).toBeNull();
+});

@@ -1098,6 +1098,7 @@ export const useAppDataLoaders = (ctx) => {
     loadAll: () => refreshData(activePage),
     loadMaterialNormsPage, loadMaterialsPage, loadMobileInitial, loadWorkJournalPage,
     refreshData, reloadQualityJournals,
-    warehouseProjectsStatus: journalScope ? warehouseProjectsStatus : 'unavailable',
+    warehouseProjectsStatus: !journalScope ? 'unavailable'
+      : roleFlagsForUser?.(user)?.isWarehouseRole ? warehouseProjectsStatus : 'noRefresh',
   };
 };

@@ -11,6 +11,10 @@ function projectNotice(company, status) {
     return {title: 'Выберите компанию, чтобы увидеть объекты.'};
   }
   if (status === 'unavailable') return {title: 'Не удалось подтвердить доступ к компании.'};
+  if (status === 'noRefresh') return {
+    title: 'Нет доступных активных объектов.',
+    hint: 'Проверьте выбранную компанию и доступ к объекту.',
+  };
   if (status === 'loading') return {title: 'Загружаем объекты…'};
   if (status === 'idle') return {title: 'Список объектов ещё не загружен.', retry: true};
   if (status === 'error') return {
