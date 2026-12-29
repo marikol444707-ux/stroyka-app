@@ -440,8 +440,10 @@ export default function AccountingSupplierDocumentsPanel({
                   )}
                 </div>
                 <p style={{color:C.textSec,fontSize:'12px',margin:'3px 0 0'}}>
-                  {group.docs.length} док. · к расчёту {money(group.amount)}{group.paid ? ' · оплачено ' + money(group.paid) : ''}{debt ? ' · долг ' + money(debt) : ''}
-                  {group.overpaid > 0 && ' · переплата ' + money(group.overpaid)}
+                  {group.docs.length} док. · к расчёту <span style={{whiteSpace:'nowrap'}}>{formatRub(group.amount)}</span>
+                  {Boolean(group.paid) && <> · оплачено <span style={{whiteSpace:'nowrap'}}>{formatRub(group.paid)}</span></>}
+                  {Boolean(debt) && <> · долг <span style={{whiteSpace:'nowrap'}}>{formatRub(debt)}</span></>}
+                  {group.overpaid > 0 && <> · переплата <span style={{whiteSpace:'nowrap'}}>{formatRub(group.overpaid)}</span></>}
                 </p>
                 {pending > 0 && <p style={{color:C.warning,fontSize:12,margin:'4px 0'}}>
                   Возвраты с основного склада ждут корректировки — {pending}
