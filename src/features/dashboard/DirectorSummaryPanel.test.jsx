@@ -41,7 +41,9 @@ test('director summary metrics open primary records and navigate to the source',
       onOpenRecord={onOpenRecord}
     />
   );
+  expect(screen.getByRole('button', {name: /Счёт С-1/})).toHaveTextContent('01.12.2026');
   fireEvent.click(screen.getByRole('button', {name: /Счёт С-1/}));
+  expect(record.date).toBe('2026-12-01');
   expect(onOpenRecord).toHaveBeenCalledWith(record);
   expect(screen.getByText(/сходится с итогом/)).toBeInTheDocument();
 });
@@ -83,7 +85,7 @@ test('director sees six sections without deriving new totals or losing primary-r
   const panel=screen.getByRole('region',{name:'Сводка директора'});
   expect(within(panel).getAllByRole('heading',{level:3}).map(node=>node.textContent))
     .toEqual(['Деньги','Нам должны','Мы должны','Объекты','Результат','Внимание']);
-  expect(within(panel).getByText(/Данные на 2026-12-26 · Архивные объекты: исключены/)).toBeVisible();
+  expect(within(panel).getByText('Данные на 26.12.2026 · Архивные объекты: исключены')).toBeVisible();
   const money=within(panel).getByRole('region',{name:'Деньги'});
   expect(within(money).getAllByRole('button')[0]).toHaveTextContent('Общий остаток');
   expect(within(money).getByRole('button',{name:/Общий остаток/})).toHaveTextContent('150,00 ₽');
@@ -125,4 +127,18 @@ test('при переходе между показателями детализ
   expect(close).toHaveBeenCalledTimes(1);
   rerender(view(''));
   expect(screen.queryByRole('region', {name:/Первичные записи/})).toBeNull();
+});
+
+test('сводка сохраняет календарную дату без сдвига и не подставляет дату отсутствующего документа', () => {
+  const records = [
+    {type: 'invoice', id: 1, title: 'Без документа', date: null},
+    {type: 'invoice', id: 2, title: 'Счёт за апрель', date: '30.04.2026'},
+  ];
+  render(<DirectorSummaryPanel
+    summaryState={{...summary, data: {...summary.data, generatedOn: '2027-01-01T00:01:00+03:00'}}}
+    recordsState={{metric: 'cash', status: 'ready', data: {records, recordSum: '0.00'}}}
+  />);
+  expect(screen.getByText('Данные на 01.01.2027')).toBeVisible();
+  expect(screen.getByRole('button', {name: /Без документа/})).toHaveTextContent('без даты');
+  expect(screen.getByRole('button', {name: /Счёт за апрель/})).toHaveTextContent('30.04.2026');
 });
