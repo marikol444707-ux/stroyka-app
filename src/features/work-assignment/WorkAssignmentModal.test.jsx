@@ -5,6 +5,7 @@ import WorkAssignmentModal, { performerRows } from './WorkAssignmentModal';
 jest.mock('../../utils/commandUuid',()=>({commandUuid:()=> '619c59a4-88af-4c11-9e58-765f2b232680'}));
 
 beforeEach(()=>{sessionStorage.clear();localStorage.clear();});
+afterEach(()=>document.querySelector('[data-stroyka-inline-dialog]')?.remove());
 
 function typeManualBrigade(name) {
   fireEvent.change(screen.getByRole('combobox', {name: 'Исполнитель'}), {target: {value: '__manual__'}});
@@ -335,6 +336,25 @@ describe('work assignment prices', () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(loadAll).toHaveBeenCalledTimes(2);
 
+  });
+
+  it.each([false,true])('shows an explicit notice after a saved assignment, refreshFailed=%s', async refreshFailed => {
+    const onClose = jest.fn();
+    const loadAll = refreshFailed ? jest.fn().mockRejectedValue(new Error('refresh')) : jest.fn().mockResolvedValue(undefined);
+    global.fetch.mockResolvedValueOnce({ok:true,json:async()=>({ok:true,brigadeName:'Бригада Не Ошибка',items:[{}],contractId:77})});
+    render(<WorkAssignmentModal user={{id:9}} companyContext={{mode:'company',selectedCompanyId:4}}
+      show onClose={onClose} selectedEstimate={{id:25,projectId:17,sections:[{name:'Монтаж',
+        items:[{name:'Блок',unit:'шт',quantity:1,priceWork:100,estimateItemKey:'w-1'}]}]}}
+      staff={[]} users={[{id:11,name:'Мастер Иван',role:'мастер'}]} API="/api" loadAll={loadAll}
+      C={{}} card={{}} inp={{}} btnO={{}} btnG={{}} btnB={{}} isMobile={false}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Выдать в работу'}));
+    await waitFor(()=>expect(onClose).toHaveBeenCalledTimes(1));
+    const notice = document.querySelector('[data-stroyka-inline-dialog] [role="status"]');
+    expect(notice).toHaveTextContent('Работы выданы: Бригада Не Ошибка');
+    expect(notice.style.backgroundColor).toBe(refreshFailed ? 'rgb(146, 64, 14)' : 'rgb(22, 101, 52)');
+    expect(notice.textContent.includes('Список не обновился')).toBe(refreshFailed);
+    expect(document.querySelector('[data-stroyka-inline-dialog] [role="alert"]')).toBeNull();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the draft open when the assignment request itself fails', async () => {
