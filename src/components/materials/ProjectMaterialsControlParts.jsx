@@ -1,3 +1,4 @@
+import { formatRuDate } from '../../utils/ruDate';
 import React from 'react';
 import { Printer } from 'lucide-react';
 import { formatRub } from '../../utils/formatMoney';
@@ -107,7 +108,7 @@ export function SourceLine({label, details = [], color, fmtMeasure}) {
   if (!details.length) return null;
   const shown = details.slice(0, 3).map(d => {
     const title = d.number ? '№' + d.number : d.supplierName || d.status || d.to || d.from || 'запись';
-    return title + ' · ' + fmtMeasure(d.qty || 0, d.unit || '') + (d.date ? ' · ' + String(d.date).slice(0, 10) : '');
+    return title + ' · ' + fmtMeasure(d.qty || 0, d.unit || '') + (d.date ? ' · ' + formatRuDate(d.date) : '');
   }).join('; ');
   return (
     <p style={{color, fontSize: '10px', margin: '2px 0 0'}}>

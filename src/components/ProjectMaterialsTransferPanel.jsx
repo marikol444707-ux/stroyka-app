@@ -1,3 +1,4 @@
+import { formatRuDate } from '../utils/ruDate';
 import { proposedIssueForm } from '../utils/materialIssueForm';
 import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
@@ -448,7 +449,7 @@ export default function ProjectMaterialsTransferPanel({
             onChange={e => setPicked({...picked, [key]: e.target.value})}>
             {!receipt && <option value="">Выберите накладную</option>}
             {choices.map(r => <option key={r.id} value={r.id}>
-              № {r.number || r.id} · {r.date} · {r.supplierName || 'поставка'} · приход {fmtQty(r.items[0].quantity, item.unit)} · ID {r.id}
+              № {r.number || r.id} · {formatRuDate(r.date)} · {r.supplierName || 'поставка'} · приход {fmtQty(r.items[0].quantity, item.unit)} · ID {r.id}
             </option>)}
           </select>
         </label>

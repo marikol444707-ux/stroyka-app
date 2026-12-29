@@ -47,6 +47,13 @@ test('table balances distinguish same-name recipients by transfer user ID', () =
   expect(within(rows[1]).getAllByRole('cell')[4]).toHaveTextContent('13 м');
 });
 
+test('журнал показывает дату передачи и сохраняет пустую ячейку без даты', () => {
+  renderPanel({materialTransfers: [{...transfers[0], transferDate: '2026-12-29'}, transfers[1]]});
+  const rows = screen.getAllByRole('row').slice(1);
+  expect(within(rows[0]).getAllByRole('cell')[5]).toHaveTextContent('29.12.2026');
+  expect(within(rows[1]).getAllByRole('cell')[5]).toBeEmptyDOMElement();
+});
+
 test('form balance follows the selected user instead of the first same-name staff row', () => {
   renderPanel({showTransferForm: true});
   expect(screen.getByText('У получателя: 7 м')).toBeInTheDocument();
@@ -91,6 +98,8 @@ test('outside issue sends the source of this exact project and changes just one 
     const {updates, materials} = setupIssue([source,{...source,id:26,companyId:3},{...source,id:27,projectId:99},
       {...source,id:28,status:'Аннулирована'},{...source,id:29,items:[{...source.items[0],unit:'кг'}]}]);
     expect(screen.getByLabelText('Накладная на материал «Смесь»')).toHaveValue('25');
+    expect(screen.getByRole('option', {name: /П-25 · 16\.12\.2026/})).toBeInTheDocument();
+    expect(screen.getByDisplayValue('2026-12-16')).toHaveAttribute('type', 'date');
     const save = screen.getByRole('button',{name:'Передать'});
     await waitFor(()=>expect(save).toBeEnabled());
     fireEvent.click(save);
