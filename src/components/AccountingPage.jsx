@@ -422,6 +422,7 @@ export default function AccountingPage(props) {
         <WaybillPrintPanel API={API} companyContext={companyContext} user={user}
           card={card} button={btnB} showPreview={showPreview}/>
         <AccountingDocumentsPanel staff={staff} canSeeProfit={['директор','бухгалтер','сметчик'].includes(companyContext?.selectedCompany?.role || user?.role)}
+          materialPlanPricesHidden={accountingRole === 'бухгалтер'}
           expByCategory={props.expByCategory}
           projectPaymentInAmount={projectPaymentInAmount}
           estimatesList={estimatesList}

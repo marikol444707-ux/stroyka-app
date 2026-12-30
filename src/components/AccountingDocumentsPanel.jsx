@@ -44,6 +44,7 @@ export default function AccountingDocumentsPanel({
   btnG,
   btnB,
   canSeeProfit=true,
+  materialPlanPricesHidden=false,
   accountingDocProject,
   setAccountingDocProject,
   projects,
@@ -266,6 +267,8 @@ export default function AccountingDocumentsPanel({
     // Use the same complete-plan proof as the printable requirements report.
     const proof = materialPlanProof(selectedProject, estimatesList, activeEstimatesForProject);
     const planReady = !materialControl.unavailable && proof.ready;
+    const planAmount = !planReady ? '—'
+      : materialPlanPricesHidden ? 'цены скрыты' : formatRub(materialControl.planSum || 0);
     const loadPhase = pendingEstimateDetails.length && planLoad?.pending === pendingEstimateDetails
       && planLoad.scope === scope && planLoad.vatScope === vatScope ? planLoad.phase : '';
     const loadingPlan = loadPhase === 'loading';
@@ -433,7 +436,7 @@ export default function AccountingDocumentsPanel({
           {pendingEstimateDetails.length > 0 && !loadingPlan && typeof loadEstimateDetails === 'function'
             && <button type="button" style={btnO} onClick={() => setPlanRetry(value => value + 1)}>Повторить загрузку смет</button>}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '10px' }}>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>План материалов</p><b style={{ color: C.text, fontSize: '14px' }}>{planReady ? formatRub(materialControl.planSum || 0) : '—'}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>План материалов</p><b style={{ color: C.text, fontSize: '14px' }}>{planAmount}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Получено/накладные</p><b style={{ color: C.success, fontSize: '14px' }}>{materialControl.unavailable ? '—' : formatRub(materialControl.suppliedSum || 0)}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Позиций к закупке</p><b style={{ color: materialControl.toBuyRows.length ? C.warning : C.success, fontSize: '14px' }}>{planReady ? materialControl.toBuyRows.length : '—'}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Вне сметы/расх.</p><b style={{ color: materialRiskRows ? C.danger : C.success, fontSize: '14px' }}>{planReady ? materialRiskRows : '—'}</b></div>
