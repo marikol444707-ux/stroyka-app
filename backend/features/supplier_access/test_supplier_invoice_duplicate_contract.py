@@ -57,7 +57,7 @@ class SupplierInvoiceDuplicateContractTests(unittest.TestCase):
         self.assertIn("pg_advisory_xact_lock", source)
         self.assertLess(
             source.index("pg_advisory_xact_lock"),
-            source.index("SELECT id,company_id,supplier_invoice_id FROM warehouse_invoices"),
+            source.index("SELECT id,company_id,supplier_invoice_id,selected_action,items FROM warehouse_invoices WHERE supply_delivery_id=%s"),
         )
         self.assertNotIn("SUPPLY INVOICE CHECK ERROR", source)
 

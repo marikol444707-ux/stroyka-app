@@ -368,6 +368,7 @@ def _ensure_supply_delivery_invoice_prepared(cur, delivery, received_qty=None, r
     import json as _json
     from decimal import Decimal
     from datetime import date as _date
+    from ..supplier_payments.legacy_receipt_tax import PARTIAL_ACTION, PARTIAL_LABEL
     delivery_id = delivery['id']
     try:
         cur.execute(
@@ -380,7 +381,7 @@ def _ensure_supply_delivery_invoice_prepared(cur, delivery, received_qty=None, r
             detail="Не удалось безопасно проверить повторную приёмку поставки",
         ) from None
     try:
-        cur.execute("SELECT id,company_id,supplier_invoice_id FROM warehouse_invoices WHERE supply_delivery_id=%s LIMIT 1", (delivery_id,))
+        cur.execute("SELECT id,company_id,supplier_invoice_id,selected_action,items FROM warehouse_invoices WHERE supply_delivery_id=%s LIMIT 1", (delivery_id,))
         existing = cur.fetchone()
         if existing:
             existing_id = existing['id'] if isinstance(existing, dict) else existing[0]
@@ -400,6 +401,13 @@ def _ensure_supply_delivery_invoice_prepared(cur, delivery, received_qty=None, r
             if (_row_get(existing, 'company_id', 1) != company_id
                     or _row_get(existing, 'supplier_invoice_id', 2) not in (None, linked_supplier_invoice_id)):
                 raise HTTPException(409, 'Накладная уже связана с другой компанией или счётом. Нужна проверка')
+            if _row_get(existing, 'selected_action', 3) == PARTIAL_ACTION:
+                saved = _json_list_or_empty(_row_get(existing, 'items', 4))
+                if (not linked_supplier_invoice_id or len(saved) != 1
+                        or saved[0].get('receiptSupplierInvoiceId') != linked_supplier_invoice_id
+                        or saved[0].get('deliveryId') != delivery_id):
+                    raise HTTPException(409, 'Проверьте связь частичной приёмки со счётом')
+                return existing_id
             if linked_supplier_invoice_id:
                 cur.execute("""UPDATE warehouse_invoices
                                SET supplier_invoice_id=COALESCE(supplier_invoice_id,%s)
@@ -478,6 +486,12 @@ def _ensure_supply_delivery_invoice_prepared(cur, delivery, received_qty=None, r
         from ..supplier_payments.receipt_vat_runtime import whole_invoice_tax
         vat_label, receipt_base, receipt_vat_amount = whole_invoice_tax(
             cur, company_id, linked_supplier_invoice_id, delivery, Decimal(str(total)))
+    action = 'supply_receipt'
+    if vat_label == PARTIAL_LABEL:
+        # Keep the debt on the original invoice. A fragment cannot be its 1:1 mirror.
+        items[0]['receiptSupplierInvoiceId'] = linked_supplier_invoice_id
+        linked_supplier_invoice_id = None
+        action = PARTIAL_ACTION
     receipt_originals = delivery.get('receipt_original_urls') or ([delivery['photo_url']] if delivery.get('photo_url') else [])
     try:
         cur.execute("""INSERT INTO warehouse_invoices
@@ -494,7 +508,7 @@ def _ensure_supply_delivery_invoice_prepared(cur, delivery, received_qty=None, r
 		                     delivery.get('photo_url') or "", "supply_delivery", delivery_id,
 		                     delivery_id, delivery.get('request_id'),
 	                         _json.dumps(receipt_originals, ensure_ascii=False),
-	                         len(receipt_originals) or 1, "object", "supply_receipt", _json.dumps([], ensure_ascii=False)))
+	                         len(receipt_originals) or 1, "object", action, _json.dumps([], ensure_ascii=False)))
         new_id = cur.fetchone()
         warehouse_invoice_id = new_id['id'] if isinstance(new_id, dict) else new_id[0]
         if linked_supplier_invoice_id:

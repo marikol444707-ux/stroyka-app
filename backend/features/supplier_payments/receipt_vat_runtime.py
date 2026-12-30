@@ -66,8 +66,18 @@ def whole_invoice_tax(cur, company_id, invoice_id, delivery, gross):
     amount, tax, previous, included = (row[key] for key in
         ('amount','vat_amount','warehouse_invoice_id','vat_included')) if isinstance(row,dict) else row
     tax = Decimal(str(tax or 0))
+    if not previous and (not tax or gross == Decimal(str(amount))):
+        cur.execute('''SELECT 1 FROM warehouse_invoices w JOIN supply_deliveries d
+                       ON d.id=w.supply_delivery_id AND d.company_id=w.company_id
+                       WHERE d.company_id=%s AND d.offer_id=%s AND w.selected_action='supply_receipt_partial'
+                       LIMIT 1''', (company_id, delivery['offer_id']))
+        if cur.fetchone():
+            raise HTTPException(409, 'По счёту уже были частичные поступления. Сверьте остаток и НДС.')
     if not tax:
         return ('НДС 0 ₽ по счёту' if included else 'Без НДС', gross, tax)
+    if not previous and included is True and 0 < gross < Decimal(str(amount)):
+        from .legacy_receipt_tax import partial_tax
+        return partial_tax(cur, company_id, invoice_id, delivery, gross, Decimal(str(amount)), tax)
     if previous or Decimal(str(amount)) != gross or not 0 < tax <= gross or included is False:
         raise HTTPException(409, 'Требуется сверка НДС по строкам. Нельзя перенести налог всего счёта на часть поставки.')
     return 'НДС по счёту', gross - tax, tax

@@ -1281,7 +1281,7 @@ def _sync_supplier_invoice_from_warehouse_in_transaction(cur, warehouse_invoice_
         """
         SELECT id,number,date,supplier_id,supplier_name,location,project,items,
                total_base,total_vat,total_with_vat,photo_url,photo_urls,
-               supplier_invoice_id,source_type,company_id
+               supplier_invoice_id,source_type,company_id,to_jsonb(warehouse_invoices)->>'selected_action' AS selected_action
           FROM warehouse_invoices
          WHERE id=%s AND COALESCE(status,'Принята') <> 'Аннулирована'
          FOR UPDATE
@@ -1299,6 +1299,8 @@ def _sync_supplier_invoice_from_warehouse_in_transaction(cur, warehouse_invoice_
             raise HTTPException(409, 'Компания запроса не совпадает с компанией накладной')
     if ledger_present:
         _require_unmanaged_payment_document(cur, 'warehouse', warehouse_invoice_id)
+    if warehouse_invoice.get('selected_action') == 'supply_receipt_partial':
+        raise HTTPException(409, 'Частичное поступление уже относится к счёту поставщика')
     existing_supplier_invoice_id = warehouse_invoice.get("supplier_invoice_id")
     if existing_supplier_invoice_id and warehouse_invoice_accounting_required(warehouse_invoice):
         existing_link = _lock_warehouse_sync_candidate(cur, existing_supplier_invoice_id, company_id,
