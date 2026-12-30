@@ -222,7 +222,7 @@ test('project finance displays calendar dates and a readable manual expense sour
     {id: 41, companyId: 7, projectId: 17, amount: 345.25, date: '2026-12-30', note: 'Доставка', source: 'manual'},
     {id: 42, companyId: 7, projectId: 17, amount: 10, date: '', note: 'Без даты', source: 'other'},
   ]);
-  expect(screen.getByText('Введено вручную')).toBeInTheDocument();
+  expect(screen.getAllByText('Введено вручную')).toHaveLength(2);
   expect(screen.queryByText('manual')).not.toBeInTheDocument();
   expect(screen.getByText('Доставка · 30.12.2026')).toBeInTheDocument();
   expect(screen.getByText('Расход: Доставка')).toBeInTheDocument();
