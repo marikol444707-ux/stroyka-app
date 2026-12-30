@@ -7039,6 +7039,45 @@
     {
       "dependencies": [
         {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/projects/demo/training"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/projects/demo/training"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/projects/demo/training"
+    },
+    {
+      "dependencies": [
+        {
           "callable": "_dep",
           "parameter": "current_user",
           "roles": [
