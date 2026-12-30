@@ -1,3 +1,4 @@
+import { businessDate } from '../../utils/moscowTime';
 import SubmitButton from '../../components/common/SubmitButton';
 import { askText } from '../../utils/actionDialogs';
 import { confirmAction } from '../../utils/actionDialogs';
@@ -32,6 +33,26 @@ import CompanyExportButton from './CompanyExportButton';
 import { ClientUserAccessButton, ClientUserDeleteButton, ClientUserDeleteModal, ClientUserFactLine, ClientUserSelectBox, canDeleteClientUser, submitClientUserAccess } from './clientUserAccess';
 import { ModuleReceipt } from './ModuleSales';
 import { formatRub } from '../../utils/formatMoney';
+
+function useFollowupDay() {
+  const [day, setDay] = useState(() => businessDate());
+  useEffect(() => {
+    let timer;
+    const refresh = () => {
+      clearTimeout(timer);
+      setDay(businessDate());
+      // Align with minute boundaries, including midnight in Moscow.
+      timer = setTimeout(refresh, 60000 - Date.now() % 60000);
+    };
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+  return day;
+}
 
 function SystemOwnerCabinet(props) {
   const {user} = props;
@@ -102,8 +123,10 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
   const paymentBusy = useRef(false);
   const [newBillingDocument, setNewBillingDocument] = useState({companyId:'',clientContractId:'',documentType:'invoice',status:'draft',amount:'',issueDate:new Date().toISOString().split('T')[0],dueDate:'',periodStart:'',periodEnd:'',paymentProvider:'manual',paymentUrl:'',fileUrl:'',notes:''});
   const [showNewBillingDocument, setShowNewBillingDocument] = useState(false);
-  const emptyFollowupForm = {companyId:'',billingDocumentId:'',source:'payment',channel:'call',title:'',contactName:'',contactValue:'',dueDate:new Date().toISOString().split('T')[0],status:'open',responsibleName:user.name || '',notes:'',result:''};
-  const [newFollowup, setNewFollowup] = useState(emptyFollowupForm);
+  const followupDay = useFollowupDay();
+  const emptyFollowupForm = {companyId:'',billingDocumentId:'',source:'payment',channel:'call',title:'',contactName:'',contactValue:'',dueDate:followupDay,status:'open',responsibleName:user.name || '',notes:'',result:''};
+  const [followupDraft, setNewFollowup] = useState(null);
+  const newFollowup = followupDraft ?? emptyFollowupForm;
   const [showNewFollowup, setShowNewFollowup] = useState(false);
   const [companyOnboarding, setCompanyOnboarding] = useState(null);
   const [clientUsers, setClientUsers] = useState([]);
@@ -512,15 +535,14 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
       .sort((a,b)=>a.watchPriority-b.watchPriority || (a.billing_state?.daysLeft ?? 999)-(b.billing_state?.daysLeft ?? 999));
   }, [companies]);
   const followupStats = useMemo(() => {
-    const today = new Date().toISOString().split('T')[0];
     return platformFollowups.reduce((acc, item) => {
       const closed = ['done','cancelled'].includes(item.status);
       if (!closed) acc.open += 1;
-      if (!closed && item.dueDate && item.dueDate < today) acc.overdue += 1;
-      if (!closed && item.dueDate === today) acc.today += 1;
+      if (!closed && item.dueDate && item.dueDate < followupDay) acc.overdue += 1;
+      if (!closed && item.dueDate === followupDay) acc.today += 1;
       return acc;
     }, {open:0, overdue:0, today:0});
-  }, [platformFollowups]);
+  }, [platformFollowups, followupDay]);
   const followupDocumentOptions = useMemo(() => billingDocuments.filter(doc => (
     !newFollowup.companyId || String(doc.company_id || doc.companyId) === String(newFollowup.companyId)
   )), [billingDocuments, newFollowup.companyId]);
@@ -551,10 +573,9 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
     return {color:C.warning, bg:C.warningLight, border:C.warningBorder};
   };
   const followupStatusColor = (status, dueDate) => {
-    const today = new Date().toISOString().split('T')[0];
     if (status === 'done') return {color:C.success, bg:C.successLight, border:C.successBorder};
     if (status === 'cancelled') return {color:C.textMuted, bg:C.bg, border:C.border};
-    if (dueDate && dueDate < today) return {color:C.danger, bg:C.dangerLight, border:C.dangerBorder};
+    if (dueDate && dueDate < followupDay) return {color:C.danger, bg:C.dangerLight, border:C.dangerBorder};
     if (status === 'waiting') return {color:C.warning, bg:C.warningLight, border:C.warningBorder};
     if (status === 'contacted') return {color:C.info, bg:C.infoLight, border:C.infoBorder};
     return {color:C.textSec, bg:C.bg, border:C.border};
@@ -875,7 +896,6 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
         : 'Связаться по оплате: ' + (company.name || ''),
       contactName: company.contact_name || '',
       contactValue: channel === 'email' ? (company.contact_email || '') : (company.contact_phone || company.contact_email || ''),
-      dueDate: new Date().toISOString().split('T')[0],
       status: 'open',
       responsibleName: user.name || '',
       notes: [state.label, state.reason, document?.number ? 'Документ '+document.number : ''].filter(Boolean).join(' · '),
@@ -896,7 +916,7 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
       return;
     }
     setShowNewFollowup(false);
-    setNewFollowup(emptyFollowupForm);
+    setNewFollowup(null);
     await loadAll();
   };
   const updateFollowup = async (item, patch) => {
@@ -2046,7 +2066,7 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
               <input placeholder='Задача *' value={newFollowup.title} onChange={e=>setNewFollowup({...newFollowup,title:e.target.value})} style={{...inp,marginBottom:0}}/>
               <input placeholder='Кому' value={newFollowup.contactName} onChange={e=>setNewFollowup({...newFollowup,contactName:e.target.value})} style={{...inp,marginBottom:0}}/>
               <input placeholder='Телефон / email / мессенджер' value={newFollowup.contactValue} onChange={e=>setNewFollowup({...newFollowup,contactValue:e.target.value})} style={{...inp,marginBottom:0}}/>
-              <input type='date' value={newFollowup.dueDate} onChange={e=>setNewFollowup({...newFollowup,dueDate:e.target.value})} style={{...inp,marginBottom:0}}/>
+              <input type='date' aria-label="Срок следующего контакта (МСК)" value={newFollowup.dueDate} onChange={e=>setNewFollowup({...newFollowup,dueDate:e.target.value})} style={{...inp,marginBottom:0}}/>
               <select value={newFollowup.status} onChange={e=>setNewFollowup({...newFollowup,status:e.target.value})} style={{...inp,marginBottom:0}}>
                 {Object.entries(followupStatusLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}
               </select>
@@ -2090,7 +2110,7 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
                     updateFollowup(item,{status:'done',result});
                   }} style={{...btnGr,minHeight:44,padding:'8px'}}>Закрыть</button>
                   <button onClick={async ()=>{
-                    const dueDate = (await askText('Новая дата контакта (ГГГГ-ММ-ДД):', item.dueDate || new Date().toISOString().split('T')[0]));
+                    const dueDate = (await askText('Новая дата контакта (ГГГГ-ММ-ДД):', item.dueDate || followupDay));
                     if (!dueDate) return;
                     updateFollowup(item,{dueDate,status:'open'});
                   }} style={{...btnG,minHeight:44,padding:'8px'}}>Дата</button>
