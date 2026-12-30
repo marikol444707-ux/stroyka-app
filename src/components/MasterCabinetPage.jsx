@@ -962,6 +962,7 @@ export default function MasterCabinetPage(props) {
     return { project, rows, total, errors };
   };
   const openDailyEstimateWorkReview = async (items = []) => {
+    setWorkSubmitNotice('');
     const itemsWithDraft = items.filter(item => {
       const workKey = estimateWorkKey(item.estId, item.sectionIdx, item.itemIdx);
       const draftDisplay = estimateDraftValueRef.current[workKey] !== undefined
@@ -994,6 +995,8 @@ export default function MasterCabinetPage(props) {
   };
   const submitDailyEstimateWorkReview = async () => {
     if (!dailyWorkReview?.rows?.length) return;
+    setDailyWorkError('');
+    setWorkSubmitNotice('');
     const workDate = dailyWorkActDraft.date || businessDate(new Date(), businessZone);
     const groupComment = String(dailyWorkActDraft.comment || '').trim();
     const groupPhotoUrl = dailyWorkActDraft.photoUrl || '';

@@ -156,6 +156,41 @@ describe.each([['legacy', '0'], ['material accounting v2', '1']])('daily submiss
     expect(screen.getAllByText('Не удалось отправить дневной пакет: ' + (flag === '0' ? ESTIMATE_CONFLICT_MESSAGE : CONFLICT)).length).toBeGreaterThan(0);
   });
 
+  test('removes the previous refusal on retry and the previous success on the next failed submission', async () => {
+    let fail = true;
+    global.fetch.mockImplementation(async (url, options) => {
+      if (url !== API + '/estimates/51') throw new Error('Unexpected request: ' + url);
+      if (options?.method !== 'PUT') return response(freshEstimate);
+      return fail
+        ? response({detail: {code: 'estimate_revision_conflict', message: CONFLICT}}, 409)
+        : response({...freshEstimate, revision: 18, ok: true});
+    });
+    const {notify, refreshData} = renderCabinet();
+    await prepareDay();
+    fireEvent.click(screen.getByRole('button', {name: 'Отправить на проверку'}));
+    await waitFor(() => expect(screen.getAllByText(/Не удалось отправить дневной пакет/).length).toBeGreaterThan(0));
+    expect(screen.queryByText('Работы отправлены на проверку.')).not.toBeInTheDocument();
+    expect(notify).not.toHaveBeenCalled();
+    fail = false;
+    fireEvent.change(screen.getByLabelText('Дата работ'), {target: {value: '2026-12-27'}});
+    fireEvent.click(screen.getByRole('button', {name: 'Отправить на проверку'}));
+    await screen.findByText('Работы отправлены на проверку.');
+    expect(screen.queryByText(/Не удалось отправить дневной пакет/)).not.toBeInTheDocument();
+    expect(putCalls()).toHaveLength(2);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(refreshData).toHaveBeenCalledTimes(1);
+
+    fail = true;
+    await prepareDay();
+    expect(screen.queryByText('Работы отправлены на проверку.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Отправить на проверку'}));
+    await waitFor(() => expect(screen.getAllByText(/Не удалось отправить дневной пакет/).length).toBeGreaterThan(0));
+    expect(screen.queryByText('Работы отправлены на проверку.')).not.toBeInTheDocument();
+    expect(putCalls()).toHaveLength(3);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('img', {name: 'Прикрепленное фото'})).toHaveAttribute('src', PHOTO);
+  });
+
   test('disables submission while the fresh GET is pending and ignores a second click', async () => {
     let resolveFresh;
     const fresh = new Promise(resolve => { resolveFresh = resolve; });
