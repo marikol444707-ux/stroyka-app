@@ -2,7 +2,7 @@ import { checkedWrite } from '../utils/checkedWrite';
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import SupplierDocumentButton from '../features/uploads/SupplierDocumentButton';
-import CommercialComparison from './supply/CommercialComparison';
+import CommercialComparison, { QuoteComparisonHint } from './supply/CommercialComparison';
 import { Bot, Check, Edit2, Plus, Search, Trash2, X } from 'lucide-react';
 import { API } from '../api';
 import { createRequestForm, createSupplierForm, createSupplierInviteForm } from '../features/supply/supplyInitialForms';
@@ -324,7 +324,7 @@ function SuppliersPage({
                     )}
                   </div>
 
-                  {isLeadershipUser && !winner && receivedOffers.length < 2 && <p style={{color:C.textSec,fontSize:12}}>Для сравнения нужны ответы двух поставщиков. Получено: {receivedOffers.length} из 2.</p>}
+                  {isLeadershipUser && !winner && <QuoteComparisonHint C={C} count={receivedOffers.length}/>}
                   <CommercialComparison C={C} compareResult={compareResult} hasSelectedOffer={Boolean(winner)} onShowOffer={id => { const card = document.getElementById(`comparison-${req.id}-offer-${id}`); card?.scrollIntoView({ block: 'center' }); card?.focus({ preventScroll: true }); }} />
 
                   {offers.map(o => {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import SuppliersPage from '../SuppliersPage';
 import { OffersBlock } from './SupplyRequestsListParts';
 
 const offer = { id: 7, requestId: 1, supplierId: 3, status: 'Получено', pricePerUnit: 10, totalPrice: 20 };
@@ -71,11 +72,13 @@ it('shows the person who actually approved the quote', async () => {
 it('keeps comparison discoverable and explains the missing response', () => {
   render(<OffersBlock {...props} />);
   expect(screen.getByRole('button', { name: 'Сравнить предложения' })).toBeDisabled();
-  expect(screen.getByText(/Получено: 1 из 2/)).toBeInTheDocument();
+  expect(screen.getByText('Получено одно КП. Для сравнения нужны ответы двух поставщиков.')).toBeVisible();
+  expect(screen.queryByText(/из 2/)).not.toBeInTheDocument();
 });
 it('compares the current request when two suppliers have replied', () => {
   const compare = jest.fn();
   render(<OffersBlock {...props} runCompareKp={compare} supplierOffers={[offer, {...offer, id: 9, supplierId: 4}]} />);
+  expect(screen.queryByText(/ответы двух поставщиков/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Сравнить предложения' }));
   expect(compare).toHaveBeenCalledWith(1);
 });
@@ -142,4 +145,24 @@ it('routes comparison choices to existing selection and opens the scoped order f
   }
   fireEvent.click(screen.getByRole('button', { name: 'Выбрать КП: Первый' }));
   expect(select).toHaveBeenCalledWith(7);
+});
+
+it('does not count a pending, declined or withdrawn offer as a reply for comparison',()=>{
+  const offers=['Ожидает ответа','Отклонено','Отозвано'].map((status,i)=>({...offer,id:i+1,supplierId:i+1,status}));
+  render(<OffersBlock {...props} supplierOffers={offers}/>);
+  expect(screen.getByText('Пока нет КП для сравнения. Нужны ответы двух поставщиков.')).toBeVisible();
+  expect(screen.getByRole('button',{name:'Сравнить предложения'})).toBeDisabled();
+});
+
+it('keeps the comparison threshold separate from the number invited on the offers page',()=>{
+  const page=(offers,isLeadership=true)=><SuppliersPage {...props} suppliersTab="offers"
+    supplierOffers={offers} isLeadership={isLeadership} newRequest={{}} supplyRequests={[props.request]}
+    parseSupplyItems={()=>[]} renderSupplyRequestOrigin={()=>null}/>;
+  const {rerender}=render(page([offer]));
+  expect(screen.getByText(/^Получено одно КП\./)).toBeVisible();
+  expect(screen.queryByText(/из 2/)).not.toBeInTheDocument();
+  rerender(page([offer,{...offer,supplierId:5,id:9,status:'Ожидает ответа'}]));
+  expect(screen.getByText(/^Получено одно КП\./)).toBeVisible();
+  rerender(page([offer],false));
+  expect(screen.queryByText(/^Получено одно КП\./)).not.toBeInTheDocument();
 });
