@@ -165,3 +165,19 @@ test('sidebar highlights only the current page and keeps role and counter text l
     style.remove();
   }
 });
+
+test('only the closed mobile drawer is excluded from keyboard navigation', () => {
+  const sidebarRef = React.createRef();
+  const props = makeProps({sidebarRef, isMobile:true, sidebarVisible:false});
+  const {rerender} = render(<AppSidebar {...props}/>);
+  expect(sidebarRef.current).toHaveAttribute('inert');
+  rerender(<AppSidebar {...props} sidebarVisible/>);
+  expect(sidebarRef.current).not.toHaveAttribute('inert');
+  fireEvent.click(screen.getByRole('button', {name:'Склад'}));
+  expect(props.navigateTo).toHaveBeenCalledWith('warehouse');
+  expect(props.setSidebarVisible).toHaveBeenCalledWith(false);
+  rerender(<AppSidebar {...props}/>);
+  expect(sidebarRef.current).toHaveAttribute('inert');
+  rerender(<AppSidebar {...props} isMobile={false}/>);
+  expect(sidebarRef.current).not.toHaveAttribute('inert');
+});
