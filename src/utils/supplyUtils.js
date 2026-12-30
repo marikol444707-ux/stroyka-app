@@ -54,7 +54,7 @@ export const offerPartyName = (offer, suppliers = []) => {
 
 export const invoicePaymentRequisitesLabel = (invoice = {}) => {
   const frozen = invoice.paymentRequisites;
-  if (!frozen) return invoice.offerId || invoice.offer_id
+  if (!frozen) return invoice.offerId || invoice.offer_id || invoice.contractVersionId
     ? 'Реквизиты договора требуют проверки'
     : '';
   const supplier = frozen.supplier || {};

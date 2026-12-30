@@ -4,7 +4,9 @@ import {formatRuDate} from '../../utils/ruDate';
 import {SUPPLIER_CONTRACT_CHECK_PLACE} from '../supplier-payments/contractCheckPlace';
 export default function SupplierInvoiceContractChoice(props){
  if(process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED!=='true')return null;
- return <Choice key={`${props.API}:${props.userId}:${props.companyId}:${props.offerId}`} {...props}/>;
+ if(props.offerId)return <Choice key={`${props.API}:${props.userId}:${props.companyId}:${props.offerId}`} {...props}/>;
+ if(props.supplierId)return <ManualChoice key={`${props.API}:${props.userId}:${props.companyId}:${props.supplierId}`} {...props}/>;
+ return null;
 }
 function Choice({API,offerId,companyId,onChange,disabled}){
  const [state,setState]=useState({loading:true}),[reload,setReload]=useState(0);
@@ -71,6 +73,76 @@ function Choice({API,offerId,companyId,onChange,disabled}){
    <p>Покупатель: {contract.snapshot?.buyer?.fullName}.{!(contract.snapshot?.buyer?.companyId && contract.snapshot.buyer.companyId===contract.snapshot?.payer?.companyId)&&` Плательщик: ${contract.snapshot?.payer?.fullName}.`}</p>
    {Number.isSafeInteger(contract.sourceFileId)&&<p><a href={`${API}/tenant-files/${contract.sourceFileId}/content`} target="_blank" rel="noopener noreferrer">Основной договор</a></p>}
    {contract.snapshot?.addenda?.map(a=>Number.isSafeInteger(a.sourceFileId)&&<p key={a.sourceFileId}><a href={`${API}/tenant-files/${a.sourceFileId}/content`} target="_blank" rel="noopener noreferrer">Допсоглашение № {a.number}</a></p>)}
+   <p>{state.autoSelected ? 'Договор выбран автоматически.' : 'Договор подключён.'}</p>
+  </>}
+  <button type="button" onClick={()=>{changed.current(null);setState({loading:true});setReload(v=>v+1);}}>Обновить договор</button>
+ </fieldset>;
+}
+function ManualChoice({API,companyId,supplierId,onChange,onStatus,disabled}){
+ const [state,setState]=useState({loading:true}),[reload,setReload]=useState(0);
+ const changed=useRef(onChange);changed.current=onChange;
+ const status=useRef(onStatus);status.current=onStatus;
+ useEffect(()=>{
+  const controller=new AbortController();let live=true;
+  changed.current(null);status.current?.({loading:true,count:0,error:''});setState({loading:true});
+  const headers={'X-Company-Id':String(companyId),'X-Company-Mode':'company'};
+  fetch(`${API}/supplier-invoices/contract-choices?supplierId=${supplierId}`,{credentials:'include',cache:'no-store',headers,signal:controller.signal})
+   .then(async response=>{
+    const data=await readApiJson(response);
+    if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Не удалось загрузить договор.');
+    return data;
+   }).then(data=>{
+    if(!live)return;
+    if(data.companyId!==companyId || data.supplierId!==supplierId)throw new Error('Договоры относятся к другому поставщику.');
+    const choices=Array.isArray(data.items)?data.items:[];
+    if(choices.length===1){
+     const contract=choices[0];
+     if(contract.companyId!==companyId || contract.supplierId!==supplierId || contract.status!=='reviewed' || !Number.isSafeInteger(contract.id) || contract.id<=0)throw new Error('Версия договора не подтверждена для этого поставщика.');
+     setState({loading:false,contract,autoSelected:true,count:1});
+     changed.current(contract.id);
+     status.current?.({loading:false,count:1,error:''});
+     return;
+    }
+    if(choices.length>1){
+     setState({loading:false,choices,count:choices.length});
+     status.current?.({loading:false,count:choices.length,error:''});
+     return;
+    }
+    setState({loading:false,count:0});
+    status.current?.({loading:false,count:0,error:''});
+   }).catch(error=>{
+    if(!live)return;
+    const message=error.message||SERVER_REJECTED_MESSAGE;
+    setState({loading:false,error:message,count:0});
+    status.current?.({loading:false,count:0,error:message});
+   });
+  return()=>{live=false;controller.abort();};
+ },[API,companyId,supplierId,reload]);
+ const choose=contract=>{
+  if(contract.companyId!==companyId || contract.supplierId!==supplierId || contract.status!=='reviewed'){
+   setState({loading:false,error:'Версия договора не подтверждена для этого поставщика.',choices:state.choices,count:state.count});
+   changed.current(null);
+   return;
+  }
+  setState({loading:false,contract,autoSelected:false,count:state.count,choices:state.choices});
+  changed.current(contract.id);
+  status.current?.({loading:false,count:state.count,error:''});
+ };
+ const contract=state.contract;
+ return <fieldset data-contract-binding-workflow="manual-supplier-invoice-contract-choice-v1" disabled={disabled || state.loading} style={{minWidth:0,margin:'12px 0'}}>
+  <legend>Договор для счёта</legend>
+  {state.loading && <p role="status">Загрузка проверенной версии…</p>}
+  {state.error && <p role="alert">{state.error}</p>}
+  {!state.loading && !state.error && state.count===0 && <p>Проверенных договоров у этого поставщика нет. Счёт можно сохранить без договора.</p>}
+  {Array.isArray(state.choices)&&state.choices.length>1&&!contract&&<div>
+   <p>Есть проверенные договоры с этой фирмой. Выберите один для счёта.</p>
+   {state.choices.map(choice=><button type="button" key={choice.id} onClick={()=>choose(choice)}>Договор № {choice.number || choice.snapshot?.number}</button>)}
+  </div>}
+  {contract && <>
+   <p>№ {contract.snapshot?.number} от {formatRuDate(contract.snapshot?.date)}, версия {contract.version}</p>
+   <p>Покупатель: {contract.snapshot?.buyer?.fullName}.{!(contract.snapshot?.buyer?.companyId && contract.snapshot.buyer.companyId===contract.snapshot?.payer?.companyId)&&` Плательщик: ${contract.snapshot?.payer?.fullName}.`}</p>
+   {contract.snapshot?.paymentTerms && <p>Условия оплаты: {contract.snapshot.paymentTerms}</p>}
+   {Number.isSafeInteger(contract.sourceFileId)&&<p><a href={`${API}/tenant-files/${contract.sourceFileId}/content`} target="_blank" rel="noopener noreferrer">Основной договор</a></p>}
    <p>{state.autoSelected ? 'Договор выбран автоматически.' : 'Договор подключён.'}</p>
   </>}
   <button type="button" onClick={()=>{changed.current(null);setState({loading:true});setReload(v=>v+1);}}>Обновить договор</button>

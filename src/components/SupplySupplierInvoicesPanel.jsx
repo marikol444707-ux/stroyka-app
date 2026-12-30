@@ -17,6 +17,7 @@ import { groupSuppliers } from '../utils/supplierUtils';
 import { invoicePaymentRequisitesLabel } from '../utils/supplyUtils';
 import { formatRub } from '../utils/formatMoney';
 import { supplierInvoiceSettlement } from '../utils/supplierInvoiceSettlement';
+import SupplierInvoiceContractChoice from '../features/supply/SupplierInvoiceContractChoice';
 
 function InvoiceApproval({ invoice, total, approve, btnGr, btnG }) {
   const [state, setState] = React.useState('idle');
@@ -121,17 +122,42 @@ function SupplySupplierInvoicesPanel({
       alert('Проверьте сумму счёта и НДС. Укажите рубли с точностью до копейки.');
       return;
     }
-    const res = await fetch(API+'/supplier-invoices',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({
+    const bindingsOn = process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED === 'true';
+    if (bindingsOn && newSupplierInvoice.supplierId) {
+      if (newSupplierInvoice.contractChoiceLoading) {
+        alert('Дождитесь загрузки договора поставщика.');
+        return;
+      }
+      if (newSupplierInvoice.contractChoiceError) {
+        alert(newSupplierInvoice.contractChoiceError);
+        return;
+      }
+      if ((newSupplierInvoice.contractChoiceCount || 0) > 1 && !newSupplierInvoice.contractVersionId) {
+        alert('Есть проверенные договоры с этой фирмой. Выберите один для счёта.');
+        return;
+      }
+    }
+    const payload = {
         ...newSupplierInvoice,
         projectName:'',
         workPackage:'',
         amount,
         vatAmount,
         status:'На утверждении',
-      }),
+    };
+    delete payload.contractChoiceLoading;
+    delete payload.contractChoiceError;
+    delete payload.contractChoiceCount;
+    if (!bindingsOn || !payload.contractVersionId) delete payload.contractVersionId;
+    const companyId = companyContext?.selectedCompanyId;
+    const res = await fetch(API+'/supplier-invoices',{
+      method:'POST',
+      credentials:'include',
+      headers:{
+        'Content-Type':'application/json',
+        ...(companyId ? {'X-Company-Id':String(companyId),'X-Company-Mode':'company'} : {}),
+      },
+      body:JSON.stringify(payload),
     });
     const data = await res.json().catch(()=>({}));
     if(!res.ok || data.detail || data.error){
@@ -232,7 +258,7 @@ function SupplySupplierInvoicesPanel({
             </div>
           </div>
           <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'8px'}}>
-            <select value={newSupplierInvoice.supplierId ? String(newSupplierInvoice.supplierId) : ''} onChange={e=>{const supplier=supplierOptions.find(s=>String(s.id)===e.target.value);setNewSupplierInvoice({...newSupplierInvoice,supplierName:supplier?supplier.name:'',supplierId:supplier?supplier.id:null});}} style={{...inp,marginBottom:0}}>
+            <select value={newSupplierInvoice.supplierId ? String(newSupplierInvoice.supplierId) : ''} onChange={e=>{const supplier=supplierOptions.find(s=>String(s.id)===e.target.value);setNewSupplierInvoice({...newSupplierInvoice,supplierName:supplier?supplier.name:'',supplierId:supplier?supplier.id:null,contractVersionId:null,contractChoiceCount:0,contractChoiceLoading:Boolean(supplier),contractChoiceError:''});}} style={{...inp,marginBottom:0}}>
               <option value=''>Поставщик *</option>
               {supplierOptions.map(supplier=><option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
             </select>
@@ -242,6 +268,11 @@ function SupplySupplierInvoicesPanel({
             <input placeholder='В т.ч. НДС (₽)' type='text' inputMode='decimal' value={newSupplierInvoice.vatAmount} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,vatAmount:e.target.value})} style={{...inp,marginBottom:0}}/>
           </div>
           <textarea placeholder='Описание (за что счёт)' value={newSupplierInvoice.description} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,description:e.target.value})} style={{...inp,minHeight:'50px',marginBottom:'8px'}}/>
+          {newSupplierInvoice.supplierId && companyContext?.selectedCompanyId && <SupplierInvoiceContractChoice
+            API={API} userId={user.id} companyId={companyContext.selectedCompanyId} supplierId={newSupplierInvoice.supplierId}
+            onChange={contractVersionId=>setNewSupplierInvoice(current=>current?{...current,contractVersionId}:current)}
+            onStatus={status=>setNewSupplierInvoice(current=>current?{...current,contractChoiceLoading:status.loading,contractChoiceCount:status.count,contractChoiceError:status.error}:current)}
+          />}
           <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
             <SubmitButton onClick={saveInvoice} style={btnO}><Check size={14}/>Сохранить</SubmitButton>
             <button onClick={()=>setNewSupplierInvoice(null)} style={btnG}>Отмена</button>
@@ -296,6 +327,7 @@ function SupplySupplierInvoicesPanel({
                           <b style={{color:C.text,fontSize:'13px'}}>{invoice.supplierName+' · № '+invoice.invoiceNumber}</b>
                           <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{formatRuDate(invoice.invoiceDate)+(invoice.projectName?' · 🏗 '+invoice.projectName:'')+(invoice.description?' · '+invoice.description:'')}</p>
                           {(invoice.offerId||invoice.offer_id)&&<p style={{color:C.accent,margin:'2px 0',fontSize:'11px'}}>📨 Создан по выигранному КП #{invoice.offerId||invoice.offer_id}{invoice.materialName?' · '+invoice.materialName:''}{invoice.paymentTerms?' · условия: '+invoice.paymentTerms:''}</p>}
+                          {!(invoice.offerId||invoice.offer_id)&&invoice.paymentTerms&&<p style={{color:C.accent,margin:'2px 0',fontSize:'11px'}}>условия: {invoice.paymentTerms}</p>}
                           {requisitesLabel&&<p style={{color:invoice.paymentRequisites?C.success:C.warning,margin:'2px 0',fontSize:'11px'}}>🏦 {requisitesLabel}</p>}
                           {deliveryPlanning && <DirectDeliveryPlan {...deliveryPlanning} invoice={invoice}
                             invoices={supplierInvoices} companyContext={companyContext} projects={projects}
