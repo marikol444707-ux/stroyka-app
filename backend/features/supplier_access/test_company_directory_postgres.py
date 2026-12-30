@@ -397,3 +397,36 @@ class CompanyDirectoryPostgresTests(unittest.TestCase):
         self.api('director', 'DELETE', f"/supplier-documents/{own['id']}")
         self.assertNotIn(own['id'], [r['id'] for r in self.api('director', 'GET', '/supplier-documents')])
         self.assertEqual(self.sql('SELECT company_id,archived_at IS NOT NULL FROM supplier_documents WHERE id=%s', (own['id'],)), [(2, True)])
+
+    def test_z_self_signup_requires_explicit_company_approval(self):
+        from ..account_registration.test_supplier_signup import form
+        from concurrent.futures import ThreadPoolExecutor
+        self.sql(importlib.import_module('migrations.versions.0035_supplier_team_policy').SCHEMA_SQL)
+        self.sql("UPDATE companies SET inn='9988776655' WHERE id=2")
+        self.addCleanup(self.sql, 'UPDATE companies SET inn=NULL WHERE id=2')
+        sid = self.api('director', 'POST', '/suppliers', {'name': 'Тест', 'inn': '1234567890'})['id']
+        payload = form(buyerInn='9988776655', companyId=3, role='директор', supplierId=sid)
+        response = self.client.post('/register', json=payload)
+        self.assertEqual(response.status_code, 200, response.text)
+        uid, role, company, account = self.sql(
+            'SELECT id,role,company_id,platform_account_id FROM users WHERE email=%s', (payload['email'],))[0]
+        self.assertEqual((role, company, account), ('поставщик', None, None))
+        self.fixture['users']['applicant'] = dict(id=uid, name=payload['name'], email=payload['email'], role=role)
+        self.assertEqual(self.api('applicant', 'GET', '/suppliers'), [])
+        path = '/suppliers/registration-requests'
+        self.assertEqual(self.api('stranger', 'GET', path)['items'], [])
+        row, = self.api('director', 'GET', path)['items']
+        self.assertEqual([r['id'] for r in row['cards']], [sid])
+        approve = dict(id=row['id'], revision=row['revision'], action='approve', cardId=sid)
+        self.api('stranger', 'POST', path, approve, expected=409)
+        self.api('director', 'POST', path, {**approve, 'cardId': None}, expected=409)
+        self.assertEqual(self.sql('SELECT user_id FROM suppliers WHERE id=%s', (sid,)), [(None,)])
+        token = self.main.create_auth_token(self.fixture['users']['director'], two_factor_passed=True)
+
+        def confirm(_):
+            return self.client.post(path, json=approve, headers={'Authorization': 'Bearer ' + token}).status_code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(confirm, range(2))), [200, 409])
+        self.assertEqual(self.sql('SELECT id FROM suppliers WHERE user_id=%s', (uid,)), [(sid,)])
+        self.assertEqual(self.sql('SELECT 1 FROM user_company_roles WHERE user_id=%s', (uid,)), [])

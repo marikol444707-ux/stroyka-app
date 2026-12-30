@@ -3076,6 +3076,8 @@ def init_db():
         from features.tool_custody.schema import ensure_tool_custody_schema
     ensure_cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     try:
+        from ..account_registration.supplier_signup import SIGNUP_SCHEMA
+        ensure_cur.execute(SIGNUP_SCHEMA)
         ensure_accounting_ownership_schema(ensure_cur)
         # Existing float budgets stay untouched here; Alembic converts them
         # only after the lossless audit. New catalogs already use NUMERIC.

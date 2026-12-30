@@ -29,6 +29,9 @@ def is_owned_supplier_profile_mutation(cur, user, method, path):
                         'WHERE c.id=%s AND s.user_id=%s', (int(item.group(1)), user.get('id')))
             return bool(cur.fetchone())
     if user.get('role') == 'поставщик' and str(method).upper() == 'POST':
+        if re.fullmatch(r'/supplier/registration-request/?', str(path)):
+            cur.execute("SELECT 1 FROM supplier_signups WHERE applicant_id=%s", (user.get('id'),))
+            return bool(cur.fetchone())
         if re.fullmatch(r'/supplier/invite-redemptions/?', str(path)):
             # A cabinet owner accepts an invitation without joining the buyer's staff.
             # The route locks and checks the code and the exact supplier before linking.

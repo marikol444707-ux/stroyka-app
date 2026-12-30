@@ -23,7 +23,6 @@ const renderPage = (overrides = {}) => {
       ROLE_LABELS={{}}
       btnO={{}}
       card={{}}
-      handleRegister={handleRegister}
       inp={{}}
       loginError=""
       regCode="INVITE"
@@ -32,7 +31,6 @@ const renderPage = (overrides = {}) => {
       regName="Иван"
       regPassword="short"
       regSupplierData={{}}
-      setLoginError={setLoginError}
       setPage={jest.fn()}
       setRegCode={jest.fn()}
       setRegEmail={jest.fn()}
@@ -108,4 +106,15 @@ test('registration proceeds only after all consents and a password of 8 characte
     termsAccepted: true,
     consentVersion: 'soglasie-erp-v1-2026-12-27',
   });
+});
+
+test('supplier can register without an invitation after confirming details and all consents', () => {
+  const {handleRegister} = renderPage({regCode:'',regPassword:'Example-only',
+    regSupplierData:{companyName:'Тест', inn:'1234567890'}});
+  fireEvent.click(screen.getByText('Я поставщик без приглашения'));
+  expect(screen.queryByPlaceholderText('КОД ПРИГЛАШЕНИЯ')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByPlaceholderText('Повторите пароль'),{target:{value:'Example-only'}});
+  checkAllConsents();
+  fireEvent.click(screen.getByText('Зарегистрироваться'));
+  expect(handleRegister).toHaveBeenCalledWith(expect.objectContaining({supplierSignup:true,consentAccepted:true}));
 });
