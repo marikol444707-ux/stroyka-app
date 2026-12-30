@@ -1,3 +1,4 @@
+import { SupplierSignupStatus } from './SupplierSignupRequests';
 import SubmitButton from '../../components/common/SubmitButton';
 import { confirmAction } from '../../utils/actionDialogs';
 import SupplierBalance from './SupplierBalance';
@@ -411,6 +412,7 @@ export default function SupplierCabinetPage({
           </section>
 
           {supplierTab==='team' && teamLeader && <SupplierTeam API={API} C={C} context={teamContext} onChanged={inboxState?.reload}/>}
+          {supplierTab==='customers' && <SupplierSignupStatus key={currentUserId} API={API}/>}
           {supplierTab==='customers' && process.env.REACT_APP_PARTICIPANT_CONNECTIONS_ENABLED==='1'&&<SupplierBuyerConnectionRequests
             key={currentUserId+':'+user?.role} API={API} user={user} onChanged={refreshData}/>}
           {supplierTab==='customers' && teamLeader && <SupplierTeam API={API} C={C} context={teamContext} mode="customers" onChanged={inboxState?.reload}/>}

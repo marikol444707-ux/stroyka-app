@@ -227,7 +227,11 @@ const LoginPage = ({email, setEmail, password, setPassword, handleLogin, handleT
             <span style={{fontSize:'11px',color:'#3a3a3c',letterSpacing:'1.5px'}}>или</span>
             <div style={{flex:1,height:'1px',background:'#2c2c2e'}}/>
           </div>
-          <button onClick={()=>{changePage('register');changeLoginError('');}} style={{width:'100%',padding:'14px',borderRadius:'12px',border:'1px solid #3a3a3c',background:'#252527',cursor:'pointer',color:'#aeaeb2',fontSize:'13px',fontWeight:'500',marginBottom:'12px'}}>Вход по коду</button>
+          <button aria-labelledby="invite-entry-label" aria-describedby="supplier-entry-description"
+            onClick={()=>{changePage('register');changeLoginError('');}} style={{width:'100%',padding:'14px',borderRadius:'12px',border:'1px solid #3a3a3c',background:'#252527',cursor:'pointer',color:'#aeaeb2',fontSize:'13px',fontWeight:'500',marginBottom:'12px'}}>
+            <span id="invite-entry-label">Вход по коду</span>{' '}
+            <span id="supplier-entry-description">или регистрация поставщика</span>
+          </button>
           <a href="/app?newCompany=1" style={{display:'block',color:'#ff9d59',textAlign:'center',margin:'0 0 14px'}}>Подключить компанию</a>
           <div style={{background:'#252527',borderRadius:'13px',padding:'14px 16px',display:'flex',alignItems:'center',justifyContent:'space-between',gap:'14px'}}>
             <div>

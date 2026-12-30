@@ -53,26 +53,32 @@ def register_account_registration_module(app, deps):
         name = (data.get("name") or "").strip()
         email = (data.get("email") or "").strip().lower()
         password = (data.get("password") or "").strip()
-        if not code or not name or not email or not password:
+        self_signup = data.get("supplierSignup") is True
+        if self_signup and code:
+            raise HTTPException(400, "Выберите один способ регистрации")
+        if (not code and not self_signup) or not name or not email or not password:
             raise HTTPException(status_code=400, detail="Заполните имя, email, пароль и код приглашения")
         from .password_policy import ensure_new_password, registration_consent_for_invite
         password = ensure_new_password(password)
         conn = get_db()
         conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("SELECT * FROM invite_codes WHERE code=%s AND used=FALSE FOR UPDATE", (code,))
-        invite = cur.fetchone()
-        if not invite:
-            conn.close()
-            raise HTTPException(status_code=400, detail="Неверный или использованный код")
-        role = invite['role']
-        # Проверка срока действия
-        if invite.get('expires_at') and invite['expires_at'] < datetime.now():
-            conn.close()
-            raise HTTPException(status_code=400, detail="Код истёк — попросите новую ссылку")
+        invite = None
+        role = 'поставщик'
+        if not self_signup:
+            cur.execute("SELECT * FROM invite_codes WHERE code=%s AND used=FALSE FOR UPDATE", (code,))
+            invite = cur.fetchone()
+            if not invite:
+                conn.close()
+                raise HTTPException(status_code=400, detail="Неверный или использованный код")
+            role = invite['role']
+            # Проверка срока действия
+            if invite.get('expires_at') and invite['expires_at'] < datetime.now():
+                conn.close()
+                raise HTTPException(status_code=400, detail="Код истёк — попросите новую ссылку")
         try:
             from backend.features.supplier_team.invitations import validate_binding
-            team_invite = validate_binding(cur, invite, lock=True)
+            team_invite = validate_binding(cur, invite, lock=True) if invite else None
             from backend.features.company_users.access import COMPANY_ROLES, save_membership
             consent_version = registration_consent_for_invite(
                 data,
@@ -108,7 +114,10 @@ def register_account_registration_module(app, deps):
                 cur.execute("INSERT INTO supplier_team_members(supplier_id,user_id,role) VALUES(%s,%s,'manager')",
                             (team_invite['supplier_id'], user['id']))
             # Company owners and invited team members have separate registration paths.
-            if role == 'поставщик' and not team_invite:
+            if self_signup:
+                from .supplier_signup import start
+                start(cur, user, data)
+            elif role == 'поставщик' and not team_invite:
                 company_name = data.get("companyName") or name
                 supplier_id = invite.get('supplier_id')
                 supplier_payload = {
@@ -175,7 +184,8 @@ def register_account_registration_module(app, deps):
                         (user['id'], invite['company_id'], supplier_id, supplier_id))
                     if not any(row['guest_invite_id'] == invite['id'] for row in cur.fetchall()):
                         raise HTTPException(409, 'Получатель запроса КП изменился')
-            cur.execute("UPDATE invite_codes SET used=TRUE WHERE code=%s", (code,))
+            if invite:
+                cur.execute("UPDATE invite_codes SET used=TRUE WHERE code=%s", (code,))
             from backend.features.legal_consent.recording import (
                 record_user_consents,
                 registration_documents,

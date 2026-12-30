@@ -94,6 +94,27 @@ describe('supplier invitation registration', () => {
   const originalFetch = window.fetch;
   afterEach(() => { window.fetch = originalFetch; localStorage.clear(); });
 
+  test('self signup submits only declared details and still requires the configured second factor',async()=>{
+    const setUser=jest.fn(), setPage=jest.fn(), setLoginError=jest.fn();
+    window.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({twoFactorSetupRequired:true})});
+    const actions=createAuthActions({API:'/api',regName:'Контакт',regEmail:'signup@example.invalid',
+      regPassword:'Synthetic-only!123',regCode:'',regSupplierData:{companyName:'Тест',inn:'1234567890',
+        buyerInn:'1112223334',role:'директор',companyId:8,supplierId:9,bank:'Не передавать'},
+      setUser,setPage,setLoginError});
+    const consent={consentAccepted:true,consentVersion:'a',privacyAccepted:true,privacyVersion:'b',
+      termsAccepted:true,termsVersion:'c'};
+    await actions.handleRegister(consent);
+    expect(window.fetch).not.toHaveBeenCalled();
+    await actions.handleRegister({...consent,supplierSignup:true});
+    expect(window.fetch).toHaveBeenCalledTimes(1);
+    const [url,options]=window.fetch.mock.calls[0];
+    expect(url).toBe('/api/register');
+    expect(JSON.parse(options.body)).toEqual({...consent,code:'',supplierSignup:true,name:'Контакт',
+      email:'signup@example.invalid',password:'Synthetic-only!123',companyName:'Тест',inn:'1234567890',buyerInn:'1112223334'});
+    expect(setPage).toHaveBeenCalledWith('login');
+    expect(setUser).not.toHaveBeenCalled();
+  });
+
   test.each([409, 422])('refusal %s preserves the supplied draft and does not log in or retry', async status => {
     const draft = {companyName:'Мой поставщик',inn:'77 - 12345678',bank:'Ручной ввод банка'};
     const setUser = jest.fn(), setPage = jest.fn(), setRegSupplierData = jest.fn(), setLoginError = jest.fn();

@@ -104,7 +104,8 @@ export const createAuthActions = ({
   };
 
   const handleRegister = async (consent = {}) => {
-    if (!regName || !regEmail || !regPassword || !regCode) {
+    const selfSignup = consent?.supplierSignup === true && !regCode;
+    if (!regName || !regEmail || !regPassword || (!regCode && !selfSignup)) {
       setLoginError('Заполните все поля');
       return;
     }
@@ -133,7 +134,12 @@ export const createAuthActions = ({
           body.consentVersion = REGISTRATION_CONSENT_VERSION;
         }
       }
-      if (regInviteInfo?.role === 'поставщик' && !regInviteInfo?.supplierTeam) {
+      if (selfSignup) {
+        body.supplierSignup = true;
+        body.companyName = regSupplierData.companyName;
+        body.inn = regSupplierData.inn;
+        body.buyerInn = regSupplierData.buyerInn || '';
+      } else if (regInviteInfo?.role === 'поставщик' && !regInviteInfo?.supplierTeam) {
         Object.assign(body, regSupplierData);
       }
       const res = await fetch(API + '/register', {method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});

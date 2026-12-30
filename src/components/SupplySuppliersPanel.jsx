@@ -1,3 +1,4 @@
+import { SupplierSignupReview } from '../features/supply/SupplierSignupRequests';
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { receiptHistoryLinks } from '../features/supply/receiptHistory';
@@ -615,6 +616,7 @@ function SupplySuppliersPanel({
       {['system_owner','platform_admin'].includes(user?.role)&&<p style={{color:C.textSec}}>
         Подключение кабинета и проверка истории: Администратор → Организации → Участники и доступ → Поставщики.
       </p>}
+      {canInviteSuppliers && companyId && <SupplierSignupReview key={user.id+':'+companyId} API={API} companyId={companyId} loadAll={loadAll}/>}
       {mergeSupplier && <SupplierMergeDialog key={String(mergeSupplier.companyId)+'-'+mergeSupplier.id} supplier={mergeSupplier} suppliers={suppliers} API={API} C={C} loadAll={loadAll} onClose={()=>setMergeSupplier(null)}/>}
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'15px',gap:'8px',flexWrap:'wrap'}}>
         <div>

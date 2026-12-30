@@ -91,6 +91,31 @@ def register_supplier_directory_module(app, deps):
     supplier_relation_metadata = deps["supplier_relation_metadata"]
     row_get = deps["row_get"]
 
+    from ..account_registration import supplier_signup
+
+    @app.get('/supplier/registration-request')
+    def my_registration_request(current_user: dict = Depends(get_current_user)):
+        return supplier_signup.own(get_db, current_user)
+
+    @app.post('/supplier/registration-request')
+    def send_registration_request(data: dict, current_user: dict = Depends(get_current_user)):
+        return supplier_signup.own(get_db, current_user, data)
+
+    @app.get('/suppliers/registration-requests')
+    def registration_requests(current_user: dict = Depends(get_current_user),
+                              x_company_id: Optional[str] = Header(None, alias='X-Company-Id'),
+                              x_company_mode: Optional[str] = Header(None, alias='X-Company-Mode')):
+        with company_directory.transaction(current_user, (x_company_id, x_company_mode)) as (cur, company, actor):
+            return supplier_signup.pending(cur, company, actor)
+
+    @app.post('/suppliers/registration-requests')
+    def decide_registration_request(data: dict, current_user: dict = Depends(get_current_user),
+                                    x_company_id: Optional[str] = Header(None, alias='X-Company-Id'),
+                                    x_company_mode: Optional[str] = Header(None, alias='X-Company-Mode')):
+        with company_directory.transaction(current_user, (x_company_id, x_company_mode),
+                                           write=True, claimed_company_id=data.get('companyId')) as (cur, company, actor):
+            return supplier_signup.decide(cur, company, actor, data)
+
     @app.post('/suppliers/{id}/merge-preview')
     def preview_supplier_merge(id: int, data: dict, current_user: dict = Depends(get_current_user),
                                x_company_id: Optional[str] = Header(None, alias='X-Company-Id'),

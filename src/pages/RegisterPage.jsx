@@ -30,6 +30,8 @@ export default function RegisterPage({
   setRegPassword,
   setRegSupplierData,
 }) {
+  const [signup, setSignup] = React.useState(false);
+  const selfSignup = signup && !regCode && !regInviteInfo?.role;
   const checkingInvite = regInviteInfo?.checking === true;
   const invalidInvite = regInviteInfo?.valid === false;
   const isTeamInvite = Boolean(regInviteInfo?.supplierTeam);
@@ -57,11 +59,16 @@ export default function RegisterPage({
       setLoginError(SHORT_PASSWORD_MESSAGE);
       return;
     }
-    if (isSupplierInvite && repeatPassword !== regPassword) {
+    if ((isSupplierInvite || selfSignup) && repeatPassword !== regPassword) {
       setLoginError('Пароли не совпадают. Повторите пароль.');
       return;
     }
+    if (selfSignup && (!regSupplierData.companyName?.trim() || !regSupplierData.inn?.trim())) {
+      setLoginError('Заполните название и ИНН поставщика');
+      return;
+    }
     handleRegister({
+      ...(selfSignup ? {supplierSignup:true} : {}),
       consentAccepted: true,
       consentVersion: SOGLASIE_ERP_VERSION,
       privacyAccepted: true,
@@ -78,7 +85,7 @@ export default function RegisterPage({
           <div style={{ fontSize: '42px', marginBottom: '8px' }}>{isSupplierInvite ? '🏭' : '🏗️'}</div>
           <img src="/site-assets/brand/logo-c2.svg" alt="СтройКа" width="144" height="40" style={{ display: 'block', height: '40px', width: 'auto', margin: '0 auto' }} />
           <p style={{ color: C.textSec, fontSize: '13px', margin: '8px 0 0' }}>
-            {isTeamInvite ? 'Присоединиться к команде поставщика' : isSupplierInvite ? 'Регистрация поставщика' : 'Регистрация по коду приглашения'}
+            {isTeamInvite ? 'Присоединиться к команде поставщика' : (isSupplierInvite || selfSignup) ? 'Регистрация поставщика' : 'Регистрация по коду приглашения'}
           </p>
         </div>
 
@@ -100,11 +107,22 @@ export default function RegisterPage({
           </div>
         )}
 
-        <input placeholder={isSupplierInvite ? 'ФИО контактного лица' : 'Ваше имя'} value={regName} onChange={(e) => setRegName(e.target.value)} style={inp} />
+        {!regCode && !regInviteInfo?.role && <button type="button" onClick={()=>{
+          setSignup(value=>!value);
+          setLoginError('');
+          setRepeatPassword('');
+        }}>{selfSignup ? 'У меня есть код приглашения' : 'Я поставщик без приглашения'}</button>}
+        <input placeholder={isSupplierInvite || selfSignup ? 'ФИО контактного лица' : 'Ваше имя'} value={regName} onChange={(e) => setRegName(e.target.value)} style={inp} />
         <input type="email" placeholder="Email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} style={inp} />
         <input type="password" placeholder="Пароль (не короче 8 символов)" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} style={inp} />
-        {isSupplierInvite && <input type="password" autoComplete="new-password" placeholder="Повторите пароль" value={repeatPassword} onChange={e => setRepeatPassword(e.target.value)} style={inp} />}
-        <input placeholder="КОД ПРИГЛАШЕНИЯ"  value={regCode} onChange={(e) => setRegCode(e.target.value.toUpperCase())} style={{ ...inp, letterSpacing: '4px', textAlign: 'center', fontSize: '18px', fontWeight: '700' }} />
+        {(isSupplierInvite || selfSignup) && <input type="password" autoComplete="new-password" placeholder="Повторите пароль" value={repeatPassword} onChange={e => setRepeatPassword(e.target.value)} style={inp} />}
+        {!selfSignup && <input placeholder="КОД ПРИГЛАШЕНИЯ"  value={regCode} onChange={(e) => setRegCode(e.target.value.toUpperCase())} style={{ ...inp, letterSpacing: '4px', textAlign: 'center', fontSize: '18px', fontWeight: '700' }} />}
+        {selfSignup && <>
+          <input placeholder="Название поставщика" value={regSupplierData.companyName || ''} onChange={e=>setRegSupplierData({...regSupplierData,companyName:e.target.value})} style={inp}/>
+          <input placeholder="ИНН поставщика" inputMode="numeric" value={regSupplierData.inn || ''} onChange={e=>setRegSupplierData({...regSupplierData,inn:e.target.value})} style={inp}/>
+          <input placeholder="ИНН покупателя (необязательно)" inputMode="numeric" value={regSupplierData.buyerInn || ''} onChange={e=>setRegSupplierData({...regSupplierData,buyerInn:e.target.value})} style={inp}/>
+          <p>Укажите ИНН покупателя, чтобы отправить ему заявку с вашим именем, почтой и реквизитами поставщика. Можно сделать это позже в разделе «Заказчики». Доступ появится после подтверждения покупателем.</p>
+        </>}
         {invalidInvite && (
           <p role="alert" style={{ color: C.danger, fontSize: '14px', margin: '0 0 12px' }}>
             {regInviteInfo.error || 'Приглашение больше не действует'}
