@@ -10,6 +10,7 @@ import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { createProjectDocumentForm } from '../features/documents/projectDocumentInitialForms';
 import { canReviewProjectDocuments, displayDueDate } from '../features/documents/projectDocumentReviewLinks';
 import { AssignmentLink } from '../features/notifications/AssignmentLink';
+import { positiveStoredId } from '../features/estimates/projectEstimateOwnership';
 import { RecordFocus } from '../features/navigation/RecordFocus';
 import { openOrCreateSourceAssignment, sourceAssignmentPayload } from '../features/assignments/openSourceAssignment';
 import { remainingJournalRows } from '../features/documents/ks2Volumes';
@@ -159,18 +160,46 @@ export default function ProjectDocumentsRegistryPanel({
   const setAssignmentLink = Array.isArray(linkState) ? linkState[1] : null;
   const focusState = React.useContext(RecordFocus);
   const focus = Array.isArray(focusState) ? focusState[0] : null;
-  React.useEffect(() => {
-    if (focus?.recordType !== 'document' || !focus.id) return undefined;
-    const focused = projectDocuments.find(doc => Number(doc.id) === Number(focus.id));
-    if (focused && Boolean(focused.archivedAt) !== archiveView) {
-      setArchiveView(Boolean(focused.archivedAt));
-      return undefined;
+  const requested = React.useRef(null);
+  const openedDocument = React.useRef(null);
+  const [completed, setCompleted] = useState(null);
+  const documentId = focus?.recordType === 'document' && positiveStoredId(focus.id);
+  const selectedDocument = documentId && positiveStoredId(focus.companyId) === Number(companyId)
+    && positiveStoredId(focus.projectId) === Number(projectId);
+  const focused = selectedDocument && projectDocuments.find(doc =>
+    positiveStoredId(doc.id) === documentId
+    && positiveStoredId(doc.companyId ?? doc.company_id) === Number(companyId)
+    && positiveStoredId(doc.projectId ?? doc.project_id) === Number(projectId)
+    && (!focus.version || String(focus.version) === String(doc.contractVersion || doc.contract_version || '')));
+  const membership = companyContext?.selectedCompany;
+  const missing = selectedDocument && !focused && typeof loadAll === 'function'
+    && companyContext?.mode === 'company' && !companyContext.loading && !companyContext.error
+    && Number(companyContext.selectedCompanyId) === Number(companyId)
+    && Number(membership?.companyId) === Number(companyId) && membership.role === user?.role
+    && membership.active !== false && membership.companyActive !== false && !user?.supportDataSession;
+  // Search can see a new document before the open registry does. Only reload
+  // this scope once per selection, even when the parent recreates loadAll.
+  useEffect(() => {
+    if (!missing || requested.current === focus) return;
+    requested.current = focus;
+    const finish = () => {
+      if (requested.current === focus) setCompleted(focus);
+    };
+    Promise.resolve(loadAll()).then(finish, finish);
+  }, [missing, focus, loadAll]);
+  const archivedTarget = focused && Boolean(focused.archivedAt);
+  useEffect(() => {
+    if (!focused || openedDocument.current === focus) return;
+    if (archivedTarget !== archiveView) {
+      setArchiveView(archivedTarget);
+      return;
     }
-    const node = document.getElementById('project-document-' + focus.id);
-    node?.scrollIntoView?.({block: 'center'});
-    node?.focus?.({preventScroll: true});
-    return undefined;
-  }, [focus, archiveView, projectDocuments]);
+    const node = document.getElementById('project-document-' + documentId);
+    if (!node) return;
+    openedDocument.current = focus;
+    node.scrollIntoView?.({block: 'center'});
+    node.focus({preventScroll: true});
+  }, [focus, focused, archivedTarget, archiveView, documentId]);
   const readOnly = user?.role === 'стройконтроль';
   const canApprove = canReviewProjectDocuments(user?.role);
   const member = companyContext?.selectedCompany;
@@ -424,6 +453,9 @@ export default function ProjectDocumentsRegistryPanel({
         </p>
       </div>
 
+      {missing && <p role="status" style={{color:C.text, fontSize:'14px'}}>
+        {completed === focus ? 'Документ не найден в доступном реестре. Повторите поиск.' : 'Обновляем реестр документов…'}
+      </p>}
       {projectId && (readOnly || user?.role==='директор') && projectDocuments.some(d=>belongs(d) && (d.scanUrl || d.originalApprovalRequired)) &&
         <ControlOriginals key={projectId+':'+user.id+':'+user.role} projectId={projectId} director={!readOnly}
           fileSrc={fileSrc} docs={projectDocuments.filter(belongs)}/>}
@@ -608,8 +640,7 @@ export default function ProjectDocumentsRegistryPanel({
               return (
                 <div key={doc.id} id={'project-document-' + doc.id} tabIndex={-1}
                   style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', padding: '8px 0', borderBottom: '1px solid ' + C.border, flexWrap: 'wrap',
-                    outline: focus?.recordType === 'document' && Number(focus.id) === Number(doc.id)
-                      && (!focus.version || String(focus.version) === String(doc.contractVersion || doc.contract_version || ''))
+                    outline: doc === focused
                       ? '2px solid ' + (C.accent || '#f97316') : undefined}}>
                   <div role="group" aria-label="Сведения о документе"
                     style={{flexGrow: 1, flexBasis: '24rem', minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.45}}>

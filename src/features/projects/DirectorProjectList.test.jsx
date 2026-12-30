@@ -316,3 +316,54 @@ describe('поиск договора исполнителя', () => {
     expect(screen.getByText(/Договор бригады № И-14/)).not.toHaveFocus();
   });
 });
+
+describe('документ из поиска после изменения в другой сессии', () => {
+  const intent = {recordType:'document', id:81, companyId:4, projectId:3, version:'2'};
+  const item = {id:81, companyId:4, projectId:3, side:'customer', docType:'Чертёж',
+    number:'Новый', contractVersion:2, archivedAt:'2026-02-05'};
+  const view = (refreshData, docs=[], hit=intent, scope=company(4)) => (
+    <RecordFocus.Provider value={[hit, jest.fn()]}>
+      {page({expandedProject:3, showArchive:true, activeProjectTab:'📁 Реестр', ProjectDocumentsRegistryPanel,
+        newProjectDoc:{}, projectDocuments:docs, refreshData, companyContext:scope})}
+    </RecordFocus.Provider>
+  );
+
+  test('один запрос реестра и фокус на полученной архивной версии без перезагрузки', () => {
+    const refresh = jest.fn(() => new Promise(() => {}));
+    const {rerender} = render(view(refresh));
+    expect(refresh).toHaveBeenCalledWith('project-documents');
+    rerender(view(refresh, [{...item, contractVersion:1, archivedAt:null}]));
+    expect(screen.getByText(/Чертёж № Новый/)).not.toHaveFocus();
+    rerender(view(refresh, [item]));
+    expect(document.getElementById('project-document-81')).toHaveFocus();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', {name:'Активные', pressed:false}));
+    expect(document.getElementById('project-document-81')).toBeNull();
+  });
+
+  test('при недоступной записи сообщает об этом, новый выбор повторяет чтение', async () => {
+    const refresh = jest.fn().mockRejectedValue(new Error('offline'));
+    const {rerender} = render(view(refresh));
+    expect(await screen.findByText(/Документ не найден в доступном реестре/)).toBeVisible();
+    rerender(view(refresh));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    rerender(view(refresh, [], {...intent}));
+    expect(await screen.findByText(/Документ не найден в доступном реестре/)).toBeVisible();
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([{...intent, companyId:8}, {...intent, projectId:1}, {...intent, id:0}, {...intent, recordType:'contract'}])(
+    'не обновляет реестр по неподходящему переходу %#', hit => {
+      const refresh = jest.fn();
+      render(view(refresh, [], hit));
+      expect(refresh).not.toHaveBeenCalled();
+    });
+  test('при старой компании, отключённом участии и уже загруженном документе запроса нет', () => {
+    const refresh = jest.fn();
+    const {rerender} = render(view(refresh, [], intent, company(8)));
+    rerender(view(refresh, [], intent, {...company(4), selectedCompany:{...company(4).selectedCompany, active:false}}));
+    rerender(view(refresh, [item]));
+    expect(refresh).not.toHaveBeenCalled();
+    expect(document.getElementById('project-document-81')).toHaveFocus();
+  });
+});
