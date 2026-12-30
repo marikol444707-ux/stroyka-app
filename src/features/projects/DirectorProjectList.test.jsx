@@ -161,3 +161,48 @@ test('report navigation preserves matching filters and ignores unrelated intents
     expect(screen.getByLabelText('Черновик')).not.toBeVisible();
   }
 });
+
+test.each([
+  {recordType:'project', id:1, companyId:4},
+  {recordType:'document', id:71, companyId:4, projectId:1},
+])('a new $recordType search hit reveals a hidden open card only once', intent=>{
+  const {rerender}=render(withIntent(null));
+  const draft=screen.getByLabelText('Черновик');
+  fireEvent.change(draft,{target:{value:'Замер'}});
+  search('Маяк');
+  fireEvent.change(screen.getByLabelText('Статус объекта'),{target:{value:'Планирование'}});
+  expect(draft).not.toBeVisible();
+  rerender(withIntent(intent));
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+  expect(screen.getByLabelText('Статус объекта')).toHaveValue('');
+  expect(screen.getByLabelText('Черновик')).toBe(draft);
+  expect(draft).toBeVisible();
+  expect(draft).toHaveValue('Замер');
+
+  // RecordFocus may still hold the last selection when the user filters again.
+  search('Маяк');
+  rerender(withIntent(intent));
+  expect(draft).not.toBeVisible();
+  rerender(withIntent({...intent}));
+  expect(draft).toBeVisible();
+  search('Север');
+  rerender(withIntent({...intent}));
+  expect(screen.getByRole('searchbox')).toHaveValue('Север');
+});
+
+test('unrelated search hits do not reset the object list',()=>{
+  const {rerender}=render(withIntent(null));
+  search('Маяк');
+  for (const intent of [
+    {recordType:'project', id:1, companyId:8},
+    {recordType:'project', id:2, companyId:4},
+    {recordType:'project', id:1, companyId:4, userId:9},
+    {recordType:'document', id:1, companyId:4},
+    {recordType:'document', id:1, companyId:4, projectId:2},
+    {recordType:'assignment', id:1, companyId:4, projectId:1},
+  ]) {
+    rerender(withIntent(intent));
+    expect(screen.getByRole('searchbox')).toHaveValue('Маяк');
+    expect(screen.getByLabelText('Черновик')).not.toBeVisible();
+  }
+});

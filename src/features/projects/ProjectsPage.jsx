@@ -227,7 +227,12 @@ export default function ProjectsPage({ ctx }) {
   const revealReport = directorList && intent?.recordType === 'master_report'
     && intent.userId === user?.id && intent.companyId === Number(company.selectedCompanyId)
     && intent.projectId === expandedProject;
-  const list = useProjectList(rows, scope, expandedProject, projectStages, revealReport);
+  const revealSearch = directorList && intent?.companyId === Number(company.selectedCompanyId)
+    && (intent.userId == null || intent.userId === user?.id)
+    && ((intent.recordType === 'project' && intent.id === expandedProject)
+      || (intent.recordType === 'document' && intent.projectId === expandedProject));
+  const list = useProjectList(rows, scope, expandedProject, projectStages,
+    revealReport || revealSearch ? intent : null);
   const emptyProjectMessage = () => {
     if (company?.loading) return 'Загружаем данные компании…';
     if (company?.error) return 'Не удалось загрузить данные компании. Обновите страницу.';
