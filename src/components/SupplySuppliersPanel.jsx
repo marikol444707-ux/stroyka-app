@@ -142,6 +142,45 @@ const deliveryKey = delivery => {
   return delivery?.id ? 'delivery-id:' + delivery.id : '';
 };
 
+const HISTORY_PAGE_SIZE = 8;
+
+function SupplierHistory({documents, query, C, btnG}) {
+  const [page, setPage] = React.useState(() => {
+    const needle = String(query || '').trim().toLowerCase();
+    const index = needle.length > 1
+      ? documents.findIndex(doc => doc.title.toLowerCase().includes(needle)) : 0;
+    return Math.floor(Math.max(0, index) / HISTORY_PAGE_SIZE);
+  });
+  if (!documents.length) return (
+    <p style={{color:C.textMuted,fontSize:'12px',margin:0}}>История пока пустая. После счёта, поставки или складской накладной она появится здесь.</p>
+  );
+  const start = page * HISTORY_PAGE_SIZE;
+  const end = Math.min(start + HISTORY_PAGE_SIZE, documents.length);
+  const button = {...btnG, minHeight:44, padding:'6px 10px'};
+  return (
+    <section aria-label="История документов" style={{overflowWrap:'anywhere'}}>
+      {documents.length > HISTORY_PAGE_SIZE && (
+        <nav aria-label="Страницы истории поставщика" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:6,flexWrap:'wrap'}}>
+          <button type="button" style={button} disabled={!page} onClick={() => setPage(page - 1)}>Новее</button>
+          <span role="status" style={{fontSize:12,color:C.textSec}}>
+            {start + 1 === end ? end : `${start + 1}–${end}`} из {documents.length}
+          </span>
+          <button type="button" style={button} disabled={end === documents.length} onClick={() => setPage(page + 1)}>Ранее</button>
+        </nav>
+      )}
+      {documents.slice(start, end).map((doc, index) => (
+        <div key={doc.type + doc.title + index} style={{padding:'9px 0',borderTop:index===0?'none':'1px solid '+C.border}}>
+          <div style={{display:'flex',justifyContent:'space-between',gap:'8px',flexWrap:'wrap'}}>
+            <b style={{color:C.text,fontSize:'12px'}}>{doc.type} · {doc.title}</b>
+            <span style={{color:C.textMuted,fontSize:'11px'}}>{formatShortDate(doc.date)}</span>
+          </div>
+          <p style={{color:C.textSec,fontSize:'11px',margin:'3px 0 0'}}>{doc.details}</p>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function SupplySuppliersPanel({
   C,
   card,
@@ -422,7 +461,7 @@ function SupplySuppliersPanel({
         date: delivery.receivedAt || delivery.shippedAt || delivery.createdAt,
         details: (delivery.project || 'без объекта') + ' · ' + (delivery.receivedQuantity || delivery.shippedQuantity || delivery.plannedQuantity || 0) + ' ' + (delivery.unit || '') + ' · ' + (delivery.status || 'статус не указан'),
       })),
-    ].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0, 8);
+    ].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 
     return {
       warehouseInvoices: linkedInvoices,
@@ -775,17 +814,8 @@ function SupplySuppliersPanel({
                         {stats.duplicateDocumentsCount > 0 && <div style={{padding:'10px',borderRadius:'8px',backgroundColor:C.warningLight,border:'1px solid '+C.warningBorder}}><p style={{color:C.textSec,fontSize:'11px',margin:'0 0 3px'}}>Скрыто дублей</p><b style={{color:C.warning,fontSize:'13px'}}>{stats.duplicateDocumentsCount}</b></div>}
                       </div>
                       <p style={{color:C.textSec,fontSize:'11px',margin:'0 0 10px'}}>Источник: <b style={{color:primarySourceMeta.color}}>{primarySourceMeta.label}</b>{sourceInfo.detail ? ' · ' + sourceInfo.detail : ''}</p>
-                      {stats.recent.length > 0 ? stats.recent.map((doc, index)=>(
-                        <div key={doc.type + doc.title + index} style={{padding:'9px 0',borderTop:index===0?'none':'1px solid '+C.border}}>
-                          <div style={{display:'flex',justifyContent:'space-between',gap:'8px',flexWrap:'wrap'}}>
-                            <b style={{color:C.text,fontSize:'12px'}}>{doc.type} · {doc.title}</b>
-                            <span style={{color:C.textMuted,fontSize:'11px'}}>{formatShortDate(doc.date)}</span>
-                          </div>
-                          <p style={{color:C.textSec,fontSize:'11px',margin:'3px 0 0'}}>{doc.details}</p>
-                        </div>
-                      )) : (
-                        <p style={{color:C.textMuted,fontSize:'12px',margin:'0'}}>История пока пустая. После счёта, поставки или складской накладной она появится здесь.</p>
-                      )}
+                      <SupplierHistory key={JSON.stringify([catalogCompanyId, supplier.id, listSearch, stats.recent.length])}
+                        documents={stats.recent} query={listSearch} C={C} btnG={btnG}/>
                     </div>
                   )}
                 </div>
