@@ -1,4 +1,4 @@
-import { brigadeSearchTarget } from '../projects/projectContractScope';
+import { contractSearchTarget } from '../projects/projectContractScope';
 import { openReportNotice, reportForNotice } from '../work-journal/reportNotice';
 import {useCompanyRecords} from './useCompanyRecords';
 import { hiddenActNotifications } from '../notifications/hiddenActNotifications';
@@ -681,8 +681,10 @@ export function useAppCoreRuntime({
           }
         }
       }
-      if (page === 'projects' && canAccess(page) && notification?.recordType === 'brigade_contract') {
-        const target = brigadeSearchTarget(notification, brigadeContracts, visibleProjects(projects || []), companyId);
+      if (page === 'projects' && canAccess(page) && ['brigade_contract', 'contract'].includes(notification?.recordType)) {
+        const target = contractSearchTarget(notification, {
+          contracts: appMainState.contracts, brigadeContracts,
+        }, visibleProjects(projects || []), companyId);
         if (!target) return;
         setShowArchive(target.showArchive);
         setExpandedProject(target.projectId);
