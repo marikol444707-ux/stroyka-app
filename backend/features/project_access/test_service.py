@@ -301,10 +301,10 @@ class ProjectAccessTests(unittest.TestCase):
                 self.assertIn("p.company_id=%s", sql)
                 self.assertEqual(params, [4])
                 row_sql, row_params = assigned_project_row_filter(actor)
-                self.assertEqual((row_sql, row_params), ("TRUE", []))
+                self.assertEqual((row_sql, row_params), ("company_id = %s", [4]))
                 legacy = FakeCursor(one=None)
                 legacy_sql, legacy_params = assigned_supply_request_filter(legacy, actor)
-                self.assertEqual((legacy_sql, legacy_params), ("TRUE", []))
+                self.assertEqual((legacy_sql, legacy_params), ("company_id = %s", [4]))
                 project = {"id": 17, "companyId": 4, "name": "Лицей"}
                 self.assertEqual(
                     require_project_parent_access(
