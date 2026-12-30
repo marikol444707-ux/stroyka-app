@@ -138,3 +138,32 @@ test('на главной только панель самой главной с
   rerender(<AppHeaderBar {...props} activePage="dashboard" />);
   expect(screen.queryByText('Учебное поручение')).not.toBeInTheDocument();
 });
+
+test.each(['dashboard', 'warehouse'])('нижнее меню следует теме без смены страницы (%s)', activePage => {
+  const root = document.documentElement;
+  const previousTheme = root.getAttribute('data-theme');
+  const style = document.createElement('style');
+  style.textContent = safeCss;
+  document.head.appendChild(style);
+  try {
+    const menuItems = [{id:'dashboard', label:'Главная'}, {id:'warehouse', label:'Склад'}];
+    render(<MobileBottomNav isMobile activePage={activePage} menuItems={menuItems} unreadMessagesCount={102} />);
+    const nav = screen.getByRole('navigation', {name:'Нижнее меню'});
+    const current = screen.getByRole('button', {current:'page'});
+    expect(current).toHaveTextContent(activePage === 'dashboard' ? 'Главная' : 'Склад');
+    expect(screen.queryByRole('button', {name:'Объекты'})).toBeNull();
+    for (const [theme, surface, accent] of [
+      ['light', 'rgb(255, 255, 255)', 'rgb(0, 107, 81)'],
+      ['dark', 'rgb(21, 45, 41)', 'rgb(117, 227, 189)'],
+    ]) {
+      root.dataset.theme = theme;
+      expect(getComputedStyle(nav).backgroundColor).toBe(surface);
+      expect(getComputedStyle(current).color).toBe(accent);
+      expect(screen.getByText('99+')).toBeVisible();
+    }
+  } finally {
+    style.remove();
+    if (previousTheme === null) root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', previousTheme);
+  }
+});
