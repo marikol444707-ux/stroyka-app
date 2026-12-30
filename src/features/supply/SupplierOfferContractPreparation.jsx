@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from 'react';
+import { formatRuDate } from '../../utils/ruDate';
 import SupplierContractReviewPanel from '../supplier-payments/SupplierContractReviewPanel';
 import {openSupplierContractCheck, SUPPLIER_CONTRACT_CHECK_PLACE} from '../supplier-payments/contractCheckPlace';
 import './supplierContractPreparation.css';
@@ -61,7 +62,7 @@ function Preparation(props){
    {state.loading && <p role="status">Загружаем договор…</p>}
    {state.error && <><p role="alert">{state.error}</p><button type="button" onClick={()=>setReload(v=>v+1)}>Повторить загрузку</button></>}
    {!state.loading && !state.error && (contract && !state.changed ? <>
-    <p role="status">Договор № {contract.snapshot?.number} от {contract.snapshot?.date} проверен и подключён. Для следующих счетов он используется автоматически.</p>
+    <p role="status">Договор № {contract.snapshot?.number}{contract.snapshot?.date ? ' от '+formatRuDate(contract.snapshot.date) : ''} проверен и подключён. Для следующих счетов он используется автоматически.</p>
     <p>Проверка договора: {SUPPLIER_CONTRACT_CHECK_PLACE}.</p>
     {Number.isSafeInteger(contract.sourceFileId) && contract.sourceFileId>0 && <a href={`${API}/tenant-files/${contract.sourceFileId}/content`} target="_blank" rel="noopener noreferrer">Открыть договор</a>}
     <details><summary>Изменить договор</summary><p>Только если договор заменён или заключено допсоглашение.</p><button type="button" onClick={()=>setOpen(true)}>Открыть договор для изменения</button></details>
@@ -69,7 +70,7 @@ function Preparation(props){
     {state.changed && <p role="status">Стороны сделки изменились. Выберите договор для новых сторон.</p>}
     {saved.length>0 && !state.changed && <div>
      <p role="status">Для этого поставщика уже есть проверенный договор. Его можно прикрепить к КП без новой проверки.</p>
-     {saved.map(choice=><button type="button" key={choice.id} onClick={()=>attach(choice.id)}>Прикрепить договор № {choice.number} от {choice.date}</button>)}
+     {saved.map(choice=><button type="button" key={choice.id} onClick={()=>attach(choice.id)}>Прикрепить договор № {choice.number}{choice.date ? ' от '+formatRuDate(choice.date) : ''}</button>)}
     </div>}
     <button type="button" onClick={()=>setOpen(true)}>{state.changed?'Выбрать договор':saved.length?'Проверить другой договор':'Проверить договор'}</button>
     {!state.changed && <p>Проверьте договор здесь или в {SUPPLIER_CONTRACT_CHECK_PLACE}. Для следующих КП и счетов он подставится автоматически, если подходит к сделке.</p>}

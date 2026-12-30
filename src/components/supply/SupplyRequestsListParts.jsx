@@ -1,4 +1,5 @@
 import SubmitButton from '../common/SubmitButton';
+import { formatRuDate } from '../../utils/ruDate';
 import React from 'react';
 import { companyStamp, useCompanyZone } from '../../utils/moscowTime';
 import SupplierDocumentButton from '../../features/uploads/SupplierDocumentButton';
@@ -473,7 +474,7 @@ export function OffersBlock({
                 {o.deliveryDays ? ' · ' + o.deliveryDays + ' дн.' : ''}
               </p>
             ) : <p style={{ color: C.textMuted, margin: '2px 0', fontSize: '12px', fontStyle: 'italic' }}>Поставщик ещё не ответил...</p>}
-            {o.paymentTerms && <p style={{ color: C.textMuted, margin: 0, fontSize: '11px' }}>💳 {o.paymentTerms}{o.vatIncluded === false ? ' · без НДС' : ' · с НДС'}{o.validUntil ? ' · до ' + o.validUntil : ''}</p>}
+            {o.paymentTerms && <p style={{ color: C.textMuted, margin: 0, fontSize: '11px' }}>💳 {o.paymentTerms}{o.vatIncluded === false ? ' · без НДС' : ' · с НДС'}{o.validUntil ? ' · до ' + formatRuDate(o.validUntil) : ''}</p>}
             {o.supplierMessage && <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '11px', fontStyle: 'italic' }}>💬 «{o.supplierMessage}»</p>}
             {o.pdfUrl && <SupplierDocumentButton url={o.pdfUrl} fileSrc={fileSrc} label="Открыть предложение"/>}
             <OfferItemsDetails C={C} offer={o} parseOfferItems={parseOfferItems} />

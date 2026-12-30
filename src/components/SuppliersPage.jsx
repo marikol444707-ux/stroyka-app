@@ -1,4 +1,5 @@
 import { checkedWrite } from '../utils/checkedWrite';
+import { formatRuDate } from '../utils/ruDate';
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import SupplierDocumentButton from '../features/uploads/SupplierDocumentButton';
@@ -342,7 +343,7 @@ function SuppliersPage({
                             {hasPrice
                               ? (<p style={{color:C.text,margin:'2px 0',fontSize:'12px'}}>{isMulti ? ('Итого за пакет: '+formatRub(Number(o.totalPrice||o.pricePerUnit||0))) : (formatRub(Number(o.pricePerUnit||0)) + '/ед · итого '+formatRub(Number(o.totalPrice||0)))}{o.deliveryDays?' · '+o.deliveryDays+' дн.':''}</p>)
                               : <p style={{color:C.textMuted,margin:'2px 0',fontSize:'12px',fontStyle:'italic'}}>⏳ Поставщик ещё не ответил</p>}
-                            {o.paymentTerms && <p style={{color:C.textMuted,margin:0,fontSize:'11px'}}>💳 {o.paymentTerms}{o.vatIncluded===false?' · без НДС':' · с НДС'}{o.validUntil?' · до '+o.validUntil:''}</p>}
+                            {o.paymentTerms && <p style={{color:C.textMuted,margin:0,fontSize:'11px'}}>💳 {o.paymentTerms}{o.vatIncluded===false?' · без НДС':' · с НДС'}{o.validUntil?' · до '+formatRuDate(o.validUntil):''}</p>}
                             {o.supplierMessage && <p style={{color:C.textSec,margin:'4px 0 0',fontSize:'11px',fontStyle:'italic'}}>💬 «{o.supplierMessage}»</p>}
                             {o.pdfUrl && <SupplierDocumentButton url={o.pdfUrl} fileSrc={fileSrc} label="Открыть предложение"/>}
                             {(()=>{const ki=parseOfferItems(o); if (ki.length<2) return null; return (
