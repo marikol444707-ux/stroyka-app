@@ -172,7 +172,7 @@ test.each([
   [{...receipt, supplierInvoiceId:63}, bill],
   [receipt, {...bill, warehouseInvoiceId:71}],
 ])('показывает накладную по явной связи со счётом один раз без увеличения итога %#', (doc, linked) => {
-  const docs=[doc, {...doc}];
+  const docs=[{...doc,historySupplierId:12}, {...doc,historySupplierId:12}];
   const before=JSON.stringify(docs);
   render(<SupplySuppliersPanel {...props()} suppliers={[primary]} supplierInvoices={[linked]} invoices={docs}
     listSearch="Н-81" matchSearch={(query,...values)=>values.join(' ').includes(query)}/>);
@@ -185,10 +185,11 @@ test.each([
 
 test.each([
   ['одно имя',receipt,[bill]],
-  ['другая компания',{...receipt,companyId:3,supplierInvoiceId:63},[bill]],
+  ['совпала только заявка',{...receipt,supplyRequestId:21},[{...bill,warehouseInvoiceId:71}]],
+  ['другая компания',{...receipt,companyId:3,historySupplierId:12,supplierInvoiceId:63},[bill]],
   ['счёт другой компании',{...receipt,settlementInvoiceId:63},[{...bill,companyId:3}]],
-  ['нет компании',{...receipt,companyId:null,supplierInvoiceId:63},[bill]],
-  ['иной поставщик',{...receipt,supplierId:55,supplierInvoiceId:63},[bill]],
+  ['нет компании',{...receipt,companyId:null,historySupplierId:12,supplierInvoiceId:63},[bill]],
+  ['иной поставщик',{...receipt,supplierId:55,historySupplierId:12,supplierInvoiceId:63},[bill]],
   ['два счёта',{...receipt,supplierInvoiceId:63},[bill,{...bill,id:99,warehouseInvoiceId:71}]],
   ['расхождение ссылок',{...receipt,settlementInvoiceId:63,supplierInvoiceId:64},[bill]],
   ['нет счёта',{...receipt,supplierInvoiceId:88},[{...bill,warehouseInvoiceId:71}]],
@@ -199,15 +200,17 @@ test.each([
 });
 
 test.each(['прораб','кладовщик'])('связь со счётом не открывает стоимость накладной для роли %s', role => {
-  render(<SupplySuppliersPanel {...props()} user={{role}} suppliers={[primary]} supplierInvoices={[bill]}
-    invoices={[{...receipt,settlementInvoiceId:63}]}/>);
+  const physical = {id:71,companyId:2,number:'Н-81',supplierId:null,historySupplierId:12,
+    items:[{name:'Кабель',unit:'м',quantity:3}]};
+  render(<SupplySuppliersPanel {...props()} user={{role}} suppliers={[primary]} supplierInvoices={[]}
+    invoices={[physical]} listSearch="Н-81" matchSearch={(query,...values)=>values.join(' ').includes(query)}/>);
   fireEvent.click(screen.getByText('Основной'));
   expect(screen.getByText('Складская накладная · № Н-81')).toBeInTheDocument();
   expect(document.body).not.toHaveTextContent(/₽|На утверждении/);
 });
 
 test('две частичные накладные архивной карточки видны в основной, сумма счёта остаётся одна', () => {
-  const first = {...receipt, settlementInvoiceId:63};
+  const first = {...receipt, settlementInvoiceId:63, historySupplierId:4};
   render(<SupplySuppliersPanel {...props()} suppliers={merged} supplierInvoices={[{...bill,supplierId:4}]}
     invoices={[first,{...first,id:72,number:'Н-82'},{...first,id:73,companyId:3,number:'ЧУЖАЯ'}]}/>);
   fireEvent.click(screen.getByText('Основной'));
@@ -216,14 +219,14 @@ test('две частичные накладные архивной карточ
   expect(screen.getByText('1 650,00 ₽')).toBeInTheDocument();
 });
 
-test('неоднозначный повтор накладной или счёта не подтверждает связь', () => {
-  const first = {...receipt, settlementInvoiceId:63};
-  const second = {...first, settlementInvoiceId:64};
+test('неоднозначный повтор накладной или отсутствие подтверждения не устанавливает связь', () => {
+  const first = {...receipt, historySupplierId:12};
+  const second = {...first, historySupplierId:99};
   const {rerender} = render(<SupplySuppliersPanel {...props()} suppliers={[primary]} supplierInvoices={[bill]}
     invoices={[first,second]}/>);
   fireEvent.click(screen.getByText('Основной'));
   expect(screen.queryByText(/Н-81/)).toBeNull();
   rerender(<SupplySuppliersPanel {...props()} suppliers={[primary]} supplierInvoices={[bill,{...bill,supplierId:99}]}
-    invoices={[first]}/>);
+    invoices={[{...receipt,supplierInvoiceId:63}]}/>);
   expect(screen.queryByText(/Н-81/)).toBeNull();
 });

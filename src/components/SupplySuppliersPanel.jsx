@@ -351,7 +351,7 @@ function SupplySuppliersPanel({
   }, [supplierCategories, supplierGroups]);
 
   const receiptLinks = React.useMemo(() =>
-    receiptHistoryLinks(invoices, supplierInvoices, catalogCompanyId), [invoices, supplierInvoices, catalogCompanyId]);
+    receiptHistoryLinks(invoices, catalogCompanyId), [invoices, catalogCompanyId]);
 
   const supplierStats = React.useCallback(supplier => {
     const rawLinkedInvoices = (invoices || []).filter(invoice => supplierMatchesRecord(supplier, invoice));

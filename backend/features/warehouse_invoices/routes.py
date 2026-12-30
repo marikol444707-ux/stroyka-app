@@ -20,7 +20,7 @@ def receipt_quantities(receipt):
     visible = {k: receipt[k] for k in (
         "id", "number", "date", "supplierId", "supplierName", "acceptedBy", "location", "project",
         "status", "addedBy", "sourceType", "sourceId", "supplyDeliveryId", "supplyRequestId",
-        "warehouseTarget", "selectedAction", "companyId",
+        "warehouseTarget", "selectedAction", "companyId", "historySupplierId",
     ) if k in receipt}
     visible["items"] = [
         {k: line[k] for k in ("id", "name", "materialName", "quantity", "documentQuantity", "shortage", "defective", "unit", "category", "workPackage",
@@ -119,6 +119,13 @@ def register_warehouse_invoices_list_module(app, deps):
         except ModuleNotFoundError:
             from features.supplier_payments.partial_receipt_runtime import receipt_settlement_context
         settlement_ids = receipt_settlement_context(cur, [row[0] for row in rows])
+        from .receipt_history import history_suppliers
+        try:
+            history_ids = history_suppliers(cur, rows, settlement_ids, by_company, package_names)
+        except Exception:
+            cur.close()
+            conn.close()
+            raise
         from ..warehouse_receipts.main_returns import main_return_lines
         from ..warehouse_receipts.return_batches import stock_lines
         stock_returns = stock_lines(cur, rows, by_company, deps.get('main_warehouse_roles', ()))
@@ -175,6 +182,8 @@ def register_warehouse_invoices_list_module(app, deps):
             invoice_result["accountingRequired"] = warehouse_invoice_accounting_required(invoice_result)
             if r[0] in settlement_ids:
                 invoice_result.update(settlement_ids[r[0]])
+            if r[0] in history_ids:
+                invoice_result["historySupplierId"] = history_ids[r[0]]
             actor = by_company.get(invoice_result["companyId"], current_user)
             if actor.get("role") in ("кладовщик", "прораб"):
                 invoice_result = receipt_quantities(invoice_result)
