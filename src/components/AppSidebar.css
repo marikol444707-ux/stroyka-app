@@ -122,3 +122,48 @@ html[data-theme="dark"] .app-sidebar { background-color: #091f1c; }
   .app-sidebar .sidebar-profile,
   .app-sidebar .sidebar-footer { padding: 6px 10px; }
 }
+
+.sidebar-edge {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 16px;
+  z-index: 200;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sidebar-edge { pointer-events: auto; }
+}
+
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 299;
+  background: rgba(6, 22, 19, .54);
+  touch-action: none;
+}
+
+.app-sidebar[role="dialog"] .sidebar-profile {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.app-sidebar .sidebar-profile button { min-width: 0; }
+.app-sidebar .sidebar-profile .sidebar-close {
+  flex: 0 0 44px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* The left drawer ends before the right screen edge. Reserve the inset
+   outside it so the account label still fits beside the close button. */
+.app-sidebar.safe-drawer[role="dialog"] {
+  max-width: calc(100vw - var(--safe-right, 0px));
+  padding-right: 0;
+}
+
+.app-sidebar[role="dialog"] .sidebar-role {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

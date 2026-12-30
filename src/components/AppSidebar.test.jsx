@@ -181,3 +181,59 @@ test('only the closed mobile drawer is excluded from keyboard navigation', () =>
   rerender(<AppSidebar {...props} isMobile={false}/>);
   expect(sidebarRef.current).not.toHaveAttribute('inert');
 });
+
+function PhoneMenu({mobile = true, navigateTo}) {
+  const [visible, setVisible] = React.useState(false);
+  const props = makeProps({isMobile:mobile, sidebarVisible:visible, setSidebarVisible:setVisible, navigateTo});
+  return <>
+    <AppSidebar {...props}/>
+    <button type="button" onClick={() => setVisible(true)}>Открыть меню</button>
+  </>;
+}
+
+test('mobile drawer keeps keyboard navigation inside and returns focus on dismissal', () => {
+  const openPage = jest.fn();
+  render(<PhoneMenu navigateTo={openPage}/>);
+  const opener = screen.getByRole('button', {name:'Открыть меню'});
+  opener.focus();
+  fireEvent.click(opener);
+  const close = screen.getByRole('button', {name:'Закрыть меню'});
+  const logout = screen.getByRole('button', {name:'Выйти'});
+  expect(screen.getByRole('dialog', {name:'Разделы'})).toHaveAttribute('aria-modal','true');
+  expect(close).toHaveFocus();
+  fireEvent.keyDown(close, {key:'Tab', shiftKey:true});
+  expect(logout).toHaveFocus();
+  fireEvent.keyDown(logout, {key:'Tab'});
+  expect(close).toHaveFocus();
+  fireEvent.keyDown(close, {key:'Escape'});
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(opener).toHaveFocus();
+  fireEvent.click(opener);
+  fireEvent.click(screen.getByRole('button', {name:'Закрыть меню'}));
+  expect(opener).toHaveFocus();
+  expect(openPage).not.toHaveBeenCalled();
+});
+
+test('desktop navigation stays visible and returning to mobile does not reopen a drawer', () => {
+  const {rerender} = render(<PhoneMenu/>);
+  fireEvent.click(screen.getByRole('button', {name:'Открыть меню'}));
+  expect(screen.getByRole('dialog', {name:'Разделы'})).toBeVisible();
+  rerender(<PhoneMenu mobile={false}/>);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByRole('navigation', {name:'Меню'})).toBeVisible();
+  rerender(<PhoneMenu/>);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('mobile profile opens on Close and returns focus to the account in the drawer', () => {
+  render(<PhoneMenu/>);
+  fireEvent.click(screen.getByRole('button', {name:'Открыть меню'}));
+  const account = screen.getByRole('button', {name:'Аккаунт'});
+  fireEvent.click(account);
+  const close = screen.getByRole('button', {name:'Закрыть'});
+  expect(close).toHaveFocus();
+  fireEvent.click(close);
+  expect(account).toHaveFocus();
+  fireEvent.keyDown(account, {key:'Escape'});
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
