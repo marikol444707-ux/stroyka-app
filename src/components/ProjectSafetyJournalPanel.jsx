@@ -50,6 +50,12 @@ export default function ProjectSafetyJournalPanel({
   const session = useRef(0);
   const form = useRef(newTbEntry);
   form.current = newTbEntry;
+  const pendingName = useRef(newParticipant);
+  pendingName.current = newParticipant;
+  // The text lives above the keyed project row. Clear it on both replacement and unmount.
+  useLayoutEffect(() => {
+    return () => setNewParticipant('');
+  }, [project?.id, project?.companyId, setNewParticipant]);
   const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   useLayoutEffect(() => {
@@ -93,12 +99,12 @@ export default function ProjectSafetyJournalPanel({
     }
   };
 
-  const addParticipant = (allowEmpty = false) => {
-    if (!newParticipant && !allowEmpty) return;
-    setNewTbEntry({
-      ...newTbEntry,
-      participants: [...(newTbEntry.participants || []), newParticipant],
-    });
+  const name = (newParticipant || '').trim();
+  const participants = newTbEntry.participants || [];
+  const withPending = name ? [...participants, name] : participants;
+  const addParticipant = () => {
+    if (!name) return;
+    setNewTbEntry({...newTbEntry, participants: withPending});
     setNewParticipant('');
   };
 
@@ -108,14 +114,17 @@ export default function ProjectSafetyJournalPanel({
     savingRef.current = true;
     setSaving(true);
     try {
-      const saved = await saveTbEntry({...newTbEntry, project: projectName, projectId: project.id, companyId: project.companyId}, {
+      const saved = await saveTbEntry({...newTbEntry, participants: withPending,
+        project: projectName, projectId: project.id, companyId: project.companyId}, {
         onError: error => {
           if (session.current === startedSession && snapshot(form.current) === startedDraft) {
             alert('Сохранение инструктажа не подтверждено: ' + error.message);
           }
         },
       });
-      if (!saved || session.current !== startedSession || snapshot(form.current) !== startedDraft) return;
+      if (!saved || session.current !== startedSession || snapshot(form.current) !== startedDraft
+          || pendingName.current !== newParticipant) return;
+      setNewParticipant('');
       setShowForm(false);
       setNewTbEntry(createTbEntryForm());
     } finally {
@@ -199,11 +208,14 @@ export default function ProjectSafetyJournalPanel({
               value={newParticipant}
               onChange={event => setNewParticipant(event.target.value)}
               onKeyDown={event => {
-                if (event.key === 'Enter') addParticipant(true);
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  addParticipant();
+                }
               }}
               style={{...inp, marginBottom: 0, flex: 1}}
             />
-            <button aria-label="Добавить" title="Добавить" onClick={() => addParticipant(false)} style={btnO}>
+            <button type="button" aria-label="Добавить" title="Добавить" onClick={addParticipant} style={btnO}>
               <Plus size={14}/>
             </button>
           </div>
