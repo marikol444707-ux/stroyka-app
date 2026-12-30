@@ -10,7 +10,7 @@ import './directorProjectList.css';
 const normalize = value => String(value ?? '').toLowerCase().replace(/ё/g,'е').trim().replace(/\s+/g,' ');
 const empty = {query:'', status:''};
 
-export function useProjectList(rows, scope, expandedId, stages) {
+export function useProjectList(rows, scope, expandedId, stages, revealReport = false) {
   const stagesById = React.useMemo(() => {
     const index = new Map();
     if (!scope) return index;
@@ -31,11 +31,12 @@ export function useProjectList(rows, scope, expandedId, stages) {
   const results = scope ? rows.filter(matches) : rows;
   const visible = results.some(project => project.id === expandedId);
   useEffect(() => setFilters(empty), [scope]);
-  // A navigation link may expand an object outside the current search.
-  useEffect(() => {
-    if (expandedId != null && previousId.current !== expandedId && !visible) setFilters(empty);
+  // The journal consumes a bell intent in a layout effect. Reveal its card
+  // before the heading takes focus, even when the expanded ID hasn't changed.
+  React.useLayoutEffect(() => {
+    if (expandedId != null && !visible && (revealReport || previousId.current !== expandedId)) setFilters(empty);
     previousId.current = expandedId;
-  }, [expandedId, visible]);
+  }, [expandedId, visible, revealReport]);
 
   const retained = scope && !visible && expandedId != null && rows.find(project => project.id === expandedId);
   return {

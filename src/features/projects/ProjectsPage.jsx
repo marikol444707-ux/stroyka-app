@@ -4,6 +4,7 @@ import { confirmAction } from '../../utils/actionDialogs';
 import {formatRub} from '../../utils/formatMoney';
 import {displayedProjectBudget} from '../../utils/projectBudgetDisplay';
 import React from 'react';
+import {RecordFocus} from '../navigation/RecordFocus';
 import {ProjectListSummary, ProjectListTools, useProjectList} from './DirectorProjectList';
 import ProjectCustomerSelect from './ProjectCustomerSelect';
 import RestoreProject from './RestoreProject';
@@ -222,7 +223,11 @@ export default function ProjectsPage({ ctx }) {
     ...estimateScope.currentProjects,
     ...projects.filter(project => projectIsClosed(project) && (warrantyDefects || []).some(defect => Number(defect.projectId) === Number(project.id) && defect.status !== 'Закрыт' && defect.status !== 'Устранён')),
   ]);
-  const list = useProjectList(rows, scope, expandedProject, projectStages);
+  const [intent] = React.useContext(RecordFocus);
+  const revealReport = directorList && intent?.recordType === 'master_report'
+    && intent.userId === user?.id && intent.companyId === Number(company.selectedCompanyId)
+    && intent.projectId === expandedProject;
+  const list = useProjectList(rows, scope, expandedProject, projectStages, revealReport);
   const emptyProjectMessage = () => {
     if (company?.loading) return 'Загружаем данные компании…';
     if (company?.error) return 'Не удалось загрузить данные компании. Обновите страницу.';
@@ -553,6 +558,8 @@ export default function ProjectsPage({ ctx }) {
 
 	                    {activeProjectTab==='Производство работ'&&(
                       <ProjectWorkJournalPanel
+                        resolveReportNotice={ctx.resolveReportNotice}
+                        setShowNotifications={ctx.setShowNotifications}
                         API={API} companyContext={ctx.companyContext} user={user} onChanged={refreshData}
                         project={p}
                         projects={projects}

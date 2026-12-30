@@ -1,3 +1,4 @@
+import { RecordFocus } from '../features/navigation/RecordFocus';
 import RussianPeriodField from './common/RussianPeriodField';
 import { weatherForDate } from '../features/weather/projectWeather';
 import {canPrepareStatement} from '../features/documents/statementPreview';
@@ -72,6 +73,7 @@ export default function ProjectWorkJournalPanel({
   interimActs = [],
   workJournalPage = {},
   relatedJournals,
+  resolveReportNotice, setShowNotifications,
   loadWorkJournalPage,
   weatherLog = [],
   listSearch,
@@ -102,6 +104,28 @@ export default function ProjectWorkJournalPanel({
   const projectId = project?.id || '';
   const [dateFrom, setDateFrom] = React.useState('');
   const [dateTo, setDateTo] = React.useState('');
+  const [focus, setFocus] = React.useContext(RecordFocus);
+  const [notice, setNotice] = React.useState(null);
+  const heading = React.useRef(null);
+  const matchesScope = target => target?.recordType === 'master_report'
+    && target.userId === user?.id && target.projectId === projectId
+    && target.companyId === Number(companyContext?.selectedCompanyId);
+  const fromBell = matchesScope(notice);
+  const target = fromBell ? resolveReportNotice?.(notice.id) : null;
+  const linkedRow = target?.project.id === projectId ? target.report : null;
+  const incoming = matchesScope(focus) ? focus : null;
+  React.useLayoutEffect(() => {
+    if (!incoming) return;
+    setDateFrom('');
+    setDateTo('');
+    setNotice(incoming);
+    setFocus(null);
+  }, [incoming, setFocus]);
+  React.useLayoutEffect(() => {
+    if (!fromBell) return;
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView?.({ block: 'center' });
+  }, [fromBell, notice]);
   const [acceptanceJournal, setAcceptanceJournal] = React.useState(null);
   const [materialJournal, setMaterialJournal] = React.useState(null);
   const workExecutionTotal = (work) => Number(work?.executionTotal ?? work?.execution_total ?? 0);
@@ -128,15 +152,16 @@ export default function ProjectWorkJournalPanel({
     && (workJournalPage.dateFrom || '') === dateFrom
     && (workJournalPage.dateTo || '') === dateTo;
   React.useEffect(() => {
-    if (typeof loadWorkJournalPage !== 'function') return undefined;
+    if (fromBell || incoming || typeof loadWorkJournalPage !== 'function') return undefined;
     const timer = setTimeout(() => {
       loadWorkJournalPage({projectId, projectName, search: searchValue, dateFrom, dateTo, offset: 0});
     }, searchValue || dateFrom || dateTo ? 300 : 0);
     return () => clearTimeout(timer);
-  }, [projectId, projectName, searchValue, dateFrom, dateTo, loadWorkJournalPage]);
+  }, [projectId, projectName, searchValue, dateFrom, dateTo, loadWorkJournalPage, fromBell, incoming]);
 
   const groupedByDate = {};
-  filteredWorks.forEach(item => {
+  const visibleWorks = fromBell ? (linkedRow ? [linkedRow] : []) : filteredWorks;
+  visibleWorks.forEach(item => {
     if (!groupedByDate[item.date]) groupedByDate[item.date] = {};
     if (!groupedByDate[item.date][item.masterName]) groupedByDate[item.date][item.masterName] = [];
     groupedByDate[item.date][item.masterName].push(item);
@@ -159,36 +184,51 @@ export default function ProjectWorkJournalPanel({
         </div>
       </div>
 
-      <div style={{color:C.textSec, fontSize:'13px', marginBottom:'10px'}}>
-        <b style={{color:pendingWorks ? C.warning : C.text}}>На проверке: {pendingWorks}</b>
-        {' · в загруженных записях (' + projectWorks.length + ')'}
-      </div>
-      {relatedJournals}
-
-      {unexpectedWorks.length > 0 && (
-        <div style={{marginBottom: '12px', padding: '10px 12px', backgroundColor: '#fef3c7', border: '1.5px solid #fbbf24', borderRadius: '10px', fontSize: '13px', color: '#78350f'}}>
-          🆕 <b>Работы вне сметы:</b> {unexpectedWorks.length} позиц. на <b style={{whiteSpace:'nowrap'}}>{formatRub(unexpectedTotal).replace(/ ₽$/, '\u00A0₽')}</b> (оформлены доп.соглашениями) — подсвечены жёлтым в списке ниже
+      {fromBell ? (
+        <section aria-label="Отчёт из уведомления" style={{ marginBottom: '12px' }}>
+          <h3 ref={heading} tabIndex={-1} style={{ color: C.text, fontSize: '15px' }}>Отчёт из уведомления</h3>
+          {!linkedRow && <p role="status">Отчёта нет в текущем списке на проверку.</p>}
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button type="button" style={btnG} onClick={() => setNotice(null)}>Весь журнал</button>
+            <button type="button" style={btnB} onClick={() => {
+              setFocus({ ...notice, recordType: 'master_report_return' });
+              setNotice(null);
+              setShowNotifications(true);
+            }}>К уведомлениям</button>
+          </div>
+        </section>
+      ) : <>
+        <div style={{color:C.textSec, fontSize:'13px', marginBottom:'10px'}}>
+          <b style={{color:pendingWorks ? C.warning : C.text}}>На проверке: {pendingWorks}</b>
+          {' · в загруженных записях (' + projectWorks.length + ')'}
         </div>
-      )}
+        {relatedJournals}
 
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:'8px',alignItems:'center',marginBottom:'10px'}}>
-        <div style={{position: 'relative', minWidth: 0}}>
-          <Search size={14} style={{position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: C.textMuted}}/>
-          <input
-            placeholder="🔍 Поиск по работам, мастерам, помещению"
-            value={listSearch}
-            onChange={event => setListSearch(event.target.value)}
-            style={{...inp, marginBottom: 0, paddingLeft: '32px', fontSize: '12px', padding: '6px 8px 6px 32px'}}
-          />
-        </div>
-        <RussianPeriodField label="Период с" value={dateFrom} onChange={setDateFrom} style={{...inp,fontSize:'12px',padding:'6px 8px'}} />
-        <RussianPeriodField label="Период по" value={dateTo} onChange={setDateTo} style={{...inp,fontSize:'12px',padding:'6px 8px'}} />
-        {queryMatches && (workJournalPage.loading || workJournalPage.error) && (
-          <p style={{gridColumn:'1 / -1',color:workJournalPage.error ? C.danger : C.textMuted,fontSize:'11px',margin:'-2px 0 0'}}>
-            {workJournalPage.error || 'Ищу записи ЖПР на сервере...'}
-          </p>
+        {unexpectedWorks.length > 0 && (
+          <div style={{marginBottom: '12px', padding: '10px 12px', backgroundColor: '#fef3c7', border: '1.5px solid #fbbf24', borderRadius: '10px', fontSize: '13px', color: '#78350f'}}>
+            🆕 <b>Работы вне сметы:</b> {unexpectedWorks.length} позиц. на <b style={{whiteSpace:'nowrap'}}>{formatRub(unexpectedTotal).replace(/ ₽$/, '\u00A0₽')}</b> (оформлены доп.соглашениями) — подсвечены жёлтым в списке ниже
+          </div>
         )}
-      </div>
+
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:'8px',alignItems:'center',marginBottom:'10px'}}>
+          <div style={{position: 'relative', minWidth: 0}}>
+            <Search size={14} style={{position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: C.textMuted}}/>
+            <input
+              placeholder="🔍 Поиск по работам, мастерам, помещению"
+              value={listSearch}
+              onChange={event => setListSearch(event.target.value)}
+              style={{...inp, marginBottom: 0, paddingLeft: '32px', fontSize: '12px', padding: '6px 8px 6px 32px'}}
+            />
+          </div>
+          <RussianPeriodField label="Период с" value={dateFrom} onChange={setDateFrom} style={{...inp,fontSize:'12px',padding:'6px 8px'}} />
+          <RussianPeriodField label="Период по" value={dateTo} onChange={setDateTo} style={{...inp,fontSize:'12px',padding:'6px 8px'}} />
+          {queryMatches && (workJournalPage.loading || workJournalPage.error) && (
+            <p style={{gridColumn:'1 / -1',color:workJournalPage.error ? C.danger : C.textMuted,fontSize:'11px',margin:'-2px 0 0'}}>
+              {workJournalPage.error || 'Ищу записи ЖПР на сервере...'}
+            </p>
+          )}
+        </div>
+      </>}
 
       {Object.keys(groupedByDate).sort().reverse().map(date => {
         const weather = weatherForDate(weatherLog,project,date);
@@ -219,6 +259,7 @@ export default function ProjectWorkJournalPanel({
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
+                      flexWrap: 'wrap', gap: '6px', overflowWrap: 'anywhere',
                       cursor: 'pointer',
                     }}
                   >
@@ -251,7 +292,7 @@ export default function ProjectWorkJournalPanel({
                       </p>
                     </div>
 
-                    <div style={{display: 'flex', alignItems: 'center', gap: '6px'}}>
+                    <div style={{display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap'}}>
                       <div style={{textAlign: 'right'}}>
                         <b style={{display: 'block', color: C.success, fontSize: '12px', whiteSpace: 'nowrap'}}>{formatRub(executionTotal).replace(/ ₽$/, '\u00A0₽')}</b>
                         {showCustomerTotal && <span style={{display: 'block', color: C.textMuted, fontSize: '10px', whiteSpace: 'nowrap'}}>заказч. {formatRub(customerTotal).replace(/ ₽$/, '\u00A0₽')}</span>}
@@ -292,10 +333,10 @@ export default function ProjectWorkJournalPanel({
         );
       })}
 
-      {projectWorks.length === 0 && (
+      {!fromBell && projectWorks.length === 0 && (
         <p style={{color: C.textMuted, textAlign: 'center', padding: '20px'}}>Работ нет. Когда мастер отметит выполненный объём в разделе «Работы», он появится здесь.</p>
       )}
-      {typeof loadWorkJournalPage === 'function' && queryMatches && workJournalPage.hasMore && (
+      {!fromBell && typeof loadWorkJournalPage === 'function' && queryMatches && workJournalPage.hasMore && (
         <button
           type="button"
           onClick={() => loadWorkJournalPage({projectId, projectName, search: searchValue, dateFrom, dateTo, offset: filteredWorks.length})}
@@ -305,7 +346,7 @@ export default function ProjectWorkJournalPanel({
           {workJournalPage.loading ? 'Загружаю ЖПР...' : 'Загрузить ещё записи ЖПР'}
         </button>
       )}
-      {queryMatches && workJournalPage.error && (
+      {!fromBell && queryMatches && workJournalPage.error && (
         <p style={{color: C.danger, fontSize:'12px', margin:'8px 0 0'}}>{workJournalPage.error}</p>
       )}
       {acceptanceJournal && <WorkAcceptancePanel journal={acceptanceJournal} {...{API, companyContext, user, C, onChanged}} onClose={() => setAcceptanceJournal(null)} />}
