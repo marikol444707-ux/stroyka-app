@@ -37,7 +37,7 @@ test('recent works list the executor submission that is still on review', () => 
     />
   );
 
-  expect(screen.getByText('1 работ')).toBeInTheDocument();
+  expect(screen.getByText('1 работа')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Последние работы' })).toBeInTheDocument();
   expect(screen.getByText('Кладка перегородки')).toBeInTheDocument();
   expect(screen.getAllByText('257,00 ₽')).toHaveLength(2);
