@@ -12,9 +12,11 @@ export default function SupportWorkspace({API, C={}, btnG={}, onLogout}) {
   const active = useRef(true);
   const opener = useRef(null);
   const detailHeading = useRef(null);
+  const alertRef = useRef(null);
   const path = API+'/participant-support/workspace';
   useEffect(()=>{
     active.current=true;
+    opener.current=null;
     const abort=new AbortController(); command.current++;
     setData(null);setDetail(null);setError('');setBusy(false);
     (async()=>{
@@ -41,10 +43,10 @@ export default function SupportWorkspace({API, C={}, btnG={}, onLogout}) {
   useEffect(()=>{
     // Disabling the pending button can leave focus on the document body.
     // Respect a deliberate move to another control while the request was in flight.
-    if(detail && (document.activeElement===opener.current || document.activeElement===document.body)){
-      detailHeading.current?.focus();
-    }
-  },[detail]);
+    if(!opener.current || (document.activeElement!==opener.current && document.activeElement!==document.body))return;
+    if(error) alertRef.current?.focus();
+    else if(detail) detailHeading.current?.focus();
+  },[detail,error]);
   const closeDetail=()=>{
     setDetail(null);
     opener.current?.focus();
@@ -60,7 +62,7 @@ export default function SupportWorkspace({API, C={}, btnG={}, onLogout}) {
     <h3>Назначенные обращения</h3>
     <p>Диагностика по организациям. Каждый просмотр записывается в историю.</p>
     <div className="organization-participants__toolbar"><button style={btnG} disabled={busy} onClick={()=>setRetry(n=>n+1)}>Обновить обращения</button>{onLogout&&<button style={btnG} onClick={onLogout}>Выйти</button>}</div>
-    {error&&<p role="alert">{error}</p>}
+    {error&&<p ref={alertRef} role="alert" tabIndex={-1}>{error}</p>}
     {!data&&!error&&<p role="status">Загружаю…</p>}
     {data&&!data.items.length&&<p>Назначенных обращений нет. Администратор выдаёт доступ из карточки обращения.</p>}
     {data&&<ul className="organization-participants__list">{data.items.map(item=><li key={item.id} style={{borderColor:C.border}}>
