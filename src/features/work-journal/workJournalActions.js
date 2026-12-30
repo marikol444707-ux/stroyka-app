@@ -1,5 +1,6 @@
 import { businessDate } from '../../utils/moscowTime';
 import { roundKopecks } from '../../utils/formatMoney';
+import { acceptanceQuantity } from './acceptanceQuantity';
 import { confirmAction } from '../../utils/actionDialogs';
 import { confirmWorkReceipts } from '../work-material-accounting/WorkReceiptChoice';
 import { pricelistAssignments, workerPriceItems } from '../work-material-accounting/pricelistAssignments';
@@ -299,7 +300,7 @@ export const createWorkJournalActions = ({
   const openConfirmModal = (e) => {
     const fallbackPpu = (Number(e.executionPricePerUnit||0)===0 && Number(e.quantity||0)>0) ? (Number(e.executionTotal||0)/Number(e.quantity||0)) : Number(e.executionPricePerUnit||0);
     setConfirmingEntry({...e, _ppu: fallbackPpu});
-    setConfirmAcceptedQty(String(e.quantity||''));
+    setConfirmAcceptedQty(String(acceptanceQuantity(toNum(e.quantity)) || ''));
     setConfirmComment('');
   };
 
@@ -308,8 +309,12 @@ export const createWorkJournalActions = ({
       alert('Скрытую работу нельзя подтвердить без фотоотчёта. Сначала исполнитель должен приложить фото.');
       return;
     }
-    const planQty = toNum(e.quantity||0);
-    const accepted = (acceptedQty===undefined||acceptedQty===null||acceptedQty==='')?planQty:toNum(acceptedQty);
+    const planQty = acceptanceQuantity(toNum(e.quantity||0));
+    const accepted = (acceptedQty===undefined||acceptedQty===null||acceptedQty==='')?planQty:acceptanceQuantity(toNum(acceptedQty));
+    if (accepted < planQty && !comment?.trim()) {
+      alert('Укажите причину неполной приёмки');
+      return;
+    }
     const ppu = Number(e._ppu||e.executionPricePerUnit||0) || (Number(e.executionTotal||0)/Math.max(1, planQty));
     const customerPpu = Number(e.customerPricePerUnit||0) || (Number(e.customerTotal||0)/Math.max(1, planQty));
     const newTotal = roundKopecks(accepted * ppu);

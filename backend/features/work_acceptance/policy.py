@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import os
 
 from fastapi import HTTPException
@@ -34,11 +34,17 @@ def guard_legacy_update(work, actor, data):
     if status == 'Подтверждено':
         if actor.get('role') in WORKERS or 'status' in data or 'quantity' in data:
             raise HTTPException(409, 'Принятая работа защищена от изменения. Требуется отдельная корректировка')
-    if 'quantity' in data:
-        quantity(data['quantity'])
     if data.get('status') == 'Подтверждено':
-        accepted = quantity(data.get('quantity', work.get('quantity')))
-        if accepted > quantity(work.get('quantity')):
-            raise HTTPException(400, 'Нельзя принять больше заявленного объёма')
+        # Old REAL values may contain a subtraction tail. Only the stored
+        # quantity is rounded. New PUT values still pass strict validation.
+        try:
+            submitted = Decimal(str(work.get('quantity'))).quantize(Decimal('0.000001'), rounding=ROUND_HALF_UP)
+        except InvalidOperation:
+            raise HTTPException(400, 'Некорректный заявленный объём')
+        reason = data.get('comment')
+        review_quantities(submitted, data.get('quantity', submitted), 'accept',
+                          reason if isinstance(reason, str) else '')
+    elif 'quantity' in data:
+        quantity(data['quantity'])
     if data.get('status') in ('Подтверждено', 'Отклонено', 'Аннулировано') and actor.get('role') not in REVIEWERS:
         raise HTTPException(403, 'Решение по приёмке принимает прораб, главный инженер или руководство')

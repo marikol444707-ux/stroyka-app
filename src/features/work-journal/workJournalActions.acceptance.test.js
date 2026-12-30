@@ -31,7 +31,7 @@ test.each([
     setConfirmingEntry:jest.fn(),setConfirmAcceptedQty:jest.fn(),setConfirmComment:jest.fn(),
     notify:jest.fn(),addActivity:jest.fn()});
   try {
-    await actions.confirmJ({id:1,quantity:1,executionPricePerUnit:176.40,customerPricePerUnit:253.47},quantity,'');
+    await actions.confirmJ({id:1,quantity:1,executionPricePerUnit:176.40,customerPricePerUnit:253.47},quantity,'Остаток на доработку');
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({
       status:'Подтверждено', quantity, pricePerUnit:176.40, executionPricePerUnit:176.40,
       total:executionTotal, executionTotal, customerPricePerUnit:253.47, customerTotal,
