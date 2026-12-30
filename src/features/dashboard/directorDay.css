@@ -28,6 +28,14 @@
 .director-day :focus-visible { outline: 3px solid var(--day-green); outline-offset: 2px; }
 .director-day [tabindex="-1"] { scroll-margin-top: 155px; }
 .director-day > .safe-sticky-header { --safe-sticky-bg: var(--day-paper) !important; }
+/* A sticky header can hide the previous card on Shift+Tab. Keep the
+   header in normal flow while the keyboard focus is on the day content. */
+.director-day:has(:focus-visible) > .safe-sticky-header:not(:focus-within) {
+  position: relative;
+}
+@media (max-height: 360px) {
+  .director-day > .safe-sticky-header { position: relative; }
+}
 .day-title { display:flex; align-items:center; flex-wrap:wrap; gap:8px 18px; color:var(--day-ink); }
 .day-title h1 { margin:0; font-size:clamp(26px,3.3cqw,46px); line-height:1.15; letter-spacing:-.045em; }
 .day-title span { font-size:15px; color:var(--day-muted); }
