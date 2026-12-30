@@ -32,17 +32,40 @@ def bind_main_dependencies(**deps):
 
 
 def _worker_estimate_item_kind_for_sanitize(item):
-    kind = str((item or {}).get("itemType") or (item or {}).get("type") or "").strip().lower()
+    item = item or {}
+    kind = str(item.get("itemType") or item.get("type") or "").strip().lower()
     if kind:
         return kind
     try:
-        price_work = float((item or {}).get("priceWork") or 0)
-        price_material = float((item or {}).get("priceMaterial") or 0)
+        price_work = float(item.get("priceWork") or 0)
+        price_material = float(item.get("priceMaterial") or 0)
     except (TypeError, ValueError):
         price_work = 0
         price_material = 0
     if price_material > 0 and price_work <= 0:
         return "material"
+
+    # Imported estimate rows may carry only a material category. Treat that
+    # category as the source of truth for worker/accountant projections, while
+    # guarding against rows explicitly labelled as work.
+    category = str(
+        item.get("category")
+        or item.get("materialCategory")
+        or item.get("material_category")
+        or ""
+    ).strip().lower()
+    if category:
+        text = " ".join(
+            str(item.get(key) or "").strip().lower()
+            for key in ("name", "category", "materialCategory", "material_category")
+        )
+        work_markers = (
+            "работ", "монтаж", "устрой", "установ", "демонтаж", "разбор",
+            "ремонт", "кладк", "стяж", "окраск", "грунтов", "штукатур",
+            "шпаклев", "облицов", "погруз", "доставк", "вывоз",
+        )
+        if not any(marker in text for marker in work_markers):
+            return "material"
     return "work"
 
 
@@ -62,6 +85,7 @@ def project_sections(role, sections):
                 "id", "name", "unit", "quantity", "doneQuantity", "itemType", "type", "sourceCode",
                 "workPackage", "sectionName", "estimateItemKey", "hiddenWork", "comment", "isImported",
                 "parentWorkKey", "parentWorkName", "workKey", "workName", "resourceRole",
+                "category", "materialCategory", "material_category",
             ) if key in item})
         if role == "прораб":
             result.append({**{key: section[key] for key in ("id", "name") if key in section}, "items": rows})
