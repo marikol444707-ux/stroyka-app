@@ -1,3 +1,5 @@
+import { formatRuDate } from '../utils/ruDate';
+import { formatQuantity } from '../utils/formatMoney';
 import { useCabinetNotices } from './useCabinetNotices';
 import '../styles/cabinetFieldFocus.css';
 import { businessDate, useCompanyZone, companyStamp } from '../utils/moscowTime';
@@ -568,7 +570,7 @@ export default function SupervisorCabinetPage(props) {
                         <div style={{ flex: 1, overflow: 'hidden' }}>
                           <b style={{ fontSize: '12px', color: C.text }}>{`${act.actNumber} · ${act.workName}`}</b>
                           <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>
-                            {(act.quantity || 0) + ' ' + (act.unit || '') + ' · ' + (act.workDate || '')}
+                            {[[formatQuantity(act.quantity ?? NaN), act.unit].filter(Boolean).join(' '), formatRuDate(act.workDate)].filter(Boolean).join(' · ')}
                           </p>
                           <HiddenActInternalReview key={act.internalReview?.version} act={act} C={C}
                             userRole={user.role} setHiddenActs={setHiddenActs} />

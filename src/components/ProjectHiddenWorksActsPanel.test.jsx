@@ -24,6 +24,21 @@ test('manual act sends one assigned journal identity and opens the saved draft',
     expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({projectId:4,workJournalId:7});
   } finally {global.fetch=old;}
 });
+test.each(['директор', 'прораб'])('%s видит календарные даты в выборе ЖПР, списке и карточке АОСР', userRole => {
+  const Editor = require('./ProjectHiddenWorksActEditModal').default;
+  const act = {id:3, projectName:'Участок', workJournalId:11, workName:'Линия', workDate:'2028-02-29'};
+  const edit = jest.fn();
+  render(<>
+    <ProjectHiddenWorksActsPanel {...props} userRole={userRole} setEditingAct={edit}
+      workJournal={[{...row, date:'2026-12-30'}]} hiddenActs={[act]}/>
+    <Editor act={act} C={{}}/>
+  </>);
+  expect(screen.getByRole('option',{name:/№7 · 30\.12\.2026/})).toHaveValue('7');
+  expect(screen.getAllByText('29.02.2028')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('cell',{name:'29.02.2028'}));
+  expect(edit).toHaveBeenCalledWith(expect.objectContaining({id:3, workDate:'2028-02-29'}));
+});
+
 test('site control cannot issue an act',()=>{
   render(<ProjectHiddenWorksActsPanel {...props} userRole="стройконтроль"/>);
   expect(screen.queryByRole('button',{name:'Создать АОСР'})).toBeNull();
