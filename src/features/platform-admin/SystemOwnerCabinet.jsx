@@ -22,7 +22,7 @@ import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import { AccountAccessButton } from '../account/AccountProfileModal';
 import DemoRequestsPanel from './DemoRequestsPanel';
 import ReferralPartnersPanel from './ReferralPartnersPanel';
-import { formatSupportWhen } from './supportDataAccess';
+import { moscowTime } from '../../utils/moscowTime';
 import SupportDataAccessPanel from './SupportDataAccessPanel';
 import MarketingEditor from './MarketingEditor';
 import CompanyPlans from './CompanyPlans';
@@ -2186,7 +2186,8 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
             const name = session.company_name || session.platform_account_name || 'Аккаунт не выбран';
             const status = {active:'Действует', expired:'Срок истёк', closed:'Закрыт'}[session.status] || 'Статус не указан';
             const closed = session.status === 'closed';
-            const date = formatSupportWhen(closed ? session.closed_at : session.expires_at);
+            const stamp = moscowTime(closed ? session.closed_at : session.expires_at, true);
+            const date = /^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2}$/.test(stamp) ? stamp + ' МСК' : 'нет данных';
             const statusColor = session.status === 'active' ? C.success : (session.status === 'expired' ? C.warning : C.textMuted);
             return (<article key={session.id} aria-label={name} className="owner-support-session">
               <div>
@@ -2194,7 +2195,7 @@ function PlatformWorkspace({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp
                 <p>{session.reason || 'Причина не указана'}</p>
                 <p>{session.scopeLabel || supportScopeLabels[session.scope] || 'Вид помощи не указан'}
                   {session.opened_by_name && <> · Открыл {session.opened_by_name}</>}</p>
-                <p>{closed ? 'Дата закрытия' : 'Срок действия'} · {date === '—' ? 'нет данных' : date}</p>
+                <p>{closed ? 'Дата закрытия' : 'Срок действия'} · {date}</p>
               </div>
               <div className="owner-support-actions">
                 <span style={badge(statusColor,C.bg,C.border)}>{status}</span>
