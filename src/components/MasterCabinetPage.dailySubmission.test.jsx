@@ -559,3 +559,23 @@ test('дни истории сохраняют хронологию и исхо�
   fireEvent.click(december);
   expect(setExpandedProject).toHaveBeenLastCalledWith('2026-12-31');
 });
+
+test.each(['мастер', 'бригадир', 'субподрядчик'])('%s видит верное склонение числа своих работ по статусу и периоду', role => {
+  jest.useFakeTimers();
+  try {
+    jest.setSystemTime(new Date('2026-12-15T09:00:00Z'));
+    const workJournal = Array.from({length: 36}, (_, i) => ({
+      id: i + 1, masterId: 9, project: 'Цех', description: 'Отделка',
+      status: i < 21 ? 'Подтверждено' : i < 24 ? 'На проверке' : 'Отклонено',
+      date: i === 0 ? '2026-12-15' : i < 4 ? '2026-12-10' : '2026-10-10',
+    }));
+    workJournal.push({...workJournal[0], id: 37, masterId: 8});
+    renderCabinet([], [], {...dayProps, user: {id: 9, name: 'Исполнитель', role}, workJournal});
+    const counts = screen.getAllByText(/^\d+ работ(а|ы)?$/);
+    expect(counts.map(node => node.textContent)).toEqual([
+      '21 работа', '3 работы', '12 работ', '1 работа', '4 работы',
+    ]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
