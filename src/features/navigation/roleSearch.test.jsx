@@ -3,6 +3,7 @@ import {fireEvent, render, renderHook, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {ROLES} from '../../constants/roles';
 import AppHeaderBar from '../../components/AppHeaderBar';
+import useCompanySearch from './useCompanySearch';
 import {useAppNavigationRuntime} from './appNavigationRuntime';
 
 const user = {id: 7, role: 'кладовщик', companyId: 3};
@@ -348,4 +349,41 @@ describe('одинаковые остатки в поиске', () => {
       global.fetch = original;
     }
   });
+});
+
+test('одна строка на документ или договор при разных подписях из двух источников', async () => {
+  const original = global.fetch;
+  const doc = {page:'projects', companyId:3, recordType:'document', id:21, projectId:5, version:2, title:'Реестр', subtitle:'Цех'};
+  const contract = {...doc, recordType:'contract', title:'Д-21', version:''};
+  const brigade = {...contract, recordType:'brigade_contract', title:'БР-21'};
+  global.fetch = jest.fn().mockResolvedValue({ok:true, json:async () => [
+    {...doc, id:'21', companyId:'3', version:'2', title:'Акт 21', subtitle:'Цех · Монтаж'},
+    {...contract, projectId:null, subtitle:'Исполнитель · Цех'},
+    {...brigade, projectId:null, title:'Договор бригады № 21'},
+    {...doc, id:22, title:'Реестр'},
+    {...doc, version:3, title:'Следующая версия'},
+  ]});
+  const navigateTo = jest.fn();
+  try {
+    render(<AppHeaderBar API="/api" user={{...user, role:'директор'}} activePage="projects" globalSearch="цех"
+      showSearch companyContext={{mode:'company', selectedCompanyId:3}}
+      navigateTo={navigateTo} searchResults={[doc, contract, brigade]} />);
+    await screen.findByText('Следующая версия');
+    const results = screen.getByRole('group', {name:'Результаты поиска'});
+    expect(results.querySelectorAll('button')).toHaveLength(5);
+    expect(screen.getAllByText('Реестр')).toHaveLength(2);
+    expect(screen.queryByText('Акт 21')).toBeNull();
+    expect(screen.queryByText('Договор бригады № 21')).toBeNull();
+    fireEvent.click(screen.getByText('Д-21'));
+    expect(navigateTo).toHaveBeenCalledWith('projects', contract);
+  } finally {
+    global.fetch = original;
+  }
+});
+
+test('похожие документы разных компаний, объектов и версий остаются разными результатами', () => {
+  const doc = {recordType:'document', page:'projects', id:9, companyId:3, projectId:2, version:'1', title:'Акт'};
+  const rows = [doc, {...doc, companyId:4}, {...doc, projectId:3}, {...doc, version:'2'}];
+  const {result} = renderHook(() => useCompanySearch('/api', user, null, 'акт', true, rows));
+  expect(result.current.rows).toEqual(rows);
 });

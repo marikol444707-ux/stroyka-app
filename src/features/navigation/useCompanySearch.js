@@ -30,6 +30,16 @@ export default function useCompanySearch(API,user,context,query,enabled,local) {
       const id = positiveStoredId(row.id);
       if (owner && id) return JSON.stringify(['material', owner, id]);
     }
+    // The server can add a counterparty or a different title to the same
+    // registry entry. Contract hits there have no project ID.
+    if (row.page === 'projects' && ['document', 'contract', 'brigade_contract'].includes(row.recordType)) {
+      const owner = positiveStoredId(row.companyId ?? row.company_id);
+      const id = positiveStoredId(row.id);
+      const project = row.recordType === 'document' ? positiveStoredId(row.projectId ?? row.project_id) : null;
+      if (owner && id && (row.recordType !== 'document' || project)) {
+        return JSON.stringify([row.recordType, owner, id, project, String(row.version ?? '')]);
+      }
+    }
     return [row.recordType || row.page, row.id || '', row.version || '', row.title, row.subtitle].join('|');
   };
   const seen = new Set();
