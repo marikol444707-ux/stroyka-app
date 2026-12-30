@@ -123,7 +123,8 @@ class SupplierResponsePostgresTests(unittest.TestCase):
 
         supply_id = add_supply('assigned-supply@supply-chain.invalid', 2, [])
         before = self.sql('SELECT password, role, company_id FROM users WHERE id=%s', (supply_id,))[0]
-        self.assertNotIn(request_id, [row['id'] for row in self.api('assigned-supply@supply-chain.invalid', 'GET', '/supply-requests')])
+        # An empty assignment list is a company-wide scope for supply roles.
+        self.assertIn(request_id, [row['id'] for row in self.api('assigned-supply@supply-chain.invalid', 'GET', '/supply-requests')])
         self.assertNotIn(offer['id'], [row['id'] for row in self.api('assigned-supply@supply-chain.invalid', 'GET', '/supplier-offers')])
         self.api('director', 'PUT', f'/users/{supply_id}/assigned-projects', {'assignedProjects': [project]})
         self.assertEqual(self.sql('SELECT password, role, company_id FROM users WHERE id=%s', (supply_id,))[0], before)

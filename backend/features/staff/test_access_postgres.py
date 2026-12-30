@@ -319,7 +319,12 @@ class StaffAccessPostgresTests(unittest.TestCase):
                     (uid,),
                 )[0], ([], '', None))
                 after = self.api({'id': uid, 'email': email, 'role': role, 'name': body['name']}, 'GET', '/projects')
-                self.assertNotIn(project_id, [item['id'] for item in after])
+                visible_ids = [item['id'] for item in after]
+                if role == 'кладовщик':
+                    # Empty assignments grant company-wide object visibility.
+                    self.assertIn(project_id, visible_ids)
+                else:
+                    self.assertNotIn(project_id, visible_ids)
                 self.api(actor, 'PUT', f'/users/{uid}/assigned-projects', {
                     'assignedProjects': [], 'assignedPackages': packages,
                 })

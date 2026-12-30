@@ -134,6 +134,45 @@ class CompanyMembershipPostgresTests(unittest.TestCase):
             fn()
         self.assertEqual(caught.exception.status_code, expected)
 
+    def assert_object_reads(self, context, expected):
+        from backend.features.project_access.service import assigned_object_filter
+        with self.cursor(mapping=False) as cur:
+            for movements in (True, False):
+                scope, params = assigned_object_filter(cur, self.user, context, movements=movements)
+                cur.execute("""
+                    SELECT id FROM (VALUES
+                        (1,7,11,'A','Склад','A'), (2,7,12,'B','B','Склад'),
+                        (3,8,13,'A','Склад','A'), (4,8,14,'B','B','Склад'),
+                        (5,9,15,'A','A','Склад')
+                    ) wm(id,company_id,project_id,project,from_location,to_location)
+                    WHERE """ + scope + " ORDER BY id", params)
+                self.assertEqual([r[0] for r in cur.fetchall()], expected)
+
+    def test_supply_all_companies_keeps_separate_object_assignments(self):
+        self.user.update(role="снабженец", assignedProjects=[])
+        self.add_member(7, "снабженец")
+        self.add_member(8, "кладовщик")
+        with self.cursor() as cur:
+            cur.execute("CREATE TEMP TABLE projects(id int, company_id int, name text)")
+            self.addCleanup(self.db.cursor().execute, "DROP TABLE pg_temp.projects")
+            cur.execute("INSERT INTO projects VALUES (11,7,'A'), (12,7,'B'), (13,8,'A'), (14,8,'B')")
+            cur.execute("""UPDATE user_company_roles SET assigned_projects =
+                           CASE company_id WHEN 7 THEN '["A"]'::jsonb ELSE '["B"]'::jsonb END""")
+            context = resolve_request_company_context(cur, self.user, action_mode="read",
+                                                      x_company_mode="all_companies")
+            self.assert_object_reads(context, [1, 4])
+            cur.execute("UPDATE user_company_roles SET assigned_projects='[]' WHERE company_id=8")
+            context = resolve_request_company_context(cur, self.user, action_mode="read",
+                                                      x_company_mode="all_companies")
+            self.assert_object_reads(context, [1, 3, 4])
+
+    def test_supply_account_does_not_override_selected_worker_membership(self):
+        self.user.update(role="кладовщик", assignedProjects=[])
+        self.add_member(7, "кладовщик")
+        self.add_member(8, "мастер")
+        self.assert_object_reads(self.selected(8), [])
+        self.assert_object_reads(self.selected(7), [1, 2])
+
     def test_blank_roles_fail_closed_without_legacy_fallback(self):
         for role in (None, "", "   "):
             with self.subTest(role=role):
