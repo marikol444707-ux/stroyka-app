@@ -10,6 +10,7 @@ still the one that runs. This module does not import backend.main.
 from fastapi import HTTPException
 import json
 import psycopg2.extras
+from .material_rows import is_supply_material, package_sections
 
 
 # Filled by bind_main_dependencies. The names stay so the moved bodies are unchanged.
@@ -459,31 +460,23 @@ def _supply_material_estimate_control(cur, project_owner: dict, material_name: s
     unit_mismatch_matched_rows = 0
     matched_package = package
     best_match = None
-    params = [company_id, project_id]
-    package_clause = ""
-    # Если пользователь принял накладную/перемещение без явного пакета, не блокируем
-    # сразу по "Основная": сначала пробуем найти материал во всех активных пакетах.
-    if package and package != "Основная":
-        package_clause = " AND COALESCE(NULLIF(work_package,''),'Основная')=%s"
-        params.append(package)
     cur.execute("""SELECT id, name, sections_json, COALESCE(work_package,'Основная') AS work_package
                    FROM estimates
                    WHERE company_id=%s
                      AND project_id=%s
                      AND status='Активная'
-                     AND COALESCE(smeta_type,'Заказчик') IN ('Заказчик','Материалы')""" + package_clause, tuple(params))
+                     AND NOT COALESCE(is_template,false)
+                     AND COALESCE(smeta_type,'Заказчик') IN ('Заказчик','Материалы')""", (company_id, project_id))
     estimates = _cursor_rows_as_dicts(cur, cur.fetchall())
-    estimate_count = len(estimates)
     # The default package may search other packages for legacy receipts.
     # Prefer a match in the requested package irrespective of database order.
-    for est in sorted(estimates, key=lambda row: _supply_work_package(row.get("work_package")) != package):
-        candidate_package = _supply_work_package(est.get("work_package"))
+    groups, estimate_count = package_sections(estimates, _estimate_sections, package)
+    for candidate_package in sorted(groups, key=lambda value: value != package):
         if matched_rows and matched_package == package and candidate_package != package:
             break
-        for section in _estimate_sections(est.get("sections_json")):
-            section_name = section.get("name") or ""
-            for item in section.get("items") or []:
-                is_material = _estimate_item_type_backend(item, section_name) == "material"
+        for section_name, section_items in groups[candidate_package].items():
+            for item in section_items:
+                is_material = is_supply_material(item, section_name, _estimate_item_type_backend)
                 imported_qty = _estimate_imported_quantity(item)
                 is_adjustment = is_resource_adjustment(
                     item,

@@ -41,14 +41,23 @@ function SupplyRequestForm({
     if (items.some(row => !row.materialName?.trim() || invalidQuantity(row))) return;
     return submit();
   };
-  const packageOptions = typeof getProjectWorkPackageOptions === 'function'
+  const headerPackages = typeof getProjectWorkPackageOptions === 'function'
     ? getProjectWorkPackageOptions(newSupplyReq.project)
     : [];
+  const packageOptions = [...new Set([...headerPackages, ...options.rows.map(row => row.workPackage).filter(Boolean)])];
   const defaultWorkPackage = packageOptions.length === 1 ? packageOptions[0] : '';
 
   const updateItem = (idx, patch) => {
     const nextItems = [...items];
     nextItems[idx] = {...nextItems[idx], ...patch};
+    // A single estimate header may have supplied a misleading default. Resolve
+    // only a unique exact name + unit, never pick the first of several packages.
+    const line = nextItems[idx];
+    if (patch.materialName !== undefined && patch.workPackage === undefined
+        && (!line.workPackage || (headerPackages.length === 1 && line.workPackage === headerPackages[0]))) {
+      const candidates = options.rows.filter(row => row.materialName === line.materialName.trim() && row.unit === line.unit);
+      if (candidates.length === 1) line.workPackage = candidates[0].workPackage;
+    }
     setNewSupplyReq({...newSupplyReq, items: nextItems});
   };
 
@@ -103,8 +112,10 @@ function SupplyRequestForm({
       </select>
       {items.map((it,idx)=>{
         const term = it.materialName?.trim().toLocaleLowerCase('ru-RU');
-        const matches = term ? options.rows.filter(row => row.materialName.toLocaleLowerCase('ru-RU').includes(term)
-          && (!it.workPackage || it.workPackage === row.workPackage)) : [];
+        const candidates = term ? options.rows.filter(row => row.materialName.toLocaleLowerCase('ru-RU').includes(term)) : [];
+        const scoped = candidates.filter(row => !it.workPackage || it.workPackage === row.workPackage);
+        const headerDefault = headerPackages.length === 1 && it.workPackage === headerPackages[0];
+        const matches = headerDefault && !scoped.length ? candidates : scoped;
         const exact = matches.find(row => row.materialName === it.materialName && row.unit === it.unit && row.workPackage === it.workPackage);
         const draftQuantity = exact && items
           .filter(x => x.materialName?.trim() === exact.materialName && x.unit === exact.unit && x.workPackage === exact.workPackage)

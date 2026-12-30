@@ -3,6 +3,7 @@
 from ..company_context.service import effective_company_actors
 from ..warehouse_history.clock import movement_timestamp
 from .stock_check import stock_checks, unit_key
+from .material_rows import is_supply_material, row_package
 from .decisions import APPROVED, cancel_approved, check_lines
 import json
 from typing import Optional
@@ -291,9 +292,7 @@ def register_supply_request_read_module(app, deps):
             from decimal import Decimal, InvalidOperation
             options = {}
             for estimate in cur.fetchall():
-                package = estimate["package"]
-                if not has_package_access(actor, package):
-                    continue
+                header = estimate["package"]
                 try:
                     sections = json.loads(estimate['sections_json'] or '[]')
                 except (TypeError, ValueError):
@@ -304,6 +303,9 @@ def register_supply_request_read_module(app, deps):
                     for item in section.get("items") or []:
                         if not isinstance(item, dict):
                             continue
+                        package = row_package(item, section, header)
+                        if not has_package_access(actor, package):
+                            continue
                         name = str(item.get("name") or "").strip()
                         unit = str(item.get("unit") or "").strip()
                         # An aggregate cost is not a physical kit. Demolition waste
@@ -312,7 +314,7 @@ def register_supply_request_read_module(app, deps):
                                 item.get("sourceCode") in ("999-9900", "999-9899")
                                 and name.casefold().startswith("строительный мусор"))):
                             continue
-                        if name and unit and _estimate_item_type_backend(item, section.get("name") or "") == "material":
+                        if name and unit and is_supply_material(item, section.get("name") or "", _estimate_item_type_backend):
                             key = name, unit, package
                             options.setdefault(key, Decimal(0))
                             if withPlan and options[key] is not None:
@@ -1192,6 +1194,8 @@ def register_supply_request_write_module(app, deps):
                 project_id=project_id,
             )
             if project_name != "Основной склад":
+                # Legacy default-package lookup can resolve to a different package.
+                request_package = _resolve_supply_request_package(_current_user, items, request_package)
                 check_lines(items, _enforce_supply_estimate_control)
             items_json = _json.dumps(items, ensure_ascii=False)
             cur.execute(
