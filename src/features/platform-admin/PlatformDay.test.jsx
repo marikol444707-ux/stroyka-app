@@ -102,20 +102,24 @@ test.each(['system_owner','platform_admin','platform_support'])(
     const sessions = [
       {id:1, company_name:'Учебная', scope:'read_only', status:'active', expires_at:'2028-02-29T12:30:00'},
       {id:2, platform_account_name:'Группа', status:'expired', expires_at:'некорректно'},
-      {id:3, company_name:'Корпус', status:'closed', closed_at:'2026-12-20T11:42:00', expires_at:'2026-12-25T10:00:00'},
+      {id:3, company_name:'Корпус', status:'closed', closed_at:'2026-12-20T22:42:33.123456', expires_at:'2026-12-25T10:00:00'},
+      {id:4, company_name:'Филиал', status:'expired', expires_at:'2026-12-23T08:15:42+03:00'},
+      {id:5, company_name:'Офис', status:'closed', closed_at:'2026-12-31T21:10:02Z'},
     ];
     global.fetch = jest.fn((url, options) => url==='/system/support-sessions'
       ? Promise.resolve({ok:true,json:async()=>sessions}) : read(url,options));
     expect(await supportTab(role)).toBeTruthy();
     const active = within(screen.getByRole('article',{name:'Учебная'}));
     expect(active.getByText('Действует')).toBeVisible();
-    expect(active.getByText(/29\.02\.2028/)).toHaveTextContent('12:30');
+    expect(active.getByText(/29\.02\.2028/)).toHaveTextContent('29.02.2028 15:30:00 МСК');
     expect(screen.getByRole('article',{name:'Группа'})).toHaveTextContent('Срок истёк');
     expect(screen.getByRole('article',{name:'Группа'})).toHaveTextContent('Срок действия · нет данных');
     expect(screen.queryByText(/Invalid Date/)).toBeNull();
     const closed = screen.getByRole('article',{name:'Корпус'});
     expect(closed).toHaveTextContent('Закрыт');
-    expect(closed).toHaveTextContent('20.12.2026');
+    expect(closed).toHaveTextContent('Дата закрытия · 21.12.2026 01:42:33 МСК');
+    expect(screen.getByRole('article',{name:'Филиал'})).toHaveTextContent('23.12.2026 08:15:42 МСК');
+    expect(screen.getByRole('article',{name:'Офис'})).toHaveTextContent('01.01.2027 00:10:02 МСК');
     expect(closed).not.toHaveTextContent('25.12.2026');
     const manage = role !== 'platform_support';
     for (const label of ['Аккаунт клиента','Компания','Вид помощи','Срок в часах','Причина и согласование']) {
