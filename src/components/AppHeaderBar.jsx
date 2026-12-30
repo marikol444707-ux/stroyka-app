@@ -6,6 +6,9 @@ import { CompanyContextSwitcher } from '../features/company-context';
 import NotificationsDropdown from './NotificationsDropdown';
 import { controlNavigationRole, menuPageLabel } from './AppMenuItems';
 
+// Destinations returned by local navigation and company search.
+const searchPages = ['projects', 'assignments', 'clients', 'warehouse', 'accounting', 'personnel'];
+
 export default function AppHeaderBar({
   C,
   activePage,
@@ -56,10 +59,11 @@ export default function AppHeaderBar({
     );
   const compact = Boolean(isCompactHeader || isMobile || touchCompact);
   const phoneLike = Boolean(isMobile || touchCompact);
-  const mobileScope = JSON.stringify([activePage, currentUser.id, currentRole, companyContext?.mode,
+  const canSearchOnPhone = phoneLike && typeof canAccess === 'function' && searchPages.some(page => canAccess(page));
+  const mobileScope = JSON.stringify([activePage, currentUser.id, currentUser.companyId, currentRole, companyContext?.mode,
     companyContext?.selectedCompanyId, companyContext?.selectedCompany?.role]);
   const [searchScope, setSearchScope] = React.useState(null);
-  const mobileSearch = phoneLike && searchScope === mobileScope;
+  const mobileSearch = canSearchOnPhone && searchScope === mobileScope;
   const searchEnabled = showSearch && (phoneLike ? mobileSearch : searchScope === null);
   const {rows:matches,status:searchStatus}=useCompanySearch(API,user,companyContext,globalSearch,searchEnabled,
     Array.isArray(searchResults) ? searchResults : []);
@@ -147,7 +151,7 @@ export default function AppHeaderBar({
       <button aria-label="Открыть меню" onClick={()=>openSidebar(true)} title="Открыть меню" style={headerButtonStyle}><Menu size={18}/></button>
       <div style={{width:'8px',height:'32px',borderRadius:'4px',background:'linear-gradient(135deg,#f97316,#ea580c)',flexShrink:0,display:phoneLike?'none':'block'}}/>
       <h2 style={{margin:0,color:theme.text,fontSize:phoneLike?'17px':'18px',lineHeight:1.2,fontWeight:'700',flex:phoneLike?'1 1 0':compact?'1 1 calc(100% - 56px)':'1 1 auto',minWidth:0,alignSelf:'center',whiteSpace:phoneLike?'normal':'nowrap',overflow:'hidden',textOverflow:'ellipsis',overflowWrap:'anywhere',maxWidth:phoneLike?'calc(100vw - 92px)':'none'}}>{menuPageLabel(menuList, activePage, controlNavigationRole(user, companyContext))||'СтройКа'}</h2>
-      {phoneLike && <button type="button" ref={mobileToggle} onClick={toggleMobileSearch}
+      {canSearchOnPhone && <button type="button" ref={mobileToggle} onClick={toggleMobileSearch}
         aria-expanded={mobileSearch} aria-label={mobileSearch ? 'Закрыть поиск' : 'Открыть поиск по компании'}
         style={{...headerButtonStyle,width:44,height:44,padding:0,backgroundColor:mobileSearch?'#05755b':theme.bgGray,
           color:mobileSearch?'#fff':darkMode?'#68e8bb':'#03664f'}}>

@@ -93,6 +93,13 @@ function PhoneSearch({navigateTo, member = user, activePage = 'warehouse', compa
     globalSearch, setGlobalSearch, canAccess, searchResults}}/>;
 }
 
+test.each(['заказчик', 'поставщик', 'менеджер_crm', 'system_owner', 'platform_admin', 'platform_support',
+  'billing_admin', 'account_owner', 'account_admin'])('нет пустой кнопки общего поиска у роли %s', role => {
+  render(<PhoneSearch member={{...user, role}} activePage={ROLES[role][0]}/>);
+  expect(screen.queryByRole('button', {name:'Открыть поиск по компании'})).toBeNull();
+  expect(screen.getByRole('button', {name:'Открыть меню'})).toBeVisible();
+});
+
 test('на телефоне склад видит доступные результаты своей компании и открывает материал один раз', () => {
   const navigateTo = jest.fn();
   render(<PhoneSearch navigateTo={navigateTo}/>);
