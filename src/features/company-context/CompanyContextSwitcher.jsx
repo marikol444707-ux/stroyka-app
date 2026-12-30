@@ -1,4 +1,5 @@
 import React from 'react';
+import './CompanyContextSwitcher.css';
 import { Building2, RefreshCw, X } from 'lucide-react';
 import { C as DEFAULT_C } from '../../constants/uiTheme';
 
@@ -26,17 +27,18 @@ export default function CompanyContextSwitcher({
     ? 'Все компании'
     : (ctx.selectedCompany?.companyName || ctx.selectedCompany?.shortName ||
       (currentValue ? `Компания #${currentValue}` : 'Компания'));
-  const bg = dashboard ? 'rgba(30,41,59,.78)' : theme.bgGray;
-  const border = dashboard ? '1px solid rgba(148,163,184,.18)' : '1.5px solid ' + theme.border;
-  const color = dashboard ? '#cbd5e1' : theme.textSec;
-  const textColor = dashboard ? '#f8fafc' : theme.text;
-  const selectBg = dashboard ? 'rgba(15,23,42,.82)' : theme.bgWhite;
+  const bg = dashboard ? 'var(--day-card, rgba(30,41,59,.78))' : theme.bgGray;
+  const border = dashboard ? '1px solid var(--day-line, rgba(148,163,184,.18))' : '1.5px solid ' + theme.border;
+  const color = dashboard ? 'var(--day-muted, #cbd5e1)' : theme.textSec;
+  const textColor = dashboard ? 'var(--day-ink, #f8fafc)' : theme.text;
+  const selectBg = dashboard ? 'var(--day-paper, rgba(15,23,42,.82))' : theme.bgWhite;
   const disabled = ctx.loading || typeof ctx.setSelectedCompanyId !== 'function';
 
   const notice = ctx.selectionChanged && (
     <div role="status" style={{
       order: 1, flex: '1 0 100%', display: 'flex', alignItems: 'center',
       gap: 8, color: textColor, fontSize: 13, overflowWrap: 'anywhere',
+      backgroundColor: dashboard ? 'var(--day-paper, #0b1120)' : theme.bgWhite,
     }}>
       <span>
         {!companies.length ? 'Нет доступных компаний.' : ctx.mode === 'all_companies'
@@ -62,7 +64,7 @@ export default function CompanyContextSwitcher({
         flex:'0 1 auto',
         minWidth:0,
         maxWidth:phoneLike?'100%':'320px',
-        padding:phoneLike?'7px 9px':'7px 10px',
+        padding:phoneLike?'0 9px':'0 10px',
         background:bg,
         border,
         borderRadius:'12px',
@@ -70,7 +72,7 @@ export default function CompanyContextSwitcher({
       }}
       title={ctx.error || selectedCompanyName}
     >
-      <Building2 size={17} color={dashboard ? '#fdba74' : '#f97316'} style={{flex:'0 0 auto'}}/>
+      <Building2 size={17} color={dashboard ? 'var(--day-green, #fdba74)' : color} style={{flex:'0 0 auto'}}/>
       <span style={{fontSize:'12px',fontWeight:800,color:textColor,whiteSpace:'nowrap',display:phoneLike?'none':'inline'}}>
         Компания
       </span>
@@ -81,7 +83,8 @@ export default function CompanyContextSwitcher({
         onChange={(event) => ctx.setSelectedCompanyId?.(event.target.value)}
         style={{
           border:'none',
-          outline:'none',
+          minHeight:'44px',
+          boxSizing:'border-box',
           background:selectBg,
           color:textColor,
           fontSize:'12px',
@@ -105,7 +108,7 @@ export default function CompanyContextSwitcher({
         })}
       </select>
       {ctx.loading && <RefreshCw size={14} style={{flex:'0 0 auto',opacity:.75}}/>}
-      {ctx.error && <span style={{fontSize:'12px',fontWeight:800,color:'#ef4444'}}>!</span>}
+      {ctx.error && <span style={{fontSize:'12px',fontWeight:800,color:dashboard ? 'var(--day-danger, #ffaf90)' : theme.danger}}>!</span>}
     </div>
   );
   return <>{switcher}{notice}</>;
