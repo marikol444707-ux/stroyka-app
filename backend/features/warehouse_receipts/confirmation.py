@@ -156,6 +156,8 @@ def confirm_receipt(data, user, headers, deps):
             payload.update({'receivedQuantity': str(row['receivedQuantity']),
                        'photoUrl': originals[0], 'receivedBy': user.get('name') or '',
                        'physicalReceiptConfirmed': True})
+            if data.get('deliveryWarehouseTarget') is not None:
+                payload['deliveryWarehouseTarget'] = data.get('deliveryWarehouseTarget')
             # Record originals before the accounting writer freezes provenance.
             # This is the same transaction, so a later failure also removes them.
             persist_receipt_originals(cur, line['id'], batch['companyId'], originals)

@@ -37,7 +37,8 @@ def mark_returns(cur, rows, roles):
         FROM supplier_payment_receipt_relations r
         JOIN supplier_receipt_line_proofs pr ON pr.company_id=r.company_id AND pr.receipt_relation_id=r.id
         JOIN warehouse_invoices w ON w.company_id=r.company_id AND w.id=r.warehouse_invoice_id
-            AND w.supply_delivery_id=r.source_delivery_id AND w.status='Принята' AND w.warehouse_target='object'
+            AND w.supply_delivery_id=r.source_delivery_id AND w.status='Принята'
+            AND w.warehouse_target IN ('object','main')
         LEFT JOIN supplier_goods_returns t ON t.company_id=r.company_id AND t.delivery_id=r.source_delivery_id
         LEFT JOIN supplier_goods_return_credits c ON c.company_id=t.company_id AND c.return_id=t.id
             AND NOT EXISTS (SELECT 1 FROM supplier_payment_operations rev
@@ -100,14 +101,18 @@ def _source(cur, deps, user, company, delivery, writing):
         deps['lock_stock'](cur)
     cur.execute("""SELECT d.company_id,d.id,d.project_id,d.project,d.work_package,d.supplier_id,
                 d.material_name,d.unit,d.source_supplier_invoice_id AS invoice_id,
-                w.id AS receipt_id,w.number,pr.quantity,pr.amount,
+                w.id AS receipt_id,w.number,w.warehouse_target,pr.quantity,pr.amount,
                 (d.received_at AT TIME ZONE 'Europe/Moscow')::date AS received_on,
                 COALESCE((to_jsonb(p)->>'archived')::boolean,FALSE) AS archived
         FROM supply_deliveries d
         JOIN projects p ON p.id=d.project_id AND p.company_id=d.company_id AND p.name=d.project
         JOIN warehouse_invoices w ON w.company_id=d.company_id AND w.supply_delivery_id=d.id
-            AND w.supplier_id=d.supplier_id AND w.project_id=d.project_id AND w.project=d.project
-            AND w.warehouse_target='object' AND w.status='Принята' AND w.source_type='supply_delivery'
+            AND w.supplier_id=d.supplier_id AND w.status='Принята' AND w.source_type='supply_delivery'
+            AND (
+                (w.warehouse_target='object' AND w.project_id=d.project_id AND w.project=d.project)
+                OR (w.warehouse_target='main' AND w.location='Основной склад'
+                    AND (w.project=d.project OR COALESCE(w.project,'')=''))
+            )
         JOIN supplier_payment_receipt_relations r ON r.company_id=d.company_id
             AND r.source_delivery_id=d.id AND r.warehouse_invoice_id=w.id
         JOIN supplier_receipt_line_proofs pr ON pr.company_id=d.company_id AND pr.receipt_relation_id=r.id
@@ -123,7 +128,7 @@ def _source(cur, deps, user, company, delivery, writing):
         (' FOR UPDATE OF d,w FOR SHARE OF p' if writing else ''), (delivery, company, *params))
     row = cur.fetchone()
     if not row:
-        raise HTTPException(404, 'Нужна принятая без замечаний поставка на объект с подтверждённой строкой счёта')
+        raise HTTPException(404, 'Нужна принятая без замечаний поставка с подтверждённой строкой счёта')
     if writing and row['archived']:
         raise HTTPException(409, 'Объект в архиве')
     if physical:
@@ -135,13 +140,20 @@ def _source(cur, deps, user, company, delivery, writing):
 
 def _stock(cur, row, writing):
     company, receipt = row['company_id'], row['receipt_id']
-    cur.execute("""SELECT m.id,m.quantity FROM materials m
-        WHERE m.company_id=%s AND m.project=%s AND m.name=%s AND m.unit=%s
-          AND COALESCE(m.work_package,'')=COALESCE(%s,'')
-          AND COALESCE(to_jsonb(m)->>'project_id',%s)=%s""" + (' FOR UPDATE' if writing else ''),
-        (company,row['project'],row['material_name'],row['unit'],row['work_package'],
-         str(row['project_id']),str(row['project_id'])))
-    records = cur.fetchall()
+    if row.get('warehouse_target') == 'main':
+        cur.execute("""SELECT m.id,m.quantity FROM warehouse_main m
+            WHERE m.company_id=%s AND m.name=%s AND m.unit=%s
+            ORDER BY m.id""" + (' FOR UPDATE' if writing else ''),
+            (company, row['material_name'], row['unit']))
+        records = cur.fetchall()
+    else:
+        cur.execute("""SELECT m.id,m.quantity FROM materials m
+            WHERE m.company_id=%s AND m.project=%s AND m.name=%s AND m.unit=%s
+              AND COALESCE(m.work_package,'')=COALESCE(%s,'')
+              AND COALESCE(to_jsonb(m)->>'project_id',%s)=%s""" + (' FOR UPDATE' if writing else ''),
+            (company,row['project'],row['material_name'],row['unit'],row['work_package'],
+             str(row['project_id']),str(row['project_id'])))
+        records = cur.fetchall()
     if len(records) != 1:
         return None, Decimal(0)
     cur.execute("SELECT to_regclass('warehouse_receipt_lots') IS NOT NULL AS lots")
@@ -207,14 +219,16 @@ def _handover(cur, row, actor, data):
         (company,row['project_id'],row['id'],row['receipt_id'],row['invoice_id'],row['supplier_id'],
          stock['id'],row['material_name'],row['unit'],qty,amount,number,day,actor['id'],key))
     identity = cur.fetchone()['id']
-    cur.execute("""UPDATE materials SET quantity=quantity-%s
+    stock_table = 'warehouse_main' if row.get('warehouse_target') == 'main' else 'materials'
+    cur.execute(f"""UPDATE {stock_table} SET quantity=quantity-%s
         WHERE id=%s AND company_id=%s AND quantity>=%s RETURNING quantity""", (qty,stock['id'],company,qty))
     saved = cur.fetchone()
     if not saved or Decimal(str(saved['quantity'])) != Decimal(str(stock['quantity'])) - qty:
         raise HTTPException(409, 'Не удалось сохранить точный остаток на складе')
     insert_movement(cur, company_id=company, project_id=row['project_id'], material=row['material_name'],
                     movement_type='расход (возврат поставщику)', quantity=qty, unit=row['unit'],
-                    date=day.isoformat(), project=row['project'], issued_by=actor['name'],
+                    date=day.isoformat(), project=('Основной склад' if row.get('warehouse_target') == 'main' else row['project']),
+                    issued_by=actor['name'],
                     work_package=row['work_package'], date_time=movement_timestamp(),
                     source_type='supplier_return', source_id=identity,
                     source_invoice_id=row['receipt_id'], source_invoice_line_index=0)

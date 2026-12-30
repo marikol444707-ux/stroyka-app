@@ -31,6 +31,7 @@ SUPPLIER_REQUEST_VISIBLE_FIELDS = (
     "quantity",
     "unit",
     "project",
+    "deliveryWarehouseTarget",
     "companyId",
     "companyName",
     "workPackage",

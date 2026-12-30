@@ -10,10 +10,10 @@ DELIVERY_FIELDS = (
 
 SUPPLY_COLUMNS = {
     "supply_requests": ("company_id", "project_id", "work_package", "delivery_address",
-                        "requester_snapshot_json", *DELIVERY_FIELDS),
+                        "requester_snapshot_json", "delivery_warehouse_target", *DELIVERY_FIELDS),
     "supplier_offers": ("company_id", "party_snapshot_json"),
     "supplier_invoices": ("company_id",),
-    "supply_deliveries": ("company_id", "work_package"),
+    "supply_deliveries": ("company_id", "work_package", "delivery_warehouse_target"),
     "supply_claims": ("work_package",),
     "supply_history": ("company_id", "work_package", "request_id", "delivery_id"),
     "warehouse_invoices": ("company_id",),
