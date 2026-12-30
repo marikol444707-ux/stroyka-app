@@ -21,6 +21,14 @@ class ReviewPolicyTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             review_quantities('0.3', '0', 'accept', 'Нужно исправить')
 
+    def test_float_residue_is_rejected_but_rounded_acceptance_is_valid(self):
+        self.assertEqual(review_quantities('0.1', '0.08', 'accept', 'Оставить остаток'),
+                         (Decimal('0.08'), Decimal('0.02')))
+        self.assertEqual(review_quantities('0.1', '0.1', 'accept', ''),
+                         (Decimal('0.1'), Decimal('0')))
+        with self.assertRaises(HTTPException):
+            review_quantities('0.1', '0.09999999999999964', 'accept', '')
+
     def test_invalid_quantities_and_unknown_decisions_fail(self):
         for value in ('-1', '0', '2', 'NaN', 'Infinity', True, '0.0000001'):
             with self.subTest(value=value), self.assertRaises(HTTPException):
