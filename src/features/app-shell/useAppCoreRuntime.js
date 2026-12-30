@@ -587,7 +587,8 @@ export function useAppCoreRuntime({
       contracts:appMainState.contracts, brigadeContracts:appMainState.brigadeContracts,
       projectDocuments:appMainState.projectDocuments, interimActs:appMainState.interimActs,
       aiTasks: appMainState.aiTasks },
-    state: { globalSearch, isMobile, masterProjectId, user: currentUser, companyContext },
+    state: { globalSearch, isMobile, masterProjectId, user: currentUser, companyContext,
+      activePage, showForm: appMainState.showForm, editingItem: appMainState.editingItem },
     actions: {
       loadPricelistItems,
       setActivePage,
@@ -649,7 +650,7 @@ export function useAppCoreRuntime({
     myNotifications,
     resolveReportNotice,
     navigateTo: (page, notification) => {
-      navigateTo(page);
+      navigateTo(page, notification);
       const companyId = Number(companyContext?.selectedCompanyId);
       const sameCompany = !notification?.companyId || !companyId || Number(notification.companyId) === companyId;
       if (!sameCompany) return;

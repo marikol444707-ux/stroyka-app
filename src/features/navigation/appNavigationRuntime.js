@@ -84,13 +84,25 @@ export function useAppNavigationRuntime({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.role, user?.assignedProjects, user?.assigned_projects, projects, masterProjectId]);
 
-  const navigateTo = (page) => {
+  const company = Number(state.companyContext?.selectedCompanyId || user?.companyId);
+  const navigateTo = (page, target) => {
     if (!canAccess(page)) return;
+    // Searching for the object already being edited should only reveal its row.
+    // The form and editingItem are shared by multiple pages.
+    const editing = state.editingItem;
+    const keepProjectEditor = page === 'projects' && state.activePage === page
+      && state.showForm === true && target?.recordType === 'project'
+      && editing?.id != null && String(editing.id) === String(target.projectId ?? target.id)
+      && company > 0 && state.companyContext?.mode !== 'all_companies'
+      && Number(editing.companyId ?? editing.company_id ?? company) === company
+      && Number(target.companyId ?? company) === company;
     setActivePage(page);
-    setShowForm(false);
+    if (!keepProjectEditor) {
+      setShowForm(false);
+      setEditingItem(null);
+    }
     setExpandedProject(null);
     setExpandedClient(null);
-    setEditingItem(null);
     setEditingPlItem(null);
     setShowPiecework(false);
     setSelectedPricelist(null);
@@ -108,7 +120,6 @@ export function useAppNavigationRuntime({
   };
 
   const searchTerm = String(globalSearch || '').trim().toLowerCase();
-  const company = Number(state.companyContext?.selectedCompanyId || user?.companyId);
   const scoped = (rows) => (rows || []).filter(row => {
     const id = row.companyId ?? row.company_id;
     return id == null || (state.companyContext?.mode === 'all_companies'
