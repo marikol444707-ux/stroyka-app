@@ -1,0 +1,22 @@
+/* Keep native form controls inside a normal scroll container, clear of the footer. */
+.cable-journal-fields {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 20px;
+}
+
+.cable-journal-fields:focus-visible {
+  outline: 2px solid var(--c-accent, #059669);
+  outline-offset: -2px;
+}
+
+/* Let the whole dialog scroll when wrapped actions would crowd out the fields. */
+@media (max-width: 560px), (max-height: 640px) {
+  .cable-journal-fields {
+    flex: none;
+    overflow: visible;
+    padding: 12px;
+  }
+}

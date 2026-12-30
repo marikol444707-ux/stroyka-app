@@ -2,8 +2,9 @@ import React from 'react';
 import { Bot, Check, Eye } from 'lucide-react';
 import { API } from '../api';
 import useJournalMutation, { journalRowKey } from '../hooks/useJournalMutation';
-import { aiActionButtonStyle, borderedBlockStyle, footerActionsStyle, formLabelStyle, formSectionStyle, installGridStyle, modalBodyStyle, modalFooterStyle, modalHeaderStyle, modalOverlayStyle, modalShellStyle, modalSummaryGridStyle, sectionHintStyle, sectionTitleStyle, summaryValueStyle, twoColumnGridStyle, twoColumnGridTightStyle } from '../utils/modalStyles';
+import { aiActionButtonStyle, borderedBlockStyle, footerActionsStyle, formLabelStyle, formSectionStyle, installGridStyle, modalFooterStyle, modalHeaderStyle, modalOverlayStyle, modalShellStyle, modalSummaryGridStyle, sectionHintStyle, sectionTitleStyle, summaryValueStyle, twoColumnGridStyle, twoColumnGridTightStyle } from '../utils/modalStyles';
 import { AiNotice, ModalHeaderActions, ModalTitleBlock, SummaryCell, TextareaField } from './common/ModalParts';
+import './projectCableJournalEditModal.css';
 
 export default function ProjectCableJournalEditModal({
   cable,
@@ -66,8 +67,9 @@ export default function ProjectCableJournalEditModal({
 
   return (
     <div onClick={close} style={modalOverlayStyle()}>
-      <div onClick={event => event.stopPropagation()} style={modalShellStyle(card)}>
-        <div style={modalHeaderStyle(C)}>
+      <div onClick={event => event.stopPropagation()} style={{ ...modalShellStyle(card),
+        maxHeight: 'min(92vh, 100%)', overflowY: 'auto', overscrollBehavior: 'contain', overflowWrap: 'anywhere' }}>
+        <div style={{ ...modalHeaderStyle(C), flexShrink: 0 }}>
           <ModalTitleBlock
             title="⚡ Запись журнала кабельной продукции"
             subtitle={cableType + ' · ' + (cable.cableBrand || '—') + ' · ' + (cable.crossSection ? cable.crossSection + ' мм² × ' + (cable.coresCount || '?') + ' жил' : '—') + ' · ' + (cable.lengthReceived || 0) + ' м'}
@@ -82,7 +84,8 @@ export default function ProjectCableJournalEditModal({
           />
         </div>
 
-        <fieldset disabled={mutation.busy} aria-busy={mutation.busy} style={{ ...modalBodyStyle(), border: 0, margin: 0, minWidth: 0 }}>
+        <div className="cable-journal-fields" role="region" aria-label="Данные кабеля" tabIndex={0}>
+        <fieldset disabled={mutation.busy} aria-busy={mutation.busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <AiNotice show={cable.aiFilled} noticeStyle={aiNotice} iconStyle={aiNoticeIcon} textStyle={aiNoticeText}>
             <b>Нормативы и мин. R подсказаны AI.</b> Проверь и сохрани — при правке поля метка снимется.
           </AiNotice>
@@ -195,10 +198,11 @@ export default function ProjectCableJournalEditModal({
             />
           </div>
         </fieldset>
+        </div>
 
         {mutation.error && <div role="alert" style={{ color: C.danger, padding: '10px 24px' }}>{mutation.error}</div>}
         {mutation.busy && <div role="status" style={{ color: C.textSec, padding: '10px 24px' }}>Обработка запроса…</div>}
-        <div style={modalFooterStyle(C)}>
+        <div style={{ ...modalFooterStyle(C), flexShrink: 0 }}>
           {mutation.printDirty && <span style={{ color: C.textSec }}>Сохраните изменения перед печатью и откройте запись заново.</span>}
           <button disabled={mutation.busy || mutation.printDirty} onClick={() => mutation.print(buildCableJournalContent, showPreview, 'Запись кабеля', cable.installedAt)} style={btnB}>
             <Eye size={14}/>🖨️ Печать
