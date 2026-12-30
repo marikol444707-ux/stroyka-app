@@ -502,7 +502,7 @@ def _ensure_supply_delivery_invoice_prepared(cur, delivery, received_qty=None, r
         from backend.features.supplier_payments.receipt_vat_runtime import receipt_vat
     except ModuleNotFoundError:
         from features.supplier_payments.receipt_vat_runtime import receipt_vat
-    receipt_tax = receipt_vat(cur, delivery, received_qty)
+    receipt_tax = receipt_vat(cur, delivery, received_qty, legacy_invoice_id=source_invoice_id if source_checked else None)
     receipt_base = Decimal(receipt_tax['baseAmount']) if receipt_tax else total
     receipt_vat_amount = Decimal(receipt_tax['vatAmount']) if receipt_tax else 0
     if receipt_tax:

@@ -2,6 +2,8 @@
 import datetime as dt
 import hashlib
 import json
+from decimal import Decimal
+from .shipments import quote_line_amount
 from uuid import UUID
 from fastapi import HTTPException
 
@@ -81,13 +83,13 @@ def save_response(cur, offer_id, company_id, offer_access, item_scope, current, 
     if items_kp and isinstance(items_kp, list):
         # Нормализация: каждый item должен иметь pricePerUnit и quantity
         normalized = []
-        calc_total = 0.0
+        calc_total = Decimal(0)
         for quote_position, it in enumerate(items_kp):
             if not isinstance(it, dict):
                 continue
             p = float(it.get('pricePerUnit') or 0)
             q = float(it.get('quantity') or 0)
-            line_total = round(p * q, 2) if item_scope.get('requested') else p * q
+            line_total = quote_line_amount(p, q, scoped=bool(item_scope.get('requested')))
             normalized.append({
                 **({'quotePosition': quote_position} if item_scope.get('requested') else {}),
                 'materialName': it.get('materialName',''),
@@ -95,7 +97,7 @@ def save_response(cur, offer_id, company_id, offer_access, item_scope, current, 
                 'unit': it.get('unit','шт'),
                 'workPackage': (it.get('workPackage') or it.get('work_package') or '').strip(),
                 'pricePerUnit': p,
-                'totalPrice': line_total,
+                'totalPrice': float(line_total),
                 'deliveryDays': int(it.get('deliveryDays') or 0) if it.get('deliveryDays') else None,
                 'notes': it.get('notes','')
             })
