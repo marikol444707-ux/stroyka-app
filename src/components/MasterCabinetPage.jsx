@@ -49,11 +49,14 @@ import PreviewModal from './PreviewModal';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { profileNeedsReveal, revealMasterProfile } from '../utils/personalDataAccess';
 import { formatRub } from '../utils/formatMoney';
+import { ruCount } from '../utils/ruPlural';
 import { formatRuDate } from '../utils/ruDate';
 
 const GENERAL_WORK_ROOM_NAME = 'Без помещения';
 const MASTER_WORKS_INITIAL_VISIBLE = 35;
 const MASTER_WORKS_VISIBLE_STEP = 35;
+
+const workCount = rows => ruCount(rows.length, 'работа', 'работы', 'работ');
 
 const estimatePackageName = (estimate) => estimate?.workPackage || estimate?.work_package || 'Основная';
 const estimateCoordinateKey = (estimate, sectionIndex, itemIndex) => (
@@ -1927,29 +1930,29 @@ export default function MasterCabinetPage(props) {
               <div style={{ ...card, padding: '12px', backgroundColor: C.successLight, border: '1.5px solid ' + C.successBorder }}>
                 <p style={{ color: C.success, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>✅ Принято</p>
                 <b style={{ color: C.success, fontSize: '17px', display: 'block' }}>{formatRub(sumConfirmed)}</b>
-                <span style={{ color: C.textSec, fontSize: '10px' }}>{myConfirmed.length + ' работ'}</span>
+                <span style={{ color: C.textSec, fontSize: '10px' }}>{workCount(myConfirmed)}</span>
               </div>
               <div style={{ ...card, padding: '12px', backgroundColor: C.warningLight, border: '1.5px solid ' + C.warningBorder }}>
                 <p style={{ color: C.warning, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>⏳ На проверке</p>
                 <b style={{ color: C.warning, fontSize: '17px', display: 'block' }}>{formatRub(sumPending)}</b>
-                <span style={{ color: C.textSec, fontSize: '10px' }}>{myPending.length + ' работ'}</span>
+                <span style={{ color: C.textSec, fontSize: '10px' }}>{workCount(myPending)}</span>
               </div>
               {myRejected.length > 0 && (
                 <div style={{ ...card, padding: '12px', backgroundColor: C.dangerLight, border: '1.5px solid ' + C.dangerBorder }}>
                   <p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>❌ Отклонено · не входит в заработок</p>
                   <b style={{ color: C.danger, fontSize: '17px', display: 'block' }}>{formatRub(sumRejected)}</b>
-                  <span style={{ color: C.textSec, fontSize: '10px' }}>{myRejected.length + ' работ'}</span>
+                  <span style={{ color: C.textSec, fontSize: '10px' }}>{workCount(myRejected)}</span>
                 </div>
               )}
               <div style={{ ...card, padding: '12px', backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder }}>
                 <p style={{ color: C.info, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>📅 Сегодня</p>
                 <b style={{ color: C.info, fontSize: '17px', display: 'block' }}>{formatRub(sumToday)}</b>
-                <span style={{ color: C.textSec, fontSize: '10px' }}>{myToday.length + ' работ'}</span>
+                <span style={{ color: C.textSec, fontSize: '10px' }}>{workCount(myToday)}</span>
               </div>
               <div style={{ ...card, padding: '12px', backgroundColor: C.bg, border: '1.5px solid ' + C.border }}>
                 <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>📊 За 30 дней</p>
                 <b style={{ color: C.text, fontSize: '17px', display: 'block' }}>{formatRub(sumMonth)}</b>
-                <span style={{ color: C.textSec, fontSize: '10px' }}>{myMonth.length + ' работ'}</span>
+                <span style={{ color: C.textSec, fontSize: '10px' }}>{workCount(myMonth)}</span>
               </div>
             </div>
 
