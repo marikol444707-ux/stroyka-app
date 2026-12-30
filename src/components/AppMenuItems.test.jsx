@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import path from 'path';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { buildAppMenuItems, groupMenuItems, isMenuItemActive, peopleMenuTabs, menuPageLabel, controlMenuTabs, controlNavigationRole } from './AppMenuItems';
 import MobileMenuSheet from './MobileMenuSheet';
@@ -146,4 +148,37 @@ test.each(['главный_инженер','прораб'])('weather is covered 
   expect(grouped.find(row=>row.id==='weather')).toBeUndefined();
   expect(isMenuItemActive(grouped.find(row=>row.id==='projects'),'weather')).toBe(true);
   expect(groupMenuItems(rows.filter(row=>row.id==='weather'),role)[0].items[0].id).toBe('weather');
+});
+
+test('меню «Ещё» сохраняет выделение «Контроля» и читаемые кнопки при смене темы', () => {
+  const root = document.documentElement;
+  const old = root.getAttribute('data-theme');
+  const style = document.createElement('style');
+  style.textContent = readFileSync(path.join(__dirname, 'MobileMenuSheet.css'), 'utf8');
+  document.head.appendChild(style);
+  try {
+    const menuItems = buildAppMenuItems().filter(item => ROLES.директор.includes(item.id));
+    const companyContext = {mode:'company', context:'demo', selectedCompanyId:2, selectedCompany:{companyId:2,role:'директор'}};
+    const navigateTo = jest.fn();
+    render(<MobileMenuSheet showMobileMenu menuItems={menuItems} activePage="accounting"
+      role="директор" companyContext={companyContext} navigateTo={navigateTo}/>);
+    const control = screen.getByRole('button', {name:'Контроль', current:'page'});
+    const contracts = screen.getByRole('button', {name:'Договоры поставщиков'});
+    const warehouse = screen.getByRole('button', {name:'Склад'});
+    for (const [theme, text, active] of [
+      ['light', 'rgb(25, 62, 53)', 'rgb(0, 107, 81)'],
+      ['dark', 'rgb(228, 247, 239)', 'rgb(117, 227, 189)'],
+    ]) {
+      root.dataset.theme = theme;
+      expect(getComputedStyle(control).backgroundColor).toBe(active);
+      expect(getComputedStyle(warehouse).color).toBe(text);
+      expect(getComputedStyle(contracts).color).toBe(text);
+    }
+    fireEvent.click(warehouse);
+    expect(navigateTo).toHaveBeenCalledWith('warehouse');
+  } finally {
+    style.remove();
+    if (old === null) root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', old);
+  }
 });
