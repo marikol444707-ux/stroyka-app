@@ -224,6 +224,43 @@ test('таймер закрытия срабатывает только посл
   }
 });
 
+describe('версия в выдаче общего поиска', () => {
+  test.each([
+    ['Объект', 'Объект · версия 2'],
+    ['Объект · версия 12', 'Объект · версия 12 · версия 2'],
+    ['', 'версия 2'],
+  ])('сохраняет подпись из общего ответа и добавляет недостающую версию %#', (subtitle, caption) => {
+    const hit = {recordType:'contract', page:'projects', id:3, title:'Договор', subtitle, version:2};
+    render(<AppHeaderBar user={director} activePage="projects" showSearch globalSearch="Договор" searchResults={[hit]}/>);
+    expect(screen.getByText(caption)).toBeVisible();
+  });
+
+  const director = {...user, role:'директор'};
+  const doc = {id:12, companyId:3, projectId:7, projectName:'Север', docType:'Договор', number:'К-12'};
+  const search = (row, query) => renderHook(() => useAppNavigationRuntime({
+    ROLES, data:{projectDocuments:[row]}, state:{user:director, globalSearch:query},
+  })).result.current.searchResults;
+
+  test.each([
+    [{contractVersion:1}, 'Договор', 'Север · версия 1', 1],
+    [{contract_version:'2'}, 'Север · версия 2', 'Север · версия 2', '2'],
+    [{contractVersion:13, projectName:''}, 'версия 13', 'версия 13', 13],
+    [{}, 'К-12', 'Север', ''],
+  ])('подпись без повтора и переход с исходной версией %#', (fields, query, caption, version) => {
+    const navigateTo = jest.fn();
+    const rows = search({...doc, ...fields}, query);
+    expect(rows).toHaveLength(1);
+    render(<AppHeaderBar user={director} activePage="projects" globalSearch={query}
+      showSearch navigateTo={navigateTo} searchResults={rows}/>);
+    const button = screen.getByRole('button', {name:/Договор К-12/});
+    expect(screen.getByText(caption)).toBeVisible();
+    fireEvent.click(button);
+    expect(navigateTo).toHaveBeenCalledWith('projects', expect.objectContaining({
+      recordType:'document', id:12, projectId:7, companyId:3, version,
+    }));
+  });
+});
+
 describe('переход из поиска к объекту', () => {
   const project = {recordType: 'project', id: 1, companyId: 3};
   function open(target, overrides = {}, source = data) {

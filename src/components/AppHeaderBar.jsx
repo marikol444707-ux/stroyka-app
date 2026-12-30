@@ -10,6 +10,16 @@ import { controlNavigationRole, menuPageLabel } from './AppMenuItems';
 // Destinations returned by local navigation and company search.
 const searchPages = ['projects', 'assignments', 'clients', 'warehouse', 'accounting', 'personnel'];
 
+function searchCaption({subtitle, version}) {
+  // Local document matches already carry the version in their searchable
+  // subtitle. Remote matches generally supply it only as a separate field.
+  if (!version) return subtitle;
+  const label = 'версия ' + version;
+  if (!subtitle) return label;
+  return subtitle === label || String(subtitle).endsWith(' · ' + label)
+    ? subtitle : subtitle + ' · ' + label;
+}
+
 export default function AppHeaderBar({
   C,
   activePage,
@@ -175,7 +185,7 @@ export default function AppHeaderBar({
                 <span aria-hidden="true" style={{fontSize:'16px'}}>{r.icon}</span>
                 <span style={{minWidth:0,overflowWrap:'anywhere'}}>
                   <b style={{fontSize:'13px',color:theme.text}}>{r.title}</b>
-                  <span style={{display:'block',color:theme.textSec,fontSize:'11px'}}>{[r.subtitle, r.version ? 'версия ' + r.version : ''].filter(Boolean).join(' · ')}</span>
+                  <span style={{display:'block',color:theme.textSec,fontSize:'11px'}}>{searchCaption(r)}</span>
                 </span>
               </button>
             ))}
