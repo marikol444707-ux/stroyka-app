@@ -157,6 +157,11 @@ def project_visibility_filter(company_actors, full_view_roles, column_prefix="p"
         if role not in full_roles:
             ids, names = split_assigned_project_tokens(assigned_project_tokens(actor))
             if not ids and not names:
+                if role in ASSIGNED_OBJECT_ROLES:
+                    # An unassigned supply/warehouse user sees every object in
+                    # the selected company; assignment rows narrow the scope.
+                    clauses.append("(" + " AND ".join(actor_clauses) + ")")
+                    params.extend(actor_params)
                 continue
             match_clauses = []
             if names:
@@ -169,6 +174,9 @@ def project_visibility_filter(company_actors, full_view_roles, column_prefix="p"
         clauses.append("(" + " AND ".join(actor_clauses) + ")")
         params.extend(actor_params)
     if not clauses:
+        if str((actor or {}).get("role") or "").strip() in ASSIGNED_OBJECT_ROLES:
+            # Empty assignments mean company-wide visibility for supply/warehouse.
+            return "TRUE", []
         return "FALSE", []
     return "(" + " OR ".join(clauses) + ")", params
 
@@ -275,9 +283,12 @@ def require_project_parent_access(cur, actor, project, full_view_roles):
         raise HTTPException(status_code=409, detail="Объект не имеет точного идентификатора")
 
     full_roles = {str(role or "").strip() for role in full_view_roles or [] if str(role or "").strip()}
-    if str((actor or {}).get("role") or "").strip() in full_roles:
+    role = str((actor or {}).get("role") or "").strip()
+    if role in full_roles:
         return project
     ids, names = split_assigned_project_tokens(assigned_project_tokens(actor))
+    if not ids and not names and role in ASSIGNED_OBJECT_ROLES:
+        return project
     if project_id not in ids and project_name not in names:
         raise HTTPException(status_code=403, detail="Нет доступа к объекту")
 
@@ -362,6 +373,8 @@ def assigned_supply_request_filter(cur, actor, name_column="project"):
         return assigned_project_row_filter(actor, name_column=name_column)
     names = _assigned_projects(actor)
     if not names:
+        if str((actor or {}).get("role") or "").strip() in ASSIGNED_OBJECT_ROLES:
+            return "TRUE", []
         return "FALSE", []
     text = str(name_column or "").strip()
     if not text or not text.replace("_", "").replace(".", "").isalnum():
@@ -404,6 +417,9 @@ def require_assigned_supply_object(user, project_name, names_of, project_id=None
     if str((user or {}).get("role") or "") not in ASSIGNED_OBJECT_ROLES:
         return
     ids, names = split_assigned_project_tokens(assigned_project_tokens(user))
+    if not ids and not names:
+        # No assignments means all objects in the selected company.
+        return
     stored_id = _positive_int(project_id)
     if stored_id and stored_id in ids:
         return
