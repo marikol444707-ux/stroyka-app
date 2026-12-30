@@ -407,6 +407,7 @@ export function useAppCoreRuntime({
     API,
     companyId: companyContext?.selectedCompanyId,
     setChecklistItems,
+    setChecklists,
     setMasterProfile,
     setPricelistItems,
     setProjectChatMessages,
