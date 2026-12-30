@@ -225,10 +225,25 @@ test('project finance displays calendar dates and a readable manual expense sour
   expect(screen.getByText('Введено вручную')).toBeInTheDocument();
   expect(screen.queryByText('manual')).not.toBeInTheDocument();
   expect(screen.getByText('Доставка · 30.12.2026')).toBeInTheDocument();
+  expect(screen.getByText('Расход: Доставка')).toBeInTheDocument();
+  expect(screen.getByText('-345.25')).toBeInTheDocument();
   expect(screen.getByText('30.12.2026')).toBeInTheDocument();
   expect(screen.getByText('29.02.2028')).toBeInTheDocument();
   expect(screen.queryByText(/2026-12-30/)).not.toBeInTheDocument();
   expect(screen.getByText('Без даты')).toBeInTheDocument();
   expect(screen.getByText('other')).toBeInTheDocument();
   expect(screen.getByText('345,25 ₽')).toBeInTheDocument();
+});
+
+
+test('linked payout is not duplicated when the direct expense is already in the ledger', () => {
+  renderPanel([], [
+    {id: 61, companyId: 7, projectId: 17, amount: -345.25, date: '2026-12-30',
+      note: 'Оплата расхода', expenseId: 41},
+  ], {}, [
+    {id: 41, companyId: 7, projectId: 17, amount: 345.25, date: '2026-12-30',
+      note: 'Доставка', source: 'manual'},
+  ]);
+  expect(screen.getByText('Расход: Доставка')).toBeInTheDocument();
+  expect(screen.queryByText('Оплата расхода')).toBeNull();
 });
