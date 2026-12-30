@@ -166,3 +166,30 @@ it('keeps the comparison threshold separate from the number invited on the offer
   rerender(page([offer],false));
   expect(screen.queryByText(/^Получено одно КП\./)).not.toBeInTheDocument();
 });
+
+it.each(['прораб','кладовщик','стройконтроль','технадзор'])(
+  'для роли %s получение КП определяется статусом, даже когда стоимость скрыта',
+  role => {
+    const view = status => <OffersBlock {...props} user={{id:4,role}} canApprove={false} canChooseOffer={false}
+      supplierOffers={[{...offer,status,paymentTerms:'Предоплата',supplierMessage:'Условия поставщика'}]}/>;
+    const {rerender} = render(view('Ожидает ответа'));
+    expect(screen.getByText(/Поставщик ещё не ответил/)).toBeVisible();
+    rerender(view('Получено'));
+    const card = screen.getByRole('group',{name:'КП №7'});
+    expect(card).toHaveTextContent('Получено');
+    expect(card).not.toHaveTextContent(/Поставщик ещё не ответил|₽|итого|Предоплата|Условия поставщика/);
+    expect(screen.queryByRole('button',{name:'Выбрать'})).not.toBeInTheDocument();
+  }
+);
+
+it('показывает ожидание только у поставщика без ответа в заявке и в списке КП', () => {
+  const supplierOffers = ['Ожидает ответа','Получено','Отклонено','Отозвано'].map((status,i) =>
+    ({id:20+i,requestId:1,supplierId:10+i,status}));
+  const {unmount} = render(<OffersBlock {...props} supplierOffers={supplierOffers}/>);
+  expect(screen.getAllByText(/Поставщик ещё не ответил/)).toHaveLength(1);
+  expect(screen.getByRole('group',{name:'КП №20'})).toHaveTextContent('Поставщик ещё не ответил');
+  unmount();
+  render(<SuppliersPage {...props} suppliersTab="offers" supplierOffers={supplierOffers}
+    newRequest={{}} supplyRequests={[props.request]} parseSupplyItems={()=>[]} renderSupplyRequestOrigin={()=>null}/>);
+  expect(screen.getAllByText(/Поставщик ещё не ответил/)).toHaveLength(1);
+});

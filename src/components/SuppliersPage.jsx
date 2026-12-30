@@ -342,7 +342,7 @@ function SuppliersPage({
                             <b style={{color:C.text,fontSize:'13px'}}>{supplierName}{isRecommended&&<span style={{marginLeft:'6px',fontSize:'12px',color:C.success}}>Лучшее по сравнению</span>}</b>
                             {hasPrice
                               ? (<p style={{color:C.text,margin:'2px 0',fontSize:'12px'}}>{isMulti ? ('Итого за пакет: '+formatRub(Number(o.totalPrice||o.pricePerUnit||0))) : (formatRub(Number(o.pricePerUnit||0)) + '/ед · итого '+formatRub(Number(o.totalPrice||0)))}{o.deliveryDays?' · '+o.deliveryDays+' дн.':''}</p>)
-                              : <p style={{color:C.textMuted,margin:'2px 0',fontSize:'12px',fontStyle:'italic'}}>⏳ Поставщик ещё не ответил</p>}
+                              : o.status === 'Ожидает ответа' && <p style={{color:C.textMuted,margin:'2px 0',fontSize:'12px',fontStyle:'italic'}}>⏳ Поставщик ещё не ответил</p>}
                             {o.paymentTerms && <p style={{color:C.textMuted,margin:0,fontSize:'11px'}}>💳 {o.paymentTerms}{o.vatIncluded===false?' · без НДС':' · с НДС'}{o.validUntil?' · до '+formatRuDate(o.validUntil):''}</p>}
                             {o.supplierMessage && <p style={{color:C.textSec,margin:'4px 0 0',fontSize:'11px',fontStyle:'italic'}}>💬 «{o.supplierMessage}»</p>}
                             {o.pdfUrl && <SupplierDocumentButton url={o.pdfUrl} fileSrc={fileSrc} label="Открыть предложение"/>}
