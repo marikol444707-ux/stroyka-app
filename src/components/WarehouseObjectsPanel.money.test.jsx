@@ -48,14 +48,14 @@ describe('переход из общего поиска к материалу', 
   const projects = [{id:5, companyId:2, name:'Север'}, {id:6, companyId:2, name:'Юг'}];
   const hit = {recordType:'material', id:501, companyId:2, userId:10};
   const item = {id:501, companyId:2, name:'Кабель', project:'Север', quantity:27, unit:'м', price:123};
-  function Stock({intent=hit, rows=[item], visible=projects, isMobile=false, loadMaterialsPage}) {
+  function Stock({intent=hit, rows=[item], visible=projects, isMobile=false, loadMaterialsPage, showTransferForm=false}) {
     const [project, select] = React.useState(null);
     const [focus, setFocus] = React.useState(intent);
     return <RecordFocus.Provider value={[focus, setFocus]}>
       <WarehouseObjectsPanel C={{}} isMobile={isMobile} user={{id:10, role:'прораб'}}
         companyContext={{mode:'company', selectedCompanyId:2, selectedCompany:{role:'прораб'}}}
         projects={projects} visibleActiveProjects={()=>visible} selectedWarehouseProject={project}
-        setSelectedWarehouseProject={select} materials={rows} loadMaterialsPage={loadMaterialsPage} newTransfer={{}}
+        setSelectedWarehouseProject={select} materials={rows} loadMaterialsPage={loadMaterialsPage} showTransferForm={showTransferForm} newTransfer={{notes:'Черновик'}}
         renderMaterialReconciliationPanel={()=>null}/>
       <button onClick={()=>{select(null); setFocus({...intent});}}>Повторить</button>
       <button onClick={()=>setFocus({...intent,id:502})}>Другой объект</button>
@@ -115,6 +115,16 @@ describe('переход из общего поиска к материалу', 
     const load = jest.fn();
     render(<Stock rows={[]} intent={{...hit, projectHint:'Скрытый', title:'Кабель'}} loadMaterialsPage={load}/>);
     expect(load).not.toHaveBeenCalled();
+  });
+
+  test('подсказка остаётся в открытой передаче до закрытия формы', () => {
+    const intent = {recordType:'warehouse_transfer_notice'};
+    const view = render(<Stock showTransferForm intent={intent} rows={[]}/>);
+    expect(screen.getByText(/завершите или закройте передачу/)).toBeVisible();
+    expect(screen.getByPlaceholderText('Примечание')).toHaveValue('Черновик');
+    view.rerender(<Stock intent={intent} rows={[]}/>);
+    view.rerender(<Stock showTransferForm intent={intent} rows={[]}/>);
+    expect(screen.queryByText(/завершите или закройте передачу/)).toBeNull();
   });
 
   test('после загрузки остатков открывает точную строку', () => {

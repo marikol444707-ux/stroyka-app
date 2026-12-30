@@ -105,6 +105,7 @@ export default function WarehouseObjectsPanel({
     () => visibleActiveProjects(projects),
     [visibleActiveProjects, projects],
   );
+  const [showTransferHint, setShowTransferHint] = React.useState(false);
   const [intent, clearIntent] = React.useContext(RecordFocus);
   const [pin, setPin] = React.useState(null);
   const targetRef = React.useRef(null);
@@ -114,6 +115,11 @@ export default function WarehouseObjectsPanel({
   const target = activePin && !companyContext.loading && !companyContext.error
     ? findStockRow(activePin, materials, visibleWarehouseProjects) : null;
   React.useLayoutEffect(() => {
+    if (intent?.recordType === 'warehouse_transfer_notice') {
+      clearIntent?.(null);
+      setShowTransferHint(Boolean(showTransferForm));
+      return;
+    }
     if (intent?.recordType !== 'material') {
       if (pin && !activePin) setPin(null);
       return;
@@ -372,6 +378,7 @@ export default function WarehouseObjectsPanel({
   }, [useCompactRows, selectedWarehouseProject, showTransferForm, transferMaterialSearch]);
   React.useEffect(() => {
     if (!showTransferForm) {
+      setShowTransferHint(false);
       setManualTransferPackageEdit(false);
       setTransferMaterialSearch('');
     }
@@ -650,6 +657,11 @@ export default function WarehouseObjectsPanel({
                 <X size={14} />
               </button>
             </div>
+            {showTransferHint && (
+              <p role="status" style={{color:C.text, margin:'0 0 12px', fontSize:'14px'}}>
+                Чтобы перейти к материалу, завершите или закройте передачу и повторите поиск.
+              </p>
+            )}
             <label>Объект передачи
               <select value={selectedWarehouseProject||''} onChange={event=>{
                 const fromLocation=event.target.value;
