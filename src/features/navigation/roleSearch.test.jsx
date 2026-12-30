@@ -544,6 +544,46 @@ describe('акт из общего поиска', () => {
     return {...result.current, actions};
   }
 
+  test('директор видит один акт с исполнителем и сохраняет фокус при ответе компании', async () => {
+    const director = {...accountant, role:'директор'};
+    const scope = {...context, selectedCompany:{companyId:3, role:director.role}};
+    const {searchResults} = navigation(director, scope);
+    const original = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ok:true, json:async () => [
+      {...hit, id:'25', companyId:'3', projectId:null, subtitle:'Исполнитель · Сосны'},
+      {...hit, companyId:4, subtitle:'Другая компания'},
+      {...hit, id:251, title:'Акт № 251', subtitle:'Исполнитель · Сосны'},
+    ]});
+    const navigateTo = jest.fn();
+    try {
+      render(<AppHeaderBar API="/api" user={director} companyContext={scope} activePage="projects"
+        showSearch globalSearch={hit.title} searchResults={searchResults} navigateTo={navigateTo}/>);
+      const first = screen.getByRole('button', {name:/Акт № 25 Сосны/});
+      first.focus();
+      await screen.findByText('Акт № 251');
+      expect(screen.getAllByText(hit.title)).toHaveLength(1);
+      expect(first).toHaveFocus();
+      expect(first).toHaveTextContent('Исполнитель · Сосны');
+      expect(screen.queryByText('Другая компания')).not.toBeInTheDocument();
+      fireEvent.click(first);
+      expect(navigateTo).toHaveBeenCalledWith('accounting', expect.objectContaining({id:25, companyId:3}));
+      expect(searchResults[0].subtitle).toBe('Сосны');
+    } finally {
+      global.fetch = original;
+    }
+  });
+
+  test('разные компании, типы записей и акты без достоверного ID остаются раздельными', () => {
+    const rows = [
+      {...hit, subtitle:'Сосны'}, {...hit, id:'25', subtitle:'  '},
+      {...hit, companyId:4, subtitle:'Сосны'}, {...hit, id:26, subtitle:'Сосны'},
+      {...hit, recordType:'contract', page:'projects', subtitle:'Сосны'},
+      {...hit, id:null}, {...hit, id:null},
+    ];
+    const {result} = renderHook(() => useCompanySearch('/api', accountant, context, '', false, rows));
+    expect(result.current.rows).toEqual([rows[0], ...rows.slice(2)]);
+  });
+
   test.each(['бухгалтер','директор'])('%s открывает вкладку актов и точную строку без записи', role => {
     const member = {...accountant, role};
     const scope = {...context, selectedCompany:{companyId:3, role}};
