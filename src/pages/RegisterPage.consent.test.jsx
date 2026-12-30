@@ -1,3 +1,4 @@
+import LoginPage from './LoginPage';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import RegisterPage from './RegisterPage';
@@ -117,4 +118,13 @@ test('supplier can register without an invitation after confirming details and a
   checkAllConsents();
   fireEvent.click(screen.getByText('Зарегистрироваться'));
   expect(handleRegister).toHaveBeenCalledWith(expect.objectContaining({supplierSignup:true,consentAccepted:true}));
+});
+
+test('the invitation entry also describes registration for suppliers', () => {
+  const setPage = jest.fn();
+  render(<LoginPage email="" password="" loginError="" setPage={setPage} setLoginError={jest.fn()} />);
+  const entry = screen.getByRole('button', {name:'Вход по коду'});
+  expect(entry).toHaveAccessibleDescription('или регистрация поставщика');
+  fireEvent.click(entry);
+  expect(setPage).toHaveBeenCalledWith('register');
 });
