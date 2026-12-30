@@ -332,7 +332,7 @@ export default function SupervisorCabinetPage(props) {
                               ((prescription.status || 'Открыто') === 'Открыто' && prescription.deadline &&
                                String(prescription.deadline).slice(0,10)<new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Moscow'})
                                 ? 'Просрочено' : prescription.status || 'Открыто') +
-                              (prescription.deadline ? ` · до ${prescription.deadline}` : '') +
+                              (prescription.deadline ? ` · до ${formatRuDate(prescription.deadline)}` : '') +
                               (prescription.responsible ? ` · ${prescription.responsible}` : '')}
                           </p>
                           {prescription.workJournalId && (() => {
@@ -864,7 +864,7 @@ export default function SupervisorCabinetPage(props) {
                             <b>Рекомендации:</b> {act.recommendations}
                           </p>
                         )}
-                        <p style={{ color: C.textMuted, margin: '4px 0 0', fontSize: '10px' }}>{act.date}</p>
+                        <p style={{ color: C.textMuted, margin: '4px 0 0', fontSize: '10px' }}>{companyStamp(act.date, businessZone)}</p>
                       </div>
                       {act.photoUrl && (
                         <img
@@ -920,7 +920,8 @@ export default function SupervisorCabinetPage(props) {
                         <div style={{ flex: 1, overflow: 'hidden' }}>
                           <b style={{ fontSize: '11px', color: C.text }}>{row.materialName}</b>
                           <p style={{ color: C.textSec, margin: '2px 0', fontSize: '10px' }}>
-                            {(row.quantity || 0) + ' ' + (row.unit || '') + ' · ' + (row.supplier || '—') + ' · ' + (row.receivedAt || '')}
+                            {[(row.quantity || 0) + ' ' + (row.unit || ''), row.supplier || '—',
+                              row.receivedAt && companyStamp(row.receivedAt, businessZone)].filter(Boolean).join(' · ')}
                           </p>
                         </div>
                         <span
@@ -950,7 +951,8 @@ export default function SupervisorCabinetPage(props) {
                   <div key={entry.id} style={{ padding: '8px 0', borderBottom: `1px solid ${C.border}` }}>
                     <b style={{ fontSize: '12px', color: C.text }}>{entry.description}</b>
                     <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>
-                      {entry.masterName + ' · ' + entry.date + ' · ' + entry.status}
+                      {[entry.masterName || entry.master_name, entry.date && companyStamp(entry.date, businessZone),
+                        entry.status].filter(Boolean).join(' · ')}
                     </p>
                   </div>
                 ))}

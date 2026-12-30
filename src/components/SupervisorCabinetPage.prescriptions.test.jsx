@@ -1,5 +1,7 @@
 import { createProjectDashboardRuntime } from '../features/dashboard/projectDashboardRuntime';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { getQualityJournalRevision } from '../utils/qualityJournalEvents';
+import { qualityJournalScopeKey } from '../utils/qualityJournalScope';
 import SupervisorCabinetPage from './SupervisorCabinetPage';
 
 const project = { id: 41, companyId: 3, name: 'Объект', status: 'В работе' };
@@ -253,4 +255,37 @@ test('технадзор может открыть шестое уведомле
   expect(notes.queryByText(/Опора 6/)).toBeNull();
   expect(setEditingAct).not.toHaveBeenCalled();
   expect(refreshData).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['2026-12-27', '27.12.2026'],
+  ['2026-12-27T22:10:00Z', '28.12.2026, 01:10 МСК'],
+  ['27.12.2026', '27.12.2026'],
+])('технадзор — дата %s в осмотре, входном контроле и журнале работ', (date, expected) => {
+  const user = { id: 21, role: 'технадзор', companyId: 3, projectId: 41 };
+  const companyContext = { mode: 'company', selectedCompanyId: 3, companies: [{ companyId: 3, role: user.role }] };
+  const scopeKey = qualityJournalScopeKey(companyContext, user);
+  const row = { id: 1, projectId: 41, companyId: 3 };
+  renderCabinet({
+    user, companyContext,
+    qualityJournalLoadState: { inspections: { scopeKey, revision: getQualityJournalRevision(), complete: true, status: 'ready' } },
+    supervisorActs: [{ ...row, actNumber: 'А-7', actType: 'Осмотр', date }],
+    workJournal: [{ ...row, description: 'Монтаж', masterName: 'Мастер', date, status: 'В работе' }],
+    materialInspections: [
+      { ...row, materialName: 'Кабель', supplier: 'Завод', quantity: 2, unit: 'м', receivedAt: date },
+      { ...row, id: 2, projectId: 55, materialName: 'Другой участок', receivedAt: '2027-01-01' },
+    ],
+    prescriptionsList: [{ ...row, violation: 'Стык', status: 'Закрыто', deadline: '2026-12-31' }],
+  });
+  expect(screen.getByText(expected)).toBeInTheDocument();
+  expect(screen.getByText('2 м · Завод · ' + expected)).toBeInTheDocument();
+  expect(screen.getByText('Мастер · ' + expected + ' · В работе')).toBeInTheDocument();
+  expect(screen.getByText('Закрыто · до 31.12.2026')).toBeInTheDocument();
+  expect(screen.queryByText('Другой участок')).not.toBeInTheDocument();
+});
+
+test('пустая дата в журнале не оставляет лишний разделитель', () => {
+  renderCabinet({ workJournal: [{ id: 7, companyId: 3, projectId: 41, description: 'Монтаж',
+    masterName: 'Мастер', status: 'В работе' }] });
+  expect(screen.getByText('Мастер · В работе')).toBeInTheDocument();
 });
