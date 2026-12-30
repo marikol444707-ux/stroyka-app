@@ -585,6 +585,27 @@ export const createSupplyActions = ({
       alert('В КП указан НДС. Заполните сумму НДС из счёта.');
       return;
     }
+    if (!draft && options.vatIncluded === true && process.env.REACT_APP_SUPPLIER_VAT_RECEIPTS_ENABLED === 'true'
+        && options.quoteItems?.length > 1) {
+      const taxes = newOfferInvoice.lineTaxes || [];
+      const positions = new Set(options.quoteItems.map((row, index) => row.quotePosition ?? index));
+      const cents = value => {
+        const match = /^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(String(value ?? '').trim());
+        return match ? Number(match[1]) * 100 + Number((match[2] || '').padEnd(2, '0')) : NaN;
+      };
+      let sum = 0;
+      for (const row of taxes) {
+        if (!positions.delete(row.sourceOfferPosition)) {
+          alert('Сверьте позиции НДС с текущим КП.');
+          return;
+        }
+        sum += cents(row.vatAmount);
+      }
+      if (taxes.length !== options.quoteItems.length || positions.size || sum !== cents(vat)) {
+        alert('Укажите НДС по каждой позиции, включая нулевой. Сумма должна совпасть с НДС счёта.');
+        return;
+      }
+    }
     if (!draft && options.vatIncluded === true && vat && Number(vat) === 0 &&
         !(await confirmAction('В КП указан НДС. Подтверждаете нулевую сумму НДС в счёте?'))) return;
     if (!draft && options.vatIncluded === false && Number(vat) > 0) {

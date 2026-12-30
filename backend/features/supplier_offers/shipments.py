@@ -8,6 +8,16 @@ from fastapi import HTTPException
 PRECISION = Decimal('0.0001')
 
 
+def quote_line_amount(unit_price, count, *, scoped):
+    """A serialized line must match the exact price and quantity checked at invoicing."""
+    if not Decimal(str(unit_price)).is_finite() or not Decimal(str(count)).is_finite():
+        raise HTTPException(400, 'Проверьте количество и цену позиции КП')
+    amount = Decimal(str(unit_price)) * Decimal(str(count))
+    if abs(amount) >= Decimal('1e12'):
+        raise HTTPException(400, 'Проверьте сумму позиции КП')
+    return round(amount, 2) if scoped else amount
+
+
 def quantity(value, *, stored_plan=False):
     try:
         result = Decimal(str(value if value is not None else 0))
