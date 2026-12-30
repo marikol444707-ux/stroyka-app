@@ -318,6 +318,24 @@ const planTestProps = { C:{},card:{},btnB:{},btnO:{},btnG:{},projectPlanDone:()=
 };
 const selectorFor = estimates => (project,kind) => estimates.filter(e=>e.companyId===project.companyId
   && e.projectId===project.id && e.status==='Активная' && !e.isTemplate && e.smetaType===kind);
+
+test.each([
+  [true, true, 0, 'цены скрыты'],
+  [true, true, 3400, 'цены скрыты'],
+  [true, false, 0, '—'],
+  [false, true, 0, '0,00 ₽'],
+  [false, true, 3400, '3 400,00 ₽'],
+])('plan price visibility depends on access and completeness (%s, %s, %s)', (hidden, ready, sum, expected) => {
+  const project = {id:159, companyId:2, name:'Секция'};
+  const estimates = ready ? [localPlan(project, 11, 'Заказчик', true)] : [];
+  render(<AccountingDocumentsPanel {...planTestProps} materialPlanPricesHidden={hidden}
+    projects={[project]} accountingDocProject={project.name} estimatesList={estimates}
+    activeEstimatesForProject={selectorFor(estimates)}
+    materialControlSummaryForProject={()=>({...planTestProps.materialControlSummaryForProject(),planSum:sum,suppliedSum:120})}/>);
+  const value = label => screen.getByText(label).parentElement.querySelector('b');
+  expect(value('План материалов')).toHaveTextContent(expected);
+  expect(value('Получено/накладные')).toHaveTextContent('120,00 ₽');
+});
 test('cold accounting loads both plan kinds for exactly the selected project, and waits for confirmed list snapshot',async()=>{
   const project={id:7,companyId:2,name:'Секция'};
   const other={id:8,companyId:3,name:'Склад'};
