@@ -3,6 +3,13 @@ import { ROLES } from '../../constants/roles';
 import { projectIsClosed } from '../estimates/estimateProjectScope';
 import { positiveStoredId } from '../estimates/projectEstimateOwnership';
 
+export function displayDueDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime()) || !date.toISOString().startsWith(value)) return value;
+  return value.split('-').reverse().join('.');
+}
+
 export const canReviewProjectDocuments = role => ['директор', 'зам_директора'].includes(role);
 
 // A view of the current document registry, not a second register or task
