@@ -1,3 +1,4 @@
+import { brigadeSearchTarget } from '../projects/projectContractScope';
 import { openReportNotice, reportForNotice } from '../work-journal/reportNotice';
 import {useCompanyRecords} from './useCompanyRecords';
 import { hiddenActNotifications } from '../notifications/hiddenActNotifications';
@@ -678,6 +679,16 @@ export function useAppCoreRuntime({
               projectId: current.projectId, companyId});
           }
         }
+      }
+      if (page === 'projects' && canAccess(page) && notification?.recordType === 'brigade_contract') {
+        const target = brigadeSearchTarget(notification, brigadeContracts, visibleProjects(projects || []), companyId);
+        if (!target) return;
+        setExpandedProject(target.projectId);
+        appMainState.setActiveProjectTab('📁 Реестр');
+        appMainState.setActiveTabGroup('docs');
+        appMainState.setListSearch('');
+        if (typeof setRecordFocus === 'function') setRecordFocus(target);
+        return;
       }
       if (page === 'projects' && canAccess(page) && (notification?.recordType === 'document' || notification?.documentId)) {
         const projectId = notification.projectId;
