@@ -305,6 +305,9 @@ class ProjectAccessTests(unittest.TestCase):
                 legacy = FakeCursor(one=None)
                 legacy_sql, legacy_params = assigned_supply_request_filter(legacy, actor)
                 self.assertEqual((legacy_sql, legacy_params), ("company_id = %s", [4]))
+                current = FakeCursor(one={"exists": 1})
+                current_sql, current_params = assigned_supply_request_filter(current, actor)
+                self.assertEqual((current_sql, current_params), ("company_id = %s", [4]))
                 project = {"id": 17, "companyId": 4, "name": "Лицей"}
                 self.assertEqual(
                     require_project_parent_access(
