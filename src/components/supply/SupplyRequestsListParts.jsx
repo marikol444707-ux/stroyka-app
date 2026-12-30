@@ -3,7 +3,7 @@ import { formatRuDate } from '../../utils/ruDate';
 import React from 'react';
 import { companyStamp, useCompanyZone } from '../../utils/moscowTime';
 import SupplierDocumentButton from '../../features/uploads/SupplierDocumentButton';
-import CommercialComparison from './CommercialComparison';
+import CommercialComparison, { QuoteComparisonHint } from './CommercialComparison';
 import OfferLineSelection from './OfferLineSelection';
 import SupplierEmailAttempts from './SupplierEmailAttempts';
 import useSupplierOfferCheck from '../../features/supply/useSupplierOfferCheck';
@@ -516,7 +516,7 @@ export function OffersBlock({
           </button>
         )}
       </div>
-      {!restricted && canChooseOffer && !winner && receivedOffers.length < 2 && <p style={{ color: C.textSec, fontSize: 12 }}>Для сравнения нужны ответы двух поставщиков. Получено: {receivedOffers.length} из 2.</p>}
+      {!restricted && canChooseOffer && !winner && <QuoteComparisonHint C={C} count={receivedOffers.length}/>}
       <CommercialComparison C={C} compareResult={compareResult} hasSelectedOffer={Boolean(winner)}
         onShowOffer={showOffer} selectableOfferIds={selectableOffers.map(offer => offer.id)} onChooseOffer={chooseComparedOffer} />
       {recipientCheck.status === 'loading' && <p role='status'>Обновляем КП и сведения об уведомлениях…</p>}

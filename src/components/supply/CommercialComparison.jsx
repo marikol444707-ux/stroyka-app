@@ -1,6 +1,17 @@
 import React from 'react';
 import { formatRub, formatQuantity } from '../../utils/formatMoney';
 
+export function QuoteComparisonHint({ C, count }) {
+  if (count >= 2) return null;
+  return (
+    <p style={{ color: C.textSec, fontSize: 12 }}>
+      {count === 1
+        ? 'Получено одно КП. Для сравнения нужны ответы двух поставщиков.'
+        : 'Пока нет КП для сравнения. Нужны ответы двух поставщиков.'}
+    </p>
+  );
+}
+
 const money = value => formatRub(Number(value));
 const cell = { padding: 8, minWidth: 130, textAlign: 'left', verticalAlign: 'top' };
 const header = { ...cell, minWidth: 90 };
