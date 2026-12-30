@@ -42,6 +42,26 @@ test('partial acceptance requires remarks and posts quantity with the displayed 
   } });
 });
 
+test('normalizes binary-float residue before full acceptance', async () => {
+  view = { ...initial, quantity: 0.09999999999999964 };
+  render(<WorkAcceptancePanel {...props} />);
+  const input = await screen.findByLabelText('Принять (м²)');
+  expect(input).toHaveValue(0.1);
+  fireEvent.click(screen.getByRole('button', { name: 'Принять объём' }));
+  await waitFor(() => expect(requests).toHaveLength(1));
+  expect(requests[0].payload.acceptedQuantity).toBe('0.1');
+});
+
+test('keeps a valid partial quantity at six decimal places', async () => {
+  view = { ...initial, quantity: 0.1 };
+  render(<WorkAcceptancePanel {...props} />);
+  fireEvent.change(await screen.findByLabelText('Принять (м²)'), { target: { value: '0.08' } });
+  fireEvent.change(screen.getByLabelText('Замечания'), { target: { value: 'Оставить остаток' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Принять объём' }));
+  await waitFor(() => expect(requests).toHaveLength(1));
+  expect(requests[0].payload.acceptedQuantity).toBe('0.08');
+});
+
 test('return uses its own decision and requires a reason', async () => {
   render(<WorkAcceptancePanel {...props} />);
   expect(await screen.findByRole('button', { name: 'Вернуть весь объём' })).toBeDisabled();
