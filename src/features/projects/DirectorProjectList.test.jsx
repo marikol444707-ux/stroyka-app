@@ -4,7 +4,7 @@ import {Archive, Plus} from 'lucide-react';
 import ProjectCardHeader from '../../components/ProjectCardHeader';
 import ProjectDocumentsRegistryPanel from '../../components/ProjectDocumentsRegistryPanel';
 import ProjectsPage from './ProjectsPage';
-import {brigadeSearchTarget} from './projectContractScope';
+import {contractSearchTarget} from './projectContractScope';
 import {RecordFocus} from '../navigation/RecordFocus';
 
 jest.mock('../../features/customer-settlement/CustomerSettlementPanel',()=>()=>null);
@@ -232,6 +232,8 @@ test('the registry receives focus on the document only after its project is visi
 });
 
 describe('поиск договора бригады по номеру', () => {
+  const brigadeSearchTarget = (item, brigadeContracts, rows, companyId) =>
+    contractSearchTarget(item, {brigadeContracts}, rows, companyId);
   const hit = {recordType:'brigade_contract', id:14, companyId:4};
   const contract = {id:14, companyId:4, projectId:1};
 
@@ -276,5 +278,41 @@ describe('поиск договора бригады по номеру', () => {
     expect(row).toBeVisible();
     expect(row).toHaveFocus();
     expect(screen.getByLabelText('Найти объект')).toHaveValue('');
+  });
+});
+
+describe('поиск договора исполнителя', () => {
+  const hit = {id:14, companyId:4, recordType:'contract', projectId:null};
+  const contractor = {id:14, companyId:4, projectId:1, contractNumber:'И-14'};
+  const sources = {contracts:[contractor], brigadeContracts:[{...contractor, projectId:3}]};
+
+  test('одинаковые ID ведут в разные карточки по типу записи', () => {
+    expect(contractSearchTarget(hit, sources, projects, 4)).toEqual({...hit, projectId:1, showArchive:false});
+    const brigade = {...hit, recordType:'brigade_contract'};
+    expect(contractSearchTarget(brigade, sources, projects, 4)).toEqual({...brigade, projectId:3, showArchive:true});
+    expect(contractSearchTarget(hit, {...sources, contracts:[]}, projects, 4)).toBeNull();
+    expect(contractSearchTarget(hit, sources, projects.slice(1), 4)).toBeNull();
+    expect(contractSearchTarget(hit, sources, projects, 7)).toBeNull();
+    expect(contractSearchTarget({...hit, recordType:'document'}, sources, projects, 4)).toBeNull();
+    expect(contractSearchTarget({...hit, projectId:3}, sources, projects, 4)).toBeNull();
+  });
+
+  test.each([1, 3])('показывает в реестре объекта %i нужный договор даже при совпадении номеров', projectId => {
+    const item = {...contractor, projectId};
+    const intent = contractSearchTarget(hit, {contracts:[item]}, projects, 4);
+    const registry = focus => (
+      <RecordFocus.Provider value={[focus, jest.fn()]}>
+        {page({expandedProject:projectId, activeProjectTab:'📁 Реестр', showArchive:intent.showArchive,
+          ProjectDocumentsRegistryPanel, contracts:[item], brigadeContracts:[item], newProjectDoc:{},
+          projectDocuments:[{...item, side:'customer', docType:'Чертёж', number:'И-14'}]})}
+      </RecordFocus.Provider>
+    );
+    const {rerender} = render(registry(null));
+    fireEvent.change(screen.getByLabelText('Найти объект'), {target:{value:'Маяк'}});
+    expect(screen.getByText(/Договор исполнителя № И-14/)).not.toBeVisible();
+    rerender(registry(intent));
+    expect(screen.getByText(/Договор исполнителя № И-14/)).toBeVisible();
+    expect(screen.getByText(/Договор исполнителя № И-14/)).toHaveFocus();
+    expect(screen.getByText(/Договор бригады № И-14/)).not.toHaveFocus();
   });
 });

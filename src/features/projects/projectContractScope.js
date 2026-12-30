@@ -25,7 +25,10 @@ export const contractsForProject = (contracts, project) => (
 
 // The company search may return an ID without a project. Follow only the
 // loaded contract's stored project link, never a display name or the hit alone.
-export function brigadeSearchTarget(hit, contracts, projects, companyId) {
+export function contractSearchTarget(hit, sources, projects, companyId) {
+  const recordType = hit?.recordType;
+  if (recordType !== 'contract' && recordType !== 'brigade_contract') return null;
+  const contracts = recordType === 'contract' ? sources.contracts : sources.brigadeContracts;
   const id = positiveStoredId(hit?.id);
   const company = positiveStoredId(companyId);
   if (!id || !company || storedCompanyId(hit) !== company) return null;
@@ -36,5 +39,5 @@ export function brigadeSearchTarget(hit, contracts, projects, companyId) {
   if (!project || (hit.projectId != null && positiveStoredId(hit.projectId) !== positiveStoredId(project.id))) {
     return null;
   }
-  return {recordType: 'brigade_contract', id, companyId: company, projectId: project.id, showArchive: projectIsClosed(project)};
+  return {recordType, id, companyId: company, projectId: project.id, showArchive: projectIsClosed(project)};
 }
