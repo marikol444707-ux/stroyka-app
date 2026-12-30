@@ -87,3 +87,50 @@ test('поздний ответ не забирает фокус у пользо
   expect(screen.getByRole('article')).toBeInTheDocument();
   expect(exit).toHaveFocus();
 });
+
+test('листание переводит фокус на первое обращение страницы без автоматического просмотра', async () => {
+  const items = Array.from({length:26}, (_,i)=>({...access,id:'page-'+i,ticketId:i+1}));
+  global.fetch = jest.fn(async url=>response(url.endsWith('offset=0')
+    ? {items:items.slice(0,25),hasMore:true}
+    : {items:items.slice(25),hasMore:false}));
+  render(<SupportWorkspace {...props}/>);
+  const first = await screen.findByRole('button',{name:'Открыть диагностику №1'});
+  expect(first).not.toHaveFocus();
+  const next = screen.getByRole('button',{name:'Далее'});
+  next.focus();
+  fireEvent.click(next);
+  expect(await screen.findByRole('button',{name:'Открыть диагностику №26'})).toHaveFocus();
+  fireEvent.click(screen.getByRole('button',{name:'Назад'}));
+  expect(await screen.findByRole('button',{name:'Открыть диагностику №1'})).toHaveFocus();
+  expect(fetch.mock.calls.map(([url])=>url)).toEqual([
+    '/participant-support/workspace?offset=0','/participant-support/workspace?offset=25',
+    '/participant-support/workspace?offset=0',
+  ]);
+});
+
+test.each(['пусто','ошибка','смена фокуса'])('переход на следующую страницу — %s', async mode => {
+  let finish;
+  global.fetch = jest.fn(url=>url.endsWith('offset=0')
+    ? Promise.resolve(response({items:[access],hasMore:true}))
+    : new Promise(resolve=>{finish=resolve;}));
+  render(<SupportWorkspace {...props} onLogout={jest.fn()}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Далее'}));
+  const exit = screen.getByRole('button',{name:'Выйти'});
+  if(mode==='смена фокуса') exit.focus();
+  await act(async()=>finish(mode==='ошибка'
+    ? {ok:false,json:async()=>({detail:'Обновите список'})}
+    : response({items:mode==='пусто'?[]:[access],hasMore:false})));
+  const target = mode==='пусто' ? screen.getByText(/На этой странице обращений нет/)
+    : mode==='ошибка' ? screen.getByRole('alert') : exit;
+  expect(target).toHaveFocus();
+});
+
+test('из пустого продолжения можно вернуться к первому обращению', async () => {
+  global.fetch = jest.fn(async url=>response(url.endsWith('offset=0')
+    ? {items:[access],hasMore:true} : {items:[],hasMore:false}));
+  render(<SupportWorkspace {...props}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Далее'}));
+  await screen.findByText(/На этой странице обращений нет/);
+  fireEvent.click(screen.getByRole('button',{name:'Назад'}));
+  expect(await screen.findByRole('button',{name:'Открыть диагностику №9'})).toHaveFocus();
+});
