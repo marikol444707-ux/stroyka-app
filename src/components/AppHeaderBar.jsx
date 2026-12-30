@@ -18,6 +18,7 @@ export default function AppHeaderBar({
   setShowSearch,
   showSearch,
   searchResults,
+  canAccess,
   navigateTo,
   inp,
   darkMode,
@@ -47,12 +48,21 @@ export default function AppHeaderBar({
   const currentUser = user || {};
   const currentRole = currentUser.role || '';
   const menuList = Array.isArray(allMenuItems) ? allMenuItems : [];
-  const {rows:resultList,status:searchStatus}=useCompanySearch(API,user,companyContext,globalSearch,showSearch,
+  const {rows:matches,status:searchStatus}=useCompanySearch(API,user,companyContext,globalSearch,showSearch,
     Array.isArray(searchResults) ? searchResults : []);
+  // Company search can add matches after the local navigation limit is applied.
+  const resultList = typeof canAccess === 'function' ? matches.filter(row => canAccess(row.page)) : matches;
   const openPage = typeof navigateTo === 'function' ? navigateTo : () => {};
   const openSidebar = typeof setSidebarVisible === 'function' ? setSidebarVisible : () => {};
   const changeGlobalSearch = typeof setGlobalSearch === 'function' ? setGlobalSearch : () => {};
   const toggleSearch = typeof setShowSearch === 'function' ? setShowSearch : () => {};
+  const closeTimer = React.useRef(null);
+  const cancelClose = () => clearTimeout(closeTimer.current);
+  React.useEffect(() => () => clearTimeout(closeTimer.current), [activePage]);
+  const scheduleClose = () => {
+    cancelClose();
+    closeTimer.current = setTimeout(() => toggleSearch(false), 200);
+  };
   const toggleTheme = typeof setDarkMode === 'function' ? setDarkMode : () => {};
   const openQuickActions = typeof setShowQuickActions === 'function' ? setShowQuickActions : () => {};
   const openStatus = typeof openSystemStatus === 'function' ? openSystemStatus : () => {};
@@ -90,7 +100,7 @@ export default function AppHeaderBar({
       <h2 style={{margin:0,color:theme.text,fontSize:phoneLike?'17px':'18px',lineHeight:1.2,fontWeight:'700',flex:compact?'1 1 calc(100% - 56px)':'1 1 auto',minWidth:0,alignSelf:'center',whiteSpace:phoneLike?'normal':'nowrap',overflow:'hidden',textOverflow:'ellipsis',overflowWrap:'anywhere',maxWidth:phoneLike?'calc(100vw - 92px)':'none'}}>{menuPageLabel(menuList, activePage, controlNavigationRole(user, companyContext))||'СтройКа'}</h2>
       <div style={{flex:compact?'1 1 100%':'0 1 320px',maxWidth:compact?'none':'320px',position:'relative',order:compact?3:0,display:phoneLike?'none':'block',minWidth:0}}>
         <Search size={15} style={{position:'absolute',left:'10px',top:'50%',transform:'translateY(-50%)',color:theme.textMuted}}/>
-        <input placeholder="Поиск..." value={globalSearch} onChange={e=>{changeGlobalSearch(e.target.value);toggleSearch(e.target.value.length>=2);}} onBlur={()=>setTimeout(()=>toggleSearch(false),200)} style={{...inp,marginBottom:0,paddingLeft:'32px',fontSize:'13px'}}/>
+        <input placeholder="Поиск..." value={globalSearch} onChange={e=>{changeGlobalSearch(e.target.value);toggleSearch(e.target.value.length>=2);}} onFocus={cancelClose} onBlur={scheduleClose} style={{...inp,marginBottom:0,paddingLeft:'32px',fontSize:'13px'}}/>
         {showSearch && String(globalSearch || '').trim().length >= 2 && !resultList.length &&
           <div role="status" style={{position:'absolute',top:'100%',left:0,right:0,padding:12,background:theme.bgWhite,color:theme.text,zIndex:1000}}>{searchStatus}</div>}
         {showSearch&&resultList.length>0&&(<div style={{position:'absolute',top:'100%',left:0,right:0,backgroundColor:theme.bgWhite,border:'1.5px solid '+theme.border,borderRadius:'10px',boxShadow:'0 8px 25px rgba(0,0,0,0.1)',zIndex:1000,maxHeight:'280px',overflowY:'auto',marginTop:'4px'}}>{resultList.map((r,i)=>(<div key={[r.recordType,r.id,r.version,i].join(':')} onClick={()=>{openPage(r.page, r);changeGlobalSearch('');toggleSearch(false);}} style={{padding:'10px 15px',cursor:'pointer',borderBottom:'1px solid '+theme.border,display:'flex',gap:'10px',alignItems:'center'}}><span style={{fontSize:'16px'}}>{r.icon}</span><div><b style={{fontSize:'13px',color:theme.text}}>{r.title}</b><p style={{color:theme.textSec,margin:0,fontSize:'11px'}}>{[r.subtitle, r.version ? 'версия ' + r.version : ''].filter(Boolean).join(' · ')}</p></div></div>))}</div>)}
