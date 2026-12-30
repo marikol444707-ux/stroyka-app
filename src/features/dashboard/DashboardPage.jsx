@@ -1,3 +1,4 @@
+import CompanyTraining from '../demo-data/CompanyTraining';
 import React from 'react';
 import {accountingProjectScope} from '../../utils/accountingProjectScope';
 import { projectProfit, projectProgressReading } from '../../utils/projectEconomyUtils';
@@ -811,6 +812,7 @@ export default function DashboardPage({
         role={subscriptionRole}
         onOpenChat={()=>safeSetShowChatPanel(true)}
       />
+      <CompanyTraining API={API} user={user} companyContext={companyContext}/>
       {emerald ? (
         <>
           {deputy ? (

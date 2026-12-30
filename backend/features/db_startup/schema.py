@@ -757,6 +757,13 @@ def init_db():
             active BOOLEAN DEFAULT TRUE,
             created_at TIMESTAMP DEFAULT NOW()
         );
+        CREATE TABLE IF NOT EXISTS company_demo_records (
+            company_id INT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('project','estimate','request','stock','act','expense')),
+            payload JSONB NOT NULL,
+            is_demo BOOLEAN NOT NULL DEFAULT TRUE CHECK (is_demo),
+            PRIMARY KEY (company_id, kind)
+        );
         INSERT INTO companies (id, name, short_name, plan) VALUES (1, 'СтройКа', 'СтройКа', 'pro')
         ON CONFLICT (id) DO NOTHING;
         SELECT setval(pg_get_serial_sequence('companies','id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM companies), 1), true);
