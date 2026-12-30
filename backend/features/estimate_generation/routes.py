@@ -131,7 +131,7 @@ def register_estimate_generation_module(app, deps):
         if pricelist_items:
             parts.append("\nИспользуй ТОЛЬКО позиции из этого прайс-листа (поле name копируй точно):")
             for it in pricelist_items:
-                parts.append("- ["+str(it["category"])+"] "+it["name"]+" — "+it["unit"]+" — "+str(int(it["price"]))+"₽")
+                parts.append(f'- [{it["category"]}] {it["name"]} — {it["unit"]} — {it["price"]}₽')
         else:
             parts.append("\nПрайс-листа нет — используй типовые работы и материалы для подобных объектов с рыночными ценами по РФ 2026.")
 
@@ -190,7 +190,7 @@ def register_estimate_generation_module(app, deps):
                         continue
                     raise HTTPException(502, "Не удалось получить смету от ИИ. Черновик не сохранён.") from None
                 try:
-                    final_name, sections = parse_draft(raw, name_hint)
+                    final_name, sections = parse_draft(raw, name_hint, pricelist_items)
                     break
                 except (ValueError, OverflowError, RecursionError):
                     if attempt:

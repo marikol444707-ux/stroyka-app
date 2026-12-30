@@ -15,6 +15,7 @@ from fastapi import Depends, File, UploadFile
 from ..request_capacity import request_slot
 from .document_preview import extract_preview
 from .grand_totals import contract_charges, lsr_charges
+from .line_review import line_amount, review_simple_lines
 from .section_index import grey_positions, review_section_index, section_index_header
 from .units import unglue_estimate_unit
 
@@ -959,23 +960,34 @@ def register_smeta_parser_module(app, deps):
                             idx = simple[key]
                             return row[idx] if idx is not None and idx < len(row) else None
                         name = str(cell("name") or "").strip()
-                        qty = _row_float(cell("qty"))
-                        if not name or name.isdigit() or name.lower().startswith(("итого", "всего")) or cell("qty") in (None, ""):
+                        if not name or name.isdigit() or name.lower().startswith(("итого", "всего", "наименование")):
                             continue
-                        def money(key):
-                            try:
-                                value = float(str(cell(key)).replace(" ", "").replace("\u00a0", "").replace(",", "."))
-                                return value if math.isfinite(value) else None
-                            except (ValueError, TypeError):
+                        if all(cell(key) in (None, "") for key in ("qty", "price", "total")):
+                            continue
+
+                        def simple_number(key):
+                            raw = cell(key)
+                            if isinstance(raw, bool):
                                 return None
-                        price, total = money("price"), money("total")
-                        if price is None and total is not None and qty:
-                            price = total / qty
-                        if total is None and price is not None:
-                            total = round(qty * price, 2)
-                        results.append({"section": current_section, "name": name,
-                                        "unit": _normalize_lsr_unit_text(str(cell("unit") or "шт")),
-                                        "quantity": qty, "priceWork": price, "lineTotal": total,
+                            value = _row_float(raw)
+                            return value if value is not None and math.isfinite(value) else None
+
+                        qty, price, total = map(simple_number, ("qty", "price", "total"))
+                        if cell("price") in (None, "") and total is not None and qty:
+                            price = total / qty if math.isfinite(total / qty) else None
+                        if cell("total") in (None, "") and price is not None and qty is not None:
+                            total = line_amount(qty, price)
+                        raw_unit = str(cell("unit") or "шт").strip()
+                        unit = _normalize_lsr_unit_text(raw_unit)
+                        quantity, factor = qty, 1
+                        if qty and _looks_lsr_unit(unit):
+                            quantity, unit, factor = _normalize_lsr_measure(qty, unit)
+                            if not math.isfinite(quantity):
+                                quantity = qty = None
+                        results.append({"section": current_section, "name": name, "sourceRow": data_start_row + i,
+                                        "unit": unit, "rawUnit": raw_unit, "unitFactor": factor,
+                                        "rawQuantity": qty, "quantity": quantity, "baseUnitPrice": price,
+                                        "priceWork": price / factor if price is not None else None, "lineTotal": total,
                                         "total": total, "type": "work"})
 
                     elif file_type == "vedomost":
@@ -1036,7 +1048,10 @@ def register_smeta_parser_module(app, deps):
             meta.update(review)
             if vat_summary:
                 meta["vat"] = vat_summary
-            if file_type not in ("lsr", "contract") and any(
+            if file_type == "defect":
+                results, review = review_simple_lines(results)
+                meta.update(review)
+            elif file_type not in ("lsr", "contract") and any(
                     item.get("priceWork") is None and not item.get("total") for item in results):
                 meta["warning"] = "Формат не Гранд Смета, цены не распознаны"
             return {"items": results, "count": len(results), "meta": meta}
