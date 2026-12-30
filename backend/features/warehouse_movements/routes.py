@@ -78,10 +78,15 @@ def register_warehouse_movements_module(app, deps):
             cur.execute(query + " ORDER BY id DESC", tuple(params))
         elif current_user.get("role") in ("снабженец", "кладовщик"):
             projects = user_project_names(current_user)
-            if not projects:
-                cur.close(); conn.close()
-                return []
-            cur.execute(select_sql + company_filter_sql + " AND (wm.from_location = ANY(%s) OR wm.to_location = ANY(%s)) ORDER BY wm.id DESC", tuple(company_filter_params + [projects, projects]))
+            if projects:
+                cur.execute(
+                    select_sql + company_filter_sql
+                    + " AND (wm.from_location = ANY(%s) OR wm.to_location = ANY(%s)) ORDER BY wm.id DESC",
+                    tuple(company_filter_params + [projects, projects]),
+                )
+            else:
+                # No object assignments means all movements in the selected company.
+                cur.execute(select_sql + company_filter_sql + " ORDER BY wm.id DESC", company_filter_params)
         elif current_user.get("role") in WAREHOUSE_ROLES or current_user.get("role") in FINANCE_ROLES:
             cur.execute(select_sql + company_filter_sql + " ORDER BY wm.id DESC", company_filter_params)
         else:
