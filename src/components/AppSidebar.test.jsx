@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import path from 'path';
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
@@ -100,6 +102,7 @@ test('CRM sidebar reads the current queue including an empty queue without an ex
   try {
     const {rerender} = render(<AppSidebar {...props} crmLeads={[{nextContactAt:today}]}/>);
     expect(screen.getByLabelText(/1 обращений/)).toBeInTheDocument();
+    expect(screen.getAllByText('1')).toHaveLength(1);
     rerender(<AppSidebar {...props} crmLeads={[]}/>);
     expect(screen.queryByLabelText(/обращений/)).toBeNull();
     expect(global.fetch).not.toHaveBeenCalled();
@@ -125,4 +128,40 @@ test('CRM sidebar ignores delayed counts from the previous company on other page
     rerender(<AppSidebar {...props(3)}/>);
     expect(screen.queryByLabelText(/обращений/)).toBeNull();
   } finally { global.fetch = previous; jest.useRealTimers(); }
+});
+
+test('supply badge stays capped independently of CRM', () => {
+  const props = makeProps({
+    user: {id:1, role:'директор'},
+    supplyRequests: Array(100).fill({status:'Подтверждена прорабом'}),
+  });
+  const {rerender} = render(<AppSidebar {...props}/>);
+  expect(screen.getByRole('button', {name:'Снабжение'})).toHaveTextContent('99+');
+  rerender(<AppSidebar {...props} supplyRequests={[]}/>);
+  expect(screen.queryByText('99+')).toBeNull();
+});
+
+test('sidebar highlights only the current page and keeps role and counter text legible', () => {
+  const style = document.createElement('style');
+  style.textContent = readFileSync(path.join(__dirname, 'AppSidebar.css'), 'utf8');
+  document.head.appendChild(style);
+  try {
+    const props = makeProps({
+      user: {id:1, role:'прораб'},
+      roleLabels: {прораб:'Прораб'},
+      supplyRequests: [{status:'Новая'}],
+    });
+    const {rerender} = render(<AppSidebar {...props}/>);
+    const supply = screen.getByRole('button', {name:'Снабжение'});
+    const warehouse = screen.getByRole('button', {name:'Склад'});
+    const currentColor = 'rgb(117, 227, 189)';
+    expect(getComputedStyle(warehouse).backgroundColor).toBe(currentColor);
+    expect(getComputedStyle(screen.getByText('Прораб')).color).toBe('rgb(181, 208, 200)');
+    expect(getComputedStyle(screen.getByText('1')).backgroundColor).toBe('rgb(169, 35, 55)');
+    rerender(<AppSidebar {...props} activePage="supply" isMobile/>);
+    expect(getComputedStyle(supply).backgroundColor).toBe(currentColor);
+    expect(getComputedStyle(warehouse).backgroundColor).not.toBe(currentColor);
+  } finally {
+    style.remove();
+  }
 });

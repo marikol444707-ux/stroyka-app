@@ -1,0 +1,124 @@
+.app-sidebar {
+  background-color: #102d29;
+  color: #f2fcf9;
+}
+
+html[data-theme="dark"] .app-sidebar { background-color: #091f1c; }
+
+.app-sidebar .sidebar-brand,
+.app-sidebar .sidebar-profile {
+  border-bottom: 1px solid #ffffff20;
+  padding: 14px;
+}
+
+.app-sidebar .sidebar-brand img {
+  display: block;
+  height: 36px;
+  width: auto;
+}
+
+.app-sidebar .sidebar-brand p,
+.app-sidebar .sidebar-role,
+.app-sidebar .sidebar-group {
+  color: #b5d0c8;
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+
+.app-sidebar .sidebar-group {
+  margin: 14px 12px 4px;
+  font-weight: 700;
+}
+
+.app-sidebar button {
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  color: inherit;
+  background-color: transparent;
+}
+
+.app-sidebar button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+
+.app-sidebar .sidebar-profile button { background-color: #ffffff0f; }
+
+.app-sidebar .sidebar-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 2px solid;
+  border-radius: 10px;
+  font-weight: 800;
+}
+
+.app-sidebar .sidebar-identity { min-width: 0; }
+
+.app-sidebar .sidebar-identity > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-sidebar .sidebar-identity > span:first-child { font-weight: 600; }
+
+.app-sidebar nav button {
+  margin-bottom: 2px;
+  color: #e1f2ec;
+}
+
+.app-sidebar nav button:hover,
+.app-sidebar .sidebar-profile button:hover { background-color: #ffffff1a; }
+
+.app-sidebar nav button[aria-current="page"] {
+  background-color: #75e3bd;
+  color: #0b1c1a;
+  font-weight: 700;
+}
+
+.app-sidebar svg { flex-shrink: 0; }
+
+.app-sidebar .sidebar-label {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.app-sidebar .sidebar-count {
+  background-color: #a92337;
+  color: #fff;
+  border-radius: 12px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.app-sidebar .sidebar-footer {
+  border-top: 1px solid #ffffff20;
+  padding: 10px;
+}
+
+.app-sidebar .sidebar-footer button {
+  color: #ffb7b7;
+  background-color: #ef444418;
+  border-color: #ef444433;
+}
+
+@media (max-height: 480px) {
+  .app-sidebar .sidebar-brand { display: none; }
+  .app-sidebar .sidebar-profile,
+  .app-sidebar .sidebar-footer { padding: 6px 10px; }
+}
