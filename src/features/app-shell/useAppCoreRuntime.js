@@ -717,6 +717,11 @@ export function useAppCoreRuntime({
           setRecordFocus({recordType: 'project', id: notification.projectId || notification.id, companyId});
         }
       }
+      if (page === 'warehouse' && canAccess(page) && notification?.recordType === 'material'
+          && companyContext?.mode === 'company' && companyId > 0 && Number(notification.companyId) === companyId) {
+        appMainState.setWarehouseTab('objects');
+        setRecordFocus?.({recordType: 'material', id: notification.id, companyId, userId: currentUser.id});
+      }
       if (page === 'supply' && canAccess(page) && (notification?.supplyRequestId
           || notification?.supplyInvoiceId || notification?.supplyDeliveryId)) {
         supplyWorkflowState.setShowSupplyForm(false);
