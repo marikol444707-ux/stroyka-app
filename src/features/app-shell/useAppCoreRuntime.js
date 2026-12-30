@@ -589,8 +589,10 @@ export function useAppCoreRuntime({
       projectDocuments:appMainState.projectDocuments, interimActs:appMainState.interimActs,
       aiTasks: appMainState.aiTasks },
     state: { globalSearch, isMobile, masterProjectId, user: currentUser, companyContext,
-      activePage, showForm: appMainState.showForm, editingItem: appMainState.editingItem },
+      activePage, accountingTab: appMainState.accountingTab, showForm: appMainState.showForm, editingItem: appMainState.editingItem },
     actions: {
+      setAccountingTab: appMainState.setAccountingTab,
+      setRecordFocus,
       loadPricelistItems,
       setActivePage,
       setEditingItem,

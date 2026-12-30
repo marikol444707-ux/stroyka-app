@@ -1,3 +1,5 @@
+import AccountingActsPanel from '../../components/AccountingActsPanel';
+import {RecordFocus} from './RecordFocus';
 import React from 'react';
 import {fireEvent, render, renderHook, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -418,4 +420,100 @@ test('похожие документы разных компаний, объе�
   const rows = [doc, {...doc, companyId:4}, {...doc, projectId:3}, {...doc, version:'2'}];
   const {result} = renderHook(() => useCompanySearch('/api', user, null, 'акт', true, rows));
   expect(result.current.rows).toEqual(rows);
+});
+
+describe('акт из общего поиска', () => {
+  const accountant = {...user, role:'бухгалтер'};
+  const context = {mode:'company', selectedCompanyId:3, selectedCompany:{companyId:3, role:accountant.role}};
+  const item = {id:25, companyId:3, project:'Сосны', masterName:'Исполнитель', status:'Черновик'};
+  const hit = {page:'accounting', recordType:'interim_act', companyId:3, id:25, title:'Акт № 25'};
+  function navigation(member = accountant, scope = context, state = {}) {
+    const actions = {
+      setAccountingTab:jest.fn(), setRecordFocus:jest.fn(), setActivePage:jest.fn(),
+      setShowForm:jest.fn(), setEditingItem:jest.fn(), setExpandedProject:jest.fn(),
+      setExpandedClient:jest.fn(), setEditingPlItem:jest.fn(), setShowPiecework:jest.fn(),
+      setSelectedPricelist:jest.fn(), setPricelistItems:jest.fn(), setShowInvites:jest.fn(),
+      setShowOffers:jest.fn(), setShowSearch:jest.fn(), setGlobalSearch:jest.fn(),
+      setShowArchive:jest.fn(), setSelectedInventory:jest.fn(), setSidebarVisible:jest.fn(),
+      setSelectedWarehouseProject:jest.fn(), setInlineEditPl:jest.fn(), setShowRoomForm:jest.fn(),
+    };
+    const {result} = renderHook(() => useAppNavigationRuntime({ROLES, actions, data:{interimActs:[item]},
+      state:{user:member, companyContext:scope, globalSearch:hit.title, ...state}}));
+    return {...result.current, actions};
+  }
+
+  test.each(['бухгалтер','директор'])('%s открывает вкладку актов и точную строку без записи', role => {
+    const member = {...accountant, role};
+    const scope = {...context, selectedCompany:{companyId:3, role}};
+    const {navigateTo, searchResults, actions} = navigation(member, scope);
+    expect(searchResults).toHaveLength(1);
+    navigateTo('accounting', searchResults[0]);
+    expect(actions.setAccountingTab).toHaveBeenCalledWith('acts');
+    const intent = actions.setRecordFocus.mock.calls[0][0];
+    const first = {...item, id:250};
+    const clear = jest.fn();
+    const view = focus => <RecordFocus.Provider value={[focus,clear]}>
+      <AccountingActsPanel user={member} companyContext={scope} interimActs={[first,item]}
+        C={{}} newAct={{}} matchSearch={()=>true} badge={()=>null} />
+    </RecordFocus.Provider>;
+    const {rerender} = render(view(null));
+    const status = screen.getByLabelText('Фильтр статуса акта');
+    fireEvent.change(status, {target:{value:'paid'}});
+    rerender(view(intent));
+    expect(status).toHaveValue('all');
+    expect(screen.getByText(/№25 · Исполнитель/).closest('[tabindex="-1"]')).toHaveFocus();
+    expect(clear).toHaveBeenCalledWith(null);
+    rerender(view(null));
+    fireEvent.change(status, {target:{value:'paid'}});
+    expect(status).toHaveValue('paid');
+  });
+
+  test.each([
+    [{...hit, companyId:4}, accountant, context],
+    [{...hit, id:'25x'}, accountant, context],
+    [hit, accountant, {...context,mode:'all_companies'}],
+    [hit, accountant, {...context,selectedCompany:{...context.selectedCompany,active:false}}],
+    [hit, accountant, {...context,selectedCompany:{...context.selectedCompany,role:'директор'}}],
+    [hit, {...accountant,role:'зам_директора'}, {...context,selectedCompany:{companyId:3,role:'зам_директора'}}],
+  ])('не открывает недоступный акт %#', (row, member, scope) => {
+    const {actions,navigateTo} = navigation(member, scope);
+    navigateTo('accounting', row);
+    expect(actions.setAccountingTab).not.toHaveBeenCalled();
+    expect(actions.setRecordFocus).not.toHaveBeenCalled();
+    expect(actions.setActivePage).not.toHaveBeenCalled();
+  });
+
+  test('повторный поиск на вкладке актов не закрывает открытую форму', () => {
+    const {navigateTo,actions} = navigation(accountant, context, {
+      activePage:'accounting', accountingTab:'acts', showForm:true,
+    });
+    navigateTo('accounting', hit);
+    expect(actions.setShowForm).not.toHaveBeenCalled();
+    expect(actions.setEditingItem).not.toHaveBeenCalled();
+    expect(actions.setAccountingTab).toHaveBeenCalledWith('acts');
+  });
+
+  test('у заместителя нет перехода к закрытой вкладке даже при совпадении из общего поиска', () => {
+    const member = {...accountant, role:'зам_директора'};
+    const scope = {...context, selectedCompany:{companyId:3, role:member.role}};
+    const {canAccess,searchResults} = navigation(member, scope);
+    expect(searchResults).toEqual([]);
+    render(<AppHeaderBar user={member} activePage="accounting" canAccess={canAccess}
+      companyContext={scope} showSearch globalSearch={hit.title} searchResults={[hit]}/>);
+    expect(screen.queryByText(hit.title)).toBeNull();
+  });
+
+  test('не подменяет отсутствующий акт одноимённой записью другой компании', () => {
+    const {navigateTo, actions} = navigation();
+    navigateTo('accounting', hit);
+    const intent = actions.setRecordFocus.mock.calls[0][0];
+    const refreshData = jest.fn();
+    render(<RecordFocus.Provider value={[intent,jest.fn()]}>
+      <AccountingActsPanel user={accountant} companyContext={context} interimActs={[{...item,companyId:4}]}
+        C={{}} newAct={{}} matchSearch={()=>true} badge={()=>null} refreshData={refreshData}/>
+    </RecordFocus.Provider>);
+    expect(screen.getByRole('status')).toHaveTextContent('Акт не найден');
+    expect(document.activeElement).toBe(document.body);
+    expect(refreshData).not.toHaveBeenCalled();
+  });
 });
