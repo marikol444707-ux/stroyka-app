@@ -32,6 +32,23 @@ test('a foreman and a director see a new master report in the bell', () => {
   expect(director).toHaveLength(1);
 });
 
+test.each([
+  ['прораб', '2026-12-26', '26.12.2026'],
+  ['директор', '2027-01-01', '01.01.2027'],
+  ['зам_директора', '09.02.2027', '09.02.2027'],
+  ['главный_инженер', null, ''],
+])('%s sees the report calendar date in the bell (%s)', (role, date, display) => {
+  const row = Object.freeze({ ...report, date });
+  const notes = buildPendingMasterReportNotifications({
+    user: { id: 3, role, companyId: 4 },
+    workJournal: [row],
+  });
+  expect(notes).toHaveLength(1);
+  expect(notes[0]).toMatchObject({
+    id: 'master-report:41', type: 'work', recipientUserId: 3, read: false, time: display,
+  });
+});
+
 test('the master, another company and a named other foreman do not receive it', () => {
   const companyContext = { mode: 'company', selectedCompanyId: 4 };
   expect(buildPendingMasterReportNotifications({

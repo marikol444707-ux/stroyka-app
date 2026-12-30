@@ -1,3 +1,5 @@
+import { formatRuDate } from '../../utils/ruDate';
+
 const REVIEW_ROLES = new Set(['прораб', 'директор', 'зам_директора', 'главный_инженер']);
 const LEADER_ROLES = new Set(['директор', 'зам_директора', 'главный_инженер']);
 
@@ -87,7 +89,7 @@ export function buildPendingMasterReportNotifications({
       type: 'work',
       read: false,
       recipientUserId: user.id,
-      time: String(row.date || ''),
+      time: formatRuDate(row.date || ''),
       text: ({бригадир:'Бригадир',субподрядчик:'Субподрядчик',мастер:'Мастер'}[row.masterRole] || 'Исполнитель') + ' ' + (row.masterName || row.master_name || '—')
         + ' сдал отчёт «' + (row.description || 'работа')
         + '» по объекту «' + (row.project || '—') + '». ' + (row.comment ? row.comment + ' ' : '') + 'Откройте журнал и проверьте.',
