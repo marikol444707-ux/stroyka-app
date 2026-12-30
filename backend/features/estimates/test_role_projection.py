@@ -173,6 +173,10 @@ class EstimateSummaryDefaultTests(unittest.TestCase):
             {"id":"work","name":"Работа","type":"work","quantity":2,"priceWork":500,"lineTotal":1000},
             {"id":"material","name":"Цемент","type":"material","quantity":4,
              "unit":"кг","priceMaterial":80,"purchasePrice":30,"lineTotal":320},
+            {"id":"category-material","name":"Щебень","category":"Сыпучие материалы",
+             "quantity":3,"unit":"м3","priceMaterial":1500,"lineTotal":4500},
+            {"id":"category-work","name":"Монтаж основания","category":"Работы",
+             "quantity":1,"priceWork":2000,"lineTotal":2000},
         ]}])
         row = (1, 1, "Site", "Estimate", "1", sections, "Заказчик", "Основная",
                False, "Активная", None, 1, None, 2, 1, 2)
@@ -202,7 +206,8 @@ class EstimateSummaryDefaultTests(unittest.TestCase):
         data = response.json()[0]
         self.assertTrue(data["sectionsLoaded"])
         items = data["sections"][0]["items"]
-        self.assertEqual([item["name"] for item in items], ["Цемент"])
+        self.assertEqual([item["name"] for item in items], ["Цемент", "Щебень"])
+        self.assertEqual(items[1]["category"], "Сыпучие материалы")
         self.assertNotIn("priceMaterial", str(items))
         self.assertNotIn("purchasePrice", str(items))
 
