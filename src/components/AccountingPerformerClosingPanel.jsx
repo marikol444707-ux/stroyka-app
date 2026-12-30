@@ -333,7 +333,12 @@ export default function AccountingPerformerClosingPanel({
     }).sort((left, right) => Number(left.id) - Number(right.id));
   };
   const actCoversPendingRows = (act, group) => {
-    const rows = Array.isArray(group?.rows) ? group.rows : [];
+    // actGroups stores only a numeric row count; resolve the source rows by
+    // group key before checking an act period.
+    const sourceGroup = Array.isArray(group?.rows)
+      ? group
+      : groups.find(item => item.key === group?.key) || group;
+    const rows = Array.isArray(sourceGroup?.rows) ? sourceGroup.rows : [];
     const actIds = new Set(actWorkIds(act));
     if (!actIds.size) return true;
     const claimedByOtherActs = new Set(
