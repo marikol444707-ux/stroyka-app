@@ -8,6 +8,7 @@ clamping, price hiding for workers and contract total recalculation.
 
 from typing import Optional
 from ..money import amount_column
+from ..work_journal.manual_assignment import reserved_volume, _decimal
 
 from fastapi import Depends, Header, HTTPException
 
@@ -85,7 +86,8 @@ def register_brigade_contract_items_module(app, deps):
                 cur.execute(f"""SELECT bci.id,bci.contract_id,bci.description,bci.unit,bci.quantity,
                                       {amount_column('bci','price_smeta',cur)},{amount_column('bci','price_brigade',cur)},bci.done_quantity,bci.estimate_section,
                                       COALESCE(bci.work_package,''),COALESCE(bci.estimate_item_key,''),
-                                      bc.project_name,bc.company_id
+                                      bc.project_name,bc.company_id,
+                                      bci.source_type,bc.project_id
                                FROM brigade_contract_items bci
                                JOIN brigade_contracts bc ON bc.id=bci.contract_id
                                WHERE """ + " AND ".join(where) + " ORDER BY bci.id DESC", tuple(params))
@@ -114,6 +116,8 @@ def register_brigade_contract_items_module(app, deps):
                     "estimateSection": row[8] or "", "workPackage": row[9] or "",
                     "estimateItemKey": row[10] or "", "projectName": row[11] or "",
                     "companyId": row[12],
+                    "sourceType": row_get(row, "source_type", 13),
+                    "projectId": row_get(row, "project_id", 14),
                 })
                 if actor.get("role") == "прораб":
                     result[-1].pop("priceSmeta", None)
@@ -147,7 +151,7 @@ def register_brigade_contract_items_module(app, deps):
                 cur.execute(f"""SELECT bci.id,bci.contract_id,bci.estimate_section,bci.description,bci.unit,
                                       bci.quantity,{amount_column('bci','price_smeta',cur)},{amount_column('bci','price_brigade',cur)},bci.done_quantity,
                                       COALESCE(bci.work_package,''),COALESCE(bci.estimate_item_key,''),
-                                      bc.company_id
+                                      bc.company_id,bci.source_type,bc.project_id
                                FROM brigade_contract_items bci
                                JOIN brigade_contracts bc ON bc.id=bci.contract_id
                                WHERE bci.contract_id=%s AND """ + visibility_sql + " ORDER BY bci.id",
@@ -196,6 +200,8 @@ def register_brigade_contract_items_module(app, deps):
                         or done_quantity < 0 or (quantity > 0 and done_quantity > quantity),
                     "workPackage": row[9] or "", "estimateItemKey": row[10] or "",
                     "status": _status(quantity, done_quantity), "companyId": row[11],
+                    "sourceType": row_get(row, "source_type", 12),
+                    "projectId": row_get(row, "project_id", 13),
                 })
                 if actor.get("role") == "прораб":
                     result[-1].pop("priceSmeta", None)
@@ -273,7 +279,8 @@ def register_brigade_contract_items_module(app, deps):
         try:
             _reject_client_lineage(data)
             cur.execute(
-                """SELECT contract_id,COALESCE(NULLIF(work_package,''),'Основная'),done_quantity
+                """SELECT contract_id,COALESCE(NULLIF(work_package,''),'Основная'),done_quantity,
+                          to_jsonb(brigade_contract_items)->>'source_type' AS source_type
                    FROM brigade_contract_items WHERE id=%s FOR UPDATE""",
                 (id,),
             )
@@ -298,6 +305,10 @@ def register_brigade_contract_items_module(app, deps):
                 raise HTTPException(status_code=403, detail="Нет доступа к пакету работ")
             quantity = float(data.get("quantity", 0) or 0)
             done_quantity = float(row_get(item, "done_quantity", 2, 0) or 0)
+            if row_get(item, "source_type", 3, None) == "manual" and new_work_package != "Прайс":
+                reserved = reserved_volume(cur, id, contract["companyId"], project["id"], done_quantity)
+                if _decimal(data.get("quantity", 0) or 0) < reserved:
+                    raise HTTPException(409, "Нельзя уменьшить объём ниже уже сданных и принятых работ")
             done_quantity = max(0, min(done_quantity, quantity)) if quantity > 0 else 0
             cur.execute(
                 """UPDATE brigade_contract_items

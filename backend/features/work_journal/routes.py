@@ -4,6 +4,7 @@ from ..warehouse_history.clock import movement_timestamp
 from ..warehouse_history.movements import insert_movement
 from .performer import journal_staff_id_sql
 from .assigned_estimate import assigned_estimate
+from .manual_assignment import manual_assignment, require_manual_capacity
 from ..money import amount_column, cents
 from .service import mask_journal_submission
 from decimal import Decimal
@@ -327,9 +328,21 @@ def register_work_journal_write_module(app, deps):
                     cur, _current_user, w.project, journal_description, contract_item_id,
                     work_package, journal_estimate_item_key,
                 )
-                journal_estimate_id, journal_estimate_item_key = assigned_estimate(
-                    cur, journal_project, assigned_item, journal_estimate_id, journal_estimate_item_key,
-                )
+                if assigned_item.get("issued_source") == "manual" and work_package != "Прайс":
+                    assigned_item, journal_room_name = manual_assignment(
+                        cur, journal_project, _current_user, assigned_item,
+                        estimate_id=journal_estimate_id, line_key=w.estimateItemKey,
+                        quantity=w.quantity, room_id=journal_room_id, room_name=journal_room_name,
+                        amount_column=amount_column,
+                    )
+                    journal_description = assigned_item["description"]
+                    journal_unit = assigned_item["unit"]
+                    journal_work_package = assigned_item["work_package"]
+                    journal_section_name = ""
+                else:
+                    journal_estimate_id, journal_estimate_item_key = assigned_estimate(
+                        cur, journal_project, assigned_item, journal_estimate_id, journal_estimate_item_key,
+                    )
             if journal_estimate_id:
                 journal_estimate = resolve_estimate_parent(cur, _current_user, journal_estimate_id)
                 require_work_journal_parent_owner(journal_estimate, journal_project, "Смета")
@@ -670,12 +683,25 @@ def register_work_journal_write_module(app, deps):
         new_qty = _float_or_zero(data.get("quantity")) if "quantity" in data else old_qty
         contract_item_id = project_row.get("contract_item_id") if project_row else None
         contract_item = None
-        if contract_item_id and "quantity" in data:
-            cur.execute("""SELECT id, quantity, done_quantity, price_brigade
-                           FROM brigade_contract_items
-                           WHERE id=%s FOR UPDATE""", (contract_item_id,))
+        if contract_item_id and ("quantity" in data or reactivating_materials):
+            cur.execute("""SELECT i.id, i.quantity, i.done_quantity, i.price_brigade,
+                                  to_jsonb(i)->>'source_type' AS issued_source,
+                                  COALESCE(NULLIF(i.work_package,''),'Основная') AS work_package,
+                                  c.company_id, c.project_id
+                           FROM brigade_contract_items i
+                           LEFT JOIN brigade_contracts c ON c.id=i.contract_id
+                           WHERE i.id=%s FOR UPDATE OF i""", (contract_item_id,))
             contract_item = cur.fetchone()
-            if contract_item:
+            if contract_item and contract_item["issued_source"] == "manual" and contract_item["work_package"] != "Прайс":
+                if (contract_item["company_id"], contract_item["project_id"]) != (journal_project["companyId"], journal_project["id"]):
+                    raise HTTPException(409, "Договорная позиция не относится к объекту работы")
+                if target_status not in excluded_material_statuses:
+                    require_manual_capacity(
+                        cur, contract_item, journal_project["companyId"], journal_project["id"],
+                        data.get("quantity", project_row["quantity"]), excluded_id=id,
+                        excluded_confirmed=project_row["quantity"] if project_row["status"] == "Подтверждено" else 0,
+                    )
+            elif contract_item and "quantity" in data:
                 _validate_contract_item_capacity(contract_item, new_qty, old_qty)
         package_changed = "workPackage" in data and (data.get("workPackage") or "") != (project_row.get("work_package") or "")
         if "materialsUsed" in data and not factual_materials:
