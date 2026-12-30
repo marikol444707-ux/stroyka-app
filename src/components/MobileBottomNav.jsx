@@ -9,7 +9,7 @@ const MOBILE_NAV_ITEMS = [
   {id:'more',icon:<ChevronUp size={20}/>,label:'Ещё'},
 ];
 
-export default function MobileBottomNav({activePage, isMobile, unreadMessagesCount, menuItems = [], navigateTo, setActivePage, setShowMobileMenu, setShowQuickActions, setShowChatPanel}) {
+export default function MobileBottomNav({activePage, isMobile, moreButtonRef, menuOpen = false, unreadMessagesCount, menuItems = [], navigateTo, setActivePage, setShowMobileMenu, setShowQuickActions, setShowChatPanel}) {
   const noop = () => {};
   const safeMenuItems = Array.isArray(menuItems) ? menuItems : [];
   const openPage = typeof navigateTo === 'function' ? navigateTo : (typeof setActivePage === 'function' ? setActivePage : noop);
@@ -24,7 +24,11 @@ export default function MobileBottomNav({activePage, isMobile, unreadMessagesCou
   return (
     <nav aria-label="Нижнее меню" className="mobile-bottom-nav safe-bottom-bar" style={{'--safe-pad-top':'6px','--safe-pad-bottom':'8px','--safe-pad-x':'0px',display:isMobile?'flex':'none',justifyContent:'space-around',zIndex:200,boxShadow:'0 -4px 20px rgba(0,0,0,0.06)'}}>
       {visibleItems.map(item=>(
-        <button type="button" key={item.id} onClick={()=>{
+        <button type="button" key={item.id}
+          ref={item.id === 'more' ? moreButtonRef : undefined}
+          aria-expanded={item.id === 'more' ? menuOpen : undefined}
+          aria-controls={item.id === 'more' && menuOpen ? 'mobile-sections' : undefined}
+          onClick={()=>{
           if(item.id==='more'){
             toggleMobileMenu(s=>!s);
             changeQuickActions(false);

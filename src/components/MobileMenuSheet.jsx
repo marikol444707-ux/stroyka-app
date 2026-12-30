@@ -7,6 +7,14 @@ import { groupMenuItems, isMenuItemActive, showSupplierContractsShortcut } from 
 import { openSupplierContractCheck } from '../features/supplier-payments/contractCheckPlace';
 
 export default function MobileMenuSheet({showMobileMenu, setShowMobileMenu, menuItems, activePage, navigateTo, setActivePage, role, companyContext, C}) {
+  const sheetRef = React.useRef(null);
+  React.useLayoutEffect(() => {
+    const sheet = sheetRef.current;
+    if (showMobileMenu && sheet) {
+      (sheet.querySelector('button') || sheet).focus({preventScroll:true});
+    }
+  }, [showMobileMenu]);
+
   if (!showMobileMenu) return null;
   const theme = C || DEFAULT_C;
   const items = Array.isArray(menuItems) ? menuItems : [];
@@ -16,7 +24,7 @@ export default function MobileMenuSheet({showMobileMenu, setShowMobileMenu, menu
   return (
     <>
       <div className="mobile-menu-backdrop" onMouseDown={e=>{e.preventDefault();closeMenu(false);}} style={{top:0,left:0,right:0,bottom:'var(--app-mobile-nav-height)',backgroundColor:'rgba(0,0,0,0.5)',zIndex:299}}/>
-      <div className="safe-sheet" style={{bottom:'var(--app-mobile-nav-height)',left:0,right:0,backgroundColor:theme.bgWhite,borderRadius:'16px 16px 0 0',paddingTop:'16px',paddingRight:'calc(16px + var(--safe-right))',paddingBottom:'16px',paddingLeft:'calc(16px + var(--safe-left))',zIndex:300,maxHeight:'min(60%, calc(100% - var(--app-mobile-nav-height)))',overflowY:'auto',boxShadow:'0 -8px 30px rgba(0,0,0,0.15)',borderTop:'1.5px solid '+theme.border,boxSizing:'border-box'}}>
+      <nav className="safe-sheet" id="mobile-sections" ref={sheetRef} tabIndex={-1} aria-label="Все разделы" style={{bottom:'var(--app-mobile-nav-height)',left:0,right:0,backgroundColor:theme.bgWhite,borderRadius:'16px 16px 0 0',paddingTop:'16px',paddingRight:'calc(16px + var(--safe-right))',paddingBottom:'16px',paddingLeft:'calc(16px + var(--safe-left))',zIndex:300,maxHeight:'min(60%, calc(100% - var(--app-mobile-nav-height)))',overflowY:'auto',boxShadow:'0 -8px 30px rgba(0,0,0,0.15)',borderTop:'1.5px solid '+theme.border,boxSizing:'border-box'}}>
         <div style={{textAlign:'center',marginBottom:'12px'}}><div style={{width:'36px',height:'4px',backgroundColor:theme.borderDark,borderRadius:'2px',margin:'0 auto'}}/></div>
         <div className="mobile-menu-grid">
           {groupMenuItems(items, role).map(group => (
@@ -42,7 +50,7 @@ export default function MobileMenuSheet({showMobileMenu, setShowMobileMenu, menu
             </React.Fragment>
           ))}
         </div>
-      </div>
+      </nav>
     </>
   );
 }
