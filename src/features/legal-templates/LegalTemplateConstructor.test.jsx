@@ -98,3 +98,42 @@ test('shows the counterparty picker and fills fields from a company card', async
   fireEvent.click(screen.getByText('Распознать карточку'));
   await waitFor(() => expect(global.fetch.mock.calls.some(call => String(call[0]).endsWith('/company-requisites/parse'))).toBe(true));
 });
+
+test('subcontract keeps the selected executor in the contract and registry after a change', async () => {
+  const reply = data => ({ok:true, json:async () => data});
+  const template = {id:'03_subpodryad', title:'Субподряд', defaultCounterpartyKind:'executor', silentProjectClient:false};
+  const saved = jest.fn();
+  global.fetch = jest.fn(async (url, options={}) => {
+    const body = JSON.parse(options.body || '{}');
+    if (url.endsWith('/legal-templates')) return reply({groups:[{id:'contracts', templates:[template]}]});
+    if (url.endsWith('/counterparties')) return reply({executors:[
+      {id:1,kind:'executor',name:'Первая'}, {id:2,kind:'executor',name:'Вторая'},
+    ]});
+    if (url.endsWith('/03_subpodryad')) return reply({fields:[
+      {key:'counterparty_full_name',label:'Наименование стороны 2',type:'string'},
+      {key:'doc_number',label:'Документ',type:'string'},
+    ]});
+    if (url.endsWith('/autofill')) {
+      const name = body.personUserId === 1 ? 'Первая' : 'Вторая';
+      return reply({values:body.personUserId ? {
+        counterparty_full_name:name, counterparty_name:name,
+        counterparty_inn:body.personUserId === 1 ? '123' : '',
+      } : {doc_number:'С-1'}});
+    }
+    if (url.endsWith('/save')) saved(body);
+    return reply({html:'Документ',id:42});
+  });
+  render(<LegalTemplateConstructor user={{role:'директор'}} projectId={17} C={{}} startOpen />);
+  fireEvent.click(await screen.findByText('Субподряд'));
+  const picker = await screen.findByLabelText('Контрагент компании');
+  fireEvent.change(picker, {target:{value:'1'}});
+  await waitFor(() => expect(screen.getByLabelText(/Наименование стороны 2/)).toHaveValue('Первая'));
+  fireEvent.change(picker, {target:{value:'2'}});
+  await waitFor(() => expect(screen.getByLabelText(/Наименование стороны 2/)).toHaveValue('Вторая'));
+  fireEvent.click(screen.getByText('Сохранить в реестр'));
+  await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+  expect(saved.mock.calls[0][0]).toMatchObject({
+    personUserId:2, projectId:17, values:{doc_number:'С-1',counterparty_name:'Вторая',counterparty_full_name:'Вторая'},
+  });
+  expect(saved.mock.calls[0][0].values.counterparty_inn).toBeFalsy();
+});
