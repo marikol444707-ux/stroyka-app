@@ -28,6 +28,7 @@ export function workflowNotifications(user, tasks, changes, acts=[], leads=[]) {
     for (const act of acts.filter(ownCompany)) {
       if (!mine(act) && ['На проверке','На согласовании','На подписи','К оплате','Подписан'].includes(act.status))
         result.push({id:['act',user.companyId,act.id,act.status].join(':'),type:'act',recipientUserId:user.id,
+          companyId:act.companyId,actId:act.id,
           read:false,text:['Акт № '+act.id,act.project,act.status].filter(Boolean).join(' · ')});
     }
   }
