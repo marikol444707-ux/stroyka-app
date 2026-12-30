@@ -46,7 +46,7 @@ class LegacyWorkAcceptancePostgresTests(unittest.TestCase):
 
     def confirm(self, quantity=1):
         self.api("director", "PUT", self.path,
-                 {"status": "Подтверждено", "quantity": quantity})
+                 {"status": "Подтверждено", "quantity": quantity, "comment": "Остаток на доработку"})
         self.assertEqual(self.sql("SELECT status,quantity FROM work_journal WHERE id=%s",
                                   (self.journal_id,)), [("Подтверждено", quantity)])
 
@@ -58,6 +58,10 @@ class LegacyWorkAcceptancePostgresTests(unittest.TestCase):
         self.assertIn(response.status_code, statuses,
                       f"{actor}: {response.text}; persisted work={stored!r}")
         self.assertEqual(self.snapshot(), before)
+
+    def test_partial_without_reason_does_not_change_work_or_accounting(self):
+        self.assert_rejected_unchanged(
+            "director", {"status": "Подтверждено", "quantity": 0.5, "comment": "  "}, {400})
 
     def test_worker_cannot_change_accepted_quantity(self):
         self.confirm()

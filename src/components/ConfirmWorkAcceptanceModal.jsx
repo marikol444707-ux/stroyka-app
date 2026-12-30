@@ -2,6 +2,7 @@ import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Check } from 'lucide-react';
 import { formatRub, roundKopecks } from '../utils/formatMoney';
+import { acceptanceQuantity } from '../features/work-journal/acceptanceQuantity';
 
 export default function ConfirmWorkAcceptanceModal({
   confirmingEntry,
@@ -29,16 +30,19 @@ export default function ConfirmWorkAcceptanceModal({
     (Array.isArray(e.materialsUsed) && e.materialsUsed.length === 0) ||
     (typeof e.materialsUsed === 'string' && /^\s*\[\s*\]\s*$/.test(e.materialsUsed))
   );
-  const plan = toNum(e.quantity || 0);
-  const accepted = toNum(confirmAcceptedQty || 0);
+  const plan = acceptanceQuantity(toNum(e.quantity || 0));
+  const accepted = acceptanceQuantity(toNum(confirmAcceptedQty || 0));
   const ppu = Number(e._ppu || e.pricePerUnit || 0) || (plan > 0 ? Number(e.total || 0) / plan : 0);
   const newTotal = roundKopecks(accepted * ppu);
-  const diff = plan - accepted;
+  const diff = acceptanceQuantity(plan - accepted);
+  const partial = diff > 0 && accepted > 0;
+  const blocked = !Number.isFinite(accepted) || diff < 0 || accepted <= 0 || (partial && !confirmComment?.trim());
+  const commentLabel = partial ? 'Причина неполной приёмки' : 'Комментарий (необязательно)';
   const norm = normalizeMeasure(plan, e.unit);
   const planNorm = norm.qty;
   const unitNorm = norm.unit;
   const factor = norm.factor;
-  const acceptedNorm = accepted * factor;
+  const acceptedNorm = acceptanceQuantity(accepted * factor);
   const ppuNorm = factor > 1 ? (ppu / factor) : ppu;
   const diffNorm = diff * factor;
 
@@ -63,16 +67,16 @@ export default function ConfirmWorkAcceptanceModal({
           </div>
         )}
         <label htmlFor="work-accept-quantity" style={{display:'block',color:C.textSec,fontSize:'12px',marginBottom:'4px'}}>Фактически принято ({unitNorm||'шт'})</label>
-        <input id="work-accept-quantity" type='number' step='any' inputMode='decimal' value={factor>1?String(acceptedNorm):confirmAcceptedQty} onChange={ev=>{const v=toNum(ev.target.value);setConfirmAcceptedQty(String(factor>1?(v/factor):v));}} max={planNorm} min={0} style={{...inp,fontSize:'18px',fontWeight:'700'}}/>
+        <input id="work-accept-quantity" type='number' step='any' inputMode='decimal' value={confirmAcceptedQty === '' ? '' : String(acceptedNorm)} onChange={ev=>{const v=ev.target.value;setConfirmAcceptedQty(v === '' ? '' : String(toNum(v)/factor));}} max={planNorm} min={0} style={{...inp,fontSize:'18px',fontWeight:'700'}}/>
         {diff>0&&accepted>=0&&<p style={{color:C.textSec,fontSize:'12px',margin:'-4px 0 10px'}}>⚠️ Недоделано: <b>{diffNorm.toLocaleString('ru-RU',{maximumFractionDigits:3})+' '+unitNorm+' = '+formatRub(diff*ppu)}</b> — мастеру нужно доделать</p>}
         {diff===0&&<p style={{color:C.textSec,fontSize:'12px',margin:'-4px 0 10px'}}>Указан полный объём</p>}
         {diff<0&&<p style={{color:C.danger,fontSize:'12px',margin:'-4px 0 10px'}}>Нельзя принять больше чем заявлено</p>}
         <div style={{padding:'10px 12px',backgroundColor:C.successLight,borderRadius:'8px',marginBottom:'12px',border:'1.5px solid '+C.successBorder}}>
           <p style={{color:C.text,fontSize:'12px',margin:0}}>К оплате мастеру: <b style={{color:C.text,fontSize:'16px'}}>{formatRub(newTotal)}</b></p>
         </div>
-        <textarea aria-label="Комментарий (необязательно)" placeholder='Комментарий (необязательно)' value={confirmComment} onChange={ev=>setConfirmComment(ev.target.value)} style={{...inp,height:'60px',resize:'vertical',marginBottom:'12px'}}/>
+        <textarea aria-label={commentLabel} required={partial} placeholder={commentLabel} value={confirmComment} onChange={ev=>setConfirmComment(ev.target.value)} style={{...inp,height:'60px',resize:'vertical',marginBottom:'12px'}}/>
         <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
-          <SubmitButton onClick={()=>confirmJ(e,accepted,confirmComment)} disabled={diff<0||accepted<=0} style={{...btnO,background:'#006b51',minHeight:'44px',opacity:(diff<0||accepted<=0)?0.5:1,flex:'1 1 210px',justifyContent:'center'}}><Check size={14}/>Принять и подтвердить</SubmitButton>
+          <SubmitButton onClick={()=>confirmJ(e,accepted,confirmComment)} disabled={blocked} style={{...btnO,background:'#006b51',minHeight:'44px',opacity:blocked?0.5:1,flex:'1 1 210px',justifyContent:'center'}}><Check size={14}/>Принять и подтвердить</SubmitButton>
           <button onClick={()=>{setConfirmingEntry(null);setConfirmAcceptedQty('');setConfirmComment('');}} style={{...btnG,minHeight:'44px',flex:'1 0 auto'}}>Отмена</button>
         </div>
         <p style={{color:C.textMuted,fontSize:'12px',margin:'10px 0 0',lineHeight:1.4}}>Подтверждение фиксирует принятый объём. Оплата оформляется отдельным актом.</p>

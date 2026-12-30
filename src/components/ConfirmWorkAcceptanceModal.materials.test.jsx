@@ -4,19 +4,40 @@ import { normalizeMeasure, toNum } from '../utils/measureUtils';
 import * as ui from '../constants/uiTheme';
 import ConfirmWorkAcceptanceModal from './ConfirmWorkAcceptanceModal';
 
-function show(entry, quantity = '3') {
+function show(entry, quantity = '3', comment = 'Проверено') {
   const confirmingEntry = {
     masterName: 'Мастер', description: 'Отделка', project: 'Объект', unit: 'м²',
     quantity: 3, estimateId: 12, ...entry,
   };
   const props = {
-    ...ui, confirmingEntry, confirmAcceptedQty: quantity, confirmComment: 'Проверено',
+    ...ui, confirmingEntry, confirmAcceptedQty: quantity, confirmComment: comment,
     normalizeMeasure, toNum, confirmJ: jest.fn(), setConfirmAcceptedQty: jest.fn(),
     setConfirmComment: jest.fn(), setConfirmingEntry: jest.fn(),
   };
   render(<ConfirmWorkAcceptanceModal {...props} />);
   return props;
 }
+
+test.each([[0.09999999999999964, 0.1], [0.129999999999999, 0.13]])(
+  'v1 accepts the full stored quantity %s without a floating tail', async (quantity, expected) => {
+    const props = show({quantity}, String(quantity), '');
+    expect(screen.getByRole('spinbutton')).toHaveValue(expected);
+    fireEvent.click(screen.getByRole('button', {name:'Принять и подтвердить'}));
+    await waitFor(() => expect(props.confirmJ).toHaveBeenCalledWith(props.confirmingEntry, expected, ''));
+  });
+
+test('v1 requires a nonblank reason for 0.08 of 0.1', () => {
+  show({quantity:0.09999999999999964}, '0.08', ' ');
+  expect(screen.getByRole('textbox')).toBeRequired();
+  expect(screen.getByRole('button', {name:'Принять и подтвердить'})).toBeDisabled();
+});
+
+test('v1 submits 0.08 and the reason with a 0.02 remainder', async () => {
+  const props = show({quantity:0.09999999999999964}, '0.08', 'Завершить завтра');
+  expect(screen.getByRole('dialog')).toHaveTextContent(/Недоделано: 0,02/);
+  fireEvent.click(screen.getByRole('button', {name:'Принять и подтвердить'}));
+  await waitFor(() => expect(props.confirmJ).toHaveBeenCalledWith(props.confirmingEntry, 0.08, 'Завершить завтра'));
+});
 
 test.each([null, [], '[]', ' [ ] '].map(value => [value]))(
   'пустой расход по смете (%j) не блокирует приёмку и не доказывает дефицит',

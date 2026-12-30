@@ -3,10 +3,23 @@ import unittest
 
 from fastapi import HTTPException
 
-from .policy import review_quantities
+from .policy import guard_legacy_update, review_quantities
 
 
 class ReviewPolicyTests(unittest.TestCase):
+    def test_legacy_confirmation_rounds_only_the_stored_quantity(self):
+        actor = {"role": "директор"}
+        for stored, full in [(0.09999999999999964, 0.1), (0.129999999999999, 0.13)]:
+            work = {"quantity": stored}
+            payload = {"status": "Подтверждено"}
+            guard_legacy_update(work, actor, {**payload, "quantity": full})
+            guard_legacy_update(work, actor, {**payload, "quantity": 0.08, "comment": "Доделать"})
+            for invalid in [dict(quantity=0.08), dict(quantity=0.08, comment="  "),
+                            dict(quantity=stored, comment="Остаток"), dict(quantity=0.14)]:
+                with self.subTest(stored=stored, invalid=invalid), self.assertRaises(HTTPException) as exc:
+                    guard_legacy_update(work, actor, {**payload, **invalid})
+                self.assertEqual(exc.exception.status_code, 400)
+
     def test_partial_keeps_exact_total_and_requires_reason(self):
         self.assertEqual(review_quantities('100', '60', 'accept', 'Исправить оставшиеся участки'),
                          (Decimal('60'), Decimal('40')))
