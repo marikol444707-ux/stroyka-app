@@ -5,6 +5,7 @@ import ControlOriginals from './ControlOriginals';
 import React, { useEffect, useState } from 'react';
 import { Check, Eye, Plus, Trash2, Upload, X } from 'lucide-react';
 import { API } from '../api';
+import { moscowTime, useCompanyZone } from '../utils/moscowTime';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { createProjectDocumentForm } from '../features/documents/projectDocumentInitialForms';
 import { canReviewProjectDocuments, displayDueDate } from '../features/documents/projectDocumentReviewLinks';
@@ -51,7 +52,7 @@ function Ks3Review({doc, documents, confirmSigned, btnO, C, fileSrc}) {
           <input type="checkbox" checked={picked.includes(d.partySnapshotHash)} disabled={busy}
             onChange={e=>{const on=e.target.checked;setPicked(current=>on
               ? [...current,d.partySnapshotHash] : current.filter(hash=>hash!==d.partySnapshotHash));}}/>
-          КС-2 № {d.number || d.id} · {d.docDate} · {rubles(d.amount)}
+          КС-2 № {d.number || d.id} · {displayDueDate(d.docDate)} · {rubles(d.amount)}
         </label>
         <a href={fileSrc(d.scanUrl)} target="_blank" rel="noreferrer">Открыть КС-2</a>
       </div>)}
@@ -88,7 +89,17 @@ function DocumentReviewHistory({doc, user, C, btnG}) {
       }).catch(() => {if (!cancelled) setState({loading:false,error:true,data:null});});
     return () => {cancelled=true;};
   }, [open,doc.id,doc.companyId,doc.company_id,doc.projectId,doc.project_id]);
-  const person = id => id ? Number(id)===Number(user.id) ? 'Вы' : 'Сотрудник № ' + id : '—';
+  const zone = useCompanyZone();
+  const actors = new Map();
+  for (const event of state.data?.events || []) {
+    const name = event.actorName?.trim();
+    if (event.actorId && name) actors.set(String(event.actorId), name);
+  }
+  const person = id => {
+    if (!id) return '—';
+    if (Number(id) === Number(user.id)) return 'Вы';
+    return actors.get(String(id)) || 'Сотрудник № ' + id;
+  };
   return <div style={{flexBasis:'100%',minWidth:0}}>
     <button type="button" style={{...btnG,minHeight:44}} aria-expanded={open}
       onClick={()=>{setState({loading:true,error:false,data:null});setOpen(value=>!value);}}>
@@ -102,7 +113,7 @@ function DocumentReviewHistory({doc, user, C, btnG}) {
       {state.data?.available&&state.data.events.length>0&&<ol style={{margin:0,paddingLeft:22}}>
         {state.data.events.map(event=><li key={event.id} style={{padding:'8px 0',borderBottom:'1px solid '+C.border}}>
           <strong>{historyDecision[event.decision] || 'Решение'} · ред. {event.contentVersion}</strong>
-          <div>{person(event.actorId)}{event.actorRole?' · '+event.actorRole:''}{event.createdAt?' · '+event.createdAt.replace('T',' '):''}</div>
+          <div>{person(event.actorId)}{event.actorRole?' · '+event.actorRole:''}{event.createdAt?' · '+moscowTime(event.createdAt, true, zone):''}</div>
           {event.reason&&<div>Причина: {event.reason}</div>}
           {event.assigneeId&&<div>Ответственный: {person(event.assigneeId)}</div>}
           {event.dueAt&&<div>Срок: {displayDueDate(event.dueAt)}</div>}
@@ -558,7 +569,7 @@ export default function ProjectDocumentsRegistryPanel({
         <b>Связанные документы объекта ({linked.length})</b>
         {linked.map(item=><div key={item.kind+':'+item.id} style={{padding:'8px 0',borderBottom:'1px solid '+C.border}}>
           {item.kind} № {item.number || item.contractNumber || item.actNumber || item.id}
-          {[item.contractDate || item.date || item.periodEnd,item.status || item.signStatus].filter(Boolean).map((value,index)=>
+          {[displayDueDate(item.contractDate || item.date || item.periodEnd),item.status || item.signStatus].filter(Boolean).map((value,index)=>
             <span key={index}> · {value}</span>)}
         </div>)}
       </section>}
@@ -584,7 +595,7 @@ export default function ProjectDocumentsRegistryPanel({
                       ? '2px solid ' + (C.accent || '#f97316') : undefined}}>
                   <div style={{flex: 1, minWidth: 0}}>
                     <b style={{fontSize: '12px', color: C.text}}>{doc.docType}{doc.number ? ' № ' + doc.number : ''}{doc.contractVersion ? ' · версия ' + doc.contractVersion : ''}{doc.contentVersion ? ' · ред. ' + doc.contentVersion : ''}</b>
-                    <p style={{color: C.textSec, margin: '2px 0', fontSize: '11px'}}>{[doc.docDate, doc.counterparty, doc.notes, doc.reviewStatus].filter(Boolean).join(' · ') || '—'}</p>
+                    <p style={{color: C.textSec, margin: '2px 0', fontSize: '11px'}}>{[displayDueDate(doc.docDate), doc.counterparty, doc.notes, doc.reviewStatus].filter(Boolean).join(' · ') || '—'}</p>
                     {doc.reviewReason && <p style={{color: C.warning, margin: '2px 0', fontSize: '11px'}}>Возврат: {doc.reviewReason}{doc.reviewDueAt ? ' · срок ' + displayDueDate(doc.reviewDueAt) : ''}</p>}
                     {showAmounts&&isCustomerKsAct(doc)&&doc.amount!=null&&<p style={{fontSize:12,margin:'4px 0'}}>За период {rubles(doc.amount)}</p>}
                     {showAmounts&&doc.docType==='Акт КС-2'&&(doc.ks2Volumes||[]).length>0&&

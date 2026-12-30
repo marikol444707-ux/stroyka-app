@@ -152,9 +152,9 @@ class ReviewHistoryTests(unittest.TestCase):
 
             def fetchall(self):
                 return [(2, 3, 7, 'директор', 'return', 'Уточнить объём', 8,
-                         date(2026,12,30), datetime(2026,12,26,5,0,tzinfo=timezone.utc)),
+                         date(2026,12,30), datetime(2026,12,26,5,0,tzinfo=timezone.utc), 'Тест Директор'),
                         (1, 2, 8, 'прораб', 'submit', '', None, None,
-                         datetime(2026,12,25,5,0,tzinfo=timezone.utc))]
+                         datetime(2026,12,25,5,0,tzinfo=timezone.utc), None)]
 
         cur = Cursor()
         app = FakeApp()
@@ -184,10 +184,47 @@ class ReviewHistoryTests(unittest.TestCase):
         self.assertEqual([row['decision'] for row in result['events']], ['return','submit'])
         self.assertEqual(result['events'][0]['dueAt'], '2026-12-30')
         self.assertEqual(result['events'][0]['assigneeId'], 8)
+        self.assertEqual(result['events'][0]['actorName'], 'Тест Директор')
+        self.assertIsNone(result['events'][1]['actorName'])
         self.assertEqual(result['events'][0]['createdAt'], '2026-12-26T05:00:00+00:00')
         self.assertEqual(cur.calls[0][1], (11, 4, 17))
         self.assertEqual(cur.calls[-1][1], (4,17,11))
         self.assertTrue(all(sql.startswith('SELECT') for sql, _ in cur.calls))
+
+    def test_history_names_follow_company_membership_without_losing_decisions(self):
+        import sqlite3
+
+        run, cur = self.setup_history()
+        run()
+        query, params = cur.calls[-1]
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.executescript("""
+            CREATE TABLE companies (id INTEGER PRIMARY KEY, platform_account_id INTEGER);
+            CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, company_id INTEGER,
+                                platform_account_id INTEGER, active BOOLEAN, deleted_at TEXT);
+            CREATE TABLE user_company_roles (user_id INTEGER, company_id INTEGER,
+                                             platform_account_id INTEGER, active BOOLEAN);
+            CREATE TABLE project_document_reviews (
+                id INTEGER PRIMARY KEY, company_id INTEGER, project_id INTEGER, document_id INTEGER,
+                actor_id INTEGER, content_version INTEGER, actor_role TEXT, decision TEXT,
+                reason TEXT, assignee_id INTEGER, due_at TEXT, created_at TEXT);
+            INSERT INTO companies VALUES (4,10),(5,20);
+            INSERT INTO users VALUES
+                (1,'Legacy',4,10,TRUE,NULL), (2,'Member',6,10,TRUE,NULL),
+                (3,'Other',5,20,TRUE,NULL), (4,'Inactive',4,10,TRUE,NULL),
+                (5,'Former',4,10,TRUE,NULL), (6,'Deleted',4,10,TRUE,'2026-01-01'),
+                (7,'Mismatch',4,10,TRUE,NULL), (8,'Disabled',4,10,FALSE,NULL);
+            INSERT INTO user_company_roles VALUES
+                (2,4,10,TRUE),(2,4,10,TRUE),(4,4,10,FALSE),(5,6,10,TRUE),(7,4,20,TRUE);
+            INSERT INTO project_document_reviews (id,company_id,project_id,document_id,actor_id)
+                SELECT id,4,17,11,id FROM users;
+            INSERT INTO project_document_reviews (id,company_id,project_id,document_id,actor_id)
+                VALUES (9,4,17,11,99),(10,5,17,11,3),(11,4,18,11,1),(12,4,17,12,2);
+        """)
+        rows = db.execute(query.replace('%s', '?'), params).fetchall()
+        self.assertEqual([r[0] for r in rows], list(range(9, 0, -1)))
+        self.assertEqual([r[-1] for r in rows], [None] * 7 + ['Member', 'Legacy'])
 
     def test_history_absent_table_is_not_false_empty_history(self):
         run, cur = self.setup_history(table=False)

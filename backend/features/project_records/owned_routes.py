@@ -456,14 +456,27 @@ def register_owned_record_routes(app, deps):
             exists = cur.fetchone()
             if not exists or not exists[0]:
                 return {'available': False, 'companyId': company_id, 'projectId': project_id, 'documentId': id, 'events': []}
-            cur.execute('''SELECT id,content_version,actor_id,actor_role,decision,reason,assignee_id,due_at,created_at
-                FROM project_document_reviews
-                WHERE company_id=%s AND project_id=%s AND document_id=%s ORDER BY id DESC''',
+            # Only resolve recorded actors, never an arbitrary assignee ID. Keep
+            # the decision visible if the actor no longer belongs to the company.
+            cur.execute('''SELECT r.id,r.content_version,r.actor_id,r.actor_role,r.decision,r.reason,
+                       r.assignee_id,r.due_at,r.created_at,u.name
+                FROM project_document_reviews r
+                LEFT JOIN companies c ON c.id=r.company_id
+                LEFT JOIN users u ON u.id=r.actor_id AND u.deleted_at IS NULL AND COALESCE(u.active,TRUE)
+                    AND (u.platform_account_id IS NULL OR u.platform_account_id=c.platform_account_id)
+                    AND (EXISTS (
+                        SELECT 1 FROM user_company_roles m
+                        WHERE m.user_id=u.id AND m.company_id=c.id AND COALESCE(m.active,TRUE)
+                          AND (m.platform_account_id IS NULL OR m.platform_account_id=c.platform_account_id)
+                    ) OR (u.company_id=c.id AND NOT EXISTS (
+                        SELECT 1 FROM user_company_roles other WHERE other.user_id=u.id
+                    )))
+                WHERE r.company_id=%s AND r.project_id=%s AND r.document_id=%s ORDER BY r.id DESC''',
                 (company_id, project_id, id))
             events = []
             for row in cur.fetchall():
                 event = dict(zip(('id','contentVersion','actorId','actorRole','decision','reason',
-                                  'assigneeId','dueAt','createdAt'), row))
+                                  'assigneeId','dueAt','createdAt','actorName'), row))
                 event['dueAt'] = str(event['dueAt']) if event['dueAt'] else ''
                 event['createdAt'] = event['createdAt'].isoformat() if event['createdAt'] else ''
                 events.append(event)

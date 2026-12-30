@@ -1,6 +1,7 @@
 import {act,fireEvent, render, screen, waitFor} from '@testing-library/react';
 
 import ProjectDocumentsRegistryPanel from './ProjectDocumentsRegistryPanel';
+import {CompanyTimeZone} from '../utils/moscowTime';
 import {RecordFocus} from '../features/navigation/RecordFocus';
 
 
@@ -612,3 +613,32 @@ test('history reports unavailable and failed loads separately from a record with
     expect(await findByText('Сохранённых решений пока нет.')).toBeInTheDocument();
   } finally {global.fetch=original;}
 });
+
+test.each([['директор',7,'Europe/Moscow','01.01.2027 00:09:33'],['прораб',8,'Asia/Yekaterinburg','01.01.2027 02:09:33']])(
+  'история документа у роли %s показывает местное время и имена участников решения', async (role,id,zone,localTime) => {
+    const doc={id:11,companyId:4,projectId:17,side:'contractor',docType:'Акт',number:'1',
+      docDate:'2026-12-31',signStatus:'Не подписан',contentVersion:3,reviewStatus:'Возвращён'};
+    const response={available:true,companyId:4,projectId:17,documentId:11,events:[
+      {id:3,actorId:7,actorName:'Тест Директор',actorRole:'директор',decision:'return',contentVersion:3,
+        createdAt:'2026-12-31T21:09:33.025698+00:00',assigneeId:8,dueAt:'2027-01-05'},
+      {id:2,actorId:8,actorName:'Тест Прораб',actorRole:'прораб',decision:'submit',contentVersion:3},
+      {id:1,actorId:9,actorName:null,actorRole:'сметчик',decision:'submit',contentVersion:1}]};
+    const original=global.fetch;
+    global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));
+    try {
+      const props=buildProps({showDocForm:false,companyId:4,user:{id,role},projectDocuments:[doc],
+        companyContext:{mode:'company',selectedCompanyId:4,selectedCompany:{companyId:4,role}}});
+      render(<CompanyTimeZone.Provider value={zone}><ProjectDocumentsRegistryPanel {...props}/></CompanyTimeZone.Provider>);
+      expect(screen.getByText(/^31\.12\.2026 · Возвращён/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button',{name:'История согласования'}));
+      const history=await screen.findByRole('region',{name:'История согласования'});
+      await waitFor(()=>expect(history).toHaveTextContent(localTime));
+      expect(history).toHaveTextContent((id===7?'Вы':'Тест Директор')+' · директор · '+localTime);
+      expect(history).toHaveTextContent('Ответственный: '+(id===8?'Вы':'Тест Прораб'));
+      expect(history).toHaveTextContent('Сотрудник № 9');
+      expect(history).toHaveTextContent('Срок: 05.01.2027');
+      expect(history).not.toHaveTextContent('025698');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    } finally {global.fetch=original;}
+  }
+);
