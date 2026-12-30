@@ -47,8 +47,8 @@ export const buildIGDDocContent = (projectName, context = {}) => {
   const orgName = companyTitle(companyRequisites, companyName);
   let html = '<h2 style="text-align:center;margin:8px 0">ИСПОЛНИТЕЛЬНАЯ ГЕОДЕЗИЧЕСКАЯ ДОКУМЕНТАЦИЯ</h2>';
   html += '<p style="text-align:center;font-size:11px;color:#444">по СП 126.13330 «Геодезические работы в строительстве»</p>';
-  html += `<p style="font-size:12px"><b>Объект:</b> ${projectName}</p>`;
-  html += `<p style="font-size:12px"><b>Подрядчик:</b> ${orgName}</p>`;
+  html += `<p style="font-size:12px"><b>Объект:</b> ${docEsc(projectName)}</p>`;
+  html += `<p style="font-size:12px"><b>Подрядчик:</b> ${docEsc(orgName)}</p>`;
   html += '<h3 style="margin-top:14px;font-size:13px">Перечень исполнительных схем (составляется геодезистом):</h3>';
   html += '<ul style="font-size:12px;line-height:1.7">';
   html += '<li>Схема расположения главных осей здания</li>';
@@ -320,7 +320,7 @@ export const buildExecPackageDocContent = (project = {}, context = {}) => {
     actTable += '<tr><td>' + val(act.actNumber || act.id) + '</td><td>' + val(act.workName) + '</td><td>' + val(act.workDate || act.actDate) + '</td><td>' + val(act.status) + '</td><td>' + count + '</td></tr>';
   });
   if (!acts.length) actTable += '<tr><td colspan="5">Нет загруженных записей с подтверждённой принадлежностью объекту.</td></tr>';
-  html += section('Реестр АОСР', actTable + '<p style="font-size:11px;color:#666">Реестр не заменяет подписанные оригиналы актов; их следует хранить в архиве выбранной компании.</p>');
+  html += section('Реестр АОСР', actTable + '</table><p style="font-size:11px;color:#666">Реестр не заменяет подписанные оригиналы актов; их следует хранить в архиве выбранной компании.</p>');
 
   html += section('АОСК', buildAOSKDocContent(project, context));
   html += section('ИГД', buildIGDDocContent(project.name, context));
@@ -330,7 +330,7 @@ export const buildExecPackageDocContent = (project = {}, context = {}) => {
     attachmentTable += '<tr><td>' + (index + 1) + '</td><td>' + val(row.kind) + '</td><td>' + val(row.act) + '</td><td>' + val(row.name) + '</td></tr>';
   });
   if (!attachmentRows.length) attachmentTable += '<tr><td colspan="4">Вложения в карточках АОСР не зарегистрированы.</td></tr>';
-  html += section('Реестр вложений', attachmentTable + '<p style="font-size:11px;color:#666">Файлы и подписанные оригиналы не встраиваются автоматически; сохраните их в архиве документа и проверьте соответствие реестру.</p>');
+  html += section('Реестр вложений', attachmentTable + '</table><p style="font-size:11px;color:#666">Файлы и подписанные оригиналы не встраиваются автоматически; сохраните их в архиве документа и проверьте соответствие реестру.</p>');
   return html;
 };
 
