@@ -31,17 +31,31 @@ def bind_main_dependencies(**deps):
     globals().update(deps)
 
 
+_PROJECTION_KINDS = {
+    "work": "work", "работа": "work", "работы": "work", "works": "work",
+    "material": "material", "материал": "material", "материалы": "material", "materials": "material",
+    "equipment": "equipment", "оборудование": "equipment", "механизмы": "equipment",
+    "transport": "transport", "транспорт": "transport", "delivery": "transport", "доставка": "transport",
+    "note": "note", "примечание": "note", "adjustment": "adjustment", "корректировка": "adjustment",
+    "overhead": "overhead", "накладные": "overhead", "other": "other", "прочее": "other",
+}
+
+
 def _worker_estimate_item_kind_for_sanitize(item):
     item = item or {}
-    kind = str(item.get("itemType") or item.get("type") or "").strip().lower()
-    if kind:
-        return kind
+    # Imports may put a trade label in one or both type fields.
+    for key in ("itemType", "type"):
+        kind = _PROJECTION_KINDS.get(str(item.get(key) or "").strip().lower())
+        if kind:
+            return kind
     try:
         price_work = float(item.get("priceWork") or 0)
         price_material = float(item.get("priceMaterial") or 0)
     except (TypeError, ValueError):
         price_work = 0
         price_material = 0
+    if price_work > 0:
+        return "work"
     if price_material > 0 and price_work <= 0:
         return "material"
 
@@ -54,23 +68,20 @@ def _worker_estimate_item_kind_for_sanitize(item):
         or item.get("material_category")
         or ""
     ).strip().lower()
-    if category:
-        # A positive work price is authoritative even when an imported row
-        # carries a material category. Keep such rows visible to the worker
-        # cabinet; category-only rows are classified below only when no work
-        # price is present.
-        if price_work > 0:
-            return "work"
+    if category or item.get("itemType") or item.get("type"):
         text = " ".join(
             str(item.get(key) or "").strip().lower()
-            for key in ("name", "category", "materialCategory", "material_category")
+            for key in ("name", "category", "materialCategory", "material_category", "itemType", "type")
         )
         work_markers = (
             "работ", "монтаж", "устрой", "установ", "демонтаж", "разбор",
             "ремонт", "кладк", "стяж", "окраск", "грунтов", "штукатур",
             "шпаклев", "облицов", "погруз", "доставк", "вывоз",
         )
-        if not any(marker in text for marker in work_markers):
+        material_marker = any(marker in text for marker in (
+            "материал", "цемент", "щебень", "кирпич", "кабель", "саморез", "песок", "плитка",
+        ))
+        if (category or material_marker) and not any(marker in text for marker in work_markers):
             return "material"
     return "work"
 
@@ -85,14 +96,19 @@ def project_sections(role, sections):
     for section in sections:
         rows = []
         for item in section.get("items") or []:
-            if role in ("снабженец", "кладовщик") and _worker_estimate_item_kind_for_sanitize(item) not in ("material", "материал"):
+            materials_only = role in ("снабженец", "кладовщик")
+            if materials_only and _worker_estimate_item_kind_for_sanitize(item) != "material":
                 continue
-            rows.append({key: item[key] for key in (
+            projected = {key: item[key] for key in (
                 "id", "name", "unit", "quantity", "doneQuantity", "itemType", "type", "sourceCode",
                 "workPackage", "sectionName", "estimateItemKey", "hiddenWork", "comment", "isImported",
                 "parentWorkKey", "parentWorkName", "workKey", "workName", "resourceRole",
                 "category", "materialCategory", "material_category",
-            ) if key in item})
+            ) if key in item}
+            if materials_only:
+                # The client cannot infer the kind from prices after redaction.
+                projected["itemType"] = "material"
+            rows.append(projected)
         if role == "прораб":
             result.append({**{key: section[key] for key in ("id", "name") if key in section}, "items": rows})
         elif rows:

@@ -2,6 +2,26 @@ import unittest
 
 
 class ProjectionTests(unittest.TestCase):
+    def test_import_trade_in_both_type_fields_is_not_a_row_kind(self):
+        from .calculations import project_sections, _sanitize_worker_estimate_sections
+        for label in ("Общестрой", "Отделочные", "Электрика"):
+            base = dict(type=label, itemType=label, unit="шт", quantity=48)
+            data = [{"items": [
+                dict(base, name="Цемент ПЦ 500", priceMaterial=900, priceWork=0),
+                dict(base, name="Монтаж кабеля", priceWork=10, priceMaterial=900),
+                dict(base, name="Кирпич", priceMaterial=0),
+                dict(base, name="Машина", type="equipment", priceMaterial=900),
+                dict(base, name="Работа", itemType="work", priceMaterial=900),
+            ]}]
+            for role in ("кладовщик", "снабженец"):
+                rows = project_sections(role, data)[0]["items"]
+                self.assertEqual([r["name"] for r in rows], ["Цемент ПЦ 500", "Кирпич"])
+                self.assertTrue(all(r["itemType"] == "material" and r["quantity"] == 48 for r in rows))
+                self.assertNotIn("price", str(rows))
+            self.assertEqual([r["name"] for r in _sanitize_worker_estimate_sections(data)[0]["items"]],
+                             ["Монтаж кабеля", "Работа"])
+            self.assertEqual(data[0]["items"][0]["itemType"], label)
+
     def test_project_roles_cannot_see_customer_money(self):
         from .calculations import project_sections
         data = [{"items": [{"name": "Work", "type": "work", "lineTotal": "private"},
@@ -177,6 +197,8 @@ class EstimateSummaryDefaultTests(unittest.TestCase):
              "quantity":3,"unit":"м3","priceMaterial":1500,"lineTotal":4500},
             {"id":"category-work","name":"Монтаж основания","category":"Работы",
              "quantity":1,"priceWork":2000,"lineTotal":2000},
+            {"id":"172","name":"Цемент ПЦ 500","type":"Общестрой","itemType":"Общестрой",
+             "quantity":48,"unit":"шт","priceMaterial":900,"priceWork":0},
         ]}])
         row = (1, 1, "Site", "Estimate", "1", sections, "Заказчик", "Основная",
                False, "Активная", None, 1, None, 2, 1, 2)
@@ -206,7 +228,8 @@ class EstimateSummaryDefaultTests(unittest.TestCase):
         data = response.json()[0]
         self.assertTrue(data["sectionsLoaded"])
         items = data["sections"][0]["items"]
-        self.assertEqual([item["name"] for item in items], ["Цемент", "Щебень"])
+        self.assertEqual([item["name"] for item in items], ["Цемент", "Щебень", "Цемент ПЦ 500"])
+        self.assertEqual((items[2]["quantity"], items[2]["itemType"]), (48, "material"))
         self.assertEqual(items[1]["category"], "Сыпучие материалы")
         self.assertNotIn("priceMaterial", str(items))
         self.assertNotIn("purchasePrice", str(items))
