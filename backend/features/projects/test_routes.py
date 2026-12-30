@@ -1,4 +1,7 @@
 import unittest
+from types import SimpleNamespace
+
+from psycopg2.errors import UniqueViolation
 
 from fastapi import HTTPException
 
@@ -45,6 +48,28 @@ class FakeCursor:
 
     def close(self):
         pass
+
+
+class ProjectWriteConflict(UniqueViolation):
+    def __init__(self, constraint):
+        super().__init__('duplicate key')
+        self.constraint = constraint
+
+    @property
+    def diag(self):
+        return SimpleNamespace(constraint_name=self.constraint)
+
+
+class ConflictCursor(FakeCursor):
+    def __init__(self, prefix, constraint, **kwargs):
+        super().__init__(**kwargs)
+        self.prefix = prefix
+        self.constraint = constraint
+
+    def execute(self, sql, params=()):
+        super().execute(sql, params)
+        if sql.startswith(self.prefix):
+            raise ProjectWriteConflict(self.constraint)
 
 
 class FakeConnection:
@@ -178,6 +203,50 @@ class ProjectsRoutesTest(unittest.TestCase):
         self.assertEqual(insert[1][-1], "")
         self.assertEqual(audit[0]["entity_type"], "project")
         self.assertTrue(connection.committed)
+
+    def test_duplicate_project_create_returns_conflict_and_no_audit(self):
+        audit = []
+        cursor = ConflictCursor("INSERT INTO projects", "projects_company_name_unique",
+                                fetchone_results=[{"max_projects": None, "max_users": None}])
+        app, connection = build(cursor, audit_calls=audit)
+        with self.assertRaises(HTTPException) as raised:
+            app.routes[("POST", "/projects")](
+                ProjectModel(name="Объект"), x_company_id="3", x_company_mode="company", current_user={}
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertIn("Введите другое название", raised.exception.detail)
+        self.assertTrue(connection.rolled_back)
+        self.assertTrue(connection.closed)
+        self.assertFalse(connection.committed)
+        self.assertEqual(audit, [])
+
+    def test_duplicate_rename_rolls_back_journal_changes_and_no_audit(self):
+        audit = []
+        cursor = ConflictCursor("UPDATE projects SET", "projects_company_name_unique",
+                                fetchone_results=[{"company_id": 3, "name": "Старое"}, {"same_name_count": 1}])
+        app, connection = build(cursor, audit_calls=audit)
+        with self.assertRaises(HTTPException) as raised:
+            app.routes[("PUT", "/projects/{id}")](
+                id=1, data={"name": "Объект"},
+                x_company_id="3", x_company_mode="company", current_user={}
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertTrue(any("UPDATE work_journal" in sql for sql, _ in cursor.calls))
+        self.assertTrue(connection.rolled_back)
+        self.assertTrue(connection.closed)
+        self.assertFalse(connection.committed)
+        self.assertEqual(audit, [])
+
+    def test_unrelated_unique_conflict_is_not_reported_as_duplicate_project_name(self):
+        cursor = ConflictCursor("INSERT INTO projects", "another_unique_index",
+                                fetchone_results=[{"max_projects": None, "max_users": None}])
+        app, connection = build(cursor)
+        with self.assertRaises(ProjectWriteConflict):
+            app.routes[("POST", "/projects")](
+                ProjectModel(name="Объект"), x_company_id="3", x_company_mode="company", current_user={}
+            )
+        self.assertTrue(connection.rolled_back)
+        self.assertFalse(connection.committed)
 
     def test_create_resolves_exact_customer_inside_actor_company(self):
         audit = []

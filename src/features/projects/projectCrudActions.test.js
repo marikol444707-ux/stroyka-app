@@ -1,4 +1,5 @@
 import { createProjectCrudActions } from './projectCrudActions';
+import { readApiResult } from '../../utils/appRuntimeUtils';
 
 test('project creation does not create a second account or submit old password fields', async () => {
   const props = {
@@ -50,4 +51,29 @@ test('customer update does not submit server ownership fields', async () => {
   const body=JSON.parse(fetch.mock.calls[0][1].body);
   expect(body.id).toBeUndefined();
   expect(body.companyId).toBeUndefined();
+});
+
+test.each([null, {id: 5}])('name conflict keeps the project form and avoids success actions (editing: %p)', async editingItem => {
+  const priorFetch = global.fetch;
+  const priorAlert = window.alert;
+  const detail = 'Объект с таким названием уже существует. Введите другое название.';
+  const props = {
+    API:'/api',editingItem,newProject:{name:'Объект',budget:0},readApiResult,
+    notify:jest.fn(),refreshData:jest.fn(),addActivity:jest.fn(),
+    setNewProject:jest.fn(),setEditingItem:jest.fn(),setShowForm:jest.fn(),
+  };
+  global.fetch = jest.fn(async () => ({ok:false,status:409,text:async()=>JSON.stringify({detail})}));
+  window.alert = jest.fn();
+  try {
+    await createProjectCrudActions(props).saveProject();
+    expect(fetch).toHaveBeenCalledWith(editingItem ? '/api/projects/5' : '/api/projects',
+      expect.objectContaining({method:editingItem ? 'PUT' : 'POST'}));
+    expect(window.alert).toHaveBeenCalledWith('Не удалось сохранить проект: ' + detail);
+    for (const action of ['notify','refreshData','addActivity','setNewProject','setEditingItem','setShowForm']) {
+      expect(props[action]).not.toHaveBeenCalled();
+    }
+  } finally {
+    global.fetch = priorFetch;
+    window.alert = priorAlert;
+  }
 });

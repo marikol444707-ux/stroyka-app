@@ -15,10 +15,23 @@ from ..customer_contract_parties.closure import customer_statement_warnings
 from ..money import amount_column
 
 import psycopg2.extras
+from psycopg2.errors import UniqueViolation
 from fastapi import Depends, Header, HTTPException
 from pydantic import BaseModel
 from ..company_limits.service import lock_company, require_project_capacity
 from ..work_journal.service import sync_work_journal_project_rename
+
+
+def _execute_project_write(cur, sql, params):
+    """Report only the existing company/name conflict; caller owns rollback."""
+    try:
+        cur.execute(sql, params)
+    except UniqueViolation as exc:
+        # Migration 0140 creates this index on (company_id, name).
+        # Other unique constraints and database errors must keep their meaning.
+        if exc.diag.constraint_name == "projects_company_name_unique":
+            raise HTTPException(409, "Объект с таким названием уже существует. Введите другое название.") from None
+        raise
 
 
 class ProjectModel(BaseModel):
@@ -158,7 +171,7 @@ def register_projects_module(app, deps):
                 cur.execute("SELECT id FROM pricelists WHERE id=%s AND company_id=%s", (p.pricelistId, company_id))
                 if not cur.fetchone():
                     raise HTTPException(404, "Прайс не найден")
-            cur.execute(f"""INSERT INTO projects (company_id,client_id,name,client,status,budget,deadline,progress,tasks,pricelist_id,floors,liters,address)
+            _execute_project_write(cur, f"""INSERT INTO projects (company_id,client_id,name,client,status,budget,deadline,progress,tasks,pricelist_id,floors,liters,address)
                              VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                              RETURNING id,company_id as "companyId",client_id as "clientId",name,client,status,budget,deadline,progress,tasks,
                                        pricelist_id as "pricelistId",floors,liters,COALESCE(address,'') as address,COALESCE(archived,false) as archived,
@@ -274,7 +287,7 @@ def register_projects_module(app, deps):
                     old_name=project_row.get("name"),
                     new_name=data.get("name"),
                 )
-            cur.execute("UPDATE projects SET " + ", ".join(sets) + " WHERE id=%s AND company_id=%s", vals)
+            _execute_project_write(cur, "UPDATE projects SET " + ", ".join(sets) + " WHERE id=%s AND company_id=%s", vals)
             cur.execute("SELECT id,company_id as \"companyId\",name,COALESCE(archived,false) as archived FROM projects WHERE id=%s AND company_id=%s", (id, project_company_id))
             row = cur.fetchone()
             conn.commit()
