@@ -26,6 +26,7 @@ import { Check, Edit2, Plus, Trash2, X, Store, Inbox, Package, Users, BookOpen, 
 import { AccountAccessButton } from '../account/AccountProfileModal';
 import {requestForOffer, singleLineQuotePrices} from './offerItemScopes';
 import { groupSuppliers, normalizeSupplierPayload, supplierIdentityKeys, pickSupplierAccountGroup } from '../../utils/supplierUtils';
+import { formatRuDate } from '../../utils/ruDate';
 import { formatRub } from '../../utils/formatMoney';
 
 function SupplierDeliveryFacts({delivery, C}) {
@@ -303,7 +304,7 @@ export default function SupplierCabinetPage({
         return {
           id: inv.deliveryId,
           returnedToSupplierQuantity: inv.deliveryId ? linked?.returnedToSupplierQuantity : undefined,
-          status: inv.deliveryStatus || '—',
+          status: inv.deliveryStatus || (inv.deliveryId && linked?.status) || '—',
           receivedQuantity: inv.receivedQuantity || 0,
           unit: inv.deliveryUnit || '',
           receivedAt: inv.receivedAt || '',
@@ -846,14 +847,20 @@ export default function SupplierCabinetPage({
               const deliveryProblem = delivery?.status === 'Проблема';
               const warehouseInvoiceNumber = warehouseInvoiceNumberForSupplierInvoice(inv, linkedWarehouseInvoice);
               const warehouseInvoiceDate = warehouseInvoiceDateForSupplierInvoice(inv, linkedWarehouseInvoice);
+              const awaitingReceipt = ['В пути', 'Отгружено', 'Доставлено'].includes(delivery?.status);
+              const warehouseLabel = warehouseInvoiceNumber
+                || (linkedWarehouseId && 'запись #' + linkedWarehouseId)
+                || (shipments.length > 0 && 'По отдельным поставкам')
+                || (awaitingReceipt ? 'Ожидается приёмка' : 'не связана');
+              const invoiceDate = formatRuDate(inv.invoiceDate);
               const warehouseInvoicePhoto = warehouseInvoicePhotoForSupplierInvoice(inv, linkedWarehouseInvoice);
               const warehouseItems = Array.isArray(inv.warehouseInvoiceItems) ? inv.warehouseInvoiceItems : (linkedWarehouseInvoice?.items || []);
               return (
-                <div key={inv.id} style={{padding:'10px',backgroundColor:C.bg,borderRadius:'8px',marginBottom:'6px',border:'1.5px solid '+C.border}}>
+                <div key={inv.id} style={{overflowWrap:'anywhere',padding:'10px',backgroundColor:C.bg,borderRadius:'8px',marginBottom:'6px',border:'1.5px solid '+C.border}}>
                   <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',flexWrap:'wrap'}}>
                     <div>
                       <b style={{fontSize:'12px',color:C.text}}>Счёт № {inv.invoiceNumber||'—'}</b>
-                      <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{(inv.invoiceDate||'')+' · '+(inv.amount == null ? 'Сумма недоступна' : formatRub(Number(inv.amount))) + ' · '+(inv.projectName||'—')}</p>
+                      <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{(invoiceDate ? invoiceDate+' · ' : '')+(inv.amount == null ? 'Сумма недоступна' : formatRub(Number(inv.amount))) + ' · '+(inv.projectName||'—')}</p>
                       {buyerLabel(inv)}
                       {inv.materialName&&<p style={{color:C.textMuted,margin:'2px 0',fontSize:'11px'}}>Материал: {inv.materialName}</p>}
                       <SupplierBalance invoices={[inv]} compact />
@@ -863,8 +870,8 @@ export default function SupplierCabinetPage({
                   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:'8px',marginTop:'8px'}}>
                     <div style={{padding:'8px',borderRadius:'8px',border:'1px solid '+C.border,backgroundColor:linkedWarehouseId?C.successLight:C.bgCard}}>
                       <p style={{color:linkedWarehouseId?C.success:C.textSec,margin:'0 0 3px',fontSize:'10px',fontWeight:800}}>Складская накладная</p>
-                      <b style={{color:C.text,fontSize:'12px'}}>{warehouseInvoiceNumber || (linkedWarehouseId ? 'запись #' + linkedWarehouseId : shipments.length ? 'По отдельным поставкам' : 'не связана')}</b>
-                      {warehouseInvoiceDate&&<p style={{color:C.textSec,margin:'3px 0 0',fontSize:'10px'}}>Дата: {warehouseInvoiceDate}</p>}
+                      <b style={{color:C.text,fontSize:'12px'}}>{warehouseLabel}</b>
+                      {warehouseInvoiceDate&&<p style={{color:C.textSec,margin:'3px 0 0',fontSize:'10px'}}>Дата: {formatRuDate(warehouseInvoiceDate)}</p>}
                     </div>
                     <div style={{padding:'8px',borderRadius:'8px',border:'1px solid '+(deliveryProblem?C.dangerBorder:deliveryAccepted?C.successBorder:C.border),backgroundColor:deliveryProblem?C.dangerLight:deliveryAccepted?C.successLight:C.bgCard}}>
                       <p style={{color:deliveryProblem?C.danger:deliveryAccepted?C.success:C.textSec,margin:'0 0 3px',fontSize:'10px',fontWeight:800}}>Приёмка</p>
