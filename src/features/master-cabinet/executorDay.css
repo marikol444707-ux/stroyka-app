@@ -78,9 +78,11 @@
 }
 .executor-heading svg { flex-shrink: 0; }
 .executor-heading button:hover { background: var(--ex-tint); }
-/* Keep focused fields above the fixed work menu, including the home indicator. */
+/* Tab can scroll to the caret. Leave room for the rest of the field and
+   its focus ring above the fixed menu and below the status bar on Shift+Tab. */
 html:has(.executor-day > .master-cabinet-nav), .executor-scroll {
-  scroll-padding-bottom: calc(96px + var(--safe-bottom, 0px));
+  scroll-padding-top: calc(24px + var(--safe-top, 0px));
+  scroll-padding-bottom: calc(112px + var(--safe-bottom, 0px));
 }
 .executor-day :focus-visible {
   /* Shared inline field styles reset the outline. */
