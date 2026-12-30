@@ -9,6 +9,7 @@ const resources = {
   extraWorks: ['/unexpected-works/customer-visible', 'setUnexpectedWorksList'],
   payments: ['/project-payments/customer-visible', 'setProjectPayments'],
   hiddenActs: ['/hidden-works-acts/customer-visible', 'setHiddenActs'],
+  stages: ['/project-stages', 'setProjectStages'],
 };
 
 export const customerRecordsScope = (user, companyId, projectId = user?.project_id ?? user?.projectId ?? '') => [
@@ -52,7 +53,7 @@ export default function useCustomerRecordsLoader(ctx) {
         if (rows.some(row => !row || Number(row.companyId) !== companyId || Number(row.projectId) !== projectId
             || (kind === 'warranty' ? Number(row.createdByUserId) !== Number(inputs.user.id)
               : (kind === 'extraWorks' || kind === 'hiddenActs') ? typeof row.revision !== 'string'
-                : kind !== 'payments' && row.side !== 'customer'))) {
+                : kind !== 'payments' && kind !== 'stages' && row.side !== 'customer'))) {
           throw new Error('Сервер не подтвердил принадлежность данных. Повторите загрузку.');
         }
         if (kind === 'payments' && customerPaymentTotal(rows) === null) {
@@ -65,7 +66,9 @@ export default function useCustomerRecordsLoader(ctx) {
         return current();
       } catch (error) {
         writeState(kind, 'error', error.name === 'AbortError' ? 'Сервер не ответил вовремя. Повторите загрузку.' : error.message);
-        return false;
+        // Stages have their own loading state; a read failure must not make a
+        // successfully refreshed document or payment look like a failed mutation.
+        return kind === 'stages' && current();
       } finally {
         clearTimeout(timer);
         owner.pending.delete(pending);

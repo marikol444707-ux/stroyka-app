@@ -13,6 +13,7 @@ afterEach(() => { global.fetch = nativeFetch; });
 const props = {
   user: {id:1, role:'заказчик', projectId:3, companyId:2},
   projects: [{id:3, companyId:2, name:'Макет'}],
+  customerRecordsLoadState:{stages:{scope:'1:2:3:',status:'ready'}},
   C:{}, card:{}, workJournal:[], hiddenActs:[], unexpectedWorksList:[],
   prescriptionsList:[], contracts:[], computeNotifications:() => [],
 };

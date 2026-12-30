@@ -75,7 +75,7 @@ jest.mock('../../utils/actionDialogs', () => ({
 
 const paymentProps = {
   ...props,
-  customerRecordsLoadState: { payments: { scope: '1:2:3:', status: 'ready' } },
+  customerRecordsLoadState: { payments: { scope: '1:2:3:', status: 'ready' }, stages: { scope: '1:2:3:', status: 'ready' } },
   projectPayments: [{ id: 1, projectId: 3, companyId: 2, amount: 120.75, date: '2026-12-01' }],
 };
 test('payments remain visible without inventing a negative difference when the budget is unknown', () => {
@@ -238,7 +238,7 @@ test('считает только доступные согласования с
 test('завершение этапов отделено от общего процента готовности', () => {
   useProgressData.mockReturnValue({loading:false,estimates:[],journal:[]});
   const stage = {companyId:2,projectId:3,status:'Завершён'};
-  render(<CustomerCabinetPage {...props} projectStages={[
+  render(<CustomerCabinetPage {...props} customerRecordsLoadState={{stages:{scope:'1:2:3:',status:'ready'}}} projectStages={[
     {...stage,id:1,name:'Подготовка'}, {...stage,id:2,name:'Фасад',status:'В работе'},
     {...stage,id:3,name:'Другое здание',companyId:7},
   ]}/>);
@@ -398,4 +398,24 @@ test('журнал, фото и гарантия показывают кален
   expect(screen.getByText('Устранено: 01.01.2027, 00:05 МСК')).toBeVisible();
   expect(screen.getByText(/Дополнение.*01\.01\.2027, 00:10 МСК/)).toBeVisible();
   expect(screen.queryByText('Другой автор')).toBeNull();
+});
+
+test('stages distinguish pending, error and confirmed empty and never reuse stale rows', () => {
+  useProgressData.mockReturnValue({loading:false,estimates:[],journal:[]});
+  const stage = {companyId:2,projectId:3,id:1,name:'Монтаж'};
+  const page = (status, scope='1:2:3:', rows=[stage]) => <CustomerCabinetPage {...props}
+    projectStages={rows} customerRecordsLoadState={{stages:{scope,status,error:'Этапы не удалось загрузить'}}}/>;
+  const {rerender} = render(page('loading'));
+  expect(screen.queryByText('Монтаж')).toBeNull();
+  expect(screen.queryByText('Этапы не добавлены')).toBeNull();
+  rerender(page('error'));
+  expect(screen.getByText('Этапы не удалось загрузить')).toBeVisible();
+  expect(screen.getByRole('button',{name:'Повторить загрузку этапов'})).toBeVisible();
+  expect(screen.queryByText('Этапы не добавлены')).toBeNull();
+  rerender(page('ready','1:7:3:'));
+  expect(screen.queryByText('Монтаж')).toBeNull();
+  rerender(page('ready','1:2:3:',[]));
+  expect(screen.getByText('Этапы не добавлены')).toBeVisible();
+  rerender(page('ready'));
+  expect(screen.getByText('Монтаж')).toBeVisible();
 });

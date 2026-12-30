@@ -13,6 +13,7 @@ import useProgressData from '../features/customer-cabinet/useProgressData';
 import { hasChangePrice } from '../utils/estimateChangeUtils';
 import { customerActRows } from '../features/customer-cabinet/actAmounts';
 import { buildCustomerActPreview } from '../features/customer-cabinet/actPreview';
+import { customerRecordsScope } from '../features/customer-cabinet/useCustomerRecordsLoader';
 import CustomerDocuments, { recordLoadIssue } from '../features/customer-cabinet/CustomerDocuments';
 import CustomerPayments from '../features/customer-cabinet/CustomerPayments';
 import CustomerSettlementPanel from '../features/customer-settlement/CustomerSettlementPanel';
@@ -122,7 +123,10 @@ export default function CustomerCabinetPage(props) {
   const myProject = customerProject(projects, user);
   const btnO = {...primary, background:'#006b51', color:'#fff', minHeight:44};
   const btnB = {...secondary, background:'var(--c-info-light)', color:'var(--c-info)', border:'1px solid var(--c-info-border)', minHeight:44};
-  const stages = myProject ? (projectStages || []).filter(stage => customerProjectRecord(stage, myProject)) : [];
+  const stageIssue = myProject && recordLoadIssue(customerRecordsLoadState, 'stages', myProject, user);
+  const stageLoadFailed = myProject && customerRecordsLoadState?.stages?.scope === customerRecordsScope(user, myProject.companyId ?? myProject.company_id, myProject.id)
+    && customerRecordsLoadState?.stages?.status === 'error';
+  const stages = myProject && !stageIssue ? (projectStages || []).filter(stage => customerProjectRecord(stage, myProject)) : [];
   const completed = stages.filter(stage => stage.status === 'Завершён').length;
   const approvalIssue = myProject && recordLoadIssue(customerRecordsLoadState, 'extraWorks', myProject, user);
   const pending = !myProject || approvalIssue ? [] : (unexpectedWorksList || []).filter(
@@ -302,7 +306,7 @@ export default function CustomerCabinetPage(props) {
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Прогресс по этапам</p>
                 <b style={{ color: C.accent, fontSize: '16px' }}>
-                  {stages.length ? 'Завершено ' + completed + ' из ' + stages.length : '—'}
+                  {stageIssue ? '—' : stages.length ? 'Завершено ' + completed + ' из ' + stages.length : '—'}
                 </b>
               </div>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
@@ -358,7 +362,11 @@ export default function CustomerCabinetPage(props) {
                     </span>
                   </div>
                 ))}
-              {stages.length === 0 && (
+              {stageIssue ? <div>
+                <p role="status" style={{ color: C.textMuted, fontSize: '12px' }}>{stageIssue}</p>
+                {stageLoadFailed && <button type="button" style={btnB}
+                  onClick={() => Promise.resolve(refreshData?.('projects')).catch(() => {})}>Повторить загрузку этапов</button>}
+              </div> : stages.length === 0 && (
                 <p style={{ color: C.textMuted, fontSize: '12px' }}>Этапы не добавлены</p>
               )}
             </div>
