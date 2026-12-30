@@ -1,4 +1,5 @@
 import React from 'react';
+import {formatJournalReceiptDate} from '../../utils/qualityJournalDate';
 import { selectQualityJournalRows } from '../../utils/qualityJournalScope';
 
 export default function ProjectMaterialInspectionTab({
@@ -145,7 +146,7 @@ export default function ProjectMaterialInspectionTab({
           <tbody>
             {rows.map(row => (
               <tr key={row.id} style={{ cursor: 'pointer' }} onClick={() => setEditingInspection(row)}>
-                <td style={tblC}>{row.receivedAt || '—'}</td>
+                <td style={tblC}>{formatJournalReceiptDate(row.receivedAt)}</td>
                 <td style={{ ...tblC, maxWidth: '260px', whiteSpace: 'normal' }}>{row.materialName}{row.aiFilled ? <span title="Заполнено AI" style={{ marginLeft: '4px' }}>🤖</span> : null}</td>
                 <td style={tblC}>{(row.quantity || 0) + ' ' + (row.unit || '')}</td>
                 <td style={tblC}>{row.supplier || '—'}</td>

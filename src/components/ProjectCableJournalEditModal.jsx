@@ -1,4 +1,5 @@
 import React from 'react';
+import {formatJournalReceiptDate} from '../utils/qualityJournalDate';
 import { Bot, Check, Eye } from 'lucide-react';
 import { API } from '../api';
 import useJournalMutation, { journalRowKey } from '../hooks/useJournalMutation';
@@ -94,7 +95,7 @@ export default function ProjectCableJournalEditModal({
             <SummaryCell label="Кол-во жил" labelStyle={labelStyle} valueStyle={summaryValue}>{cable.coresCount || '—'}</SummaryCell>
             <SummaryCell label="Длина с барабана" labelStyle={labelStyle} valueStyle={summaryValue}>{(cable.lengthReceived || 0) + ' м'}</SummaryCell>
             <SummaryCell label="Поставщик" labelStyle={labelStyle} valueStyle={summaryValue}>{cable.supplier || '—'}</SummaryCell>
-            <SummaryCell label="Дата приёмки" labelStyle={labelStyle} valueStyle={summaryValue}>{cable.receivedAt || '—'}</SummaryCell>
+            <SummaryCell label="Дата приёмки" labelStyle={labelStyle} valueStyle={summaryValue}>{formatJournalReceiptDate(cable.receivedAt)}</SummaryCell>
             <SummaryCell label="Участок" labelStyle={labelStyle} valueStyle={summaryValue}>{cable.workPackage || '—'}</SummaryCell>
             <SummaryCell label="Документ" labelStyle={labelStyle} valueStyle={summaryValue}>{cable.invoiceId ? 'Накладная №' + cable.invoiceId : cable.deliveryId ? 'Поставка №' + cable.deliveryId : '—'}</SummaryCell>
           </div>
