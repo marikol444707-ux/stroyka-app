@@ -144,6 +144,21 @@ export default function AppAuthenticatedShell({
   } : undefined;
   const safePreviewProps = previewProps || {};
   const shellRef = React.useRef(null);
+  const moreButtonRef = React.useRef(null);
+  const menuRequested = overlayProps?.showMobileMenu;
+  const menuOpen = Boolean(isMobile && menuRequested);
+  const setShowMobileMenu = overlayProps?.setShowMobileMenu;
+  React.useEffect(() => {
+    // Clear the request too, so returning to a small screen cannot reopen the sheet.
+    if (!isMobile && menuRequested) setShowMobileMenu?.(false);
+  }, [isMobile, menuRequested, setShowMobileMenu]);
+
+  const dismissMenu = event => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    event.preventDefault();
+    setShowMobileMenu?.(false);
+    moreButtonRef.current?.focus({preventScroll:true});
+  };
   React.useLayoutEffect(() => {
     if (!isMobile || !shellRef.current) return undefined;
     const shell = shellRef.current;
@@ -161,7 +176,7 @@ export default function AppAuthenticatedShell({
     };
   }, [isMobile]);
   return (
-    <div ref={shellRef} className={`app-authenticated-shell${isMobile ? ' app-authenticated-shell--mobile' : ''}`} style={{backgroundColor:theme.bg}}>
+    <div ref={shellRef} onKeyDown={menuOpen ? dismissMenu : undefined} className={`app-authenticated-shell${isMobile ? ' app-authenticated-shell--mobile' : ''}`} style={{backgroundColor:theme.bg}}>
       {safePreviewProps.content && (
         <PreviewModal
           companyRequisites={companyRequisites}
@@ -209,11 +224,11 @@ export default function AppAuthenticatedShell({
           </React.Suspense>
         </div>
         {/* Navigation owns its height outside the only scrolling content region. */}
-        <MobileBottomNav {...(mobileBottomNavProps || {})} />
+        <MobileBottomNav {...(mobileBottomNavProps || {})} moreButtonRef={moreButtonRef} menuOpen={menuOpen} />
       </div>
       <WorkAssignmentModal {...(workAssignmentProps || {})} />
       <AppWorkflowModals {...(appWorkflowModalsProps || {})} />
-      <AppOverlayLayer {...(overlayProps || {})} />
+      <AppOverlayLayer {...(overlayProps || {})} showMobileMenu={menuOpen} />
     </div>
   );
 }

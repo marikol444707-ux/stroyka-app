@@ -204,3 +204,29 @@ test('director archive filter survives document navigation and stays scoped to a
     await screen.findByRole('button',{name:/Кредиторка.*300,03/});
   } finally { global.fetch = oldFetch; }
 });
+
+test('«Ещё» возвращает фокус по Escape и закрывается при переходе в настольный режим', () => {
+  const setShowMobileMenu = jest.fn();
+  const view = (isMobile, showMobileMenu) => <AppAuthenticatedShell isMobile={isMobile} activePage="dashboard"
+    headerProps={{isMobile,activePage:'dashboard'}} sidebarProps={{isMobile,sidebarVisible:false}}
+    mobileBottomNavProps={{isMobile,menuItems,setShowMobileMenu}}
+    overlayProps={{showMobileMenu,setShowMobileMenu,menuItems,activePage:'dashboard'}}/>;
+  const {rerender} = render(view(true, false));
+  const more = screen.getByRole('button', {name:'Ещё'});
+  expect(more).toHaveAttribute('aria-expanded', 'false');
+  more.focus();
+  rerender(view(true, true));
+  expect(more).toHaveAttribute('aria-expanded', 'true');
+  const sheet = screen.getByRole('navigation', {name:'Все разделы'});
+  const first = within(sheet).getAllByRole('button')[0];
+  expect(first).toHaveFocus();
+  fireEvent.keyDown(first, {key:'Escape'});
+  expect(setShowMobileMenu).toHaveBeenCalledWith(false);
+  rerender(view(true, false));
+  expect(more).toHaveFocus();
+  setShowMobileMenu.mockClear();
+  rerender(view(true, true));
+  rerender(view(false, true));
+  expect(screen.queryByRole('navigation', {name:'Все разделы'})).toBeNull();
+  expect(setShowMobileMenu).toHaveBeenCalledWith(false);
+});
