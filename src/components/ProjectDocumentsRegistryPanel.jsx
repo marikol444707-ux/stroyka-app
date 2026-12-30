@@ -163,14 +163,27 @@ export default function ProjectDocumentsRegistryPanel({
   const requested = React.useRef(null);
   const openedDocument = React.useRef(null);
   const [completed, setCompleted] = useState(null);
+  const belongs = doc => {
+    const owner=doc.companyId ?? doc.company_id;
+    const parent=doc.projectId ?? doc.project_id;
+    if (companyId && Number(owner)!==Number(companyId)) return false;
+    if (parent) return Number(parent)===Number(projectId);
+    return (doc.projectName || doc.project || doc.project_name)===projectName;
+  };
   const documentId = focus?.recordType === 'document' && positiveStoredId(focus.id);
   const selectedDocument = documentId && positiveStoredId(focus.companyId) === Number(companyId)
     && positiveStoredId(focus.projectId) === Number(projectId);
-  const focused = selectedDocument && projectDocuments.find(doc =>
-    positiveStoredId(doc.id) === documentId
-    && positiveStoredId(doc.companyId ?? doc.company_id) === Number(companyId)
-    && positiveStoredId(doc.projectId ?? doc.project_id) === Number(projectId)
-    && (!focus.version || String(focus.version) === String(doc.contractVersion || doc.contract_version || '')));
+  // Old notifications carry just the ID. They may target a row already in
+  // this registry, but must never trigger a lookup in another scope.
+  const localNotice = documentId && focus.companyId == null && focus.projectId == null;
+  const focused = (selectedDocument || localNotice) && projectDocuments.find(doc => {
+    if (positiveStoredId(doc.id) !== documentId) return false;
+    if (focus.version && String(focus.version) !== String(doc.contractVersion || doc.contract_version || '')) return false;
+    const owner = doc.companyId ?? doc.company_id;
+    if (localNotice) return (companyId != null || owner == null) && belongs(doc);
+    return positiveStoredId(owner) === Number(companyId)
+      && positiveStoredId(doc.projectId ?? doc.project_id) === Number(projectId);
+  });
   const membership = companyContext?.selectedCompany;
   const missing = selectedDocument && !focused && typeof loadAll === 'function'
     && companyContext?.mode === 'company' && !companyContext.loading && !companyContext.error
@@ -209,13 +222,6 @@ export default function ProjectDocumentsRegistryPanel({
     && Number(member?.companyId) === Number(companyId) && member.role === user.role
     && member.active !== false && member.companyActive !== false;
   const showAmounts = !['прораб', 'технадзор', 'стройконтроль'].includes(user?.role);
-  const belongs = doc => {
-    const owner=doc.companyId ?? doc.company_id;
-    const parent=doc.projectId ?? doc.project_id;
-    if (companyId && Number(owner)!==Number(companyId)) return false;
-    if (parent) return Number(parent)===Number(projectId);
-    return (doc.projectName || doc.project || doc.project_name)===projectName;
-  };
   const linked=relatedDocuments.filter(belongs);
   const contractRow = React.useRef(null);
   const contractKind = focus?.recordType === 'contract' ? 'Договор исполнителя'

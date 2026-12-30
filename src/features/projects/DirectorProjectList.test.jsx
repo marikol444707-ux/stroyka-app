@@ -358,6 +358,17 @@ describe('документ из поиска после изменения в д
       render(view(refresh, [], hit));
       expect(refresh).not.toHaveBeenCalled();
     });
+  test('уведомление только с ID открывает архив своей записи без запроса реестра', () => {
+    const refresh = jest.fn();
+    const notice = {recordType:'document', id:81};
+    const {rerender} = render(view(refresh, [], notice));
+    rerender(view(refresh, [{...item, companyId:8}, {...item, projectId:1}], notice));
+    expect(document.getElementById('project-document-81')).toBeNull();
+    rerender(view(refresh, [item], notice));
+    expect(document.getElementById('project-document-81')).toHaveFocus();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   test('при старой компании, отключённом участии и уже загруженном документе запроса нет', () => {
     const refresh = jest.fn();
     const {rerender} = render(view(refresh, [], intent, company(8)));
