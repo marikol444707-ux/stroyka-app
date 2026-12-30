@@ -1,4 +1,5 @@
 import React, {useState} from 'react';
+import { companyStamp, useCompanyZone } from '../../utils/moscowTime';
 import useCustomerCommands from './useCustomerCommands';
 import CustomerFileSubmission from './CustomerFileSubmission';
 import { customerProjectRecord } from './projectSelection';
@@ -24,6 +25,7 @@ export default function CustomerDocuments(props) {
   return <DocumentLibrary key={customerRecordsScope(props.user, props.project.companyId ?? props.project.company_id, props.project.id)} {...props}/>;
 }
 function DocumentLibrary({ project, user, documents = [], letters = [], loadState, refresh, fileSrc, C, card, btnG }) {
+  const zone = useCompanyZone();
   const [kindFilter, setKindFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState(null);
@@ -73,7 +75,7 @@ function DocumentLibrary({ project, user, documents = [], letters = [], loadStat
     if (!visible.length) return <p style={{ color: C.textMuted }}>{query ? 'По вашему запросу ничего не найдено.' : kindFilter === 'contracts' ? 'Опубликованных договоров пока нет.' : kind === 'documents' ? 'Опубликованных документов пока нет.' : 'Писем по объекту пока нет.'}</p>;
     return visible.map(row => <article key={row.id} style={{ padding: '12px 0', borderBottom: `1px solid ${C.border}`, overflowWrap: 'anywhere' }}>
       <b>{kind === 'documents' ? [row.docType || 'Документ', row.number].filter(Boolean).join(' № ') : row.subject || 'Письмо'}</b>
-      <p style={{ color: C.textSec, fontSize: 12 }}>{[kind === 'letters' ? (row.direction === 'incoming' ? 'От заказчика' : row.direction === 'outgoing' ? 'От компании' : '') : '', row.docDate || row.letterDate, row.signStatus || row.status].filter(Boolean).join(' · ')}</p>
+      <p style={{ color: C.textSec, fontSize: 12 }}>{[kind === 'letters' ? (row.direction === 'incoming' ? 'От заказчика' : row.direction === 'outgoing' ? 'От компании' : '') : '', (row.docDate || row.letterDate) && companyStamp(row.docDate || row.letterDate, zone), row.signStatus || row.status].filter(Boolean).join(' · ')}</p>
       {kind === 'documents' && row.partySnapshot?.documentKind === 'customerWorkAct' &&
         <p style={{color:C.textSec,fontSize:12}}>
           {[row.partySnapshot.executor?.fullName,row.partySnapshot.customer?.fullName].filter(Boolean).join(' → ')}
