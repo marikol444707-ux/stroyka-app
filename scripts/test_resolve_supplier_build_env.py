@@ -113,6 +113,29 @@ class SupplierBuildFlagsTests(unittest.TestCase):
                 self.assertEqual(result.returncode,0,result.stderr)
                 self.assertIn('REACT_APP_SUPPLIER_LEGACY_CONTRACT_BINDING_ENABLED=true',result.stdout)
 
+    def test_document_contract_bindings_require_both_backend_flags(self):
+        names = ('DEAL_PARTIES', 'CONTRACT_SNAPSHOTS', 'DOCUMENT_CONTRACT_BINDINGS')
+        for missing in (None, *names[:-1]):
+            with self.subTest(missing=missing):
+                result = self.resolve(file='\n'.join(
+                    f'SUPPLIER_{name}_ENABLED=1' for name in names if name != missing))
+                if missing:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, '')
+                    self.assertIn('SUPPLIER_' + missing + '_ENABLED', result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn('REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED=true', result.stdout)
+
+    def test_document_contract_bindings_explicit_off_and_service_override(self):
+        result = self.resolve()
+        self.assertIn('REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED=false', result.stdout)
+        result = self.resolve('SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED=0',
+            'SUPPLIER_DEAL_PARTIES_ENABLED=1\nSUPPLIER_CONTRACT_SNAPSHOTS_ENABLED=1\n'
+            'SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED=1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED=false', result.stdout)
+
     def test_line_specs_cannot_ship_without_contract_modules(self):
         result=self.resolve('SUPPLIER_INVOICE_LINE_SPECS_ENABLED=1')
         self.assertNotEqual(result.returncode,0)
