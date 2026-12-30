@@ -56,7 +56,8 @@ export default function ProjectBrigadeWorkEntryPanel({
       const saved = await res.json();
       if (!res.ok || !saved.id) throw new Error(typeof saved.detail === 'string' ? saved.detail : 'Не удалось сохранить работу.');
       if (currentContract.current !== item.contractId) return;
-      setBrigadeContractItems(prev => [...prev, {...item, id: saved.id}]);
+      setBrigadeContractItems(prev => [...prev, {...item, id: saved.id, sourceType: 'manual',
+        companyId: saved.companyId, projectId: saved.projectId, estimateItemKey: ''}]);
       setNewBrigadeItem(emptyBrigadeItem(itemWorkPackage));
       setOpen(false);
     } catch (failure) {

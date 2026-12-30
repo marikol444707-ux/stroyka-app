@@ -202,6 +202,7 @@ export default function AccountingPerformerClosingPanel({
           workPackage: safeText(work.workPackage || work.work_package) || 'Основная',
           roomName: safeText(work.roomName || work.room_name) || 'Без помещения',
           description: safeText(work.description),
+          issuedSource: work.issuedSource || work.sourceType || '',
           unit: safeText(work.unit),
           quantity: qty,
           unitPrice: toNumber(work.executionPricePerUnit || work.pricePerUnit) || (qty > 0 ? executionTotal / qty : 0),
@@ -647,7 +648,7 @@ export default function AccountingPerformerClosingPanel({
                             <td style={tblC}>{row.date || '—'}</td>
                             <td style={tblC}>{row.roomName}</td>
                             <td style={tblC}>
-                              {row.description}
+                              {row.description}{row.issuedSource === 'manual' ? ' · вне сметы' : ''}
                               {journalClaims.get(Number(row.id)) && (
                                 <span style={{ display: 'block', color: C.accent, fontSize: '10px', fontWeight: 700 }}>
                                   {journalActLabel(journalClaims.get(Number(row.id)))}

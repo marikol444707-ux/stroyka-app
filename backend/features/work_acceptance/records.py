@@ -45,10 +45,18 @@ def report(cur, work, actor):
     child = cur.fetchone()
     cur.execute('SELECT l.parent_journal_id,r.reason FROM work_rework_links l JOIN work_acceptance_reviews r ON r.id=l.review_id WHERE l.journal_id=%s AND l.company_id=%s', (journal_id, company_id))
     parent = cur.fetchone()
+    issued_source = ""
+    if work.get("contract_item_id"):
+        cur.execute("SELECT to_jsonb(i)->>'source_type' AS issued_source FROM brigade_contract_items i WHERE i.id=%s",
+                    (work["contract_item_id"],))
+        source_row = cur.fetchone()
+        issued_source = (source_row["issued_source"] if source_row else "") or ""
     return {'journalId': journal_id, 'status': work['status'], 'quantity': work['quantity'],
             'description': work['description'], 'unit': work['unit'], 'roomName': work['room_name'],
             'project': work['project'], 'date': work['date'], 'masterName': work['master_name'],
             'workPackage': work['work_package'], 'comment': work['comment'], 'photos': photos(work['photo_url']),
+            'issuedSource': issued_source, 'estimateId': work.get('estimate_id'),
+            'contractItemId': work.get('contract_item_id'),
             'expectedState': state(work), 'history': history, 'returnReason': parent['reason'] if parent else '',
             'canReview': enabled() and actor['role'] in REVIEWERS and work['status'] == 'На проверке' and not history,
             'canResubmit': enabled() and actor['role'] in WORKERS and actor['id'] == work['master_id']

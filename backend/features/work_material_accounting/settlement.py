@@ -132,7 +132,8 @@ def preview(cur, contract, *, start=None, end=None, selected_ids=None):
     if selected_ids is not None:
         clauses.append('w.id=ANY(%s)'); params.append(selected_ids)
     cur.execute('''SELECT w.id,w.description,w.unit,w.quantity,w.execution_price_per_unit,
-        w.execution_total,w.date,w.master_id,w.master_name,w.room_name,w.contract_item_id
+        w.execution_total,w.date,w.master_id,w.master_name,w.room_name,w.contract_item_id,
+        COALESCE(i.source_type,'') AS source_type
         FROM work_journal w JOIN brigade_contract_items i ON i.id=w.contract_item_id
         WHERE i.contract_id=%s AND w.company_id=%s AND w.project=%s AND w.status='Подтверждено'
         AND (w.room_id IS NOT NULL OR COALESCE(trim(w.room_name),'')<>'')

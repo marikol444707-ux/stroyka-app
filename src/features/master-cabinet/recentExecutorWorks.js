@@ -65,6 +65,7 @@ export function recentExecutorWorks({ user, workJournal = [], piecework = [], li
       date: dayOf(work.date || work.confirmedAt),
       ...executorAmounts(work),
       status: workStatus(work),
+      issuedSource: work.issuedSource || work.sourceType || '',
     };
   });
   (piecework || []).forEach((work) => {

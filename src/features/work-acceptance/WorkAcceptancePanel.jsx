@@ -61,7 +61,7 @@ function AcceptanceContent({ journalId, API, companyContext, user, C, onChanged,
     {error && <p role="alert" className="ledger-error">{error} <button disabled={busy} onClick={() => reload().then(() => setError('')).catch(e => setError(e.message))}>Обновить работу</button></p>}
     {!data && !error && <p role="status">Загрузка приёмки…</p>}
     {data && <>
-      <h4>{data.description}</h4>
+      <h4>{data.description}{data.issuedSource === 'manual' ? ' · вне сметы' : ''}</h4>
       <p>{data.project} · {data.roomName || 'Помещение не указано'}<br />{data.masterName} · {data.date}</p>
       <p><b>{data.status}</b> · {data.quantity} {data.unit}</p>
       {data.comment && <p>{data.comment}</p>}
