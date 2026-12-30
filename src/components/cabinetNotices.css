@@ -21,6 +21,7 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
+.cabinet-notice[id] { scroll-margin-top: calc(16px + var(--safe-top, 0px)); }
 .cabinet-notice span:nth-child(2) {
   flex: 1;
   min-width: 0;

@@ -8,7 +8,7 @@ export function useCabinetNotices(items, destinations, openSection, scope) {
   const prefix = useId();
   const [page, setPage] = useState({ scope, start: 0 });
   const [origin, setOrigin] = useState(null);
-  const focusPage = useRef(false);
+  const pendingFocus = useRef(null);
   const start = page.start;
   const visible = items.slice(start, start + PAGE_SIZE);
   const range = visible.length === 1 ? start + 1 : (start + 1) + '–' + (start + visible.length);
@@ -25,16 +25,16 @@ export function useCabinetNotices(items, destinations, openSection, scope) {
   }
 
   function changePage(nextStart) {
-    focusPage.current = true;
+    pendingFocus.current = { scope, id: prefix + '0' };
     setOrigin(null);
     setPage({ scope, start: nextStart });
   }
   useLayoutEffect(() => {
-    if (focusPage.current) {
-      focusPage.current = false;
-      openSection(prefix + '0');
-    }
-  }, [start, prefix, openSection]);
+    // The selected row and return button change the scroll position on mount.
+    const request = pendingFocus.current;
+    pendingFocus.current = null;
+    if (request && request.scope === scope) openSection(request.id);
+  }, [scope, start, origin, openSection]);
 
   const list = visible.length > 0 && (
     <section className="cabinet-notices" aria-label="Уведомления по объекту">
@@ -51,8 +51,8 @@ export function useCabinetNotices(items, destinations, openSection, scope) {
         return (
           <button key={key} type="button" id={prefix + index} className="cabinet-notice" aria-controls={target}
             onClick={() => {
+              pendingFocus.current = { scope, id: target };
               setOrigin({ target, index, key });
-              openSection(target);
             }}>
             {content}
             <ChevronRight size={18} aria-hidden="true" />
@@ -79,7 +79,7 @@ export function useCabinetNotices(items, destinations, openSection, scope) {
     if (activeTarget !== target) return null;
     return (
       <button className="cabinet-notice-back" type="button" onClick={() => {
-        openSection(prefix + origin.index);
+        pendingFocus.current = { scope, id: prefix + origin.index };
         setOrigin(null);
       }}>
         <ArrowLeft size={16} aria-hidden="true" /> К уведомлению

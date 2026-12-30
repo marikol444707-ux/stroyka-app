@@ -292,11 +292,22 @@ test('переход по уведомлению показывает замеч
   const {computeNotifications} = createProjectDashboardRuntime({user,prescriptionsList});
   render(<CustomerCabinetPage {...props} user={user} prescriptionsList={prescriptionsList}
     computeNotifications={computeNotifications}/>);
-  const section = within(document.getElementById('customer-remarks'));
+  const target = document.getElementById('customer-remarks');
+  const section = within(target);
   const calls = global.fetch.mock.calls.length;
   const notice = screen.getByRole('button',{name:/Проверить откос/});
   expect(section.queryByText('Проверить откос')).toBeNull();
+  // Capture the layout at scroll time, not just the final focus.
+  const scrolls = [];
+  const capture = element => scrolls.push([
+    element.id,
+    Boolean(section.queryByRole('button',{name:'К уведомлению'})),
+    Boolean(section.queryByRole('group',{name:'Замечание из уведомления'})),
+  ]);
+  target.scrollIntoView = () => capture(target);
+  notice.scrollIntoView = () => capture(notice);
   fireEvent.click(notice);
+  expect(target).toHaveFocus();
   const selected = section.getByRole('group',{name:'Замечание из уведомления'});
   expect(selected).toHaveTextContent('Проверить откос');
   expect(section.getByText('Проверить откос')).toBeVisible();
@@ -305,6 +316,7 @@ test('переход по уведомлению показывает замеч
   expect(screen.queryByText(/Замечание другого автора/)).toBeNull();
   fireEvent.click(section.getByRole('button',{name:'К уведомлению'}));
   expect(notice).toHaveFocus();
+  expect(scrolls).toEqual([[target.id, true, true], [notice.id, false, false]]);
   expect(section.queryByText('Проверить откос')).toBeNull();
   expect(global.fetch).toHaveBeenCalledTimes(calls);
 });

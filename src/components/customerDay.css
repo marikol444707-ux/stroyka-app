@@ -6,7 +6,7 @@ html[data-theme="dark"] .customer-cabinet {
   --c-bg:#0b1c1a; --c-bg-white:#132a26; --c-info:#a0f6d2; --c-info-light:#173b31; --c-info-border:#3a6357;
   --c-text-muted:#b7d4cb; --c-accent:#75e3bd; --c-accent-light:#163b31; --c-accent-border:#3a6357;
 }
-.customer-cabinet [id^="customer-"] {min-width:0; overflow-wrap:anywhere; scroll-margin-top:16px}
+.customer-cabinet [id^="customer-"] {min-width:0; overflow-wrap:anywhere; scroll-margin-top:calc(16px + var(--safe-top, 0px))}
 .customer-day {
   padding:clamp(14px,3vw,26px); border-radius:22px; margin-bottom:16px; container-type:inline-size;
   background:linear-gradient(110deg,#edf5f3,rgba(237,245,243,.65)),url('../features/dashboard/directorHeader.webp') center / cover;
