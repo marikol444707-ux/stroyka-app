@@ -112,6 +112,29 @@ describe('estimate import file validation', () => {
 });
 
 describe('estimate import versioning', () => {
+  test('a mismatched source total stays a draft even when activation is allowed', async () => {
+    const warning = 'Строка 3 — количество × цена = 274,70 ₽, в файле 27,47 ₽';
+    const data = {count:1, meta:{requiresReview:true,warning}, items:[{
+      name:'Монтаж',section:'Работы',unit:'м',quantity:2,priceWork:137.35,
+      sourceRow:3,total:27.47,lineTotal:27.47,type:'work',
+    }]};
+    const fetchFn = jest.fn(async () => data);
+    const alertFn = jest.fn();
+    const actions = createEstimatePageActions({
+      API:'', newEstimate:{projectId:1,projectName:'Объект',status:'Активная'},
+      canActivateEstimate:true, nextEstimateVersionFor:()=> '1.0',
+      enrichEstimateMeasurementBasis:sections=>sections, setImportValidating:jest.fn(),
+      readApiResult:response=>response, fetchFn, alertFn,
+    });
+    const draft = await actions.handleEstimateImportFile({
+      previewOnly:true, target:{files:[new File(['test'], 'grand.xlsx')]},
+    });
+    expect(fetchFn.mock.calls.map(([url])=>url)).toEqual(['/parse-smeta']);
+    expect(alertFn).toHaveBeenCalledWith(warning);
+    expect(draft.est.status).toBe('Черновик');
+    expect(draft.est.sections[0].items[0]).toMatchObject({sourceRow:3,lineTotal:27.47});
+  });
+
   test('uses the next group version instead of stale form version', async () => {
     const fetchFn = jest.fn(async url => {
       if (url.endsWith('/parse-smeta')) return {data:{items:Array.from({length:5000}, (_,i)=>({section:i%2?'Раздел':'Объект',name:'Работа '+i,unit:'шт',quantity:1,type:'work'})),count:5000,meta:{}}};

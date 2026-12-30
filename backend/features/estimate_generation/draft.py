@@ -25,7 +25,20 @@ def _number(value):
     return number
 
 
-def parse_draft(raw, name_hint):
+def _catalog_rates(pricelist_items):
+    """Only an unambiguous exact name and unit can override a model estimate."""
+    rates = {}
+    for item in pricelist_items:
+        key = (item["name"].strip(), item["unit"].strip())
+        rate = item["price"]
+        if not math.isfinite(rate) or rate <= 0 or rates.get(key, rate) != rate:
+            rates[key] = None
+        else:
+            rates[key] = rate
+    return rates
+
+
+def parse_draft(raw, name_hint, pricelist_items=()):
     text = _text(raw).lstrip("\ufeff").strip()
     if text.startswith("```"):
         text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.I)
@@ -35,6 +48,7 @@ def parse_draft(raw, name_hint):
         raise ValueError("no sections")
     name = _text(data.get("name") or name_hint or "Сгенерированная смета")
     sections = []
+    rates = _catalog_rates(pricelist_items)
     next_id = time.time_ns() // 1_000_000
     for section in data["sections"]:
         if not isinstance(section, dict) or not isinstance(section.get("items"), list) or not section["items"]:
@@ -53,7 +67,13 @@ def parse_draft(raw, name_hint):
                 raise ValueError("invalid quantity or type")
             if (kind == "work" and (not work or material)) or (kind == "material" and (not material or work)):
                 raise ValueError("inconsistent prices")
-            items.append({"id": next_id, "name": _text(row.get("name")), "unit": _text(row.get("unit")),
+            title, unit = _text(row.get("name")), _text(row.get("unit"))
+            rate = rates.get((title, unit))
+            if rate is not None:
+                if not math.isfinite(qty * rate):
+                    raise ValueError("invalid catalog total")
+                work, material = (rate, 0) if kind == "work" else (0, rate)
+            items.append({"id": next_id, "name": title, "unit": unit,
                           "quantity": qty, "priceWork": work, "priceMaterial": material, "itemType": kind})
             next_id += 1
     return name, sections

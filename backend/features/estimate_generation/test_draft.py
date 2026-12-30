@@ -36,6 +36,26 @@ class EstimateDraftTests(unittest.TestCase):
         return self.endpoint({"description": "Ремонт", "name": "План", "status": "Активная"},
                              _current_user={"id": 14, "companyId": 7, "role": "сметчик"})
 
+    def test_company_pricelist_preserves_kopecks_in_prompt_and_draft(self):
+        self.cursor.fetchall.return_value = [(1, "Штукатурка", "м²", 137.35, "Отделка")]
+        self.generate.return_value = sample(priceWork=137)
+        result = self.endpoint({"description": "Ремонт", "pricelistId": 15},
+                               _current_user={"id": 14, "companyId": 7, "role": "сметчик"})
+        self.assertEqual(self.cursor.execute.call_args_list[0].args[1], (15, 7))
+        self.assertIn("137.35₽", self.generate.call_args.kwargs["input_text"])
+        self.assertEqual(result["sections"][0]["items"][0]["priceWork"], 137.35)
+        saved = json.loads(self.cursor.execute.call_args.args[1][5])
+        self.assertEqual(saved, result["sections"])
+        self.assertEqual(result["status"], "Черновик")
+
+    def test_material_uses_exact_unit_and_never_chooses_between_conflicting_rates(self):
+        item = {"name": "Клей", "unit": "кг", "price": 28.95}
+        raw = sample(name="Клей", unit="кг", itemType="material", priceMaterial=30, priceWork=0)
+        for prices, expected in [([item], 28.95), ([dict(item, unit="т")], 30),
+                                 ([item, dict(item, price=48), item], 30)]:
+            row = parse_draft(raw, "План", prices)[1][0]["items"][0]
+            self.assertEqual((row["priceMaterial"], row["priceWork"]), (expected, 0))
+
     def test_incomplete_then_complete_writes_once(self):
         self.generate.side_effect = [sample()[:-3], "```json\n" + sample() + "\n```"]
         result = self.generate_draft()
