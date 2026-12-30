@@ -23,10 +23,25 @@ function linkedStaffId(staff, user, companyId) {
 }
 
 export default function MyExpensesPage(props) {
-  const { companyContext, user } = props;
-  const scope = JSON.stringify([companyContext?.mode, companyContext?.selectedCompanyId,
+  const { companyContext, user, ownExpenses, projectOptions } = props;
+  const companyId = Number(companyContext?.selectedCompanyId ?? user?.companyId);
+  const selected = Number.isSafeInteger(companyId) && companyId > 0;
+  const scope = JSON.stringify([companyContext?.mode, companyId,
     user?.id, companyContext?.selectedCompany?.role || user?.role]);
-  return <MyExpensesView key={scope} {...props} />;
+  // Previous company data may still be in the parent while the next list loads.
+  const rows = useMemo(() => selected
+    ? (ownExpenses || []).filter(row => Number(row.companyId) === companyId)
+    : ownExpenses, [ownExpenses, selected, companyId]);
+  const projects = useMemo(() => selected
+    ? (projectOptions || []).filter(project => Number(project.companyId ?? project.company_id) === companyId)
+    : projectOptions, [projectOptions, selected, companyId]);
+
+  if (companyContext?.mode === 'all_companies' ||
+      (companyContext?.mode === 'company' && !companyContext.selectedCompanyId) ||
+      (companyContext?.selectedCompanyId != null && !selected)) {
+    return <p role="status" style={props.card}>Чтобы посмотреть траты, выберите компанию.</p>;
+  }
+  return <MyExpensesView key={scope} {...props} ownExpenses={rows} projectOptions={projects} />;
 }
 
 function MyExpensesView({
