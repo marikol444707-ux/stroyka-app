@@ -96,10 +96,10 @@ test('all equal instalments can be reconciled with the total beyond the eighth p
   expect(screen.getByText('180,99 ₽')).toBeTruthy();
   expect(screen.getAllByText('20,11 ₽')).toHaveLength(8);
   fireEvent.click(screen.getByRole('button', { name: /Показать все платежи/ }));
-  expect(screen.getByText('2026-12-09')).toBeTruthy();
+  expect(screen.getByText('09.12.2026')).toBeTruthy();
   expect(screen.getAllByText('20,11 ₽')).toHaveLength(9);
   fireEvent.click(screen.getByRole('button', { name: /Свернуть платежи/ }));
-  expect(screen.queryByText('2026-12-09')).toBeNull();
+  expect(screen.queryByText('09.12.2026')).toBeNull();
 });
 
 test('a warranty draft resets when the active company changes with snake-case project fields', () => {
