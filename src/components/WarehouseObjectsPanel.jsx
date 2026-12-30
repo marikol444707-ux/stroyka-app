@@ -13,11 +13,28 @@ import {
 } from 'lucide-react';
 import { API } from '../api';
 import { createMaterialTransferForm } from '../features/warehouse/warehouseInitialForms';
-import { uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
+import { RecordFocus } from '../features/navigation/RecordFocus';
+import { positiveStoredId, uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
 import { isInvoiceLineIndex } from '../utils/warehouseInvoiceSource';
 import { canReadWarehousePrices } from '../utils/accessUtils';
 import { formatRub } from '../utils/formatMoney';
 import FormErrorNotice from './common/FormErrorNotice';
+
+// Stock carries the project name. Only resolve it within visible projects,
+// after verifying the selected material by company and ID.
+function findStockRow(hit, materials, projects) {
+  const id = positiveStoredId(hit?.id);
+  if (!id) return null;
+  const matches = (materials || []).filter(row =>
+    positiveStoredId(row.id) === id && positiveStoredId(row.companyId ?? row.company_id) === hit.companyId);
+  if (matches.length !== 1) return null;
+  const row = matches[0];
+  const project = uniqueStoredProjectForName(projects, row.project);
+  if (!project || positiveStoredId(project.companyId) !== hit.companyId) return null;
+  const projectId = row.projectId ?? row.project_id;
+  if (projectId != null && positiveStoredId(projectId) !== positiveStoredId(project.id)) return null;
+  return row;
+}
 
 export default function WarehouseObjectsPanel({
   C,
@@ -88,6 +105,55 @@ export default function WarehouseObjectsPanel({
     () => visibleActiveProjects(projects),
     [visibleActiveProjects, projects],
   );
+  const [showTransferHint, setShowTransferHint] = React.useState(false);
+  const [intent, clearIntent] = React.useContext(RecordFocus);
+  const [pin, setPin] = React.useState(null);
+  const targetRef = React.useRef(null);
+  const requestedPin = React.useRef(null);
+  const activePin = !intent && pin && pin.userId === user?.id && companyContext?.mode === 'company'
+    && pin.companyId === positiveStoredId(companyContext.selectedCompanyId) ? pin : null;
+  const target = activePin && !companyContext.loading && !companyContext.error
+    ? findStockRow(activePin, materials, visibleWarehouseProjects) : null;
+  React.useLayoutEffect(() => {
+    if (intent?.recordType === 'warehouse_transfer_notice') {
+      clearIntent?.(null);
+      setShowTransferHint(Boolean(showTransferForm));
+      return;
+    }
+    if (intent?.recordType !== 'material') {
+      if (pin && !activePin) setPin(null);
+      return;
+    }
+    clearIntent?.(null);
+    if (!showTransferForm) {
+      setPin(intent);
+      setObjectMaterialSearch('');
+    }
+  }, [intent, clearIntent, showTransferForm, pin, activePin]);
+  React.useLayoutEffect(() => {
+    if (!activePin || deferredObjectMaterialSearch || showTransferForm) return;
+    if (target?.project && target.project !== selectedWarehouseProject) {
+      setSelectedWarehouseProject(target.project);
+      return;
+    }
+    targetRef.current?.focus({preventScroll:true});
+    targetRef.current?.scrollIntoView?.({block:'center'});
+  }, [activePin, target?.project, selectedWarehouseProject, setSelectedWarehouseProject, useCompactRows, deferredObjectMaterialSearch, showTransferForm]);
+
+  // A server search hit can precede its stock page. The subtitle is only a
+  // query hint. Display still requires the exact company, ID and visible project.
+  React.useEffect(() => {
+    if (!activePin || target || showTransferForm || companyContext.loading || companyContext.error
+        || requestedPin.current === activePin || typeof loadMaterialsPage !== 'function') return;
+    const id = positiveStoredId(activePin.id);
+    const search = typeof activePin.title === 'string' ? activePin.title.trim() : '';
+    if (!id || !search || (materials || []).some(row => positiveStoredId(row.id) === id)) return;
+    const project = uniqueStoredProjectForName(visibleWarehouseProjects, activePin.projectHint);
+    if (!project || positiveStoredId(project.companyId) !== activePin.companyId) return;
+    requestedPin.current = activePin;
+    loadMaterialsPage({projectName:project.name, search, offset:0});
+  }, [activePin, target, showTransferForm, companyContext, materials, visibleWarehouseProjects, loadMaterialsPage]);
+
   const selectedMaterialControlProject = React.useMemo(() => {
     return uniqueStoredProjectForName(visibleWarehouseProjects, selectedWarehouseProject);
   }, [selectedWarehouseProject, visibleWarehouseProjects]);
@@ -312,6 +378,7 @@ export default function WarehouseObjectsPanel({
   }, [useCompactRows, selectedWarehouseProject, showTransferForm, transferMaterialSearch]);
   React.useEffect(() => {
     if (!showTransferForm) {
+      setShowTransferHint(false);
       setManualTransferPackageEdit(false);
       setTransferMaterialSearch('');
     }
@@ -332,7 +399,13 @@ export default function WarehouseObjectsPanel({
       ].some(value => String(value || '').toLowerCase().includes(normalizedObjectSearch)))
       : selectedProjectMaterials
   ), [normalizedObjectSearch, selectedProjectMaterials]);
-  const displayedProjectMaterials = filteredProjectMaterials.slice(0, visibleObjectRows);
+  const pinned = target && target.project === selectedWarehouseProject && !normalizedObjectSearch ? target : null;
+  // Bring a match beyond the visible page into view without rendering the whole stock list.
+  const displayedProjectMaterials = pinned
+    ? [pinned, ...filteredProjectMaterials.filter(row => row !== pinned).slice(0, visibleObjectRows - 1)]
+    : filteredProjectMaterials.slice(0, visibleObjectRows);
+  const rowFocus = material => material === pinned ? {ref:targetRef, tabIndex:-1} : {};
+  const rowOutline = material => material === pinned ? '2px solid ' + (C.accent || '#06715c') : undefined;
   const hiddenProjectMaterials = Math.max(0, filteredProjectMaterials.length - displayedProjectMaterials.length);
   const objectRowsStep = useCompactRows ? 60 : 180;
   const transferRowsStep = useCompactRows ? 40 : 100;
@@ -364,6 +437,12 @@ export default function WarehouseObjectsPanel({
 
   return (
     <div>
+      {activePin && !target && (
+        <p role="status" tabIndex={-1} ref={targetRef}>
+          {materialsPage.loading || companyContext.loading ? 'Загружаем остатки…'
+            : 'Позиция не найдена в доступных остатках. Выберите объект или обновите склад.'}
+        </p>
+      )}
       {!selectedWarehouseProject ? (
         <div>
           <h3 style={{ color: C.text, marginBottom: '15px', fontSize: '15px', fontWeight: '700' }}>Материалы по объектам</h3>
@@ -374,7 +453,7 @@ export default function WarehouseObjectsPanel({
               <div
                 key={project.id}
                 style={{ ...card, padding: '16px', marginBottom: '10px', cursor: 'pointer', display: 'flex', flexDirection: useCompactRows ? 'column' : 'row', justifyContent: 'space-between', alignItems: useCompactRows ? 'stretch' : 'center', gap: '10px', minWidth: 0, overflow: 'hidden' }}
-                onClick={() => setSelectedWarehouseProject(project.name)}
+                onClick={() => { setPin(null); setSelectedWarehouseProject(project.name); }}
               >
                 <div style={{ minWidth: 0 }}>
                   <b style={{ display: 'block', color: C.text, fontSize: '14px', lineHeight: 1.25, overflowWrap: 'anywhere' }}>{project.name}</b>
@@ -388,7 +467,7 @@ export default function WarehouseObjectsPanel({
       ) : (
         <div>
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center', marginBottom: '15px', flexWrap: 'wrap', minWidth: 0 }}>
-            <button onClick={() => setSelectedWarehouseProject(null)} style={btnG}>
+            <button onClick={() => { setPin(null); setSelectedWarehouseProject(null); }} style={btnG}>
               <ArrowLeft size={14} />
               Назад
             </button>
@@ -433,7 +512,7 @@ export default function WarehouseObjectsPanel({
             <Search size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: C.textMuted }} />
             <input
               value={objectMaterialSearch}
-              onChange={event => setObjectMaterialSearch(event.target.value)}
+              onChange={event => { setPin(null); setObjectMaterialSearch(event.target.value); }}
               placeholder="Поиск по складу объекта: материал, пакет, категория"
               style={{ ...inp, marginBottom: 0, paddingLeft: 34, width: '100%', boxSizing: 'border-box' }}
             />
@@ -460,7 +539,9 @@ export default function WarehouseObjectsPanel({
                 return (
                   <div
                     key={material.id}
+                    {...rowFocus(material)}
                     style={{
+                      outline: rowOutline(material),
                       backgroundColor: isLow ? C.dangerLight : C.bgWhite,
                       border: '1.5px solid ' + (isLow ? C.dangerBorder : C.border),
                       borderRadius: '12px',
@@ -516,7 +597,7 @@ export default function WarehouseObjectsPanel({
                 </thead>
                 <tbody>
                   {displayedProjectMaterials.map(material => (
-                    <tr key={material.id} style={{ backgroundColor: material.minQuantity && material.quantity < material.minQuantity ? C.dangerLight : 'transparent' }}>
+                    <tr key={material.id} {...rowFocus(material)} style={{ outline: rowOutline(material), backgroundColor: material.minQuantity && material.quantity < material.minQuantity ? C.dangerLight : 'transparent' }}>
                       <td style={tblC}>
                         <b style={{ fontSize: '13px' }}>{material.name}</b>
                         {(material.workPackage || material.work_package) && (
@@ -576,6 +657,11 @@ export default function WarehouseObjectsPanel({
                 <X size={14} />
               </button>
             </div>
+            {showTransferHint && (
+              <p role="status" style={{color:C.text, margin:'0 0 12px', fontSize:'14px'}}>
+                Чтобы перейти к материалу, завершите или закройте передачу и повторите поиск.
+              </p>
+            )}
             <label>Объект передачи
               <select value={selectedWarehouseProject||''} onChange={event=>{
                 const fromLocation=event.target.value;

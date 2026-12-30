@@ -651,6 +651,12 @@ export function useAppCoreRuntime({
     myNotifications,
     resolveReportNotice,
     navigateTo: (page, notification) => {
+      // Do not reset the source warehouse under an open transfer form.
+      const materialHit = page === 'warehouse' && notification?.recordType === 'material';
+      if (materialHit && activePage === 'warehouse' && appMainState.showTransferForm) {
+        setRecordFocus?.({recordType:'warehouse_transfer_notice'});
+        return;
+      }
       navigateTo(page, notification);
       const companyId = Number(companyContext?.selectedCompanyId);
       const sameCompany = !notification?.companyId || !companyId || Number(notification.companyId) === companyId;
@@ -718,6 +724,12 @@ export function useAppCoreRuntime({
         if (typeof setRecordFocus === 'function') {
           setRecordFocus({recordType: 'project', id: notification.projectId || notification.id, companyId});
         }
+      }
+      if (materialHit && canAccess(page)
+          && companyContext?.mode === 'company' && companyId > 0 && Number(notification.companyId) === companyId) {
+        appMainState.setWarehouseTab('objects');
+        setRecordFocus?.({recordType: 'material', id: notification.id, companyId, userId: currentUser.id,
+          title: notification.title, projectHint: notification.projectHint ?? notification.subtitle});
       }
       if (page === 'supply' && canAccess(page) && (notification?.supplyRequestId
           || notification?.supplyInvoiceId || notification?.supplyDeliveryId)) {
