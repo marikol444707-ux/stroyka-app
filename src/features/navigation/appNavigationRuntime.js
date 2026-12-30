@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { projectIsClosed } from '../estimates/estimateProjectScope';
+import { positiveStoredId } from '../estimates/projectEstimateOwnership';
 import { canOpenManagerHome } from '../crm/managerHome';
 import {
   canAccessRole,
@@ -85,6 +87,18 @@ export function useAppNavigationRuntime({
   }, [user?.role, user?.assignedProjects, user?.assigned_projects, projects, masterProjectId]);
 
   const company = Number(state.companyContext?.selectedCompanyId || user?.companyId);
+  // The header searches both lists. Select the list from the loaded, visible
+  // project, independently of the document's own archive state.
+  const opensArchivedProject = target => {
+    if (target?.recordType !== 'project' && target?.recordType !== 'document') return false;
+    if (state.companyContext?.mode !== 'company' || !company || positiveStoredId(target.companyId) !== company) return false;
+    const id = positiveStoredId(target.recordType === 'project' ? target.projectId ?? target.id : target.projectId);
+    if (!id) return false;
+    const project = visibleProjects(projects || []).find(row =>
+      positiveStoredId(row.id) === id && positiveStoredId(row.companyId ?? row.company_id) === company);
+    return projectIsClosed(project);
+  };
+
   const navigateTo = (page, target) => {
     if (!canAccess(page)) return;
     // Searching for the object already being edited should only reveal its row.
@@ -111,7 +125,7 @@ export function useAppNavigationRuntime({
     setShowOffers(null);
     setShowSearch(false);
     setGlobalSearch('');
-    setShowArchive(false);
+    setShowArchive(page === 'projects' && opensArchivedProject(target));
     setSelectedInventory(null);
     setSidebarVisible(false);
     setSelectedWarehouseProject(null);

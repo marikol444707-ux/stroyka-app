@@ -149,9 +149,9 @@ test('таймер закрытия срабатывает только посл
   }
 });
 
-describe('возврат через поиск к редактируемому объекту', () => {
+describe('переход из поиска к объекту', () => {
   const project = {recordType: 'project', id: 1, companyId: 3};
-  function open(target, overrides = {}) {
+  function open(target, overrides = {}, source = data) {
     const actions = {
       setActivePage: jest.fn(), setShowForm: jest.fn(), setEditingItem: jest.fn(),
       setExpandedProject: jest.fn(), setExpandedClient: jest.fn(), setEditingPlItem: jest.fn(),
@@ -166,12 +166,43 @@ describe('возврат через поиск к редактируемому �
       editingItem: data.projects[0], globalSearch: 'Цех',
       companyContext: {mode: 'company', selectedCompanyId: 3}, ...overrides,
     };
-    const {result} = renderHook(() => useAppNavigationRuntime({ROLES, data, state, actions}));
+    const {result} = renderHook(() => useAppNavigationRuntime({ROLES, data: source, state, actions}));
     result.current.navigateTo('projects', target);
     expect(actions.setShowSearch).toHaveBeenCalledWith(false);
     expect(actions.setGlobalSearch).toHaveBeenCalledWith('');
     return actions;
   }
+
+  const source = {projects: [
+    {...data.projects[0], archived: true},
+    {...data.projects[1], status: 'Завершён'},
+    data.projects[2],
+    {...data.projects[3], companyId: 4, archived: true},
+  ]};
+  const documentHit = {recordType: 'document', id: 82, projectId: 2, companyId: 3};
+
+  test('назначенный объект доступен прорабу и после завершения', () => {
+    const state = {user: {...user, role: 'прораб', assignedProjects: ['Цех 0']}, showForm: false};
+    expect(open(project, state, source).setShowArchive).toHaveBeenCalledWith(true);
+  });
+
+  test.each([project, {...project, projectId: 1}, documentHit])(
+    'открывает архив по состоянию объекта для %j', target => {
+      expect(open(target, {showForm: false}, source).setShowArchive).toHaveBeenCalledWith(true);
+    });
+
+  test.each([
+    [{...project, id: 3, archived: true}, {}],
+    [{...documentHit, projectId: 3, archivedAt: '2026-01-01'}, {}],
+    [{...documentHit, projectId: null, id: 1}, {}],
+    [{...documentHit, projectId: 4}, {}],
+    [{...documentHit, companyId: 4}, {}],
+    [{...project, recordType: 'assignment', projectId: 1}, {}],
+    [project, {companyContext: {mode: 'all_companies'}}],
+    [project, {user: {...user, role: 'прораб', assignedProjects: ['Цех 2']}}],
+  ])('не переключает список по чужому, активному или несвязанному результату %j', (target, state) => {
+    expect(open(target, state, source).setShowArchive).toHaveBeenCalledWith(false);
+  });
 
   test.each([project, {...project, projectId: '1'}])('не закрывает редактирование %j', target => {
     const actions = open(target);
