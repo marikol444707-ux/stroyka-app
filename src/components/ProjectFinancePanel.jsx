@@ -11,6 +11,7 @@ import { commandUuid } from '../utils/commandUuid';
 import { confirmedCustomerPayment, customerPaymentBody } from '../features/payments/customerPaymentRequest';
 import { createAccountablePaymentForm, createManualExpenseForm } from '../features/payments/paymentInitialForms';
 import { financeRowMatchesProject } from '../utils/projectEconomyUtils';
+import { isDirectObjectExpense, projectPaymentSettlesDirectExpense } from '../utils/projectPaymentUtils';
 import { accountableBalance, formatRub } from '../utils/formatMoney';
 import { formatRuDate } from '../utils/ruDate';
 import CustomerSettlementPanel, { settlementRemaining } from '../features/customer-settlement/CustomerSettlementPanel';
@@ -82,6 +83,23 @@ export default function ProjectFinancePanel({
   const projectManualExpenses = [...manualExpenses]
     .filter(expense => financeRowMatchesProject(expense, project))
     .sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+  // Direct object expenses are part of the project cash ledger. A linked
+  // payout is omitted here because the expense row already represents that
+  // cost; this keeps the visible movement and totals from double-counting it.
+  const projectDirectExpenses = projectManualExpenses
+    .filter(expense => isDirectObjectExpense(expense) && Number(expense.amount || 0) > 0);
+  const ledgerRows = [
+    ...projectPays
+      .filter(pay => !(projectPaymentSignedAmount(pay) < 0
+        && projectPaymentSettlesDirectExpense(pay, projectDirectExpenses)))
+      .map(payment => ({key: 'payment-' + payment.id, kind: 'payment', payment})),
+    ...projectDirectExpenses.map(expense => ({key: 'expense-' + expense.id, kind: 'expense', expense})),
+  ].sort((a, b) => {
+    const dateA = String(a.payment?.date || a.expense?.date || '');
+    const dateB = String(b.payment?.date || b.expense?.date || '');
+    return dateB.localeCompare(dateA) || Number((b.payment?.id || b.expense?.id) || 0)
+      - Number((a.payment?.id || a.expense?.id) || 0);
+  });
   const activeCategories = Object.entries(cat)
     .filter(([, value]) => Number(value || 0) > 0)
     .map(([id, value]) => ({
@@ -506,17 +524,22 @@ export default function ProjectFinancePanel({
         </div>
       )}
 
-      {projectPays.length > 0 && (
+      {ledgerRows.length > 0 && (
         <div style={{...card, padding: '16px', marginBottom: '12px'}}>
           <b style={{color: C.text, fontSize: '14px', display: 'block', marginBottom: '10px'}}>📋 Движение денег по объекту</b>
-          {projectPays.map(pay => {
-            const signed = projectPaymentSignedAmount(pay);
+          {ledgerRows.map(row => {
+            const pay = row.payment;
+            const expense = row.expense;
+            const signed = pay ? projectPaymentSignedAmount(pay) : -Math.abs(Number(expense.amount || 0));
+            const title = pay ? (pay.note || 'Оплата')
+              : 'Расход: ' + (expense.note || categoryById.get(expense.category)?.label || 'Прямой расход');
             return (
-              <div key={pay.id} style={{display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid ' + C.border}}>
+              <div key={row.key} style={{display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid ' + C.border}}>
                 <div>
-                  <span style={{fontSize: '12px', color: C.text}}>{pay.note || 'Оплата'}</span>
-                  {workPackageLabel(pay) && <span style={{fontSize: '11px', color: C.info, marginLeft: '8px'}}>📁 {workPackageLabel(pay)}</span>}
-                  <span style={{fontSize: '11px', color: C.textMuted, marginLeft: '8px'}}>{formatRuDate(pay.date)}</span>
+                  <span style={{fontSize: '12px', color: C.text}}>{title}</span>
+                  {pay && workPackageLabel(pay) && <span style={{fontSize: '11px', color: C.info, marginLeft: '8px'}}>📁 {workPackageLabel(pay)}</span>}
+                  {expense?.source === 'manual' && <span style={{fontSize: '11px', color: C.textMuted, marginLeft: '8px'}}>Введено вручную</span>}
+                  <span style={{fontSize: '11px', color: C.textMuted, marginLeft: '8px'}}>{formatRuDate(pay?.date || expense?.date)}</span>
                 </div>
                 <b style={{fontSize: '12px', color: signed >= 0 ? C.success : C.danger}}>{formatSignedRub(signed)}</b>
               </div>
