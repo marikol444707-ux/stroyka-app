@@ -3,7 +3,7 @@ import unittest
 from fastapi import HTTPException
 
 from backend.features.project_access.service import (
-    assigned_object_reader,
+    assigned_object_filter,
     require_assigned_supply_object,
 )
 
@@ -21,14 +21,15 @@ class AssignedObjectTests(unittest.TestCase):
             "assignedProjects": ["Учебный объект"],
             "assignedPackages": [],
         }
-        reader = assigned_object_reader(user, context)
-        self.assertEqual(reader["assignedProjects"], ["Учебный объект"])
+        sql, params = assigned_object_filter(None, user, context, movements=True)
+        self.assertIn("wm.company_id = %s", sql)
+        self.assertEqual(params, [2, ["Учебный объект"], ["Учебный объект"]])
 
     def test_another_company_membership_is_not_used_as_a_fallback(self):
         user = {"role": "снабженец", "assignedProjects": ["Объект A"]}
         context = {"mode": "company", "companyIds": [3], "companies": []}
-        reader = assigned_object_reader(user, context)
-        self.assertEqual(reader["assignedProjects"], ["Объект A"])
+        for movements in (True, False):
+            self.assertEqual(assigned_object_filter(None, user, context, movements=movements), ("FALSE", []))
 
     def test_unassigned_object_is_forbidden_for_supply_and_warehouse(self):
         user = {"role": "снабженец", "assignedProjects": ["Учебный объект"]}

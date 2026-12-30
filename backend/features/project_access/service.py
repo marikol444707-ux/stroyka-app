@@ -354,18 +354,26 @@ def assigned_project_row_filter(actor, id_column="project_id", name_column="proj
     return "(" + " OR ".join(clauses) + ")", params
 
 
-def assigned_object_reader(current_user, company_context):
-    """Prefer the selected-company membership for roles limited to assigned objects."""
-    user = dict(current_user or {})
-    if (company_context or {}).get("mode") != "company":
-        return user
-    if str(user.get("role") or "") not in ASSIGNED_OBJECT_ROLES:
-        return user
+def assigned_object_filter(cur, current_user, company_context, *, movements=False):
+    """Keep each membership's project conditions inside its own company clause."""
     from ..company_context.service import effective_company_actors
-    actors = effective_company_actors(user, company_context)
-    if len(actors) == 1 and str(actors[0].get("role") or "") in ASSIGNED_OBJECT_ROLES:
-        return actors[0]
-    return user
+    clauses, params = [], []
+    owner = "wm.company_id" if movements else "company_id"
+    for actor in effective_company_actors(current_user, company_context):
+        company = _company_id(actor)
+        if not company or actor.get("role") not in ASSIGNED_OBJECT_ROLES:
+            continue
+        if movements:
+            projects = _assigned_projects(actor)
+            if not projects and assigned_project_tokens(actor):
+                continue
+            scope = "(wm.from_location = ANY(%s) OR wm.to_location = ANY(%s))" if projects else "TRUE"
+            values = [projects, projects] if projects else []
+        else:
+            scope, values = assigned_supply_request_filter(cur, actor)
+        clauses.append(f"({owner} = %s AND {scope})")
+        params.extend([company, *values])
+    return ("(" + " OR ".join(clauses) + ")", params) if clauses else ("FALSE", [])
 
 
 def assigned_supply_request_filter(cur, actor, name_column="project"):

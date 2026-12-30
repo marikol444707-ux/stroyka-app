@@ -388,20 +388,10 @@ def register_supply_request_read_module(app, deps):
                 company_filter_params + page_params,
             )
         elif role in ("снабженец", "кладовщик"):
-            try:
-                from backend.features.project_access.service import assigned_object_reader
-            except ModuleNotFoundError:
-                from features.project_access.service import assigned_object_reader
-            try:
-                from backend.features.project_access.service import assigned_supply_request_filter
-            except ModuleNotFoundError:
-                from features.project_access.service import assigned_supply_request_filter
-            project_sql, project_params = assigned_supply_request_filter(
-                cur, assigned_object_reader(current_user, company_context),
-            )
-            project_filter_sql = " AND FALSE" if project_sql == "FALSE" else " AND " + project_sql
+            from ..project_access.service import assigned_object_filter
+            project_sql, project_params = assigned_object_filter(cur, current_user, company_context)
             cur.execute(
-                SUPPLY_SELECT + " WHERE TRUE" + project_filter_sql + company_filter_sql + " ORDER BY id DESC" + page_sql,
+                SUPPLY_SELECT + " WHERE " + project_sql + company_filter_sql + " ORDER BY id DESC" + page_sql,
                 project_params + company_filter_params + page_params,
             )
         elif role == "поставщик":

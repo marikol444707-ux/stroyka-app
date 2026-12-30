@@ -77,22 +77,10 @@ def register_warehouse_movements_module(app, deps):
                 params.append(package_names)
             cur.execute(query + " ORDER BY id DESC", tuple(params))
         elif current_user.get("role") in ("снабженец", "кладовщик"):
-            try:
-                from backend.features.project_access.service import assigned_object_reader
-            except ModuleNotFoundError:
-                from features.project_access.service import assigned_object_reader
-            movement_actor = assigned_object_reader(current_user, company_context)
-            projects = user_project_names(movement_actor)
-            if projects:
-                cur.execute(
-                    select_sql + company_filter_sql
-                    + " AND (wm.from_location = ANY(%s) OR wm.to_location = ANY(%s)) ORDER BY wm.id DESC",
-                    tuple(company_filter_params + [projects, projects]),
-                )
-            else:
-                # No assignments on the selected company membership means all
-                # movements in that company, never movements from another scope.
-                cur.execute(select_sql + company_filter_sql + " ORDER BY wm.id DESC", company_filter_params)
+            from ..project_access.service import assigned_object_filter
+            scope, params = assigned_object_filter(cur, current_user, company_context, movements=True)
+            cur.execute(select_sql + company_filter_sql + " AND " + scope + " ORDER BY wm.id DESC",
+                        tuple(company_filter_params + params))
         elif current_user.get("role") in WAREHOUSE_ROLES or current_user.get("role") in FINANCE_ROLES:
             cur.execute(select_sql + company_filter_sql + " ORDER BY wm.id DESC", company_filter_params)
         else:
