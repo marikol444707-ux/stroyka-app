@@ -1746,6 +1746,7 @@ class SupplyRequestModel(BaseModel):
     unit: str = "шт"
     project: str = ""
     deliveryAddress: str = Field(default="", max_length=2000)
+    deliveryWarehouseTarget: Optional[str] = None
     companyId: Optional[int] = None
     projectId: Optional[int] = None
     workPackage: str = ""
@@ -2287,6 +2288,7 @@ SUPPLY_SELECT = ("SELECT id,material_name as \"materialName\",quantity,unit,proj
                  "company_id as \"companyId\","
                  "project_id as \"projectId\","
                  "COALESCE(delivery_address,'') as \"deliveryAddress\","
+                 "COALESCE(to_jsonb(supply_requests)->>'delivery_warehouse_target', CASE WHEN project='Основной склад' THEN 'main' ELSE 'object' END) as \"deliveryWarehouseTarget\","
                  "COALESCE(work_package,'') as \"workPackage\","
                  "created_by as \"createdBy\",date,status,notes,"
                  "selected_suppliers as \"selectedSuppliers\","
@@ -2834,6 +2836,7 @@ DELIVERY_SELECT = """
     SELECT d.id, d.offer_id as "offerId", d.company_id as "companyId", d.request_id as "requestId",
            d.supplier_id as "supplierId", d.supplier_name as "supplierName",
            d.project, COALESCE(d.work_package,'') as "workPackage",
+           COALESCE(to_jsonb(d)->>'delivery_warehouse_target', CASE WHEN d.project='Основной склад' THEN 'main' ELSE 'object' END) as "deliveryWarehouseTarget",
            d.material_name as "materialName",
            d.planned_quantity as "plannedQuantity",
            d.shipped_quantity as "shippedQuantity",

@@ -205,6 +205,9 @@ export const createSupplyActions = ({
         projectId,
         project: newRequest.project,
         deliveryAddress: newRequest.deliveryAddress || '',
+        ...(['директор','зам_директора','главный_инженер','снабженец'].includes(companyContext?.selectedCompany?.role || user?.role)
+          && newRequest.deliveryWarehouseTarget === 'main' && newRequest.project !== 'Основной склад'
+          ? {deliveryWarehouseTarget:'main'} : {}),
         createdBy: currentUser.name || '',
         date: new Date().toISOString().split('T')[0],
         notes: newRequest.notes,

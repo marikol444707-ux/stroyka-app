@@ -1329,6 +1329,7 @@ def register_supplier_offers_module(app, deps):
                        o.payment_terms, o.items_kp_json, o.company_id, r.company_id AS request_company_id,
                        s.name as supplier_name,
                        r.project, COALESCE(r.work_package,'') as work_package,
+                       to_jsonb(r)->>'delivery_warehouse_target' AS delivery_warehouse_target,
                        r.material_name, r.quantity, r.unit,
                        COALESCE(to_jsonb(o)->>'awarded_items_json',r.items_json) AS items_json
                 FROM supplier_offers o
@@ -1497,6 +1498,16 @@ def register_supplier_offers_module(app, deps):
                                RETURNING id""",
                             (id,) + vals + ('В пути',) + contract_params)
                 delivery_id = cur.fetchone()['id']
+                if offer.get('delivery_warehouse_target') is not None:
+                    from ..supply_requests.delivery_destination import effective_destination, DeliveryDestinationError
+                    try:
+                        snapshot = effective_destination(offer['project'], offer['delivery_warehouse_target'])
+                    except DeliveryDestinationError as exc:
+                        raise HTTPException(exc.status_code, str(exc)) from exc
+                    cur.execute('UPDATE supply_deliveries SET delivery_warehouse_target=%s WHERE id=%s AND company_id=%s',
+                        (snapshot, delivery_id, locked_company))
+                    if cur.rowcount != 1:
+                        raise HTTPException(409, 'Не удалось зафиксировать склад назначения отгрузки')
                 delivery_ids.append(delivery_id)
             cur.execute("""INSERT INTO supplier_shipment_batches
                 (offer_id, company_id, request_key, payload_hash, delivery_ids, created_by_user_id)

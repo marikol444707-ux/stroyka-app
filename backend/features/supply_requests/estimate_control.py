@@ -201,6 +201,8 @@ def _ensure_supply_runtime_columns(cur):
     cur.execute("ALTER TABLE supplier_invoices ADD COLUMN IF NOT EXISTS company_id INT")
     cur.execute("ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS work_package VARCHAR(100)")
     cur.execute("ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS delivery_address TEXT DEFAULT ''")
+    cur.execute("ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS delivery_warehouse_target TEXT")
+    cur.execute("ALTER TABLE supply_deliveries ADD COLUMN IF NOT EXISTS delivery_warehouse_target TEXT")
     cur.execute("ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS requester_snapshot_json JSONB")
     cur.execute("ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS show_supplier_delivery BOOLEAN NOT NULL DEFAULT FALSE")
     cur.execute("ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS delivery_window TEXT NOT NULL DEFAULT ''")

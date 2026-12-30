@@ -4,6 +4,8 @@ import SupplyFileLink from '../features/supply/SupplyFileLink';
 import { normalizeUnit } from '../utils/measureUtils';
 import RussianPeriodField, { isDocumentDate } from './common/RussianPeriodField';
 import { formatRuDate } from '../utils/ruDate';
+import SupplyDestinationField from './supply/SupplyDestinationField';
+import { DESTINATION_ROLES, deliveryWarehouse } from '../utils/deliveryWarehouse';
 
 const documentType = parsed => (parsed.documentType || parsed.document_type) === 'universal_transfer_document' ? 'upd' : (parsed.documentType || parsed.document_type || '');
 export const receiptPayload = ({ parsed = {}, originalUrls = [], location = '', companyId, projectId, sourceSupplierInvoiceId, selectedBatchId, explicitSelectionConfirmed }) => {
@@ -44,7 +46,7 @@ function requireReceipt(response, data, confirmed) {
   }
 }
 
-export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNewDocument, onConfirmed, onOpenReceipt, onCancel, onDifferentDocument, onWaybillRequired, onOptionalScan }) {
+export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNewDocument, onConfirmed, onOpenReceipt, onCancel, onDifferentDocument, onWaybillRequired, onOptionalScan, role }) {
   const initialPayload = React.useMemo(() => receiptPayload(scan), [scan]);
   const [payload, setPayload] = React.useState(initialPayload);
   const [documentDraft, setDocumentDraft] = React.useState(initialPayload.document);
@@ -75,6 +77,15 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
   const shippedQty = delivery?.shippedQuantity ?? delivery?.plannedQuantity;
   const deliveryProject = String(delivery?.project || delivery?.projectName || scan.location || '').trim();
   const projectReceipt = Boolean(deliveryProject && deliveryProject !== 'Основной склад');
+  const actorRole = role || scan.role || '';
+  const [destinationChoice, setDestinationChoice] = React.useState(delivery?.deliveryWarehouseTarget || null);
+  React.useEffect(() => {
+    setDestinationChoice(delivery?.deliveryWarehouseTarget || null);
+  }, [delivery?.id, delivery?.deliveryWarehouseTarget]);
+  const savedDestination = deliveryWarehouse(deliveryProject, delivery?.deliveryWarehouseTarget).target;
+  const destinationChanged = Boolean(destinationChoice && savedDestination && destinationChoice !== savedDestination);
+  const destinationPayload = destinationChanged ? { deliveryWarehouseTarget: destinationChoice } : {};
+  const directDestination = deliveryWarehouse(deliveryProject, destinationChoice || delivery?.deliveryWarehouseTarget);
   const draftKey = scan.companyId && scan.receiverId && delivery
     ? JSON.stringify(['receipt-qty', scan.companyId, scan.receiverId, delivery.id, shippedQty]) : null;
   const [acceptedQty, setAcceptedQty] = React.useState('');
@@ -163,7 +174,9 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
   const lines = result?.matchedBatch?.lines || [];
   const remaining = lines.filter(line => !accepted(line));
   const matchedLocation = result?.matchedBatch?.project || payload.project || 'Основной склад';
+  const matchedDestination = deliveryWarehouse(matchedLocation, destinationChoice || result?.matchedBatch?.deliveryWarehouseTarget);
   const destinationMismatch = Boolean(payload.project && result?.matchedBatch?.project && payload.project !== result.matchedBatch.project);
+  const canEditDestination = Boolean(delivery) && DESTINATION_ROLES.includes(actorRole) && deliveryProject && deliveryProject !== 'Основной склад' && !complete;
   const wrongDelivery = requiredDelivery && !lines.some(line => String(line.id) === String(requiredDelivery.id));
   const valid = !wrongDelivery && remaining.length > 0 && remaining.every(line => {
     const value = actual[line.id]?.receivedQuantity;
@@ -240,7 +253,8 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
       });
       const response = await fetch(API + '/warehouse-receipts/confirm', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, physicalReceiptConfirmed: true, actualLines }),
+        body: JSON.stringify({ ...payload, physicalReceiptConfirmed: true, actualLines,
+          ...destinationPayload }),
       });
       const data = await readApiJson(response);
       const ids = data?.warehouseInvoiceIds;
@@ -285,6 +299,7 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
         body: JSON.stringify({
           quantityAcceptance: true, physicalReceiptConfirmed: true,
           receivedQuantity: quantity, qualityStatus,
+          ...destinationPayload,
         }),
       });
       const data = await readApiJson(response);
@@ -307,6 +322,9 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
       <legend>Приёмка по количеству</legend>
       {onOptionalScan && <p>Можно принять по количеству или приложить свой экземпляр накладной.</p>}
       <p>{delivery.materialName} · отгружено {delivery.shippedQuantity ?? delivery.plannedQuantity} {delivery.unit}</p>
+      <SupplyDestinationField project={deliveryProject} role={actorRole} value={destinationChoice || delivery.deliveryWarehouseTarget}
+        onChange={canEditDestination ? setDestinationChoice : undefined} disabled={busy || !!taskId} />
+      <p>После подтверждения материал будет оприходован: {directDestination.label}.</p>
       <label>Фактически принято: {delivery.materialName}<input aria-label={`Количество ${delivery.materialName}`} type="number" min="0" step="any" value={acceptedQty} disabled={busy || !!taskId} onChange={event => changeQuantity(event.target.value)}/></label>
       {shortage > 0 && <div>
         <strong>Не хватает {shortage} {delivery.unit}</strong>
@@ -366,7 +384,10 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
     </> : result?.status === 'match' && !paymentDocument ? <>
       <p>Накладная № {result.matchedBatch?.waybillNumber} от {formatRuDate(result.matchedBatch?.waybillDate || payload.document.waybillDate) || 'не указана'}. Проверьте каждую строку.</p>
       <p>Поставщик: {result.matchedBatch?.documentParties?.supplier?.fullName || payload.document.supplierInn}. Покупатель: {result.matchedBatch?.documentParties?.buyer?.fullName || payload.document.buyerInn}.</p>
-      <p>Место приёмки: {matchedLocation}{result.matchedBatch?.documentParties?.consignee?.deliveryAddress ? ` · ${result.matchedBatch.documentParties.consignee.deliveryAddress}` : ''}</p>
+      <p>Объект заявки: {matchedLocation}{result.matchedBatch?.documentParties?.consignee?.deliveryAddress ? ` · ${result.matchedBatch.documentParties.consignee.deliveryAddress}` : ''}</p>
+      <SupplyDestinationField project={matchedLocation} role={actorRole} value={destinationChoice || result.matchedBatch?.deliveryWarehouseTarget}
+        onChange={canEditDestination ? setDestinationChoice : undefined} disabled={busy} />
+      <p>Место приёмки: {matchedDestination.location || matchedLocation}</p>
       {matchedLocation !== (payload.project || 'Основной склад') && <p role="alert">Отгрузка относится к объекту «{matchedLocation}». {destinationMismatch ? 'Выбран другой объект, приёмка заблокирована.' : 'Приход будет оформлен на склад этого объекта. Проверьте место фактической поставки.'}</p>}
       {wrongDelivery && <p role="alert">Накладная относится к другой поставке. Выберите документ для этой поставки.</p>}
       {lines.map(line => <fieldset key={line.id} style={{marginBottom:12}}>
@@ -411,6 +432,7 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
           Отгрузка #{candidate.id} · Накладная № {candidate.waybillNumber || 'не указан'} от {formatRuDate(candidate.waybillDate) || 'не указана'}
           {candidate.sourceSupplierInvoiceId && <span> · Счёт {candidate.sourceInvoice?.invoiceNumber || `#${candidate.sourceSupplierInvoiceId}`}{candidate.sourceInvoice?.invoiceDate ? ` от ${formatRuDate(candidate.sourceInvoice.invoiceDate)}` : ''}</span>}
           <span style={{display:'block'}}>Поставщик: {candidate.documentParties?.supplier?.fullName || candidate.documentParties?.supplier?.inn || 'не указан'}. Покупатель: {candidate.documentParties?.buyer?.fullName || candidate.documentParties?.buyer?.inn || 'не указан'}. Объект: {candidate.project || 'Основной склад'}.</span>
+          <span style={{display:'block'}}>Склад назначения: {deliveryWarehouse(candidate.project, candidate.deliveryWarehouseTarget).label}.</span>
           {(candidate.lines || []).map((line,index)=><span key={line.id || index} style={{display:'block'}}>{line.materialName}: {line.shippedQuantity} {line.unit}{accepted(line) ? ' · уже принято' : ''}</span>)}
         </label>)}
       </fieldset>

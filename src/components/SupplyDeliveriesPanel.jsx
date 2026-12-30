@@ -6,6 +6,7 @@ import SupplierGoodsReturn from '../features/supplier-payments/SupplierGoodsRetu
 import ScanInvoiceModal from './ScanInvoiceModal';
 import UnifiedReceiptReview from './UnifiedReceiptReview';
 import { hasProblem, hasReceipt, receiptShortage } from '../utils/deliveryReceipt';
+import { deliveryWarehouse } from '../utils/deliveryWarehouse';
 
 const unresolved = claim => ['Открыта', 'В работе'].includes(claim?.status);
 
@@ -103,7 +104,7 @@ function SupplyDeliveriesPanel({
         originalUrls: [],
         location: checkDelivery.project || checkDelivery.projectName || 'Основной склад',
         companyId,
-      }} onOptionalScan={() => openScan(checkDelivery)} onConfirmed={() => { setCheckDelivery(null); onReceiptConfirmed?.(); }} onCancel={() => setCheckDelivery(null)} />}
+      }} role={role} onOptionalScan={() => openScan(checkDelivery)} onConfirmed={() => { setCheckDelivery(null); onReceiptConfirmed?.(); }} onCancel={() => setCheckDelivery(null)} />}
       <ScanInvoiceModal key={`${companyId ?? user?.companyId ?? user?.company_id ?? ''}:${scanContext}`} showScanInvoice={Boolean(scanDelivery) && mayReceive(scanDelivery)} setShowScanInvoice={show => {if (!show) setScanDelivery(null);}}
         C={C} card={card} btnG={btnG} scanningInvoice={scanning} setScanningInvoice={setScanning}
         API={API} user={user} companyId={companyId} newInvoice={scanDraft} setNewInvoice={setScanDraft}
@@ -113,7 +114,7 @@ function SupplyDeliveriesPanel({
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'8px',flexWrap:'wrap',marginBottom:'10px'}}>
         <div>
           <b style={{color:C.text,fontSize:'14px'}}>🚚 Поставки и приёмка</b>
-          <p style={{color:C.textSec,fontSize:'11px',margin:'2px 0 0'}}>Отгрузка поставщика → AI-сверка накладной → приёмка на склад объекта → претензия при проблеме.</p>
+          <p style={{color:C.textSec,fontSize:'11px',margin:'2px 0 0'}}>Отгрузка поставщика → сверка накладной → приёмка на выбранный склад → претензия при проблеме.</p>
         </div>
         {openClaimsCount>0 && <span style={badge(C.danger,C.dangerLight,C.dangerBorder)}>⚠️ Претензий: {openClaimsCount}</span>}
       </div>
@@ -147,6 +148,7 @@ function SupplyDeliveriesPanel({
               <div style={{flex:'1 1 260px'}}>
                 <b style={{color:C.text,fontSize:'13px'}}>{delivery.materialName}</b>
                 <p style={{color:C.textSec,margin:'3px 0',fontSize:'12px'}}>{delivery.shippedQuantity || delivery.plannedQuantity} {delivery.unit} · 🏗 {delivery.project || '—'} · {delivery.supplierName || 'Поставщик'}</p>
+                <p style={{color:C.textSec,margin:'3px 0',fontSize:'12px'}}>Куда доставить: {deliveryWarehouse(delivery.project, delivery.deliveryWarehouseTarget).label}</p>
                 {done && <p style={{color:C.textSec,margin:'3px 0',fontSize:'12px'}}>
                   {delivery.receivedQuantity == null ? 'Принятое количество не указано' : `Принято: ${delivery.receivedQuantity} ${delivery.unit}`}
                   {shortage > 0 ? ` · Недостача: ${shortage} ${delivery.unit}` : ''}

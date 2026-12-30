@@ -428,7 +428,8 @@ def _apply_warehouse_movement(cur, m, company_id, _current_user):
             from features.supplier_payments.receipt_exceptions import assert_stock_source
         assert_stock_source(cur, company_id=company_id, warehouse_id=source_invoice_id)
     elif source_invoice_id is not None or source_invoice_line_index is not None:
-        cur.execute("""SELECT id,number,project,location,items
+        cur.execute("""SELECT id,number,project,location,
+                              to_jsonb(warehouse_invoices)->>'warehouse_target' AS warehouse_target,items
                        FROM warehouse_invoices
                        WHERE id=%s AND company_id=%s
                          AND COALESCE(status,'Принята') <> 'Аннулирована' FOR UPDATE""", (source_invoice_id, company_id))
@@ -446,7 +447,12 @@ def _apply_warehouse_movement(cur, m, company_id, _current_user):
         except ModuleNotFoundError:
             from features.supplier_payments.receipt_exceptions import assert_stock_source
         assert_stock_source(cur, company_id=company_id, warehouse_id=source_invoice_id)
-        invoice_location = (invoice_row.get("project") or "").strip() or (invoice_row.get("location") or "").strip()
+        try:
+            from backend.features.supply_requests.delivery_destination import physical_invoice_location
+        except ModuleNotFoundError:
+            from features.supply_requests.delivery_destination import physical_invoice_location
+        invoice_location = physical_invoice_location(
+            invoice_row.get("project"), invoice_row.get("location"), invoice_row.get("warehouse_target"))
         if invoice_location != from_location:
             raise HTTPException(status_code=400, detail="Выбранная строка накладной относится к другому складу или объекту")
         invoice_items = _json_list_or_empty(invoice_row.get("items"))

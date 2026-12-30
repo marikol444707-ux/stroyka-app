@@ -179,6 +179,68 @@ def _add_project_material(
         ),
     )
 
+
+def _add_main_warehouse_material(
+    cur,
+    name,
+    unit,
+    qty,
+    price,
+    work_package="",
+    company_id=None,
+    source_type="",
+    source_id=None,
+    source_invoice_id=None,
+):
+    try:
+        stock_company_id = int(company_id)
+    except (TypeError, ValueError):
+        stock_company_id = 0
+    if not name or qty <= 0 or stock_company_id <= 0:
+        return
+    package_name = (work_package or "").strip()
+    unit_name = _norm_base_unit(unit or "шт") or "шт"
+    cur.execute(f"""SELECT id FROM warehouse_main
+                   WHERE LOWER(name)=LOWER(%s)
+                     AND company_id=%s
+                     AND {_sql_norm_unit('unit')}=%s
+                   ORDER BY id LIMIT 1 FOR UPDATE""", (name, stock_company_id, unit_name))
+    existing = cur.fetchone()
+    if existing:
+        cur.execute("""UPDATE warehouse_main
+                       SET quantity=COALESCE(quantity,0)+%s,
+                           unit=COALESCE(NULLIF(%s,''), unit),
+                           price=CASE WHEN %s > 0 THEN %s ELSE price END
+                       WHERE id=%s AND company_id=%s""",
+                    (qty, unit_name, price or 0, price or 0,
+                     existing['id'] if isinstance(existing, dict) else existing[0], stock_company_id))
+    else:
+        cur.execute("""INSERT INTO warehouse_main
+                          (name,unit,quantity,price,min_quantity,category,company_id)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                    (name, unit_name, qty, price or 0, 0, "Закупка", stock_company_id))
+    cur.execute(
+        """INSERT INTO warehouse_history
+               (company_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time,
+                source_type,source_id,source_invoice_id)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (
+            stock_company_id,
+            name,
+            "приход (поставка)",
+            qty,
+            unit_name,
+            __import__("datetime").date.today().isoformat(),
+            "Основной склад",
+            "Снабжение",
+            package_name,
+            movement_timestamp(),
+            source_type or None,
+            source_id,
+            source_invoice_id,
+        ),
+    )
+
 def _create_delivery_quality_records(cur, delivery):
     name = (delivery.get('material_name') or '').strip()
     if not name:
@@ -315,8 +377,16 @@ def _guard_delivery_accounting_write(cur, delivery):
         cur.execute('''SELECT company_id,warehouse_invoice_id,status FROM supplier_invoices
                        WHERE id=%s FOR UPDATE''', (invoice_id,))
         invoice = cur.fetchone()
+        linked_warehouse = invoice['warehouse_invoice_id'] if invoice else None
+        if linked_warehouse not in (None, warehouse_id):
+            cur.execute('''SELECT 1 FROM warehouse_invoices w
+                JOIN supply_deliveries d ON d.id=w.supply_delivery_id AND d.company_id=w.company_id
+                WHERE w.id=%s AND w.company_id=%s AND d.offer_id=%s AND d.request_id=%s''',
+                (linked_warehouse, company_id, delivery.get('offer_id'), delivery.get('request_id')))
+            if not cur.fetchone():
+                linked_warehouse = False
         if (not invoice or invoice['company_id'] != company_id
-                or invoice['warehouse_invoice_id'] not in (None, warehouse_id)
+                or linked_warehouse is False
                 or invoice['status'] == 'Аннулирован'):
             raise HTTPException(409, 'Связь счёта поставки требует сверки')
         if not managed:
@@ -455,6 +525,21 @@ def _ensure_supply_delivery_invoice_prepared(cur, delivery, received_qty=None, r
         "workPackage": _supply_work_package(delivery.get('work_package') or delivery.get('workPackage')),
     }
     project = delivery.get('project') or ""
+    receipt_target = delivery.get('receipt_warehouse_target')
+    if receipt_target is None:
+        try:
+            from backend.features.supply_requests.delivery_destination import effective_destination
+        except ModuleNotFoundError:
+            from features.supply_requests.delivery_destination import effective_destination
+        receipt_target = effective_destination(
+            project, delivery.get('delivery_warehouse_target') or delivery.get('deliveryWarehouseTarget'))
+    physical_main = receipt_target == 'main'
+    invoice_location = 'Основной склад' if physical_main else project
+    # Keep the procurement object on the invoice. Payment, approval and the
+    # supplier-invoice link authorize by this project; the physical warehouse
+    # is location + warehouse_target, not an empty project.
+    invoice_project = project
+    invoice_target = 'main' if physical_main else 'object'
     company_id = _company_id_for_project_or_user(
         cur,
         project,
@@ -502,18 +587,20 @@ def _ensure_supply_delivery_invoice_prepared(cur, delivery, received_qty=None, r
 	                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
 	                       RETURNING id""",
 	                    (company_id, number, date_value, delivery.get('supplier_id'), delivery.get('supplier_name') or "",
-                         accepted_by or delivery.get('received_by') or "", project, project, vat_label,
+                         accepted_by or delivery.get('received_by') or "", invoice_location, invoice_project, vat_label,
                          _json.dumps(items, ensure_ascii=False), receipt_base, receipt_vat_amount, total,
 		                     "Принята", accepted_by or delivery.get('received_by') or "Снабжение",
 		                     delivery.get('photo_url') or "", "supply_delivery", delivery_id,
 		                     delivery_id, delivery.get('request_id'),
 	                         _json.dumps(receipt_originals, ensure_ascii=False),
-	                         len(receipt_originals) or 1, "object", action, _json.dumps([], ensure_ascii=False)))
+	                         len(receipt_originals) or 1, invoice_target, action, _json.dumps([], ensure_ascii=False)))
         new_id = cur.fetchone()
         warehouse_invoice_id = new_id['id'] if isinstance(new_id, dict) else new_id[0]
         if linked_supplier_invoice_id:
             cur.execute("UPDATE warehouse_invoices SET supplier_invoice_id=%s WHERE id=%s", (linked_supplier_invoice_id, warehouse_invoice_id))
-            cur.execute("UPDATE supplier_invoices SET company_id=%s, warehouse_invoice_id=%s WHERE id=%s", (company_id, warehouse_invoice_id, linked_supplier_invoice_id))
+            cur.execute("""UPDATE supplier_invoices SET company_id=%s,
+                    warehouse_invoice_id=COALESCE(warehouse_invoice_id, %s)
+                WHERE id=%s""", (company_id, warehouse_invoice_id, linked_supplier_invoice_id))
         return warehouse_invoice_id
     except Exception as e:
         raise HTTPException(status_code=500, detail=internal_error(e))
@@ -1046,10 +1133,16 @@ def _receive_supply_delivery_record(
                 client_account_roles=CLIENT_ACCOUNT_ROLES,
             )
             try:
-                from backend.features.supplier_access.fulfilment import assert_delivery_chain
+                from backend.features.supplier_access.fulfilment import require_delivery_receipt_destination
             except ModuleNotFoundError:
-                from features.supplier_access.fulfilment import assert_delivery_chain
-            assert_delivery_chain(cur, delivery)
+                from features.supplier_access.fulfilment import require_delivery_receipt_destination
+            try:
+                from backend.features.supplier_access.fulfilment import apply_receipt_destination_choice
+            except ModuleNotFoundError:
+                from features.supplier_access.fulfilment import apply_receipt_destination_choice
+            apply_receipt_destination_choice(cur, delivery, data, _current_user)
+            receipt_target = require_delivery_receipt_destination(cur, delivery)
+            delivery['receipt_warehouse_target'] = receipt_target
         except Exception:
             conn.rollback()
             cur.close(); conn.close()
@@ -1057,7 +1150,10 @@ def _receive_supply_delivery_record(
         if str((_current_user or {}).get("role") or "") == "главный_инженер":
             # Only the unified receipt transaction validates originals and the
             # matched lines. This does not grant generic warehouse access.
-            if connection is None or not delivery.get("project") or delivery["project"] == "Основной склад":
+            # Choosing the destination stays available; the receipt itself stays
+            # limited to the object warehouse.
+            if (connection is None or not delivery.get("project") or delivery["project"] == "Основной склад"
+                    or delivery.get("receipt_warehouse_target") == "main"):
                 raise HTTPException(403, "Главный инженер принимает поставки только на объект по накладной")
             from .delivery_sources import require_receipt_project
             require_receipt_project(cur, _current_user, delivery)
@@ -1197,14 +1293,48 @@ def _receive_supply_delivery_record(
             claim_id = cur.fetchone()['id']
             cur.execute("UPDATE supply_deliveries SET claim_id=%s WHERE id=%s", (claim_id, id))
         _create_supply_delivery_history(cur, updated, status, received_qty, data.get('receivedBy') or '')
+        updated['receipt_warehouse_target'] = delivery.get('receipt_warehouse_target')
         invoice_id = _ensure_supply_delivery_invoice(cur, updated, received_qty, received_at, data.get('receivedBy') or '')
         if received_qty > 0 and quality_status not in ('Брак', 'Несоответствие'):
-            _add_project_material(cur, delivery['material_name'], delivery['unit'], received_qty,
-                                  _float_or_zero(delivery['price_per_unit']), delivery['project'],
-                                  delivery.get('work_package') or delivery.get('workPackage') or "",
-                                  delivery['company_id'],
-                                  source_type="supply_delivery", source_id=id,
-                                  source_invoice_id=invoice_id)
+            if delivery.get('receipt_warehouse_target') == 'main':
+                _add_main_warehouse_material(cur, delivery['material_name'], delivery['unit'], received_qty,
+                                      _float_or_zero(delivery['price_per_unit']),
+                                      delivery.get('work_package') or delivery.get('workPackage') or "",
+                                      delivery['company_id'],
+                                      source_type="supply_delivery", source_id=id,
+                                      source_invoice_id=invoice_id)
+                try:
+                    from backend.features.material_traceability.receipt_lots import (
+                        create_receipt_lot, ensure_receipt_lot_schema,
+                    )
+                except ModuleNotFoundError:
+                    from features.material_traceability.receipt_lots import (
+                        create_receipt_lot, ensure_receipt_lot_schema,
+                    )
+                ensure_receipt_lot_schema(cur)
+                create_receipt_lot(
+                    cur,
+                    company_id=delivery['company_id'],
+                    project_id=delivery.get('project_id'),
+                    project_name=delivery.get('project') or '',
+                    warehouse_location='Основной склад',
+                    warehouse_target='main',
+                    warehouse_invoice_id=invoice_id,
+                    invoice_line_index=0,
+                    material_name=delivery['material_name'],
+                    document_quantity=received_qty,
+                    document_unit=delivery.get('unit') or 'шт',
+                    received_quantity=received_qty,
+                    unit=delivery.get('unit') or 'шт',
+                    created_by=data.get('receivedBy') or '',
+                )
+            else:
+                _add_project_material(cur, delivery['material_name'], delivery['unit'], received_qty,
+                                      _float_or_zero(delivery['price_per_unit']), delivery['project'],
+                                      delivery.get('work_package') or delivery.get('workPackage') or "",
+                                      delivery['company_id'],
+                                      source_type="supply_delivery", source_id=id,
+                                      source_invoice_id=invoice_id)
         if owned_sources:
             bind_new_delivery_sources(cur, updated, source_project_id, invoice_id)
         if owned_quality:
