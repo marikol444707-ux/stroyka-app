@@ -46,6 +46,15 @@ class AssignedObjectTests(unittest.TestCase):
             lambda actor: actor["assignedProjects"],
         )
 
+    def test_unassigned_supply_and_warehouse_can_reach_any_company_object(self):
+        for role in ("снабженец", "кладовщик"):
+            with self.subTest(role=role):
+                require_assigned_supply_object(
+                    {"role": role, "assignedProjects": []},
+                    "Любой объект",
+                    lambda actor: actor["assignedProjects"],
+                )
+
     def test_numeric_assignment_rejects_the_other_same_named_project_id(self):
         user = {
             "role": "снабженец",
