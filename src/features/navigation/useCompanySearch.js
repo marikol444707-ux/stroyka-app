@@ -23,7 +23,13 @@ export default function useCompanySearch(API,user,context,query,enabled,local) {
   },[API,key,company,term]);
   const current=key && answer?.key===key ? answer : null;
   const combined=[...local,...(current?.items || [])];
+  const isAct = row => row.page === 'accounting' && row.recordType === 'interim_act';
   const identity = row => {
+    if (isAct(row)) {
+      const owner = positiveStoredId(row.companyId);
+      const id = positiveStoredId(row.id);
+      return owner && id ? JSON.stringify(['interim_act', owner, id]) : row;
+    }
     // The same project has the customer locally and "Объект" on the server.
     if (row.page === 'projects' && row.recordType === 'project') {
       const owner = positiveStoredId(row.companyId ?? row.company_id);
@@ -50,13 +56,18 @@ export default function useCompanySearch(API,user,context,query,enabled,local) {
     }
     return [row.recordType || row.page, row.id || '', row.version || '', row.title, row.subtitle].join('|');
   };
-  const seen = new Set();
-  const rows = combined.filter(row => {
+  const matches = new Map();
+  for (const row of combined) {
     const token = identity(row);
-    if (seen.has(token)) return false;
-    seen.add(token);
-    return true;
-  });
+    const first = matches.get(token);
+    if (!first) {
+      matches.set(token, row);
+    } else if (isAct(row) && typeof row.subtitle === 'string' && row.subtitle.trim()) {
+      // The company hit adds the performer. Keep the local position and navigation target.
+      matches.set(token, {...first, subtitle:row.subtitle});
+    }
+  }
+  const rows = Array.from(matches.values());
   return {rows,
     status:current?.failed?'Не удалось выполнить поиск по компании':key&&!current?'Ищем…':'Ничего не найдено'};
 }
