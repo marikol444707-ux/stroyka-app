@@ -43,27 +43,30 @@ def register_project_checklists_module(app, deps):
             )
             if not actor and not all_leadership:
                 return []
-            company_sql, company_params = scope_filter(context, "company_id")
+            company_sql, company_params = scope_filter(context, "c.company_id")
             allowed = project_limit(actor, all_leadership)
             where = "TRUE"
             params = []
             if allowed is not None:
                 if not allowed:
                     return []
-                where += " AND (owner_scope='company' OR project_name = ANY(%s))"
+                where += " AND (c.owner_scope='company' OR c.project_name = ANY(%s))"
                 params.append(allowed)
             where += company_sql
             params.extend(company_params)
             cur.execute(
-                "SELECT id,project_id,project_name,name,template,status,created_by,created_at,company_id "
-                "FROM project_checklists WHERE " + where + " ORDER BY id",
+                "SELECT c.id,c.project_id,c.project_name,c.name,c.template,c.status,c.created_by,c.created_at,c.company_id, "
+                "COUNT(i.id), COUNT(i.id) FILTER (WHERE i.checked) "
+                "FROM project_checklists c LEFT JOIN checklist_items i "
+                "ON i.checklist_id=c.id AND i.company_id=c.company_id "
+                "WHERE " + where + " GROUP BY c.id ORDER BY c.id",
                 tuple(params),
             )
             rows = cur.fetchall()
             return [{
                 "id": row[0], "projectId": row[1], "projectName": row[2], "name": row[3],
                 "template": row[4], "status": row[5], "createdBy": row[6], "createdAt": str(row[7]),
-                "companyId": row[8],
+                "companyId": row[8], "itemCount": row[9], "checkedCount": row[10],
             } for row in rows]
         finally:
             cur.close()

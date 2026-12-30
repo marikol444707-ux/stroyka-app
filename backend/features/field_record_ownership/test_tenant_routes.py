@@ -56,9 +56,9 @@ class MemoryCursor:
                     not id_lookup or row.get("id") == params[0] or row.get("checklist_id") == params[0]
                 )
             ]
-            if "FROM project_checklists" in normalized and normalized.startswith("SELECT id,project_id"):
+            if "FROM project_checklists" in normalized and normalized.startswith("SELECT c.id,c.project_id"):
                 self._all = [
-                    (row["id"], row.get("project_id"), row.get("project_name"), "Чек", "", "В работе", "", "2026-11-21", row["company_id"])
+                    (row["id"], row.get("project_id"), row.get("project_name"), "Чек", "", "В работе", "", "2026-11-21", row["company_id"], 1, 0)
                     for row in matched
                 ]
             elif "FROM checklist_items" in normalized and normalized.startswith("SELECT"):
@@ -289,7 +289,7 @@ class CrossTenantFieldRecordTests(unittest.TestCase):
         own = lists[("GET", "/project-checklists")](
             current_user={"role": "директор"}, x_company_id="1", x_company_mode="company",
         )
-        self.assertEqual([row["id"] for row in own], [5])
+        self.assertEqual([(row["id"], row["itemCount"], row["checkedCount"]) for row in own], [(5, 1, 0)])
         with self.assertRaises(HTTPException) as missing:
             lists[("DELETE", "/project-checklists/{id}")](
                 id=6, _current_user={"role": "директор"}, x_company_id="1", x_company_mode="company",

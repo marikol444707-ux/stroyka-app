@@ -48,3 +48,28 @@ test('clearing a project never fetches null or stores a price directory error as
     expect(setPricelistItems.mock.calls).toEqual([[[]],[[]],[[]]]);
   } finally { global.fetch = old; }
 });
+
+test('loading checklist details refreshes the summary, failed reads never invent an empty list', async () => {
+  const original = global.fetch;
+  let lists = [{ id: 7, itemCount: 2, checkedCount: 0 }, { id: 8 }];
+  let cache = {};
+  const { loadChecklistItems } = createDataLoadActions({
+    API: '', setChecklists: fn => { lists = fn(lists); }, setChecklistItems: fn => { cache = fn(cache); },
+  });
+  const items = [{ id: 5, checked: true }, { id: 6, checked: false }];
+  try {
+    global.fetch = jest.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => items })
+      .mockResolvedValueOnce({ ok: false, json: async () => [] })
+      .mockResolvedValueOnce({ ok: true, json: async () => [] });
+    await loadChecklistItems(7);
+    expect(cache[7]).toEqual(items);
+    expect(lists).toEqual([{ id: 7, itemCount: 2, checkedCount: 1 }, { id: 8 }]);
+    await loadChecklistItems(7);
+    expect(cache[7]).toBeNull();
+    expect(lists[0].checkedCount).toBe(1);
+    await loadChecklistItems(7);
+    expect(cache[7]).toEqual([]);
+    expect(lists[0]).toEqual({ id: 7, itemCount: 0, checkedCount: 0 });
+  } finally { global.fetch = original; }
+});

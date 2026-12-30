@@ -17,6 +17,7 @@ export const createDataLoadActions = ({
   API,
   companyId,
   setChecklistItems,
+  setChecklists,
   setMasterProfile,
   setPricelistItems,
   setProjectChatMessages,
@@ -58,10 +59,22 @@ export const createDataLoadActions = ({
   };
 
   const loadChecklistItems = async (checklistId) => {
+    let items;
     try {
-      const items = await fetch(API + '/checklist-items/' + checklistId).then(r => r.json()).catch(() => []);
-      setChecklistItems(prev => ({ ...prev, [checklistId]: Array.isArray(items) ? items : [] }));
-    } catch (e) {}
+      const response = await fetch(API + '/checklist-items/' + checklistId);
+      if (response.ok) items = await response.json();
+    } catch {
+      // A failed read must not overwrite the saved summary with zeroes.
+    }
+    if (!Array.isArray(items)) {
+      setChecklistItems(prev => ({ ...prev, [checklistId]: null }));
+      return;
+    }
+    setChecklistItems(prev => ({ ...prev, [checklistId]: items }));
+    const checkedCount = items.filter(item => item.checked).length;
+    setChecklists(prev => prev.map(row => row.id === checklistId
+      ? { ...row, itemCount: items.length, checkedCount }
+      : row));
   };
 
   return {

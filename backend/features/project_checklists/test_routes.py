@@ -145,6 +145,25 @@ class RegionRoutesTest(unittest.TestCase):
         self.assertIn('p.company_id=%s', cursor.calls[0][0])
         self.assertEqual(cursor.calls[0][1], (1, ['Объект']))
 
+    def test_checklist_summaries_are_scoped_and_include_empty_lists(self):
+        cursor = FakeCursor(rows=[
+            (5, 12, "Склад", "Монтаж", "", "В работе", "", "", 1, 8, 1),
+            (6, 12, "Склад", "Осмотр", "", "В работе", "", "", 1, 0, 0),
+        ])
+        _, deps = common_deps(cursor)
+        app = FakeApp()
+        register_project_checklists_module(app, deps)
+        rows = app.routes[("GET", "/project-checklists")](
+            current_user={"role": "директор"}, x_company_id="1", x_company_mode="company",
+        )
+        self.assertEqual([(r["itemCount"], r["checkedCount"]) for r in rows], [(8, 1), (0, 0)])
+        self.assertEqual(len(cursor.calls), 1)
+        sql, params = cursor.calls[0]
+        self.assertIn("LEFT JOIN checklist_items", sql)
+        self.assertIn("i.company_id=c.company_id", sql)
+        self.assertIn("i.checklist_id=c.id", sql)
+        self.assertEqual(params, (1,))
+
     def test_checklist_delete_cascades_items_first(self):
         calls = []
         cursor = FakeCursor(row=("Объект",))

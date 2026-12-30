@@ -31,7 +31,11 @@ export default function ProjectChecklistsTab({
   showForm,
   toggleChecklistItem,
 }) {
-  const projectChecklists = checklists.filter(checklist => checklist.projectName === project.name);
+  const projectChecklists = checklists.filter(checklist =>
+    checklist.projectName === project.name
+    && (!project.companyId || !checklist.companyId || Number(checklist.companyId) === Number(project.companyId))
+    && (!project.id || !checklist.projectId || Number(checklist.projectId) === Number(project.id))
+  );
 
   return (
     <div>
@@ -59,14 +63,19 @@ export default function ProjectChecklistsTab({
       )}
 
       {projectChecklists.map(checklist => {
-        const items = checklistItems[checklist.id] || [];
-        const checkedCount = items.filter(item => item.checked).length;
         const isOpen = selectedChecklist === checklist.id;
+        const loaded = Array.isArray(checklistItems[checklist.id]);
+        const items = loaded ? checklistItems[checklist.id] : [];
+        const hasSummary = Number.isInteger(checklist.itemCount) && Number.isInteger(checklist.checkedCount);
+        const useItems = loaded && (isOpen || !hasSummary);
+        const total = useItems ? items.length : checklist.itemCount;
+        const done = useItems ? items.filter(item => item.checked).length : checklist.checkedCount;
+        const progress = total > 0 ? done / total * 100 : 0;
 
         return (
           <div key={checklist.id} style={{ ...card, marginBottom: '10px' }}>
-            <div
-              style={{ padding: '14px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+            <button type="button" aria-expanded={isOpen}
+              style={{ width: '100%', boxSizing: 'border-box', border: 0, background: 'transparent', font: 'inherit', textAlign: 'left', padding: '14px', gap: '8px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
               onClick={async () => {
                 if (isOpen) {
                   setSelectedChecklist(null);
@@ -76,19 +85,27 @@ export default function ProjectChecklistsTab({
                 }
               }}
             >
-              <div>
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                 <b style={{ color: C.text, fontSize: '13px' }}>{checklist.name}</b>
-                <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{checkedCount + '/' + items.length + ' выполнено'}</p>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ backgroundColor: C.bgGray, borderRadius: '10px', height: '8px', width: '80px' }}>
-                  <div style={{ backgroundColor: items.length > 0 && checkedCount === items.length ? C.success : C.accent, width: (items.length > 0 ? checkedCount / items.length * 100 : 0) + '%', height: '100%', borderRadius: '10px' }} />
-                </div>
+                <span style={{ display: 'block', color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{loaded || hasSummary ? done + '/' + total + ' выполнено' : 'Пункты не загружены'}</span>
+              </span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <span style={{ backgroundColor: C.bgGray, borderRadius: '10px', height: '8px', width: '80px' }}>
+                  <span style={{ display: 'block', backgroundColor: total > 0 && done === total ? C.success : C.accent, width: progress + '%', height: '100%', borderRadius: '10px' }} />
+                </span>
                 {isOpen ? <ChevronUp size={16} color={C.textMuted} /> : <ChevronDown size={16} color={C.textMuted} />}
-              </div>
-            </div>
+              </span>
+            </button>
 
-            {isOpen && (
+            {isOpen && !loaded && (
+              <div role="status" style={{ padding: '12px 14px', color: C.textSec }}>
+                {checklistItems[checklist.id] === null ? (
+                  <>Не удалось загрузить пункты. <button type="button" style={btnG}
+                    onClick={() => loadChecklistItems(checklist.id)}>Повторить</button></>
+                ) : 'Загрузка пунктов…'}
+              </div>
+            )}
+            {isOpen && loaded && (
               <div style={{ borderTop: '1.5px solid ' + C.border, padding: '12px 14px' }}>
                 {items.map(item => (
                   <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 0', borderBottom: '1px solid ' + C.border }}>
@@ -98,7 +115,7 @@ export default function ProjectChecklistsTab({
                   </div>
                 ))}
                 <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-                  <input placeholder="Добавить пункт..." value={newChecklistItem} onChange={event => setNewChecklistItem(event.target.value)} style={{ ...inp, marginBottom: 0, flex: 1, fontSize: '12px' }} />
+                  <input placeholder="Добавить пункт..." value={newChecklistItem} onChange={event => setNewChecklistItem(event.target.value)} style={{ ...inp, marginBottom: 0, minWidth: 0, flex: 1, fontSize: '12px' }} />
                   <button aria-label="Добавить" title="Добавить"
                     onClick={async () => {
                       if (!newChecklistItem) return;
