@@ -482,7 +482,7 @@ class SupportDataAccessTests(unittest.TestCase):
         config = Config(str(root / "alembic.ini"))
         config.set_main_option("script_location", str(root / "migrations"))
         graph = ScriptDirectory.from_config(config)
-        self.assertEqual(graph.get_heads(), ["0188_supply_delivery_destination"])
+        self.assertEqual(graph.get_heads(), ["0189_supply_delivery_destination"])
 
         revision = graph.get_revision("0134_support_data_access")
         self.assertEqual(revision.down_revision, "0133_company_is_demo")

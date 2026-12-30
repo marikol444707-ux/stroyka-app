@@ -20,6 +20,7 @@ describe('invoicePaymentRequisitesLabel', () => {
 
   it('marks an offer invoice without a frozen contract', () => {
     expect(invoicePaymentRequisitesLabel({ offerId: 71 })).toBe('Реквизиты договора требуют проверки');
+    expect(invoicePaymentRequisitesLabel({ contractVersionId: 15 })).toBe('Реквизиты договора требуют проверки');
     expect(invoicePaymentRequisitesLabel({})).toBe('');
   });
 });

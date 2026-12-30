@@ -182,7 +182,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertTrue(checked['rollback_verified'])
             self.assertEqual(checked['duplicate_groups'], 0)
             self.assertEqual(checked['missing_numbers'], 0)
-            self.assertEqual(sorted(int(step[:4]) for step in checked['seconds']), list(range(143, 188)))
+            self.assertEqual(sorted(int(step[:4]) for step in checked['seconds']), list(range(143, 189)))
             self.assertIn('0151_site_rate_money', checked['seconds'])
             self.assertIn('0152_hidden_act_review', checked['seconds'])
             self.assertIn('0153_customer_act_payments', checked['seconds'])
@@ -220,7 +220,8 @@ class ReleaseChecks(unittest.TestCase):
             self.assertIn('0185_referral_partners', checked['seconds'])
             self.assertIn('0186_receipt_quality_docs', checked['seconds'])
             self.assertIn('0187_receipt_order_header', checked['seconds'])
-            self.assertIn('0188_supply_delivery_destination', checked['seconds'])
+            self.assertIn('0188_manual_invoice_contracts', checked['seconds'])
+            self.assertIn('0189_supply_delivery_destination', checked['seconds'])
             self.assertEqual(checked['api_columns'], ['company_id','owner_scope','project_id'])
             with self.db.cursor() as cur:
                 cur.execute("SELECT id,agreement_number FROM unexpected_works ORDER BY id")
@@ -233,7 +234,7 @@ class ReleaseChecks(unittest.TestCase):
             upgrade()
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0188_supply_delivery_destination')
+                self.assertEqual(cur.fetchone()[0],'0189_supply_delivery_destination')
                 # Both an owned legacy receipt and an unassigned one survive without
                 # inventing a company or implicitly freezing current requisites.
                 cur.execute('SELECT id,company_id,receipt_order_header FROM warehouse_invoices ORDER BY id')

@@ -167,8 +167,8 @@ class InventoryAdmissionPostgresTests(unittest.TestCase):
             with conn, conn.cursor() as cur:
                 migration(cur, '0187_receipt_order_header.py')
                 migration(cur, '0187_receipt_order_header.py')
-                migration(cur, '0188_supply_delivery_destination.py')
-                migration(cur, '0188_supply_delivery_destination.py')
+                migration(cur, '0189_supply_delivery_destination.py')
+                migration(cur, '0189_supply_delivery_destination.py')
         finally:
             conn.close()
 

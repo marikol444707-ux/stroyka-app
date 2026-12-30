@@ -1,8 +1,8 @@
 """Persist a procurement destination separately from its accounting project."""
 from alembic import op
 
-revision = "0188_supply_delivery_destination"
-down_revision = "0187_receipt_order_header"
+revision = "0189_supply_delivery_destination"
+down_revision = "0188_manual_invoice_contracts"
 branch_labels = None
 depends_on = None
 

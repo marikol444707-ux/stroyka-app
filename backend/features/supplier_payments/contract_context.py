@@ -36,6 +36,34 @@ def load_invoice_contract(cur, invoice_id, company_id):
     if not invoice:
         raise HTTPException(404, 'Счёт выбранной компании не найден')
     _require(invoice.get('contract_version_id'))
+    if invoice.get('offer_id') is None:
+        _require(invoice.get('request_id') is None and invoice.get('supplier_id'))
+        cur.execute('''SELECT * FROM supplier_contract_versions
+                       WHERE id=%s AND company_id=%s FOR SHARE''',
+                    (invoice['contract_version_id'], company_id))
+        contract = cur.fetchone()
+        _require(contract and contract['reviewed_by_id'] and contract['reviewed_at'] and contract['reviewed_by'])
+        snapshot = contract['snapshot_json']
+        try:
+            _require(isinstance(snapshot, dict))
+            encoded = json.dumps(snapshot, sort_keys=True, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+            _require(hashlib.sha256(encoded.encode()).hexdigest() == contract['snapshot_hash'])
+            for side, key, expected in (
+                ('buyer', 'companyId', company_id),
+                ('payer', 'companyId', snapshot.get('payer', {}).get('companyId')),
+                ('supplier', 'supplierId', invoice['supplier_id']),
+            ):
+                identity = snapshot[side][key]
+                _require(type(identity) is int and identity > 0 and identity == expected)
+            if snapshot.get('paymentSchedule') is not None:
+                PaymentSchedule.model_validate(snapshot['paymentSchedule'])
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(409, 'Сохранённые стороны или график договора требуют проверки')
+        return dict(invoice=dict(invoice), contractVersionId=contract['id'],
+                    snapshotHash=contract['snapshot_hash'],
+                    payerCompanyId=snapshot['payer']['companyId'],
+                    buyerCompanyId=snapshot['buyer']['companyId'],
+                    projectId=None, snapshot=snapshot)
     cur.execute('''SELECT o.id,o.company_id,o.request_id,o.supplier_id,r.project,
                           r.work_package FROM supplier_offers o JOIN supply_requests r
                           ON r.id=o.request_id AND r.company_id=o.company_id

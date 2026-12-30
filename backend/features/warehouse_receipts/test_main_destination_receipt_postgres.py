@@ -28,8 +28,8 @@ class MainDestinationReceiptPostgresTests(unittest.TestCase):
                 from ..supplier_payments.test_cancellations_postgres import migration
                 cls.main._ensure_journal_source_columns(cur)
                 migration(cur, '0023_quality_journal_owners.py')
-                migration(cur, '0188_supply_delivery_destination.py')
-                migration(cur, '0188_supply_delivery_destination.py')
+                migration(cur, '0189_supply_delivery_destination.py')
+                migration(cur, '0189_supply_delivery_destination.py')
                 from ..material_traceability.receipt_lots import ensure_receipt_lot_schema
                 from ..warehouse_distribution.test_postgres_support import migration as distribution_migration
                 ensure_receipt_lot_schema(cur)

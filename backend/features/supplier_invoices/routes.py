@@ -7,7 +7,7 @@ import psycopg2
 import psycopg2.extras
 from ..input_validation import number
 from ..supply_runtime_schema import schema_ready
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 
 # A single supplier invoice may cover several independently received shipments.
@@ -291,7 +291,7 @@ def register_supplier_invoices_module(app, deps):
         q = f"""
             SELECT {cols}
               FROM supplier_invoices si
-              {"LEFT JOIN supplier_contract_versions cv ON cv.id=si.contract_version_id AND cv.company_id=si.company_id AND cv.offer_id=si.offer_id" if contract_requisites_enabled else ""}
+              {"LEFT JOIN supplier_contract_versions cv ON cv.id=si.contract_version_id AND cv.company_id=si.company_id AND (si.offer_id IS NULL OR cv.offer_id=si.offer_id)" if contract_requisites_enabled else ""}
               {receipt_joins}
         """
         if where: q += " WHERE " + " AND ".join(where)
@@ -379,6 +379,65 @@ def register_supplier_invoices_module(app, deps):
                 "deliveryPhotoUrl": r.get("delivery_photo_url") or "",
             })
         return result
+
+    @router.get("/supplier-invoices/contract-choices")
+    def list_manual_invoice_contract_choices(
+        supplierId: int = Query(..., gt=0),
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+        current_user: dict = Depends(get_current_user),
+    ):
+        try:
+            from .manual_contracts import bindings_enabled, eligible_manual_invoice_contracts
+        except ImportError:
+            from backend.features.supplier_invoices.manual_contracts import (
+                bindings_enabled, eligible_manual_invoice_contracts,
+            )
+        if current_user.get("role") == "поставщик":
+            raise HTTPException(403, "Поставщик выставляет счёт только по доступному КП")
+        if not bindings_enabled():
+            raise HTTPException(404, "Привязка документов к версии договора ещё не включена")
+        conn = get_db()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        try:
+            claimed = None
+            if isinstance(x_company_id, str) and x_company_id.strip().isdigit():
+                claimed = int(x_company_id)
+            company_id = claimed or _company_id_for_project_or_user(cur, "", current_user)
+            if not _positive_int_or_none(company_id):
+                raise HTTPException(409, "Компания счёта не определена")
+            context, actor = resolve_resource_company_actor(
+                cur, current_user, company_id, "create", claimed_company_id=claimed,
+                x_company_id=x_company_id if isinstance(x_company_id, str) else None,
+                x_company_mode=x_company_mode if isinstance(x_company_mode, str) else None,
+                allowed_roles=FINANCE_ROLES, platform_staff_roles=PLATFORM_STAFF_ROLES,
+                client_account_roles=CLIENT_ACCOUNT_ROLES,
+                forbidden_detail="Роль в компании не позволяет создавать счёт")
+            cur.execute('''SELECT s.id FROM company_supplier_links l
+                JOIN suppliers s ON s.id=l.supplier_id
+                JOIN companies c ON c.id=l.company_id AND c.platform_account_id=l.platform_account_id
+                WHERE l.company_id=%s AND l.supplier_id=%s''', (company_id, supplierId))
+            if not cur.fetchone():
+                raise HTTPException(404, "Поставщик не найден в выбранной компании")
+            items = eligible_manual_invoice_contracts(cur, company_id, supplierId)
+            return {
+                "companyId": company_id,
+                "supplierId": supplierId,
+                "items": [{
+                    "id": item["id"],
+                    "companyId": item["companyId"],
+                    "supplierId": supplierId,
+                    "number": item.get("number") or "",
+                    "date": item.get("date") or "",
+                    "version": item["version"],
+                    "status": item["status"],
+                    "sourceFileId": item["sourceFileId"],
+                    "snapshot": item["snapshot"],
+                } for item in items],
+            }
+        finally:
+            cur.close()
+            conn.close()
 
     @router.post("/supplier-invoices")
     def create_supplier_invoice(
@@ -537,8 +596,6 @@ def register_supplier_invoices_module(app, deps):
                 # flags. Never downgrade a binding request into an unbound invoice.
                 raise HTTPException(409, 'Для счёта по КП используйте /supplier-offers/'
                                     + str(offer_id) + '/create-invoice с проверенной версией договора')
-            if 'contractVersionId' in data:
-                raise HTTPException(409, 'Счёт с договором создаётся через /supplier-offers/{id}/create-invoice')
             data['requestId'] = request_id
 
             if not warehouse_invoice_id and request_id:
@@ -635,10 +692,34 @@ def register_supplier_invoices_module(app, deps):
 
             # No enrichment or document writes until every selected/reused link
             # has passed current ownership, lifecycle and payment-ledger checks.
+            bound_contract = None
+            invoice_amount = number(data.get('amount', 0), 'Сумма', minimum=0)
+            if not offer_id:
+                try:
+                    from .manual_contracts import (
+                        bindings_enabled, contract_column_ready, select_manual_invoice_contract,
+                    )
+                except ImportError:
+                    from backend.features.supplier_invoices.manual_contracts import (
+                        bindings_enabled, contract_column_ready, select_manual_invoice_contract,
+                    )
+                if bindings_enabled() or 'contractVersionId' in data:
+                    if not contract_column_ready(cur):
+                        raise HTTPException(409, 'Привязка документов к версии договора ещё не включена')
+                    bound_contract = select_manual_invoice_contract(
+                        cur, company_id, data.get('supplierId'), data, invoice_amount)
+            elif 'contractVersionId' in data:
+                raise HTTPException(409, 'Счёт с договором создаётся через /supplier-offers/{id}/create-invoice')
             if matched_supplier:
                 _update_supplier_missing_fields(cur, matched_supplier['id'], supplier_payload)
                 _remember_supplier_alias(cur, matched_supplier['id'], supplier_payload, source='supplier_invoice')
             if existing_id:
+                if bound_contract:
+                    cur.execute('''SELECT to_jsonb(supplier_invoices)->>'contract_version_id' AS saved
+                        FROM supplier_invoices WHERE id=%s''', (existing_id,))
+                    saved = (cur.fetchone() or {}).get('saved')
+                    if saved != str(bound_contract['id']):
+                        raise HTTPException(409, 'Найденный счёт связан с другой версией договора или не имеет привязки')
                 cur.execute('''UPDATE supplier_invoices SET offer_id=COALESCE(offer_id,%s),
                     request_id=COALESCE(request_id,%s),supplier_id=COALESCE(supplier_id,%s),
                     supplier_name=COALESCE(NULLIF(supplier_name,''),%s),
@@ -650,19 +731,39 @@ def register_supplier_invoices_module(app, deps):
                 if duplicate:
                     result['duplicateDocument'] = True
             else:
-                cur.execute('''INSERT INTO supplier_invoices
-                    (company_id,supplier_id,supplier_name,project_name,invoice_number,invoice_date,amount,
-                     vat_amount,description,file_url,photo_url,status,offer_id,request_id,payment_terms,
-                     material_name,work_package,warehouse_invoice_id)
-                    VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
-                    (company_id,data.get('supplierId'),data.get('supplierName',''),project_name,
-                     data.get('invoiceNumber',''),data.get('invoiceDate') or None,number(data.get('amount',0), 'Сумма', minimum=0),
-                     number(data.get('vatAmount',0), 'НДС', minimum=0),data.get('description',''),data.get('fileUrl',''),
-                     data.get('photoUrl',''),data.get('status','На утверждении'),offer_id,request_id,
-                     linked_offer.get('payment_terms') if linked_offer else '',
-                     linked_offer.get('material_name') if linked_offer else data.get('materialName',''),
-                     invoice_work_package,warehouse_invoice_id))
+                payment_terms = (
+                    (bound_contract.get('snapshot') or {}).get('paymentTerms') or ''
+                    if bound_contract else (linked_offer.get('payment_terms') if linked_offer else '')
+                )
+                if bound_contract:
+                    cur.execute('''INSERT INTO supplier_invoices
+                        (company_id,supplier_id,supplier_name,project_name,invoice_number,invoice_date,amount,
+                         vat_amount,description,file_url,photo_url,status,offer_id,request_id,payment_terms,
+                         material_name,work_package,warehouse_invoice_id,contract_version_id)
+                        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
+                        (company_id,data.get('supplierId'),data.get('supplierName',''),project_name,
+                         data.get('invoiceNumber',''),data.get('invoiceDate') or None,invoice_amount,
+                         number(data.get('vatAmount',0), 'НДС', minimum=0),data.get('description',''),data.get('fileUrl',''),
+                         data.get('photoUrl',''),data.get('status','На утверждении'),offer_id,request_id,
+                         payment_terms,
+                         linked_offer.get('material_name') if linked_offer else data.get('materialName',''),
+                         invoice_work_package,warehouse_invoice_id,bound_contract['id']))
+                else:
+                    cur.execute('''INSERT INTO supplier_invoices
+                        (company_id,supplier_id,supplier_name,project_name,invoice_number,invoice_date,amount,
+                         vat_amount,description,file_url,photo_url,status,offer_id,request_id,payment_terms,
+                         material_name,work_package,warehouse_invoice_id)
+                        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
+                        (company_id,data.get('supplierId'),data.get('supplierName',''),project_name,
+                         data.get('invoiceNumber',''),data.get('invoiceDate') or None,invoice_amount,
+                         number(data.get('vatAmount',0), 'НДС', minimum=0),data.get('description',''),data.get('fileUrl',''),
+                         data.get('photoUrl',''),data.get('status','На утверждении'),offer_id,request_id,
+                         payment_terms,
+                         linked_offer.get('material_name') if linked_offer else data.get('materialName',''),
+                         invoice_work_package,warehouse_invoice_id))
                 result = dict(id=cur.fetchone()['id'], ok=True)
+                if bound_contract:
+                    result['contractVersionId'] = bound_contract['id']
             if warehouse_invoice_id:
                 cur.execute('UPDATE warehouse_invoices SET supplier_invoice_id=%s WHERE id=%s',
                             (result['id'], warehouse_invoice_id))

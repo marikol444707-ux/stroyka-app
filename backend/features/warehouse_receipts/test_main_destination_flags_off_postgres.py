@@ -39,7 +39,7 @@ class MainDestinationFlagsOffPostgresTests(unittest.TestCase):
         try:
             with conn.cursor() as cur:
                 from ..supplier_payments.test_cancellations_postgres import migration
-                migration(cur, '0188_supply_delivery_destination.py')
+                migration(cur, '0189_supply_delivery_destination.py')
                 migration(cur, '0045_supplier_payment_ledger.py')
                 migration(cur, '0155_supplier_goods_returns.py')
                 from ..material_traceability.receipt_lots import ensure_receipt_lot_schema

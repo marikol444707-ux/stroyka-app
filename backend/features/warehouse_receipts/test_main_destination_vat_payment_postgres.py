@@ -16,7 +16,7 @@ class MainDestinationVatPaymentPostgresTests(unittest.TestCase):
         try:
             with conn.cursor() as cur:
                 from ..supplier_payments.test_cancellations_postgres import migration
-                migration(cur, '0188_supply_delivery_destination.py')
+                migration(cur, '0189_supply_delivery_destination.py')
             conn.commit()
         finally:
             conn.close()

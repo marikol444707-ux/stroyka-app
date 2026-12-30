@@ -128,6 +128,34 @@ jest.mock('../utils/actionDialogs', () => ({
   askText: (...args) => globalThis.prompt(...args),
 }));
 
+it('shows the supplier contract choice on a manual invoice when bindings are enabled', async () => {
+  const flag = process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED;
+  process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED = 'true';
+  const originalFetch = global.fetch;
+  global.fetch = jest.fn(async url => ({
+    ok: true,
+    json: async () => String(url).includes('/supplier-invoices/contract-choices')
+      ? {companyId: 2, supplierId: 5, items: [{
+          id: 15, companyId: 2, supplierId: 5, version: 1, status: 'reviewed',
+          number: 'Д-1', date: '2026-09-15', sourceFileId: 9,
+          snapshot: {number: 'Д-1', date: '2026-09-15', paymentTerms: 'По счёту',
+            buyer: {fullName: 'Покупатель', companyId: 2}, payer: {fullName: 'Покупатель', companyId: 2}},
+        }]}
+      : {ok: true, id: 14},
+  }));
+  try {
+    render(<SupplySupplierInvoicesPanel {...base} suppliers={[{id: 5, name: 'Тест', companyId: 2}]}
+      setNewSupplierInvoice={jest.fn()}
+      newSupplierInvoice={{supplierId: 5, supplierName: 'Тест', invoiceNumber: '14', invoiceDate: '2026-12-23', amount: '100', vatAmount: '0', description: ''}}/>);
+    expect(await screen.findByText('Договор выбран автоматически.')).toBeInTheDocument();
+    expect(screen.getByText('Условия оплаты: По счёту')).toBeInTheDocument();
+  } finally {
+    global.fetch = originalFetch;
+    if (flag === undefined) delete process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED;
+    else process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED = flag;
+  }
+});
+
 it('records invoice and VAT amounts with decimal commas without losing kopecks',async()=>{
  const originalFetch=global.fetch;
  try {
