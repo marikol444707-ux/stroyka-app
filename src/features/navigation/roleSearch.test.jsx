@@ -148,3 +148,49 @@ test('таймер закрытия срабатывает только посл
     jest.useRealTimers();
   }
 });
+
+describe('возврат через поиск к редактируемому объекту', () => {
+  const project = {recordType: 'project', id: 1, companyId: 3};
+  function open(target, overrides = {}) {
+    const actions = {
+      setActivePage: jest.fn(), setShowForm: jest.fn(), setEditingItem: jest.fn(),
+      setExpandedProject: jest.fn(), setExpandedClient: jest.fn(), setEditingPlItem: jest.fn(),
+      setShowPiecework: jest.fn(), setSelectedPricelist: jest.fn(), setPricelistItems: jest.fn(),
+      setShowInvites: jest.fn(), setShowOffers: jest.fn(), setShowSearch: jest.fn(),
+      setGlobalSearch: jest.fn(), setShowArchive: jest.fn(), setSelectedInventory: jest.fn(),
+      setSidebarVisible: jest.fn(), setSelectedWarehouseProject: jest.fn(),
+      setInlineEditPl: jest.fn(), setShowRoomForm: jest.fn(),
+    };
+    const state = {
+      user: {...user, role: 'директор'}, activePage: 'projects', showForm: true,
+      editingItem: data.projects[0], globalSearch: 'Цех',
+      companyContext: {mode: 'company', selectedCompanyId: 3}, ...overrides,
+    };
+    const {result} = renderHook(() => useAppNavigationRuntime({ROLES, data, state, actions}));
+    result.current.navigateTo('projects', target);
+    expect(actions.setShowSearch).toHaveBeenCalledWith(false);
+    expect(actions.setGlobalSearch).toHaveBeenCalledWith('');
+    return actions;
+  }
+
+  test.each([project, {...project, projectId: '1'}])('не закрывает редактирование %j', target => {
+    const actions = open(target);
+    expect(actions.setShowForm).not.toHaveBeenCalled();
+    expect(actions.setEditingItem).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [undefined, {}],
+    [{...project, id: 2}, {}],
+    [{...project, companyId: 4}, {}],
+    [project, {editingItem: {...data.projects[0], companyId: 4}}],
+    [project, {editingItem: null}],
+    [project, {activePage: 'clients'}],
+    [project, {showForm: false}],
+    [project, {companyContext: {mode: 'all_companies'}}],
+  ])('сохраняет обычный сброс формы для %j и %j', (target, state) => {
+    const actions = open(target, state);
+    expect(actions.setShowForm).toHaveBeenCalledWith(false);
+    expect(actions.setEditingItem).toHaveBeenCalledWith(null);
+  });
+});
