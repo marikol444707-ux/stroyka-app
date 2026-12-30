@@ -111,6 +111,7 @@ test('subcontract keeps the selected executor in the contract and registry after
     ]});
     if (url.endsWith('/03_subpodryad')) return reply({fields:[
       {key:'counterparty_full_name',label:'Наименование стороны 2',type:'string'},
+      {key:'counterparty_legal_address',label:'Адрес стороны 2',type:'string'},
       {key:'doc_number',label:'Документ',type:'string'},
     ]});
     if (url.endsWith('/autofill')) {
@@ -126,8 +127,11 @@ test('subcontract keeps the selected executor in the contract and registry after
   render(<LegalTemplateConstructor user={{role:'директор'}} projectId={17} C={{}} startOpen />);
   fireEvent.click(await screen.findByText('Субподряд'));
   const picker = await screen.findByLabelText('Контрагент компании');
+  const address = screen.getByLabelText(/Адрес стороны 2/);
+  fireEvent.change(address, {target:{value:'Адрес из договора'}});
   fireEvent.change(picker, {target:{value:'1'}});
   await waitFor(() => expect(screen.getByLabelText(/Наименование стороны 2/)).toHaveValue('Первая'));
+  expect(address).toHaveValue('Адрес из договора');
   fireEvent.change(picker, {target:{value:'2'}});
   await waitFor(() => expect(screen.getByLabelText(/Наименование стороны 2/)).toHaveValue('Вторая'));
   fireEvent.click(screen.getByText('Сохранить в реестр'));
@@ -136,4 +140,5 @@ test('subcontract keeps the selected executor in the contract and registry after
     personUserId:2, projectId:17, values:{doc_number:'С-1',counterparty_name:'Вторая',counterparty_full_name:'Вторая'},
   });
   expect(saved.mock.calls[0][0].values.counterparty_inn).toBeFalsy();
+  expect(saved.mock.calls[0][0].values.counterparty_legal_address).toBeFalsy();
 });

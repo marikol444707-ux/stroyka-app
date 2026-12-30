@@ -145,7 +145,7 @@ export default function LegalTemplateConstructor({
       setPreviewHtml('');
       setValues(current => {
         // Change the visible details and the registry name together after a successful lookup.
-        const base = selected.id === '03_subpodryad' && (counterpartyId || id)
+        const base = selected.id === '03_subpodryad' && counterpartyId && counterpartyId !== id
           ? Object.fromEntries(Object.entries(current)
             .filter(([key]) => !/^(counterparty_|person_|party2_)/.test(key)))
           : current;
