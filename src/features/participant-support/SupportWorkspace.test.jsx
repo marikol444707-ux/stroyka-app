@@ -23,6 +23,7 @@ test('revoked access does not retain an earlier diagnostic',async()=>{
   const open=await screen.findByRole('button',{name:'Открыть диагностику №9'});
   fireEvent.click(open);await screen.findByText('OLD CONTEXT');denied=true;fireEvent.click(open);
   expect(await screen.findByRole('alert')).toHaveTextContent('Доступ отозван');
+  expect(screen.getByRole('alert')).toHaveFocus();
   expect(screen.queryByText('OLD CONTEXT')).not.toBeInTheDocument();
 });
 
@@ -38,18 +39,51 @@ test('leaving the workspace ignores late diagnostics from the previous scope',as
   expect(screen.queryByText('PRIVATE OLD CONTEXT')).not.toBeInTheDocument();
 });
 
- test('expired diagnostic is cleared even while the device stays open',async()=>{
+test.each([true,false])('закрытие по сроку убирает диагностику, фокус уже на другой кнопке — %s',async(moved)=>{
   jest.useFakeTimers();
   try {
     const expiring={...access,expiresAt:new Date(Date.now()+1000).toISOString(),comment:'EXPIRED CONTEXT',context:{}};
     global.fetch=jest.fn(async url=>response(url.includes('/diagnostic')?expiring:{items:[expiring],hasMore:false}));
     render(<SupportWorkspace {...props}/>);
-    await act(async()=>{});
-    fireEvent.click(screen.getByRole('button',{name:'Открыть диагностику №9'}));
-    await act(async()=>{});
-    expect(screen.getByText('EXPIRED CONTEXT')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button',{name:'Открыть диагностику №9'}));
+    expect(await screen.findByText('EXPIRED CONTEXT')).toBeInTheDocument();
+    const refresh = screen.getByRole('button',{name:'Обновить обращения'});
+    if(moved) refresh.focus();
     act(()=>jest.advanceTimersByTime(1100));
     expect(screen.queryByText('EXPIRED CONTEXT')).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Срок доступа закончился');
+    expect(moved ? refresh : screen.getByRole('alert')).toHaveFocus();
   } finally {jest.useRealTimers();}
+});
+
+test('переход к диагностике и обратно сохраняет выбранное обращение в длинном списке', async () => {
+  const items = Array.from({length:25}, (_,i)=>({...access,id:'demo-'+(i+1),ticketId:i+1}));
+  global.fetch = jest.fn(async url=>response(url.includes('/diagnostic')
+    ? {...items[12],context:{},comment:'Диагностика'}
+    : {items,hasMore:false}));
+  render(<SupportWorkspace {...props}/>);
+  const selected = await screen.findByRole('button',{name:'Открыть диагностику №13'});
+  selected.focus();
+  fireEvent.click(selected);
+  expect(await screen.findByRole('heading',{name:'Организация А · Обращение №13'})).toHaveFocus();
+  fireEvent.click(screen.getByRole('button',{name:'Закрыть диагностику'}));
+  expect(selected).toHaveFocus();
+  expect(screen.queryByRole('article')).toBeNull();
+  expect(fetch.mock.calls.map(([url])=>url)).toEqual([
+    '/participant-support/workspace?offset=0','/participant-support/workspace/demo-13/diagnostic',
+  ]);
+});
+
+test('поздний ответ не забирает фокус у пользователя, перешедшего к выходу',async()=>{
+  let finish;
+  global.fetch=jest.fn(url=>url.includes('/diagnostic')
+    ? new Promise(resolve=>{finish=resolve;})
+    : Promise.resolve(response({items:[access],hasMore:false})));
+  render(<SupportWorkspace {...props} onLogout={jest.fn()}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Открыть диагностику №9'}));
+  const exit=screen.getByRole('button',{name:'Выйти'});
+  exit.focus();
+  await act(async()=>finish(response({...access,context:{}})));
+  expect(screen.getByRole('article')).toBeInTheDocument();
+  expect(exit).toHaveFocus();
 });
