@@ -67,6 +67,8 @@ test('отступы экрана аккаунта остаются под уп�
   const rootRules = css.match(/\.account-cabinet\s*\{[^}]*\}/g);
   expect(rootRules).toBeTruthy();
   expect(rootRules.join(' ')).not.toMatch(/\bpadding(?:-\w+)?\s*:/i);
+  // Initial page padding alone cannot protect scrollIntoView destinations.
+  expect(css).toMatch(/\.account-cabinet section\s*\{[^}]*scroll-margin-top:[^;}]*var\(--safe-top/);
 });
 
 function supportData(prefix, taskCount, sessionCount) {
