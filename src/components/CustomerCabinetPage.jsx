@@ -1,6 +1,6 @@
 import { useCabinetNotices } from './useCabinetNotices';
 import '../styles/cabinetFieldFocus.css';
-import { businessDate, useCompanyZone, companyStamp } from '../utils/moscowTime';
+import { businessDate, useCompanyZone, companyStamp, moscowTime } from '../utils/moscowTime';
 import './customerDay.css';
 import SubmitButton from './common/SubmitButton';
 import { confirmAction } from '../utils/actionDialogs';
@@ -310,7 +310,7 @@ export default function CustomerCabinetPage(props) {
               </div>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Срок сдачи</p>
-                <b style={{ color: C.text, fontSize: '14px' }}>{myProject.deadline || 'Не указан'}</b>
+                <b style={{ color: C.text, fontSize: '14px' }}>{myProject.deadline ? moscowTime(myProject.deadline, false, businessZone) : 'Не указан'}</b>
               </div>
             </div>
 
@@ -331,7 +331,7 @@ export default function CustomerCabinetPage(props) {
                     <div>
                       <b style={{ fontSize: '13px', color: C.text }}>{stage.name}</b>
                       <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>
-                        {[stage.startDate,stage.endDate].filter(Boolean).join(' — ') || 'Срок не указан'}
+                        {[stage.startDate,stage.endDate].filter(Boolean).map(date => moscowTime(date, false, businessZone)).join(' — ') || 'Срок не указан'}
                       </p>
                     </div>
                     <span
