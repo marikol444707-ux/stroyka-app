@@ -683,6 +683,7 @@ export function useAppCoreRuntime({
       if (page === 'projects' && canAccess(page) && notification?.recordType === 'brigade_contract') {
         const target = brigadeSearchTarget(notification, brigadeContracts, visibleProjects(projects || []), companyId);
         if (!target) return;
+        setShowArchive(target.showArchive);
         setExpandedProject(target.projectId);
         appMainState.setActiveProjectTab('📁 Реестр');
         appMainState.setActiveTabGroup('docs');

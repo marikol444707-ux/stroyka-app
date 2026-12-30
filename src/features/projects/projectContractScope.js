@@ -1,3 +1,4 @@
+import { projectIsClosed } from '../estimates/estimateProjectScope';
 import { positiveStoredId } from '../estimates/projectEstimateOwnership';
 
 const storedCompanyId = row => positiveStoredId(row?.companyId ?? row?.company_id);
@@ -35,5 +36,5 @@ export function brigadeSearchTarget(hit, contracts, projects, companyId) {
   if (!project || (hit.projectId != null && positiveStoredId(hit.projectId) !== positiveStoredId(project.id))) {
     return null;
   }
-  return {recordType: 'brigade_contract', id, companyId: company, projectId: project.id};
+  return {recordType: 'brigade_contract', id, companyId: company, projectId: project.id, showArchive: projectIsClosed(project)};
 }
