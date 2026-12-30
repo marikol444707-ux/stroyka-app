@@ -11,7 +11,7 @@ beforeEach(() => {
   // Keep its request pending unless the scenario explicitly supplies a response.
   global.fetch = jest.fn(() => new Promise(() => {}));
 });
-afterEach(() => { global.fetch = nativeFetch; });
+afterEach(() => { jest.useRealTimers(); global.fetch = nativeFetch; });
 const props = {
   user: { id: 1, projectId: 3, companyId: 2, name: 'Customer' },
   projects: [{ id: 3, companyId: 2, name: 'Site', progress: 40 }],
@@ -375,6 +375,33 @@ test('заказчик листает уведомления, возвращае
   expect(notes.getAllByRole('button')).toHaveLength(5);
   rerender(page(11, 4));
   expect(notes.getByText('1–5 из 11')).toBeVisible();
+});
+
+test.each([
+  [1, '1 работа'], [2, '2 работы'], [5, '5 работ'], [11, '11 работ'],
+  [14, '14 работ'], [21, '21 работа'], [22, '22 работы'],
+])('заказчик видит корректное число подтверждённых работ за сегодня и за месяц (%i)', (count, label) => {
+  jest.useFakeTimers().setSystemTime(new Date('2026-12-30T10:00:00Z'));
+  const confirmedAt = new Date().toISOString();
+  const journal = Array.from({ length: count }, (_, i) => ({
+    id: i + 1, projectId: 3, companyId: 2, status: 'Подтверждено', confirmedAt, description: 'Этаж ' + (i + 1),
+  }));
+  useProgressData.mockReturnValue({ loading: false, estimates: [], journal });
+  render(<CustomerCabinetPage {...props} matchSearch={() => true} fmtMeasure={() => '1 м'} />);
+  const progress = within(screen.getByRole('region', { name: 'Ход работ' }));
+  expect(progress.getByText(label)).toBeVisible();
+  expect(progress.getByText('📅 Сегодня сделано: ' + label)).toBeVisible();
+});
+
+test.each([
+  ['Открыт', 'Открыто'], ['Закрыт', 'Закрыто'], ['Устранён', 'Дефект устранён'], ['В работе', 'В работе'],
+])('статус гарантийного обращения отображается без изменения записи (%s)', (status, label) => {
+  const row = Object.freeze({ id: 11, companyId: 2, projectId: 3, createdByUserId: 1, status, description: 'Окно' });
+  useProgressData.mockReturnValue({ loading: false, estimates: [], journal: [] });
+  render(<CustomerCabinetPage {...props} user={{ ...props.user, role: 'заказчик' }} warrantyDefects={[row]}
+    customerRecordsLoadState={{ warranty: { scope: '1:2:3:', status: 'ready' } }} />);
+  expect(screen.getByText('Обращение № 11 · ' + label)).toBeVisible();
+  expect(row.status).toBe(status);
 });
 
 test('журнал, фото и гарантия показывают календарную дату, а время устранения учитывает полночь в Москве', () => {

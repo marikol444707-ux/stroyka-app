@@ -5,6 +5,13 @@ import useCustomerCommands from './useCustomerCommands';
 import { customerRemark } from './projectSelection';
 import { CustomerAttachment, recordLoadIssue } from './CustomerDocuments';
 
+function warrantyStatusLabel(status) {
+  if (status === 'Открыт') return 'Открыто';
+  if (status === 'Закрыт') return 'Закрыто';
+  if (status === 'Устранён') return 'Дефект устранён';
+  return status;
+}
+
 export default function CustomerWarranty({ project, user, records = [], loadState, refresh, fileSrc, C, card, inp, btnB, btnG }) {
   const zone = useCompanyZone();
   const [description, setDescription] = useState('');
@@ -99,7 +106,7 @@ export default function CustomerWarranty({ project, user, records = [], loadStat
     <button type="button" style={btnG} onClick={() => refresh().catch(() => {})}>Обновить обращения</button>
     {issue ? <p role="status">{issue}</p> : !visible.length ? <p>Обращений пока нет.</p> : visible.map(row => <article key={row.id}
       style={{ padding: '12px 0', borderBottom: `1px solid ${C.border}`, overflowWrap: 'anywhere' }}>
-      <b>Обращение № {row.id} · {row.status}</b>
+      <b>Обращение № {row.id}{row.status && ' · ' + warrantyStatusLabel(row.status)}</b>
       <p style={{ whiteSpace: 'pre-wrap' }}>{row.description}</p>
       <CustomerAttachment value={row.photoUrl} fileSrc={fileSrc} label="Фотография обращения" />
       {row.closeReason && <p>Причина закрытия: {row.closeReason}</p>}

@@ -2,6 +2,7 @@ import { useCabinetNotices } from './useCabinetNotices';
 import '../styles/cabinetFieldFocus.css';
 import { businessDate, useCompanyZone, companyStamp, moscowTime } from '../utils/moscowTime';
 import './customerDay.css';
+import { ruCount } from '../utils/ruPlural';
 import SubmitButton from './common/SubmitButton';
 import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
@@ -256,7 +257,7 @@ export default function CustomerCabinetPage(props) {
                         fontWeight: '700',
                       }}
                     >
-                      {last30.length + ' работ'}
+                      {ruCount(last30.length, 'работа', 'работы', 'работ')}
                     </span>
                   </div>
                   {todayList.length > 0 && (
@@ -269,7 +270,7 @@ export default function CustomerCabinetPage(props) {
                         border: `1.5px solid ${C.infoBorder}`,
                       }}
                     >
-                      <b style={{ color: C.info, fontSize: '12px' }}>📅 Сегодня сделано: {todayList.length} работ</b>
+                      <b style={{ color: C.info, fontSize: '12px' }}>📅 Сегодня сделано: {ruCount(todayList.length, 'работа', 'работы', 'работ')}</b>
                     </div>
                   )}
                   <CabinetWorkSearch entries={last30} query={listSearch} onChange={setListSearch}
