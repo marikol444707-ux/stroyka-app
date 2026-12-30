@@ -1,3 +1,4 @@
+import { formatRuDate } from '../utils/ruDate';
 import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
 import HiddenActInternalReview from './HiddenActInternalReview';
@@ -99,7 +100,7 @@ export default function ProjectHiddenWorksActsPanel({
             style={{width:'100%',minWidth:0,padding:8,marginBottom:8}}>
             <option value="">{available.length?'Выберите запись ЖПР':'Нет загруженных работ без акта'}</option>
             {available.map(row=><option key={row.id} value={row.id}>
-              {['№'+row.id,row.date,row.roomName,row.description,formatQuantity(row.quantity)+' '+(row.unit||'')].filter(Boolean).join(' · ')}
+              {['№'+row.id,formatRuDate(row.date),row.roomName,row.description,formatQuantity(row.quantity)+' '+(row.unit||'')].filter(Boolean).join(' · ')}
             </option>)}
           </select>
         </label>
@@ -146,7 +147,7 @@ export default function ProjectHiddenWorksActsPanel({
                     <td style={{...tblC, maxWidth: '280px', whiteSpace: 'normal'}}>{act.workName}</td>
                     <td style={tblC}>{act.brigade || '—'}</td>
                     <td style={tblC}>{formatQuantity(act.quantity ?? NaN) + ' ' + (act.unit || '')}</td>
-                    <td style={tblC}>{act.workDate || '—'}</td>
+                    <td style={tblC}>{formatRuDate(act.workDate) || '—'}</td>
                     <td style={tblC}>
                       <span style={{
                         padding: '2px 8px',

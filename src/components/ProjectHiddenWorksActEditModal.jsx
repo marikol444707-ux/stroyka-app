@@ -1,3 +1,4 @@
+import { formatRuDate } from '../utils/ruDate';
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Bot, Camera, Check, Eye, Image as ImageIcon, Upload, X } from 'lucide-react';
@@ -194,7 +195,7 @@ export default function ProjectHiddenWorksActEditModal({
                 {hasPrice && hasTotal ? 'Цена и сумма из сохранённого акта. ИИ их не пересчитывает.'
                   : 'Цена или сумма в сохранённой карточке не задана либо равна нулю. Сверьте подтверждённую запись ЖПР; ИИ заполняет только текст.'}
               </p>}
-              <div><p style={labelStyle}>Дата работ</p><b style={{fontSize: '13px', color: C.text}}>{act.workDate || '—'}</b></div>
+              <div><p style={labelStyle}>Дата работ</p><b style={{fontSize: '13px', color: C.text}}>{formatRuDate(act.workDate) || '—'}</b></div>
             </div>
 
             <div className="grid-2-mobile-1" style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px'}}>

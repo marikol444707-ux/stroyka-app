@@ -183,6 +183,18 @@ test('навигация и списки относятся к назначен�
   expect(setEditingAct).toHaveBeenCalledWith(own);
 });
 
+test.each([
+  [0.5, '2026-12-30', '0,5 шт · 30.12.2026'],
+  [0.0001, '2028-02-29', '0,0001 шт · 29.02.2028'],
+  [0, null, '0 шт'],
+])('технадзор видит объём и дату АОСР без изменения исходной записи: %s', (quantity, workDate, label) => {
+  const setEditingAct = jest.fn();
+  const act = {id:5, companyId:3, projectId:41, actNumber:'А5', workName:'Опоры', quantity, unit:'шт', workDate};
+  renderCabinet({hiddenActs:[act], setEditingAct});
+  fireEvent.click(screen.getByText(label));
+  expect(setEditingAct).toHaveBeenCalledWith(expect.objectContaining({id:5, quantity, workDate}));
+});
+
 test('старые акты доступны по единственному совпадению', () => {
   renderCabinet({hiddenActs:[{id:9,projectName:'Объект',workName:'Подготовка',actNumber:'А9'}]});
   expect(screen.getByText('А9 · Подготовка')).toBeVisible();
