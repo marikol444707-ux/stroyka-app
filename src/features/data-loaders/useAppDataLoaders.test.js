@@ -17,14 +17,15 @@ const journalRow = { id: 1, companyId: 2, projectId: 11, projectName: 'Школ�
 function useCustomerHarness() {
   const [docs, setProjectDocuments] = useState([]);
   const [payments, setProjectPayments] = useState([]);
+  const [stages, setProjectStages] = useState([]);
   const [recordsState, setCustomerRecordsLoadState] = useState({});
   const runtime = useJournalHarness(company(2), {
     user: { id: 7, role: 'заказчик', projectId: 11, companyId: 2 },
     customerProjects: [{ id: 11, companyId: 2, name: 'Школа' }],
-    setProjectDocuments, setCustomerRecordsLoadState, setProjectPayments,
+    setProjectDocuments, setCustomerRecordsLoadState, setProjectPayments, setProjectStages,
     roleFlagsForUser: () => ({ role: 'заказчик', canSeeProjectDocs: true }),
   });
-  return { ...runtime, docs, payments, recordsState };
+  return { ...runtime, docs, payments, stages, recordsState };
 }
 
 test('technical supervision loads issued prescriptions when the cabinet refreshes', async () => {
@@ -75,17 +76,21 @@ test('a brigadier without a staff id on the session still loads own acts', async
 test('generic customer loading neither duplicates document reads nor clears the owned snapshot', async () => {
   const document = { id: 1, companyId: 2, projectId: 11, side: 'customer', docType: 'Visible' };
   const payment = { id: 9, companyId: 2, projectId: 11, amount: 150.12 };
+  const stage = { id: 8, companyId: 2, projectId: 11, name: 'Фасад' };
   global.fetch = jest.fn(async url => ({ ok: true, headers: snapshotHeaders,
-    json: async () => url.endsWith('/project-documents') ? [document] : url.endsWith('/project-payments/customer-visible') ? [payment] : [] }));
+    json: async () => url.endsWith('/project-documents') ? [document] : url.endsWith('/project-payments/customer-visible') ? [payment] : url.endsWith('/project-stages') ? [stage] : [] }));
   const { result } = renderHook(() => useCustomerHarness());
   await waitFor(() => expect(result.current.recordsState.documents?.status).toBe('ready'));
   expect(result.current.docs).toEqual([document]);
   expect(result.current.payments).toEqual([payment]);
+  expect(result.current.stages).toEqual([stage]);
   expect(fetch.mock.calls.filter(([url]) => url.endsWith('/project-documents'))).toHaveLength(1);
   await act(async () => { await result.current.refreshData('projects'); });
   expect(result.current.docs).toEqual([document]);
   expect(result.current.payments).toEqual([payment]);
   expect(fetch.mock.calls.filter(([url]) => url.endsWith('/project-documents'))).toHaveLength(2);
+  expect(result.current.stages).toEqual([stage]);
+  expect(fetch.mock.calls.filter(([url]) => url.endsWith('/project-stages'))).toHaveLength(2);
 });
 
 function useJournalHarness(companyContext, overrides = {}) {

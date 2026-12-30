@@ -677,7 +677,7 @@ export const useAppDataLoaders = (ctx) => {
         canSeeProjectDocs ? getApi('/room-works') : Promise.resolve([]),
         canSeeProjectDocs ? getApi('/room-windows') : Promise.resolve([]),
         canSeeProjectDocs ? getApi('/room-doors') : Promise.resolve([]),
-        canSeeProjectDocs ? getApi('/project-stages') : Promise.resolve([]),
+        role !== 'заказчик' && canSeeProjectDocs ? getApi('/project-stages') : Promise.resolve([]),
         canSeeProjectDocs ? getApi('/project-checklists') : Promise.resolve([]),
         canSeeProjectDocs ? getApi('/prescriptions') : Promise.resolve([]),
         role !== 'заказчик' && canSeeProjectDocs ? getApi('/unexpected-works') : Promise.resolve([]),
@@ -731,7 +731,8 @@ export const useAppDataLoaders = (ctx) => {
       setMaterialTransfers(Array.isArray(mt)?mt:[]);
       setRooms(Array.isArray(ro)?ro:[]); setRoomWorks(Array.isArray(rw)?rw:[]);
       setRoomWindows(Array.isArray(rwin)?rwin:[]); setRoomDoors(Array.isArray(rdoor)?rdoor:[]);
-      setProjectStages(Array.isArray(ps)?ps:[]); setChecklists(Array.isArray(pcl)?pcl:[]);
+      if (role !== 'заказчик') setProjectStages(Array.isArray(ps)?ps:[]);
+      setChecklists(Array.isArray(pcl)?pcl:[]);
       setPrescriptionsList(Array.isArray(pres)?pres:[]);
       if (role !== 'заказчик') setUnexpectedWorksList(Array.isArray(uw)?uw:[]);
       applyLoadedEstimates(est, canSeeProjectDocs);
