@@ -332,7 +332,31 @@ export default function AccountingPerformerClosingPanel({
       return Number(act.masterId) === Number(group.staffId);
     }).sort((left, right) => Number(left.id) - Number(right.id));
   };
-  const amendableActFor = group => closingActsFor(group).find(canAmendAct);
+  const actCoversPendingRows = (act, group) => {
+    // actGroups stores only a numeric row count; resolve the source rows by
+    // group key before checking an act period.
+    const sourceGroup = Array.isArray(group?.rows)
+      ? group
+      : groups.find(item => item.key === group?.key) || group;
+    const rows = Array.isArray(sourceGroup?.rows) ? sourceGroup.rows : [];
+    const actIds = new Set(actWorkIds(act));
+    if (!actIds.size) return true;
+    const claimedByOtherActs = new Set(
+      (interimActs || [])
+        .filter(other => Number(other.id) !== Number(act.id))
+        .flatMap(other => actWorkIds(other))
+    );
+    const start = dateOnly(act.periodStart);
+    const end = dateOnly(act.periodEnd);
+    return rows
+      .filter(row => !actIds.has(Number(row.id)) && !claimedByOtherActs.has(Number(row.id)))
+      .every(row => {
+        const date = dateOnly(row.date);
+        return !date || !start || !end || (date >= start && date <= end);
+      });
+  };
+  const amendableActFor = group => closingActsFor(group)
+    .find(act => canAmendAct(act) && actCoversPendingRows(act, group));
   const unclaimedWorkIds = actGroup => {
     const ids = actGroup?.workJournalIds || (Array.isArray(actGroup?.rows) ? actGroup.rows : []).map(row => row.id);
     return ids.map(Number).filter(id => id && !claimedWorkIds.has(id));
@@ -444,12 +468,12 @@ export default function AccountingPerformerClosingPanel({
       setActionError('Сначала зафиксируйте акт по подтверждённым работам. Оплата без акта заблокирована.');
       return;
     }
-    if (unclaimedWorkIds(group).length && !amendableActFor(group)) {
+    const signedPayable = acts.find(act => signedActRemaining(act) > 0 && actScanUrl(act));
+    const signedWithoutScan = acts.find(act => signedActRemaining(act) > 0 && !actScanUrl(act));
+    if (unclaimedWorkIds(group).length && !amendableActFor(group) && !signedPayable && !signedWithoutScan) {
       setActionError('Сначала сформируйте отдельный акт на работы, принятые после подписания или оплаты. Оплаченный акт не меняется.');
       return;
     }
-    const signedPayable = acts.find(act => signedActRemaining(act) > 0 && actScanUrl(act));
-    const signedWithoutScan = acts.find(act => signedActRemaining(act) > 0 && !actScanUrl(act));
     const unsignedOpen = acts.find(act => !isConfirmedDebtAct(act) && actOperationalRemaining(act) > 0);
     const lockedActs = acts.filter(act => lockedActStatuses.has(safeText(act.status)));
     let savedAct = signedPayable;
@@ -609,6 +633,9 @@ export default function AccountingPerformerClosingPanel({
           const groupActs = closingActsFor(group);
           const draftAct = amendableActFor(group);
           const missingIds = unclaimedWorkIds(actGroup);
+          const draftMissingIds = draftAct
+            ? missingActWorkIds(draftAct, unactedGroupPayload(actGroup, draftAct))
+            : [];
           return (
             <div key={group.key} style={{ ...card, padding: 0, marginBottom: '10px', overflow: 'hidden', borderLeft: '3px solid ' + (group.payable > 0 ? C.accent : C.success) }}>
               <div
@@ -637,7 +664,7 @@ export default function AccountingPerformerClosingPanel({
                     <CreditCard size={12} />
                     Выплатить
                   </button>
-                  {groupActs.length > 0 && !missingIds.length && !(draftAct && missingActWorkIds(draftAct, actGroup).length) ? (
+                  {groupActs.length > 0 && !missingIds.length && !draftMissingIds.length ? (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: C.success, fontSize: '11px', fontWeight: 700 }}>
                       <CheckCircle2 size={13} />
                       {groupActs.map(act => 'акт №' + act.id).join(', ')}

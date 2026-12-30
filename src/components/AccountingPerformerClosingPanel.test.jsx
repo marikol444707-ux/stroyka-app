@@ -323,3 +323,61 @@ test('a draft monthly act can still be amended with later confirmed work', async
   expect(global.fetch.mock.calls[0][1].method).toBe('PUT');
   expect(JSON.parse(global.fetch.mock.calls[0][1].body).workJournalIds).toEqual([1, 2]);
 });
+
+
+test('a short-period draft is not amended with work outside its period', async () => {
+  const { month, start, end } = monthBounds();
+  const dayTen = month + '-10';
+  const dayTwenty = month + '-20';
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 31 }) });
+  render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} staff={[]} listSearch=""
+    workJournal={[
+      closingWork({ id: 1, date: dayTen, executionTotal: 200 }),
+      closingWork({ id: 2, date: dayTwenty, executionTotal: 50 }),
+    ]} interimActs={[{
+      id: 8, masterId: 1, project: 'Объект', workPackage: 'Основная', status: 'Новый',
+      periodStart: start, periodEnd: dayTen, totalAmount: 200, paidAmount: 0, workJournalIds: [1],
+    }]} />);
+  expect(screen.getByText('Сохранить')).toBeInTheDocument();
+  expect(screen.queryByText('Дополнить')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText('Сохранить'));
+  await screen.findByText('Сохранить');
+  expect(global.fetch.mock.calls[0][0]).toContain('/interim-acts');
+  expect(global.fetch.mock.calls[0][1].method).toBe('POST');
+  expect(JSON.parse(global.fetch.mock.calls[0][1].body).workJournalIds).toEqual([2]);
+  expect(end).toBeTruthy();
+});
+
+test('all work in paid and follow-up acts does not keep a non-functional amend action', () => {
+  const { start, end } = monthBounds();
+  render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} staff={[]} listSearch=""
+    workJournal={[
+      closingWork({ id: 11, executionTotal: 2678 }),
+      closingWork({ id: 24, executionTotal: 433.88 }),
+    ]} interimActs={[
+      { id: 11, masterId: 1, project: 'Объект', workPackage: 'Основная', status: 'Оплачен',
+        periodStart: start, periodEnd: end, totalAmount: 2678, paidAmount: 2678, scanUrl: '/act-11.pdf', workJournalIds: [11] },
+      { id: 30, masterId: 1, project: 'Объект', workPackage: 'Основная', status: 'Новый',
+        periodStart: start, periodEnd: end, totalAmount: 433.88, paidAmount: 0, workJournalIds: [24] },
+    ]} />);
+  expect(screen.getByText('акт №11, акт №30')).toBeInTheDocument();
+  expect(screen.queryByText('Дополнить')).not.toBeInTheDocument();
+});
+
+test('legacy signed act without journal links can pay its remaining balance', async () => {
+  const { start, end } = monthBounds();
+  promptAction.mockResolvedValue({ amount: '100' });
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+  render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} staff={[]} listSearch=""
+    refreshData={jest.fn()}
+    workJournal={[closingWork({ id: 1, executionTotal: 500 })]}
+    interimActs={[{
+      id: 40, masterId: 1, project: 'Объект', workPackage: 'Основная', status: 'Оплачен',
+      periodStart: start, periodEnd: end, totalAmount: 500, paidAmount: 400, scanUrl: '/legacy.pdf',
+      workJournalIds: [],
+    }]} />);
+  fireEvent.click(screen.getByText('Выплатить'));
+  await screen.findByText('Выплатить');
+  expect(global.fetch.mock.calls[0][0]).toContain('/interim-acts/40/pay');
+  expect(JSON.parse(global.fetch.mock.calls[0][1].body).amount).toBe(100);
+});
