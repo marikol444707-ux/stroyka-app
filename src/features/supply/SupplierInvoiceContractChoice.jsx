@@ -50,7 +50,7 @@ function Choice({API,offerId,companyId,onChange,disabled}){
   return()=>{live=false;controller.abort();};
  },[API,companyId,offerId,reload]);
  const contract=state.contract;
- return <fieldset disabled={disabled || state.loading} style={{minWidth:0,margin:'12px 0'}}>
+ return <fieldset data-contract-binding-workflow="supplier-invoice-contract-choice-v1" disabled={disabled || state.loading} style={{minWidth:0,margin:'12px 0'}}>
   <legend>Договор для счёта</legend>
   {state.loading && <p role="status">Загрузка проверенной версии…</p>}
   {state.error && <p role="alert">{state.error}</p>}

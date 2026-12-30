@@ -49,6 +49,54 @@ class FrontendFeatureBuildTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         return root
 
+    def set_contract_mode(self, root, value):
+        (root / "index.html").write_text(
+            '<meta name="stroyka-supplier-document-contract-bindings" content="' + value + '">',
+            encoding="utf-8")
+
+    def test_supplier_contract_flag_checks_metadata_even_without_other_features(self):
+        for actual in ("false", "", "%REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED%"):
+            with self.subTest(actual=actual):
+                root = self.make_build("supplier-invoice-contract-choice-v1 supplier-offer-contract-preparation-v1")
+                self.set_contract_mode(root, actual)
+                with self.assertRaisesRegex(ValueError, "режимом привязки договоров"):
+                    module.verify(root, "REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED=true")
+
+    def test_supplier_contract_mode_rejects_duplicate_metadata(self):
+        root = self.make_build("supplier-invoice-contract-choice-v1 supplier-offer-contract-preparation-v1")
+        self.set_contract_mode(root, "true")
+        path = root / "index.html"
+        path.write_text(path.read_text() * 2)
+        with self.assertRaisesRegex(ValueError, "режимом привязки договоров"):
+            module.verify(root, "REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED=true")
+
+    def test_supplier_contract_enabled_requires_both_compiled_workflows(self):
+        for bundle in ("unrelated", "supplier-invoice-contract-choice-v1", "supplier-offer-contract-preparation-v1"):
+            with self.subTest(bundle=bundle):
+                root = self.make_build(bundle)
+                self.set_contract_mode(root, "true")
+                with self.assertRaisesRegex(ValueError, "без привязки договоров"):
+                    module.verify(root, "REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED=true")
+
+    def test_supplier_contract_enabled_accepts_both_workflows(self):
+        root = self.make_build("supplier-invoice-contract-choice-v1 supplier-offer-contract-preparation-v1")
+        self.set_contract_mode(root, "true")
+        module.verify(root, "REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED=true")
+
+    def test_supplier_contract_disabled_requires_explicit_matching_mode_only(self):
+        root = self.make_build("ordinary-invoice")
+        self.set_contract_mode(root, "false")
+        module.verify(root, "REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED=false")
+        self.set_contract_mode(root, "true")
+        with self.assertRaisesRegex(ValueError, "режимом привязки договоров"):
+            module.verify(root, "REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED=false")
+
+    def test_supplier_contract_invalid_resolved_mode_is_rejected(self):
+        root = self.make_build("ordinary-invoice")
+        self.set_contract_mode(root, "1")
+        with self.assertRaisesRegex(ValueError, "Некорректный режим привязки договоров"):
+            module.verify(root, "REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED=1")
+
     def test_accepts_enabled_warehouse_bundle_with_distribution_and_transfer_routes(self):
         root = self.make_build("warehouse-distributions /transfers two-stage-v1")
         module.verify(root, "REACT_APP_WAREHOUSE_DISTRIBUTION_ENABLED=true\n"

@@ -56,7 +56,7 @@ function Preparation(props){
    setReload(value=>value+1);
   }catch(error){setState({loading:false,error:error.message});}
  };
- return <div className="supplier-contract-preparation">
+ return <div className="supplier-contract-preparation" data-contract-binding-workflow="supplier-offer-contract-preparation-v1">
   {!open && <>
    {state.loading && <p role="status">Загружаем договор…</p>}
    {state.error && <><p role="alert">{state.error}</p><button type="button" onClick={()=>setReload(v=>v+1)}>Повторить загрузку</button></>}

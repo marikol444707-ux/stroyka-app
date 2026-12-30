@@ -87,6 +87,16 @@ def verify(build_dir: Path, build_environment: str) -> None:
         metadata.feed((build_dir / "index.html").read_text(encoding="utf-8"))
         if metadata.values != [mode]:
             raise ValueError(f"Frontend собран с другим режимом {label}")
+    contract_mode = flags.get("REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED")
+    if contract_mode is not None:
+        if contract_mode not in {"true", "false"}:
+            raise ValueError("Некорректный режим привязки договоров поставщиков в сборке")
+        metadata = FeatureBuildMetadata("stroyka-supplier-document-contract-bindings")
+        metadata.feed((build_dir / "index.html").read_text(encoding="utf-8"))
+        if metadata.values != [contract_mode]:
+            raise ValueError("Frontend собран с другим режимом привязки договоров поставщиков")
+
+    contracts_enabled = contract_mode == "true"
     participant_enabled = any(key.startswith("REACT_APP_PARTICIPANT_") and value == "1" for key, value in flags.items())
     support_access_enabled = flags.get("REACT_APP_PARTICIPANT_SUPPORT_ACCESS_ENABLED") == "1"
     work_enabled = flags.get("REACT_APP_WORK_MATERIAL_ACCOUNTING_ENABLED") == "1"
@@ -103,7 +113,7 @@ def verify(build_dir: Path, build_environment: str) -> None:
         flags.get("REACT_APP_INTERCOMPANY_WAREHOUSE_TRANSFERS_ENABLED")
         == "true"
     )
-    if not warehouse_enabled and not capability_enabled and not intercompany_enabled and not work_enabled and not acceptance_enabled and not participant_enabled and not support_access_enabled and not aliases_enabled:
+    if not warehouse_enabled and not capability_enabled and not intercompany_enabled and not work_enabled and not acceptance_enabled and not participant_enabled and not support_access_enabled and not aliases_enabled and not contracts_enabled:
         return
 
     manifest = json.loads(
@@ -116,6 +126,14 @@ def verify(build_dir: Path, build_environment: str) -> None:
             if path.is_file():
                 javascript.append(path.read_text(encoding="utf-8"))
     bundle = "\n".join(javascript)
+
+    if contracts_enabled:
+        missing = [marker for marker in (
+            "supplier-invoice-contract-choice-v1",
+            "supplier-offer-contract-preparation-v1",
+        ) if marker not in bundle]
+        if missing:
+            raise ValueError("Frontend собран без привязки договоров поставщиков: " + ", ".join(missing))
 
     if aliases_enabled and "/company-material-aliases" not in bundle:
         raise ValueError("Frontend собран без справочника соответствий материалов компании")
