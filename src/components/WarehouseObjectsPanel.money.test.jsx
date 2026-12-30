@@ -49,14 +49,16 @@ describe('переход из общего поиска к материалу', 
   const hit = {recordType:'material', id:501, companyId:2, userId:10};
   const item = {id:501, companyId:2, name:'Кабель', project:'Север', quantity:27, unit:'м', price:123};
   function Stock({intent=hit, rows=[item], visible=projects, isMobile=false, loadMaterialsPage, showTransferForm=false}) {
-    const [project, select] = React.useState(null);
+    const [project, select] = React.useState(showTransferForm ? 'Север' : null);
+    const [draft, setDraft] = React.useState({notes:''});
     const [focus, setFocus] = React.useState(intent);
     return <RecordFocus.Provider value={[focus, setFocus]}>
       <WarehouseObjectsPanel C={{}} isMobile={isMobile} user={{id:10, role:'прораб'}}
         companyContext={{mode:'company', selectedCompanyId:2, selectedCompany:{role:'прораб'}}}
         projects={projects} visibleActiveProjects={()=>visible} selectedWarehouseProject={project}
-        setSelectedWarehouseProject={select} materials={rows} loadMaterialsPage={loadMaterialsPage} showTransferForm={showTransferForm} newTransfer={{notes:'Черновик'}}
+        setSelectedWarehouseProject={select} materials={rows} loadMaterialsPage={loadMaterialsPage} showTransferForm={showTransferForm} newTransfer={draft} setNewTransfer={setDraft}
         renderMaterialReconciliationPanel={()=>null}/>
+      {showTransferForm && <button onClick={()=>setFocus({recordType:'warehouse_transfer_notice'})}>Показать подсказку</button>}
       <button onClick={()=>{select(null); setFocus({...intent});}}>Повторить</button>
       <button onClick={()=>setFocus({...intent,id:502})}>Другой объект</button>
     </RecordFocus.Provider>;
@@ -117,14 +119,25 @@ describe('переход из общего поиска к материалу', 
     expect(load).not.toHaveBeenCalled();
   });
 
-  test('подсказка остаётся в открытой передаче до закрытия формы', () => {
-    const intent = {recordType:'warehouse_transfer_notice'};
-    const view = render(<Stock showTransferForm intent={intent} rows={[]}/>);
-    expect(screen.getByText(/завершите или закройте передачу/)).toBeVisible();
-    expect(screen.getByPlaceholderText('Примечание')).toHaveValue('Черновик');
-    view.rerender(<Stock intent={intent} rows={[]}/>);
-    view.rerender(<Stock showTransferForm intent={intent} rows={[]}/>);
-    expect(screen.queryByText(/завершите или закройте передачу/)).toBeNull();
+  test('подсказка сохраняет выбранный склад и примечание до закрытия формы', async () => {
+    const original = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ok:true, json:async () => []});
+    try {
+      const stock = open => <Stock showTransferForm={open} intent={null} rows={[]}/>;
+      const view = render(stock(true));
+      await screen.findByText(/Нет доступных исполнителей/);
+      fireEvent.change(screen.getByPlaceholderText('Примечание'), {target:{value:'Черновик'}});
+      fireEvent.click(screen.getByText('Показать подсказку'));
+      expect(screen.getByText(/завершите или закройте передачу/)).toBeVisible();
+      expect(screen.getByText(/Передать материал — Север/)).toBeVisible();
+      expect(screen.getByPlaceholderText('Примечание')).toHaveValue('Черновик');
+      view.rerender(stock(false));
+      view.rerender(stock(true));
+      await screen.findByText(/Нет доступных исполнителей/);
+      expect(screen.queryByText(/завершите или закройте передачу/)).toBeNull();
+    } finally {
+      global.fetch = original;
+    }
   });
 
   test('после загрузки остатков открывает точную строку', () => {
