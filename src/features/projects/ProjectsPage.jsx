@@ -262,7 +262,7 @@ export default function ProjectsPage({ ctx }) {
   return (
           <div className={directorList ? 'director-objects' : undefined}
             data-tone={directorList ? (ctx.darkMode ? 'dark' : 'light') : undefined}>
-            {directorList && !showArchive && <CompanyTraining API={API} user={user} companyContext={company}/>}
+            {directorList && !showArchive && !projects.some(p => Number(p.companyId ?? p.company_id) === Number(company.selectedCompanyId)) && <CompanyTraining API={API} user={user} companyContext={company}/>}
             {['директор','прораб'].includes(summaryRole) && ctx.geoCheckins?.length>0 &&
               <details style={{...card,padding:12,marginBottom:12}}>
                 <summary style={{cursor:'pointer'}}>Отметки мастеров · {ctx.geoCheckins.length}</summary>
