@@ -1,11 +1,15 @@
 import React from 'react';
+import { ScrollText } from 'lucide-react';
 import { C as DEFAULT_C } from '../constants/uiTheme';
-import { groupMenuItems, isMenuItemActive } from './AppMenuItems';
+import { groupMenuItems, isMenuItemActive, showSupplierContractsShortcut } from './AppMenuItems';
 
-export default function MobileMenuSheet({showMobileMenu, setShowMobileMenu, menuItems, activePage, navigateTo, setActivePage, role, C}) {
+import { openSupplierContractCheck } from '../features/supplier-payments/contractCheckPlace';
+
+export default function MobileMenuSheet({showMobileMenu, setShowMobileMenu, menuItems, activePage, navigateTo, setActivePage, role, companyContext, C}) {
   if (!showMobileMenu) return null;
   const theme = C || DEFAULT_C;
   const items = Array.isArray(menuItems) ? menuItems : [];
+  const showContracts = showSupplierContractsShortcut(items, role, companyContext);
   const closeMenu = typeof setShowMobileMenu === 'function' ? setShowMobileMenu : () => {};
   const openPage = typeof navigateTo === 'function' ? navigateTo : (typeof setActivePage === 'function' ? setActivePage : () => {});
   return (
@@ -26,6 +30,13 @@ export default function MobileMenuSheet({showMobileMenu, setShowMobileMenu, menu
                   <span style={{fontSize:'11px',color:isMenuItemActive(m, activePage)?'#f97316':'#94a3b8',fontWeight:isMenuItemActive(m, activePage)?'700':'400',textAlign:'center',lineHeight:'1.3'}}>{m.label}</span>
                 </button>
               ))}
+              {group.id === 'control' && showContracts && (
+                <button type="button" onClick={()=>{openPage('accounting'); openSupplierContractCheck(); closeMenu(false);}}
+                  style={{gridColumn:'1 / -1',minHeight:'44px',font:'inherit',display:'flex',gap:'8px',alignItems:'center',justifyContent:'center',padding:'12px 8px',borderRadius:'12px',cursor:'pointer',backgroundColor:'rgba(30,41,59,0.6)',border:'1px solid rgba(148,163,184,0.12)',color:'#94a3b8'}}>
+                  <ScrollText size={18} style={{flexShrink:0}} aria-hidden="true"/>
+                  <span style={{fontSize:'11px',overflowWrap:'anywhere'}}>Договоры поставщиков</span>
+                </button>
+              )}
             </React.Fragment>
           ))}
         </div>
