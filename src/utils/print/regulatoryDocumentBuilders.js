@@ -47,8 +47,8 @@ export const buildIGDDocContent = (projectName, context = {}) => {
   const orgName = companyTitle(companyRequisites, companyName);
   let html = '<h2 style="text-align:center;margin:8px 0">ИСПОЛНИТЕЛЬНАЯ ГЕОДЕЗИЧЕСКАЯ ДОКУМЕНТАЦИЯ</h2>';
   html += '<p style="text-align:center;font-size:11px;color:#444">по СП 126.13330 «Геодезические работы в строительстве»</p>';
-  html += `<p style="font-size:12px"><b>Объект:</b> ${projectName}</p>`;
-  html += `<p style="font-size:12px"><b>Подрядчик:</b> ${orgName}</p>`;
+  html += `<p style="font-size:12px"><b>Объект:</b> ${docEsc(projectName)}</p>`;
+  html += `<p style="font-size:12px"><b>Подрядчик:</b> ${docEsc(orgName)}</p>`;
   html += '<h3 style="margin-top:14px;font-size:13px">Перечень исполнительных схем (составляется геодезистом):</h3>';
   html += '<ul style="font-size:12px;line-height:1.7">';
   html += '<li>Схема расположения главных осей здания</li>';
@@ -259,31 +259,78 @@ export const buildExecPackageDocContent = (project = {}, context = {}) => {
   const cables = selectQualityJournalRows(cableJournal, project);
   const tb = selectRegulatoryRecords(tbJournal, project);
   const prescriptions = selectRegulatoryRecords(prescriptionsList, project);
-  let html = '<h2 style="text-align:center;margin:8px 0">ПАКЕТ ИСПОЛНИТЕЛЬНОЙ ДОКУМЕНТАЦИИ</h2>';
-  html += `<p>Организация: ${docEsc(organization)}</p>`;
-  html += '<p style="text-align:center;font-size:11px;color:#444">Контрольный перечень для подготовки комплекта; не подтверждает его полноту</p>';
-  html += executiveDraftNote;
-  html += `<p style="font-size:12px;text-align:center;margin:14px 0"><b>${docEsc(project.name)}</b></p>`;
-  html += '<h3 style="margin-top:14px;font-size:13px">Состав пакета:</h3>';
-  html += '<table style="border-collapse:collapse;width:100%;font-size:11px"><tr style="background:#f3f4f6"><th style="border:1px solid #333;padding:5px 6px">№</th><th style="border:1px solid #333;padding:5px 6px">Документ</th><th style="border:1px solid #333;padding:5px 6px">Кол-во</th><th style="border:1px solid #333;padding:5px 6px">Норматив</th></tr>';
+  const attachmentRows = [];
+  acts.forEach(act => {
+    [
+      ['Фото', act.photos],
+      ['Сертификаты', act.certificates],
+      ['Вложения', act.attachments || act.files],
+    ].forEach(([kind, value]) => {
+      const values = Array.isArray(value) ? value : String(value || '').split(',').map(item => item.trim()).filter(Boolean);
+      values.forEach(item => {
+        const name = typeof item === 'object'
+          ? (item.name || item.originalName || item.filename || item.title || item.url || '')
+          : item;
+        if (String(name).trim()) attachmentRows.push({
+          kind,
+          act: act.actNumber || act.id || '—',
+          name: String(name).trim(),
+        });
+      });
+    });
+  });
+  const val = value => docEsc(String(value ?? '').trim() || '—');
+  const section = (title, body) => '<section class="exec-package-section"><h2>' + title + '</h2>' + body + '</section>';
+  let html = '<style>'
+    + '@media print{.exec-package-section{break-before:page}.exec-package-title{break-before:auto}}'
+    + '.exec-package-title{text-align:center;font-size:18px;margin:12px 0 8px}'
+    + '.exec-package-sub{text-align:center;font-size:11px;color:#444;margin:0 0 16px}'
+    + '.exec-package-table{border-collapse:collapse;width:100%;font-size:11px;margin:8px 0}'
+    + '.exec-package-table th,.exec-package-table td{border:1px solid #333;padding:5px 6px;vertical-align:top;overflow-wrap:anywhere}'
+    + '.exec-package-table th{background:#f3f4f6}'
+    + '</style>';
+  html += '<div class="exec-package-title">ЕДИНЫЙ ПАКЕТ ИСПОЛНИТЕЛЬНОЙ ДОКУМЕНТАЦИИ</div>';
+  html += '<p class="exec-package-sub">Рабочая печатная выгрузка для проверки состава и подготовки подписанного комплекта</p>';
+  html += '<p><b>Организация:</b> ' + val(organization) + '</p>';
+  html += '<p><b>Объект:</b> ' + val(project.name) + ' · <b>Адрес:</b> ' + val(project.address || project.city) + '</p>';
+  html += '<p><b>Заказчик / технический заказчик:</b> ' + val(project.client) + '</p>';
+  html += '<p><b>Дата формирования:</b> ' + val(context.generatedAt || new Date().toISOString().slice(0, 10)) + '</p>';
+  html += '<p style="font-size:11px;color:#666">Пакет объединяет сформированные разделы и реестр загруженных вложений. Подписанные оригиналы и электронные подписи не создаются этой выгрузкой.</p>';
+
+  html += section('Реестр состава ИД', '<table class="exec-package-table"><tr><th>№</th><th>Документ</th><th>Кол-во</th><th>Норматив / примечание</th></tr>');
   const items = [
     ['Общий журнал работ', 'проверить', 'Приказ Минстроя России № 1026/пр'],
-    ['Акты освидетельствования скрытых работ (АОСР)', `${acts.length} (${acts.filter((act) => act.status === 'Подписан').length} со статусом «Подписан»)`, 'Приказ Минстроя России № 344/пр'],
-    ['Акты освидетельствования ответственных конструкций (АОСК)', 'проверить отдельно', 'Приказ Минстроя России № 344/пр'],
+    ['Акты освидетельствования скрытых работ (АОСР)', `${acts.length} (${acts.filter(act => act.status === 'Подписан').length} подписан)`, 'Реестр ниже'],
+    ['Акты освидетельствования ответственных конструкций (АОСК)', '1 форма', 'Приказ Минстроя России № 344/пр'],
     ['Журнал входного контроля материалов', inspections.length, 'СП 48.13330.2019'],
     ['Журнал кабельной продукции', cables.length, 'СП 76.13330'],
     ['Журнал инструктажей ТБ', tb.length, 'ПП РФ от 24.12.2021 № 2464'],
-    ['Исполнительная геодезическая документация (ИГД)', 'см. ИГД', 'СП 126.13330'],
-    ['Сертификаты и паспорта на материалы', 'см. журнал входного контроля', '—'],
-    ['Акт КС-11 (приёмка законченного объекта)', 'по применимости и факту', 'Госкомстат № 71а'],
-    ['Акт КС-14 (приёмка комиссией)', 'по применимости и факту', 'Госкомстат № 71а'],
+    ['Исполнительная геодезическая документация (ИГД)', '1 форма', 'СП 126.13330'],
+    ['Сертификаты и паспорта на материалы', 'см. реестр вложений', 'Проверить оригиналы'],
     ['Предписания и ответы на них', prescriptions.length, 'МДС 12-46.2008'],
   ];
   items.forEach((item, index) => {
-    html += `<tr><td style="border:1px solid #333;padding:5px 6px">${index + 1}</td><td style="border:1px solid #333;padding:5px 6px">${item[0]}</td><td style="border:1px solid #333;padding:5px 6px">${item[1]}</td><td style="border:1px solid #333;padding:5px 6px">${item[2]}</td></tr>`;
+    html += '<tr><td>' + (index + 1) + '</td><td>' + val(item[0]) + '</td><td>' + val(item[1]) + '</td><td>' + val(item[2]) + '</td></tr>';
   });
-  html += '</table>';
-  html += '<p style="font-size:11px;color:#666;margin-top:18px">Проверьте фактический состав, применимость форм, полномочия участников, подписи и оригиналы документов. Электронное или бумажное ведение — в соответствии с применимыми требованиями. Списки учитывают загруженные записи, а не наличие оригиналов.</p>';
+  html += '</table><p style="font-size:11px;color:#666">Проверьте фактический состав, применимость форм, полномочия, подписи и оригиналы документов.</p></section>';
+
+  let actTable = '<table class="exec-package-table"><tr><th>№ АОСР</th><th>Работа</th><th>Дата</th><th>Статус</th><th>Вложений</th></tr>';
+  acts.forEach(act => {
+    const count = attachmentRows.filter(row => String(row.act) === String(act.actNumber || act.id || '—')).length;
+    actTable += '<tr><td>' + val(act.actNumber || act.id) + '</td><td>' + val(act.workName) + '</td><td>' + val(act.workDate || act.actDate) + '</td><td>' + val(act.status) + '</td><td>' + count + '</td></tr>';
+  });
+  if (!acts.length) actTable += '<tr><td colspan="5">Нет загруженных записей с подтверждённой принадлежностью объекту.</td></tr>';
+  html += section('Реестр АОСР', actTable + '</table><p style="font-size:11px;color:#666">Реестр не заменяет подписанные оригиналы актов; их следует хранить в архиве выбранной компании.</p>');
+
+  html += section('АОСК', buildAOSKDocContent(project, context));
+  html += section('ИГД', buildIGDDocContent(project.name, context));
+
+  let attachmentTable = '<table class="exec-package-table"><tr><th>№</th><th>Раздел</th><th>Акт</th><th>Имя вложения</th></tr>';
+  attachmentRows.forEach((row, index) => {
+    attachmentTable += '<tr><td>' + (index + 1) + '</td><td>' + val(row.kind) + '</td><td>' + val(row.act) + '</td><td>' + val(row.name) + '</td></tr>';
+  });
+  if (!attachmentRows.length) attachmentTable += '<tr><td colspan="4">Вложения в карточках АОСР не зарегистрированы.</td></tr>';
+  html += section('Реестр вложений', attachmentTable + '</table><p style="font-size:11px;color:#666">Файлы и подписанные оригиналы не встраиваются автоматически; сохраните их в архиве документа и проверьте соответствие реестру.</p>');
   return html;
 };
 
