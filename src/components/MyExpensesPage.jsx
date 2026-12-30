@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { companyStamp, useCompanyZone } from '../utils/moscowTime';
 import AccountableReceipts from './AccountableReceipts';
 import ExpenseReceiptPhoto from './ExpenseReceiptPhoto';
 import { ChevronDown, ChevronRight, FileText, Plus } from 'lucide-react';
@@ -46,6 +47,7 @@ function MyExpensesView({
   setShowPhotoModal,
   user,
 }) {
+  const businessZone = useCompanyZone();
   const currentUser = user || {};
   const [view, setView] = useState('personal');
   const [projectFilter, setProjectFilter] = useState('');
@@ -180,7 +182,7 @@ function MyExpensesView({
               {group.items.map(e=>{const cat=EXPENSE_CATEGORIES.find(c=>c.id===e.category)||{label:'Прочее',color:C.textMuted};return(<div key={e.id} style={{...card,padding:'12px',marginBottom:'6px',display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',flexWrap:'wrap'}}>
                 <div style={{flex:1,minWidth:'200px'}}>
                   <b style={{color:C.text,fontSize:'13px'}}>{e.description}</b>
-                  <p style={{color:C.textSec,margin:'4px 0',fontSize:'11px'}}>📍 {e.projectName||'Личные/без объекта'} · 📅 {e.date||e.createdAt||'—'}</p>
+                  <p style={{color:C.textSec,margin:'4px 0',fontSize:'11px'}}>📍 {e.projectName||'Личные/без объекта'} · 📅 {companyStamp(e.date || e.createdAt, businessZone)}</p>
                   <span style={{padding:'2px 8px',borderRadius:'8px',backgroundColor:stBg,color:cat.color,fontSize:'10px',fontWeight:'600'}}>{cat.label}</span>
                   {String(e.photoUrl || '').split(',').map(url => url.trim()).filter(Boolean).map((url, index) => (
                     <ExpenseReceiptPhoto key={url + index} url={url} fileSrc={fileSrc} onOpen={setShowPhotoModal}
