@@ -1,5 +1,6 @@
 import React from 'react';
 import {fireEvent, render, renderHook, screen} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {ROLES} from '../../constants/roles';
 import AppHeaderBar from '../../components/AppHeaderBar';
 import {useAppNavigationRuntime} from './appNavigationRuntime';
@@ -69,6 +70,80 @@ test('возврат в поиск до закрытия старой выдач
     unmount();
     jest.advanceTimersByTime(250);
     expect(toggle).not.toHaveBeenCalled();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+const hits = [
+  {page:'projects', id:1, title:'Цех — объект'},
+  {page:'assignments', id:3, title:'Цех — проверка'},
+  {page:'warehouse', id:7, title:'Цех — труба', subtitle:'3 шт'},
+];
+
+function SearchPage({navigateTo}) {
+  const [showSearch, setShowSearch] = React.useState(true);
+  const [globalSearch, setGlobalSearch] = React.useState('Цех');
+  return <AppHeaderBar user={user} activePage="warehouse" searchResults={hits}
+    canAccess={page=>ROLES[user.role].includes(page)} navigateTo={navigateTo}
+    {...{showSearch, setShowSearch, globalSearch, setGlobalSearch}}/>;
+}
+
+test('Tab переводит фокус в доступную выдачу, Enter открывает выбранную запись один раз', () => {
+  const navigateTo=jest.fn();
+  render(<SearchPage navigateTo={navigateTo}/>);
+  const input=screen.getByPlaceholderText('Поиск...');
+  userEvent.click(input);
+  userEvent.tab();
+  expect(screen.getByRole('button',{name:'Цех — проверка'})).toHaveFocus();
+  expect(screen.queryByText('Цех — объект')).toBeNull();
+  userEvent.tab();
+  expect(screen.getByRole('button',{name:/Цех — труба/})).toHaveFocus();
+  userEvent.keyboard('{Enter}');
+  expect(navigateTo).toHaveBeenCalledTimes(1);
+  expect(navigateTo).toHaveBeenCalledWith('warehouse', hits[2]);
+  expect(input).toHaveValue('');
+  expect(screen.queryByText('Цех — проверка')).toBeNull();
+});
+
+test('стрелки и Escape возвращают к запросу без перехода, выдачу можно снова открыть', () => {
+  const navigateTo=jest.fn();
+  render(<SearchPage navigateTo={navigateTo}/>);
+  const input=screen.getByPlaceholderText('Поиск...');
+  userEvent.click(input);
+  userEvent.keyboard('{ArrowDown}');
+  const first=screen.getByRole('button',{name:'Цех — проверка'});
+  expect(first).toHaveFocus();
+  userEvent.keyboard('{ArrowDown}');
+  expect(screen.getByRole('button',{name:/Цех — труба/})).toHaveFocus();
+  userEvent.keyboard('{ArrowUp}');
+  expect(first).toHaveFocus();
+  userEvent.keyboard('{ArrowUp}');
+  expect(input).toHaveFocus();
+  userEvent.keyboard('{ArrowDown}{Escape}');
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue('Цех');
+  expect(screen.queryByText('Цех — проверка')).toBeNull();
+  userEvent.keyboard('{ArrowDown}');
+  expect(screen.getByText('Цех — проверка')).toBeVisible();
+  expect(navigateTo).not.toHaveBeenCalled();
+});
+
+test('таймер закрытия срабатывает только после выхода из результатов', () => {
+  jest.useFakeTimers();
+  const toggle=jest.fn();
+  try {
+    render(<AppHeaderBar activePage="projects" showSearch globalSearch="Цех"
+      searchResults={hits.slice(0,1)} setShowSearch={toggle}/>);
+    userEvent.click(screen.getByRole('textbox',{name:'Поиск по компании'}));
+    userEvent.tab();
+    jest.advanceTimersByTime(300);
+    expect(screen.getByRole('button',{name:'Цех — объект'})).toHaveFocus();
+    expect(toggle).not.toHaveBeenCalled();
+    userEvent.tab();
+    jest.advanceTimersByTime(300);
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(toggle).toHaveBeenCalledWith(false);
   } finally {
     jest.useRealTimers();
   }

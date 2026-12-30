@@ -56,12 +56,37 @@ export default function AppHeaderBar({
   const openSidebar = typeof setSidebarVisible === 'function' ? setSidebarVisible : () => {};
   const changeGlobalSearch = typeof setGlobalSearch === 'function' ? setGlobalSearch : () => {};
   const toggleSearch = typeof setShowSearch === 'function' ? setShowSearch : () => {};
+  const searchInput = React.useRef(null);
   const closeTimer = React.useRef(null);
   const cancelClose = () => clearTimeout(closeTimer.current);
   React.useEffect(() => () => clearTimeout(closeTimer.current), [activePage]);
   const scheduleClose = () => {
     cancelClose();
     closeTimer.current = setTimeout(() => toggleSearch(false), 200);
+  };
+  const onSearchKeyDown = event => {
+    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key === 'Escape' && showSearch) {
+      event.preventDefault();
+      event.stopPropagation();
+      searchInput.current?.focus();
+      toggleSearch(false);
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    if (!showSearch) {
+      if (String(globalSearch || '').trim().length >= 2) {
+        event.preventDefault();
+        toggleSearch(true);
+      }
+      return;
+    }
+    // Move through the currently rendered results, including late company matches.
+    const items = [searchInput.current, ...event.currentTarget.querySelectorAll('button')];
+    if (items.length === 1) return;
+    event.preventDefault();
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    items[(items.indexOf(event.target) + step + items.length) % items.length]?.focus();
   };
   const toggleTheme = typeof setDarkMode === 'function' ? setDarkMode : () => {};
   const openQuickActions = typeof setShowQuickActions === 'function' ? setShowQuickActions : () => {};
@@ -98,12 +123,27 @@ export default function AppHeaderBar({
       <button aria-label="Открыть меню" onClick={()=>openSidebar(true)} title="Открыть меню" style={headerButtonStyle}><Menu size={18}/></button>
       <div style={{width:'8px',height:'32px',borderRadius:'4px',background:'linear-gradient(135deg,#f97316,#ea580c)',flexShrink:0,display:phoneLike?'none':'block'}}/>
       <h2 style={{margin:0,color:theme.text,fontSize:phoneLike?'17px':'18px',lineHeight:1.2,fontWeight:'700',flex:compact?'1 1 calc(100% - 56px)':'1 1 auto',minWidth:0,alignSelf:'center',whiteSpace:phoneLike?'normal':'nowrap',overflow:'hidden',textOverflow:'ellipsis',overflowWrap:'anywhere',maxWidth:phoneLike?'calc(100vw - 92px)':'none'}}>{menuPageLabel(menuList, activePage, controlNavigationRole(user, companyContext))||'СтройКа'}</h2>
-      <div style={{flex:compact?'1 1 100%':'0 1 320px',maxWidth:compact?'none':'320px',position:'relative',order:compact?3:0,display:phoneLike?'none':'block',minWidth:0}}>
+      <div onFocus={cancelClose} onBlur={scheduleClose} onKeyDown={onSearchKeyDown}
+        style={{flex:compact?'1 1 100%':'0 1 320px',maxWidth:compact?'none':'320px',position:'relative',order:compact?3:0,display:phoneLike?'none':'block',minWidth:0}}>
         <Search size={15} style={{position:'absolute',left:'10px',top:'50%',transform:'translateY(-50%)',color:theme.textMuted}}/>
-        <input placeholder="Поиск..." value={globalSearch} onChange={e=>{changeGlobalSearch(e.target.value);toggleSearch(e.target.value.length>=2);}} onFocus={cancelClose} onBlur={scheduleClose} style={{...inp,marginBottom:0,paddingLeft:'32px',fontSize:'13px'}}/>
+        <input ref={searchInput} aria-label="Поиск по компании" placeholder="Поиск..." value={globalSearch} onChange={e=>{changeGlobalSearch(e.target.value);toggleSearch(e.target.value.length>=2);}} style={{...inp,marginBottom:0,paddingLeft:'32px',fontSize:'13px'}}/>
         {showSearch && String(globalSearch || '').trim().length >= 2 && !resultList.length &&
           <div role="status" style={{position:'absolute',top:'100%',left:0,right:0,padding:12,background:theme.bgWhite,color:theme.text,zIndex:1000}}>{searchStatus}</div>}
-        {showSearch&&resultList.length>0&&(<div style={{position:'absolute',top:'100%',left:0,right:0,backgroundColor:theme.bgWhite,border:'1.5px solid '+theme.border,borderRadius:'10px',boxShadow:'0 8px 25px rgba(0,0,0,0.1)',zIndex:1000,maxHeight:'280px',overflowY:'auto',marginTop:'4px'}}>{resultList.map((r,i)=>(<div key={[r.recordType,r.id,r.version,i].join(':')} onClick={()=>{openPage(r.page, r);changeGlobalSearch('');toggleSearch(false);}} style={{padding:'10px 15px',cursor:'pointer',borderBottom:'1px solid '+theme.border,display:'flex',gap:'10px',alignItems:'center'}}><span style={{fontSize:'16px'}}>{r.icon}</span><div><b style={{fontSize:'13px',color:theme.text}}>{r.title}</b><p style={{color:theme.textSec,margin:0,fontSize:'11px'}}>{[r.subtitle, r.version ? 'версия ' + r.version : ''].filter(Boolean).join(' · ')}</p></div></div>))}</div>)}
+        {showSearch && resultList.length > 0 && (
+          <div role="group" aria-label="Результаты поиска" style={{position:'absolute',top:'100%',left:0,right:0,backgroundColor:theme.bgWhite,border:'1.5px solid '+theme.border,borderRadius:'10px',boxShadow:'0 8px 25px rgba(0,0,0,0.1)',zIndex:1000,maxHeight:'280px',overflowY:'auto',marginTop:'4px'}}>
+            {resultList.map((r,i) => (
+              <button type="button" key={[r.recordType,r.id,r.version,i].join(':')}
+                onClick={()=>{openPage(r.page, r);changeGlobalSearch('');toggleSearch(false);}}
+                style={{width:'100%',minHeight:44,textAlign:'left',font:'inherit',background:'transparent',border:0,outlineOffset:'-3px',padding:'10px 15px',cursor:'pointer',borderBottom:'1px solid '+theme.border,display:'flex',gap:'10px',alignItems:'center'}}>
+                <span aria-hidden="true" style={{fontSize:'16px'}}>{r.icon}</span>
+                <span style={{minWidth:0,overflowWrap:'anywhere'}}>
+                  <b style={{fontSize:'13px',color:theme.text}}>{r.title}</b>
+                  <span style={{display:'block',color:theme.textSec,fontSize:'11px'}}>{[r.subtitle, r.version ? 'версия ' + r.version : ''].filter(Boolean).join(' · ')}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <div className={phoneLike ? 'app-tools-mobile' : undefined} style={{position:'relative',display:'flex',gap:phoneLike?'6px':'8px',alignItems:'center',justifyContent:phoneLike?'flex-start':'flex-end',flexWrap:'wrap',marginLeft:phoneLike?0:'auto',width:phoneLike?'100%':'auto',maxWidth:'100%',minWidth:0,overflow:phoneLike?'hidden':'visible'}}>
         <CompanyContextSwitcher C={theme} companyContext={companyContext} isMobile={phoneLike}/>
