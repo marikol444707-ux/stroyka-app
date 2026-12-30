@@ -227,7 +227,7 @@ test('project finance displays calendar dates and a readable manual expense sour
   expect(screen.getByText('Доставка · 30.12.2026')).toBeInTheDocument();
   expect(screen.getByText('Расход: Доставка')).toBeInTheDocument();
   expect(screen.getByText('-345.25')).toBeInTheDocument();
-  expect(screen.getByText('30.12.2026')).toBeInTheDocument();
+  expect(screen.getAllByText('30.12.2026')).toHaveLength(2);
   expect(screen.getByText('29.02.2028')).toBeInTheDocument();
   expect(screen.queryByText(/2026-12-30/)).not.toBeInTheDocument();
   expect(screen.getByText('Без даты')).toBeInTheDocument();
