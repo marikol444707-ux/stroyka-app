@@ -10,6 +10,8 @@ export default function SupportWorkspace({API, C={}, btnG={}, onLogout}) {
   const [retry,setRetry] = useState(0);
   const command = useRef(0);
   const active = useRef(true);
+  const opener = useRef(null);
+  const detailHeading = useRef(null);
   const path = API+'/participant-support/workspace';
   useEffect(()=>{
     active.current=true;
@@ -25,7 +27,8 @@ export default function SupportWorkspace({API, C={}, btnG={}, onLogout}) {
     })();
     return ()=>{active.current=false;abort.abort();};
   },[path,offset,retry]);
-  const open=async id=>{
+  const open=async (id,button)=>{
+    opener.current=button;
     const version=++command.current;setDetail(null);setError('');setBusy(true);
     try {
       const response=await fetch(path+'/'+id+'/diagnostic', {cache:'no-store'});
@@ -34,6 +37,17 @@ export default function SupportWorkspace({API, C={}, btnG={}, onLogout}) {
       if(active.current&&command.current===version)setDetail(body);
     } catch(e) {if(active.current&&command.current===version)setError(e.message);}
     finally {if(active.current&&command.current===version)setBusy(false);}
+  };
+  useEffect(()=>{
+    // Disabling the pending button can leave focus on the document body.
+    // Respect a deliberate move to another control while the request was in flight.
+    if(detail && (document.activeElement===opener.current || document.activeElement===document.body)){
+      detailHeading.current?.focus();
+    }
+  },[detail]);
+  const closeDetail=()=>{
+    setDetail(null);
+    opener.current?.focus();
   };
   // Do not retain an expired diagnostic on a device left open.
   useEffect(()=>{
@@ -52,17 +66,17 @@ export default function SupportWorkspace({API, C={}, btnG={}, onLogout}) {
     {data&&<ul className="organization-participants__list">{data.items.map(item=><li key={item.id} style={{borderColor:C.border}}>
       <strong>{item.companyName}</strong><span>Организация №{item.companyId} · Обращение №{item.ticketId}</span>
       <span>{item.reasonLabel}</span><span>Доступ до {new Date(item.expiresAt).toLocaleString('ru-RU')}</span>
-      <button style={btnG} disabled={busy} onClick={()=>open(item.id)}>Открыть диагностику №{item.ticketId}</button>
+      <button style={btnG} disabled={busy} onClick={event=>open(item.id,event.currentTarget)}>Открыть диагностику №{item.ticketId}</button>
     </li>)}</ul>}
     {data&&<div className="organization-participants__toolbar"><button style={btnG} disabled={busy||offset===0} onClick={()=>setOffset(n=>Math.max(0,n-25))}>Назад</button><span>Страница {offset/25+1}</span><button style={btnG} disabled={busy||!data.hasMore} onClick={()=>setOffset(n=>n+25)}>Далее</button></div>}
     {detail&&<article aria-label={'Диагностика обращения №'+detail.ticketId}>
-      <h4>{detail.companyName} · Обращение №{detail.ticketId}</h4>
+      <h4 ref={detailHeading} tabIndex={-1}>{detail.companyName} · Обращение №{detail.ticketId}</h4>
       <p><strong>Причина:</strong> {detail.reasonLabel}</p>
       <p><strong>Карточка:</strong> {detail.context.participantName}</p>
       <p><strong>Запрос пользователя:</strong> {detail.comment}</p>
       <p><strong>Результат:</strong> {detail.result||'Ещё не указан'}</p>
       <details><summary>Сведения для диагностики</summary><p>Код: {detail.reasonCode}</p><p>Экран: {detail.context.screen} · Действие: {detail.context.action}</p><p>Версия: {detail.context.applicationVersion}</p></details>
-      <button style={btnG} onClick={()=>setDetail(null)}>Закрыть диагностику</button>
+      <button style={btnG} onClick={closeDetail}>Закрыть диагностику</button>
     </article>}
   </main>;
 }
