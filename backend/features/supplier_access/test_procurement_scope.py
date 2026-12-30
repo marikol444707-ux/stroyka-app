@@ -2,6 +2,7 @@
 
 import ast
 import os
+import sqlite3
 from pathlib import Path
 from typing import Optional
 import unittest
@@ -106,6 +107,28 @@ def load_routes(connection, *, package_allowed=True, selected_role="прораб
 
 
 class ProcurementScopeTest(unittest.TestCase):
+    def test_suggestions_count_received_deliveries_once_and_keep_manual_history(self):
+        connection = Connection(Cursor(company_id=1, populated=True))
+        load_routes(connection, selected_role="директор")[NAMES[0]](
+            7, current_user={"id": 1, "role": "директор", "company_id": 1},
+        )
+        sql, params = next(call for call in connection.cur.calls if "FROM supply_history" in call[0])
+        self.assertEqual(params, (1, [10]))
+        # Exercise the actual aggregate, translating only PostgreSQL array binding.
+        sql = sql.replace("=ANY(%s)", " IN (?)").replace("%s", "?")
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("CREATE TABLE supply_history(company_id INT, supplier_id INT, delivery_id INT, status TEXT)")
+        db.executemany("INSERT INTO supply_history VALUES(?,?,?,?)", [
+            (1, 10, 5, "Принято"), (1, 10, 6, "Принято"),
+            (1, 10, 5, "Доставлено"), (1, 10, 7, "В пути"), (1, 10, 8, "Проблема"),
+            (2, 10, 9, "Принято"), (1, 11, 10, "Принято"),
+        ])
+        self.assertEqual(db.execute(sql, (1, 10)).fetchall(), [(10, 2)])
+        db.executemany("INSERT INTO supply_history VALUES(1,10,NULL,?)",
+                       [("Доставлено",), ("Доставлено",), ("Ожидает поставки",)])
+        self.assertEqual(db.execute(sql, (1, 10)).fetchall(), [(10, 4)])
+
     def test_rating_and_delivery_history_never_prove_material_capability(self):
         connection = Connection(Cursor(company_id=1, populated=True))
         result = load_routes(connection)[NAMES[0]](

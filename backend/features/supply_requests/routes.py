@@ -699,8 +699,12 @@ def register_supply_request_read_module(app, deps):
             if len(suppliers) > 100:
                 raise HTTPException(409, detail="Более 100 поставщиков: уточните список связей компании перед подбором")
             supplier_ids = [supplier['id'] for supplier in suppliers]
-            cur.execute("""SELECT supplier_id, COUNT(*) AS deliveries FROM supply_history
-                           WHERE company_id=%s AND supplier_id=ANY(%s) AND status='Доставлено'
+            cur.execute("""SELECT supplier_id,
+                                  COUNT(DISTINCT delivery_id)
+                                  + COUNT(*) FILTER (WHERE delivery_id IS NULL) AS deliveries
+                           FROM supply_history
+                           WHERE company_id=%s AND supplier_id=ANY(%s)
+                             AND status IN ('Доставлено', 'Принято')
                            GROUP BY supplier_id""", (company_id, supplier_ids))
             deliveries_map = {row['supplier_id']: row['deliveries'] for row in cur.fetchall()}
             cur.execute("""SELECT supplier_id FROM supplier_offers
