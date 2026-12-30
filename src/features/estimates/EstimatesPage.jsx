@@ -48,6 +48,15 @@ export default function EstimatesPage({ ctx }) {
   const scope = React.useMemo(() => estimateProjectScope(projects), [projects]);
   const draftClosed = scope.isClosed(newEstimate);
   const draft = draftClosed ? {...newEstimate,projectId:'',projectName:''} : newEstimate;
+  const importScope = JSON.stringify([user?.id, companyContext?.selectedCompanyId, currentTab, draft]);
+  const importEpoch = React.useRef(null);
+  const savingImport = React.useRef(false);
+  const [importSaving,setImportSaving] = React.useState(false);
+  React.useLayoutEffect(()=>{
+    setImportPreview(null);
+    return ()=>{ importEpoch.current = null; };
+  },[importScope]);
+  const resetPreview = () => { importEpoch.current = {}; setImportPreview(null); };
   const previewClosed = scope.isClosed(importPreview?.est);
   const archivedSelection = scope.isClosed(selectedEstimate);
   const canPrintLocalEstimate = Boolean(localEstimateSource(selectedEstimate, projects, companyContext));
@@ -320,6 +329,9 @@ export default function EstimatesPage({ ctx }) {
 
             {currentTab==='import'&&(
               <EstimateImportView
+                key={JSON.stringify([user?.id,companyContext?.selectedCompanyId])}
+                saving={importSaving}
+                showMoney={showContractMoney}
                 API={API}
                 companyId={companyContext?.selectedCompanyId}
                 C={C}
@@ -332,17 +344,25 @@ export default function EstimatesPage({ ctx }) {
                 estimatePackages={ESTIMATE_PACKAGES}
                 canActivate={canActivateEstimate}
                 onFileChange={async (event) => {
-                  if (draftClosed) return;
+                  if (draftClosed || savingImport.current) return;
+                  resetPreview();
+                  const epoch = importEpoch.current;
                   const draft = await handleEstimateImportFile({...event, previewOnly: true, target: event.target});
-                  if (draft?.est) setImportPreview(draft);
+                  if (draft?.est && epoch===importEpoch.current) setImportPreview(draft);
                 }}
                 importPreview={previewClosed ? null : importPreview}
                 onConfirmImport={async () => {
-                  if (!importPreview || previewClosed || draftClosed) return;
-                  await saveImportedEstimate(importPreview);
-                  setImportPreview(null);
+                  if (!importPreview || previewClosed || draftClosed || savingImport.current) return;
+                  savingImport.current = true;
+                  setImportSaving(true);
+                  try {
+                    if (await saveImportedEstimate(importPreview) !== false) resetPreview();
+                  } finally {
+                    savingImport.current = false;
+                    setImportSaving(false);
+                  }
                 }}
-                onCancelImport={() => setImportPreview(null)}
+                onCancelImport={resetPreview}
                 importValidating={importValidating}
               />
             )}
