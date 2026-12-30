@@ -4,6 +4,9 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 import re
 
+from ..personal_data.crypto import is_encrypted
+from ..personal_data.masking import is_masked_placeholder
+
 
 _ISO_DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _POSTAL_RE = re.compile(r"^\d{6}$")
@@ -158,23 +161,44 @@ def supplier_values(row):
     return values
 
 
-def person_values(row):
+def person_values(row, *, subcontract=False):
     source = row or {}
     name = _text(source.get("full_name") or source.get("fullName") or source.get("name"))
-    return {
+    # Never render protected storage values as contract text.
+    def printable(value):
+        return "" if is_encrypted(value) or is_masked_placeholder(value) else _text(value)
+
+    values = {
         "person_fio": name,
-        "person_inn": _text(source.get("inn")),
+        "person_inn": printable(source.get("inn")),
         "person_phone": _text(source.get("phone")),
         "person_bank_name": _text(source.get("bank_name") or source.get("bankName")),
         "person_bik": _text(source.get("bank_bik") or source.get("bankBik")),
-        "person_rs": _text(source.get("bank_account") or source.get("bankAccount")),
+        "person_rs": printable(source.get("bank_account") or source.get("bankAccount")),
         "person_ks": _text(source.get("bank_corr") or source.get("bankCorr")),
         "counterparty_name": name,
         "counterparty_signer_fio": name,
-        "counterparty_inn": _text(source.get("inn")),
+        "counterparty_inn": printable(source.get("inn")),
         "counterparty_phone": _text(source.get("phone")),
         "party2_role": "Исполнитель",
     }
+    if subcontract:
+        values.update({
+            "counterparty_full_name": name,
+            "counterparty_short_name": name,
+            "counterparty_kpp": _text(source.get("kpp")),
+            "counterparty_ogrn": _text(source.get("ogrn") or source.get("ogrnip")),
+            "counterparty_legal_address": _text(source.get("legal_address")),
+            "counterparty_signer_fio": _text(source.get("signatory_name")),
+            "counterparty_signer_position": _text(source.get("signatory_position")),
+            "counterparty_signer_basis": _text(source.get("signatory_basis")),
+            "counterparty_bank_name": values["person_bank_name"],
+            "counterparty_bik": values["person_bik"],
+            "counterparty_rs": values["person_rs"],
+            "counterparty_ks": values["person_ks"],
+            "party2_role": "Субподрядчик",
+        })
+    return values
 
 
 def estimate_rows(sections):

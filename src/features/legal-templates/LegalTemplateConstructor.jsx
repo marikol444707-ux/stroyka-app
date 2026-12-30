@@ -139,9 +139,23 @@ export default function LegalTemplateConstructor({
 
   const applyCounterparty = async (kind, id) => {
     if (!selected) return;
-    setCounterpartyKind(kind);
-    setCounterpartyId(id);
-    if (!id || kind === 'manual') return;
+    const applySelection = incoming => {
+      setCounterpartyKind(kind);
+      setCounterpartyId(id);
+      setPreviewHtml('');
+      setValues(current => {
+        // Change the visible details and the registry name together after a successful lookup.
+        const base = selected.id === '03_subpodryad' && counterpartyId && counterpartyId !== id
+          ? Object.fromEntries(Object.entries(current)
+            .filter(([key]) => !/^(counterparty_|person_|party2_)/.test(key)))
+          : current;
+        return applyRecognizedForm(base, incoming, {overwrite: false});
+      });
+    };
+    if (!id || kind === 'manual') {
+      applySelection({});
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -157,7 +171,7 @@ export default function LegalTemplateConstructor({
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(body),
       }));
-      setValues(current => applyRecognizedForm(current, autofill.values || {}, {overwrite: false}));
+      applySelection(autofill.values || {});
     } catch (err) {
       setError(err.message);
     } finally {
@@ -348,10 +362,8 @@ export default function LegalTemplateConstructor({
                 <select
                   aria-label="Тип контрагента"
                   value={counterpartyKind}
-                  onChange={event => {
-                    setCounterpartyKind(event.target.value);
-                    setCounterpartyId('');
-                  }}
+                  disabled={busy}
+                  onChange={event => applyCounterparty(event.target.value, '')}
                   style={inp}
                 >
                   <option value="client">Заказчики</option>
@@ -366,6 +378,7 @@ export default function LegalTemplateConstructor({
                   <select
                     aria-label="Контрагент компании"
                     value={counterpartyId}
+                    disabled={busy}
                     onChange={event => applyCounterparty(counterpartyKind, event.target.value)}
                     style={inp}
                   >

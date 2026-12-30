@@ -32,6 +32,18 @@ READ_ROLES = (
 WRITE_ROLES = READ_ROLES
 PARTY_AUTOFILL_ROLES = READ_ROLES
 
+# A profile supplies optional details, never the right to select an executor.
+_EXECUTOR_NAME = "COALESCE(NULLIF(BTRIM(mp.full_name), ''), BTRIM(u.name))"
+_EXECUTORS = """
+    FROM users u
+    LEFT JOIN master_profiles mp ON mp.user_id=u.id
+    LEFT JOIN user_company_roles m ON m.user_id=u.id AND m.company_id=%s
+    WHERE COALESCE(u.active, TRUE) AND COALESCE(m.active, TRUE)
+      AND COALESCE(m.role, u.role) IN ('мастер','субподрядчик','бригадир')
+      AND (m.id IS NOT NULL OR (u.company_id=%s AND NOT EXISTS (
+          SELECT 1 FROM user_company_roles x WHERE x.user_id=u.id)))
+"""
+
 
 def register_legal_templates_module(app, deps):
     get_db = deps["get_db"]
@@ -125,14 +137,11 @@ def register_legal_templates_module(app, deps):
         if not user_id:
             return None
         cur.execute(
-            """SELECT mp.full_name,mp.inn,mp.phone,mp.bank_account,mp.bank_name,mp.bank_bik,mp.bank_corr
-                 FROM master_profiles mp
-                 JOIN users u ON u.id=mp.user_id
-                 LEFT JOIN user_company_roles m ON m.user_id=u.id AND m.company_id=%s
-                WHERE mp.user_id=%s
-                  AND (m.id IS NOT NULL OR (u.company_id=%s AND NOT EXISTS (
-                        SELECT 1 FROM user_company_roles x WHERE x.user_id=u.id)))""",
-            (company_id, int(user_id), company_id),
+            f"""SELECT {_EXECUTOR_NAME} AS full_name, mp.inn, mp.phone, mp.bank_account,
+                       mp.bank_name, mp.bank_bik, mp.bank_corr, mp.kpp, mp.ogrn, mp.ogrnip,
+                       mp.legal_address, mp.signatory_name, mp.signatory_position, mp.signatory_basis
+                  {_EXECUTORS} AND u.id=%s""",
+            (company_id, company_id, int(user_id)),
         )
         row = cur.fetchone()
         if not row:
@@ -211,7 +220,10 @@ def register_legal_templates_module(app, deps):
                 values = merge_values(supplier_values(supplier), values)
             person = load_person(cur, company_id, payload.get("personUserId") or payload.get("masterUserId"))
             if person:
-                values = merge_values(person_values(person), values)
+                subcontract = filename == "03_subpodryad.md"
+                if subcontract and actor.get("role") not in ("директор", "зам_директора", "бухгалтер"):
+                    person = {key: person.get(key) for key in ("full_name", "phone")}
+                values = merge_values(person_values(person, subcontract=subcontract), values)
         card_values = payload.get("cardValues") if isinstance(payload.get("cardValues"), dict) else None
         if can_fill_parties and card_values:
             values = merge_values(requisites_to_counterparty_values(card_values), values)
@@ -300,14 +312,8 @@ def register_legal_templates_module(app, deps):
                 for row in (cur.fetchall() or [])
             ]
             cur.execute(
-                """SELECT u.id, COALESCE(mp.full_name, u.name) AS name, COALESCE(m.role, u.role) AS role
-                     FROM users u
-                     LEFT JOIN master_profiles mp ON mp.user_id=u.id
-                     LEFT JOIN user_company_roles m ON m.user_id=u.id AND m.company_id=%s
-                    WHERE COALESCE(m.role, u.role) IN ('мастер','субподрядчик','бригадир')
-                      AND (m.id IS NOT NULL OR (u.company_id=%s AND NOT EXISTS (
-                            SELECT 1 FROM user_company_roles x WHERE x.user_id=u.id)))
-                    ORDER BY 2, u.id""",
+                f"""SELECT u.id, {_EXECUTOR_NAME} AS name, COALESCE(m.role, u.role) AS role
+                     {_EXECUTORS} ORDER BY 2, u.id""",
                 (company_id, company_id),
             )
             executors = [
@@ -485,7 +491,7 @@ def register_legal_templates_module(app, deps):
                     values.get("doc_number") or "",
                     None,
                     values.get("counterparty_name") or values.get("counterparty_short_name")
-                    or values.get("person_fio") or "",
+                    or values.get("counterparty_full_name") or values.get("person_fio") or "",
                     "Не подписан",
                     scan_url,
                     amount,
