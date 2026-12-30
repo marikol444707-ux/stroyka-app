@@ -1,5 +1,6 @@
 import React from 'react';
 import { Archive, ChevronDown, ChevronUp, Edit2 } from 'lucide-react';
+import { moscowTime, useCompanyZone } from '../utils/moscowTime';
 import { formatRub } from '../utils/formatMoney';
 
 function ProjectCardHeader({
@@ -19,6 +20,7 @@ function ProjectCardHeader({
   onArchive,
 }) {
   const summaryId = React.useId();
+  const zone = useCompanyZone();
   const statusStyle = statusColors[project.status] || statusColors['Планирование'];
 
   return (
@@ -36,7 +38,7 @@ function ProjectCardHeader({
             {project.client?.trim() && <span style={{fontSize:'12px',color:C.textSec}}>{'👤 '+project.client}</span>}
             {project.floors>1&&<span style={{fontSize:'12px',color:C.textSec}}>{'🏢 '+project.floors+' эт.'}</span>}
             {project.liters&&<span style={{fontSize:'12px',color:C.textSec}}>{'🔤 Лит. '+project.liters}</span>}
-            {project.deadline&&<span style={{fontSize:'12px',color:C.textSec}}>{'📅 '+project.deadline}</span>}
+            {project.deadline&&<span style={{fontSize:'12px',color:C.textSec}}>{'📅 '+moscowTime(project.deadline, false, zone)}</span>}
             {project.openWarrantyCount>0&&<span style={{fontSize:'12px',color:C.warning}}>{'Гарантия: '+project.openWarrantyCount+' открытых'}</span>}
             {canSeeFinance&&<span style={{fontSize:'12px',color:C.textSec}}>{'💰 '+formatRub(total)+' / '+formatRub(project.budget||0)}</span>}
           </span>
