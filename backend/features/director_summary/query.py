@@ -5,6 +5,7 @@ import json
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Iterable, Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 TWOPLACES = Decimal("0.01")
@@ -187,11 +188,20 @@ def _company_row(cur, company_id: int) -> dict:
         return {"id": company_id, "is_demo": False, "active": True}
     row = _fetchone(
         cur,
-        """SELECT id, COALESCE(is_demo, FALSE) AS is_demo, COALESCE(active, TRUE) AS active
-             FROM companies WHERE id=%s""",
+        """SELECT id, COALESCE(is_demo, FALSE) AS is_demo, COALESCE(active, TRUE) AS active,
+                  to_jsonb(c)->>'display_timezone' AS display_timezone
+             FROM companies c WHERE id=%s""",
         (company_id,),
     )
     return row or {}
+
+
+def _company_today(company: dict) -> date:
+    try:
+        zone = ZoneInfo(company.get("display_timezone") or "Europe/Moscow")
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = ZoneInfo("Europe/Moscow")
+    return datetime.now(zone).date()
 
 
 def _projects(cur, company_id: int, include_archived: bool) -> list[dict]:
@@ -1033,7 +1043,8 @@ def _history_records(cur, company_id: int) -> list[dict]:
 
 
 def collect_records(cur, company_id: int, *, include_archived=False, today=None) -> dict[str, list[dict]]:
-    today = today or date.today()
+    if today is None:
+        today = _company_today(_company_row(cur, company_id))
     projects = _projects(cur, company_id, include_archived)
     cash_total, cash_records = _cash_balance(cur, company_id)
     bank_total, bank_records = _bank_accounts(cur, company_id)
@@ -1096,6 +1107,9 @@ def build_summary(cur, company_id: int, *, include_archived=False, today=None) -
     company = _company_row(cur, company_id)
     if not company:
         return {"available": False, "reason": "company_not_found"}
+    # Take one business date for the header and all time-sensitive metrics.
+    if today is None:
+        today = _company_today(company)
     collected = collect_records(cur, company_id, include_archived=include_archived, today=today)
     metrics = []
     labels = {
@@ -1144,7 +1158,7 @@ def build_summary(cur, company_id: int, *, include_archived=False, today=None) -
         "companyId": company_id,
         "includeArchived": bool(include_archived),
         "isDemo": bool(company.get("is_demo")),
-        "generatedOn": (today or date.today()).isoformat(),
+        "generatedOn": today.isoformat(),
         "metrics": metrics,
         "historyCount": len(collected.get("history") or []),
         "checks": {
