@@ -178,6 +178,7 @@ test.each([
     listSearch="Н-81" matchSearch={(query,...values)=>values.join(' ').includes(query)}/>);
   fireEvent.click(screen.getByText('Основной'));
   expect(screen.getAllByText('Складская накладная · № Н-81')).toHaveLength(1);
+  expect(screen.getByText('Накладные:')).toHaveTextContent(/^Накладные: 1$/);
   expect(screen.getByText('1 650,00 ₽')).toBeInTheDocument();
   expect(screen.getByText(/по счёту поставщика/)).toBeInTheDocument();
   expect(JSON.stringify(docs)).toBe(before);
@@ -197,6 +198,7 @@ test.each([
   render(<SupplySuppliersPanel {...props()} suppliers={[primary]} supplierInvoices={bills} invoices={[doc]}/>);
   fireEvent.click(screen.getByText('Основной'));
   expect(screen.queryByText(/Н-81/)).toBeNull();
+  expect(screen.getByText('Накладные:')).toHaveTextContent(/^Накладные: 0$/);
 });
 
 test.each(['прораб','кладовщик'])('связь со счётом не открывает стоимость накладной для роли %s', role => {
@@ -206,6 +208,7 @@ test.each(['прораб','кладовщик'])('связь со счётом �
     invoices={[physical]} listSearch="Н-81" matchSearch={(query,...values)=>values.join(' ').includes(query)}/>);
   fireEvent.click(screen.getByText('Основной'));
   expect(screen.getByText('Складская накладная · № Н-81')).toBeInTheDocument();
+  expect(screen.getByText('Накладные:')).toHaveTextContent(/^Накладные: 1$/);
   expect(document.body).not.toHaveTextContent(/₽|На утверждении/);
 });
 
@@ -215,6 +218,7 @@ test('две частичные накладные архивной карточ
     invoices={[first,{...first,id:72,number:'Н-82'},{...first,id:73,companyId:3,number:'ЧУЖАЯ'}]}/>);
   fireEvent.click(screen.getByText('Основной'));
   expect(screen.getAllByText(/Складская накладная · № Н-8/)).toHaveLength(2);
+  expect(screen.getByText('Накладные:')).toHaveTextContent(/^Накладные: 2$/);
   expect(screen.queryByText(/ЧУЖАЯ/)).toBeNull();
   expect(screen.getByText('1 650,00 ₽')).toBeInTheDocument();
 });
@@ -226,7 +230,20 @@ test('неоднозначный повтор накладной или отсу
     invoices={[first,second]}/>);
   fireEvent.click(screen.getByText('Основной'));
   expect(screen.queryByText(/Н-81/)).toBeNull();
+  expect(screen.getByText('Накладные:')).toHaveTextContent(/^Накладные: 0$/);
   rerender(<SupplySuppliersPanel {...props()} suppliers={[primary]} supplierInvoices={[bill,{...bill,supplierId:99}]}
     invoices={[{...receipt,supplierInvoiceId:63}]}/>);
   expect(screen.queryByText(/Н-81/)).toBeNull();
+  expect(screen.getByText('Накладные:')).toHaveTextContent(/^Накладные: 0$/);
+});
+
+test('счётчик учитывает и прямую, и связанную через счёт накладную без повторов', () => {
+  const linked = {...receipt,historySupplierId:12};
+  const direct = {...receipt,id:72,number:'Н-82',supplierId:12};
+  render(<SupplySuppliersPanel {...props()} suppliers={[primary]} supplierInvoices={[bill]}
+    invoices={[direct,linked,linked,direct]}/>);
+  expect(screen.getByText('Накладные:')).toHaveTextContent(/^Накладные: 2$/);
+  fireEvent.click(screen.getByText('Основной'));
+  expect(screen.getAllByText(/Складская накладная · № Н-8/)).toHaveLength(2);
+  expect(screen.getByText('1 731,00 ₽')).toBeInTheDocument();
 });

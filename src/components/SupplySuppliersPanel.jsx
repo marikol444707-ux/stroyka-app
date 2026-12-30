@@ -472,6 +472,7 @@ function SupplySuppliersPanel({
 
     return {
       warehouseInvoices: linkedInvoices,
+      receiptCount: historyInvoices.length,
       supplierInvoices: linkedSupplierInvoices,
       deliveries: linkedDeliveries,
       documentCount: historyInvoices.length + linkedSupplierInvoices.length + linkedDeliveries.length,
@@ -778,7 +779,7 @@ function SupplySuppliersPanel({
                     <div style={{display:'flex',gap:'8px',alignItems:'center',flexWrap:'wrap',justifyContent:'flex-end'}}>
                       <span style={{color:C.textSec,fontSize:'11px'}}>Счета: <b style={{color:C.text}}>{stats.supplierInvoices.length}</b></span>
                       <span style={{color:C.textSec,fontSize:'11px'}}>Поставки: <b style={{color:C.text}}>{stats.deliveries.length}</b></span>
-                      <span style={{color:C.textSec,fontSize:'11px'}}>Накладные: <b style={{color:C.text}}>{stats.warehouseInvoices.length}</b></span>
+                      <span style={{color:C.textSec,fontSize:'11px'}}>Накладные: <b style={{color:C.text}}>{stats.receiptCount}</b></span>
                       <span style={{color:C.textSec,fontSize:'11px'}}>Каталог: <b style={{color:C.text}}>{stats.catalog.length}</b></span>
                       {stats.total > 0 && <span title="Складские накладные, счета и самостоятельные поставки без повторного учёта однозначно связанных строк. Не является долгом или суммой оплат." style={{fontSize:'11px',fontWeight:'700',color:stats.totalNeedsReview ? C.warning : C.success,padding:'3px 8px',borderRadius:'999px',backgroundColor:stats.totalNeedsReview ? C.warningLight : C.successLight,border:'1px solid '+(stats.totalNeedsReview ? C.warningBorder : C.successBorder)}}><span>{stats.totalNeedsReview ? 'Сумма до сверки:' : 'Сумма документов:'}</span> <b>{formatMoney(stats.total)}</b></span>}
                       {stats.totalNeedsReview && <span title="Сумма включает документы, связь которых нельзя определить однозначно. Проверьте счета и поставки." style={{fontSize:'11px',color:C.warning,fontWeight:'700'}}>Связи требуют сверки</span>}
