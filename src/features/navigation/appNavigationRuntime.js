@@ -148,7 +148,7 @@ export function useAppNavigationRuntime({
       .filter(tool => String(tool.name || '').toLowerCase().includes(searchTerm))
       .map(tool => ({ icon: '🔧', title: tool.name, subtitle: tool.status, page: 'warehouse',
         id: tool.id, recordType: 'tool', companyId: tool.companyId ?? tool.company_id })),
-  ].slice(0, 8) : [];
+  ].filter(row => canAccess(row.page)).slice(0, 8) : [];
 
   return {
     canAccess,

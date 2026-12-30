@@ -37,7 +37,7 @@ test('Russia, UTC rollover, offset, fractional seconds',()=>{
  expect(moscowTime('2026-12-13T00:15:00Z')).toBe('13.12.2026 03:15');
 });
 test('project search excludes namesakes from another company',()=>{
- const {result}=renderHook(()=>useAppNavigationRuntime({state:{user,globalSearch:' УЧА '},data:{projects:[
+ const {result}=renderHook(()=>useAppNavigationRuntime({ROLES:{директор:['projects']},state:{user,globalSearch:' УЧА '},data:{projects:[
  {name:'Участок', companyId:3}, {name:'Участок Б', companyId:4}, {name:'Другое',companyId:3}]}}));
  expect(result.current.searchResults.map(x=>x.title)).toEqual(['Участок']);
 });
