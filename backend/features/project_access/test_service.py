@@ -293,6 +293,29 @@ class ProjectAccessTests(unittest.TestCase):
         self.assertIn("project_id = ANY(%s)", current_sql)
         self.assertEqual(current_params, [[5], ["Лицей"]])
 
+    def test_unassigned_supply_roles_get_company_scope(self):
+        for role in ("снабженец", "кладовщик"):
+            with self.subTest(role=role):
+                actor = {"companyId": 4, "role": role, "assignedProjects": []}
+                sql, params = project_visibility_filter([actor], FULL_VIEW_ROLES)
+                self.assertIn("p.company_id=%s", sql)
+                self.assertEqual(params, [4])
+                row_sql, row_params = assigned_project_row_filter(actor)
+                self.assertEqual((row_sql, row_params), ("TRUE", []))
+                legacy = FakeCursor(one=None)
+                legacy_sql, legacy_params = assigned_supply_request_filter(legacy, actor)
+                self.assertEqual((legacy_sql, legacy_params), ("TRUE", []))
+                project = {"id": 17, "companyId": 4, "name": "Лицей"}
+                self.assertEqual(
+                    require_project_parent_access(
+                        FakeCursor(many=[{"id": 17}]),
+                        actor,
+                        project,
+                        FULL_VIEW_ROLES,
+                    ),
+                    project,
+                )
+
     def test_parent_access_accepts_numeric_assignment(self):
         project = {"id": 17, "companyId": 4, "name": "Лицей"}
         allowed = require_project_parent_access(
