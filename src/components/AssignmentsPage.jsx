@@ -85,6 +85,36 @@ const lower = value => clean(value).toLowerCase();
 
 const roleOrder = role => ROLE_ORDER.has(role) ? ROLE_ORDER.get(role) : ROLE_OPTIONS.length + 1;
 const userDisplayName = item => clean(item?.name) || clean(item?.email);
+
+// The manual assignment endpoint treats an empty project list as unrestricted.
+// It resolves a name across the company before checking the project and role.
+function assignmentRecipients(users, companyId, projectName) {
+  const seen = new Set();
+  const names = new Map();
+  const active = users.filter(item => {
+    const company = item?.companyId ?? item?.company_id;
+    if (!item || item.active === false || (companyId && company && Number(company) !== companyId)) return false;
+    const name = userDisplayName(item);
+    const identity = JSON.stringify([item.role, item.id || item.email || name]);
+    if (!name || seen.has(identity)) return false;
+    seen.add(identity);
+    names.set(lower(name), (names.get(lower(name)) || 0) + 1);
+    return true;
+  });
+  return active.filter(item => {
+    if (PLATFORM_ASSIGNMENT_ROLES.has(item.role) || names.get(lower(userDisplayName(item))) !== 1) return false;
+    const assigned = item.assignedProjects ?? item.assigned_projects;
+    const projects = Array.isArray(assigned) ? assigned.map(clean).filter(Boolean) : [];
+    return !projects.length || projects.includes(clean(projectName));
+  });
+}
+
+const matchesRecipient = (row, people) => people.some(person =>
+  userDisplayName(person) === row.assignedTo
+  && person.role === row.assignedRole
+  && String(person.id ?? '') === String(row.assignedUserId ?? '')
+);
+
 const createDraftRow = () => ({
   id: 'assignment-draft-' + Date.now() + '-' + (assignmentDraftSeq += 1),
   title: '',
@@ -627,21 +657,22 @@ export default function AssignmentsPage({
       });
   }, [assignmentTasks, filters, selectedCompanyRole, user, inboxAvailable, inboxCompanyId]);
 
-  const sortedAssignees = React.useMemo(() => {
-    const seen = new Set();
-    return (users || [])
-      .filter(item => {
-        const identity = JSON.stringify([item.role, item.id || item.email || userDisplayName(item)]);
-        if (!userDisplayName(item) || PLATFORM_ASSIGNMENT_ROLES.has(item.role) || seen.has(identity)) return false;
-        seen.add(identity);
-        return true;
-      })
-      .sort((a, b) => (
-        roleOrder(a.role) - roleOrder(b.role)
-        || roleLabel(a.role).localeCompare(roleLabel(b.role), 'ru')
-        || userDisplayName(a).localeCompare(userDisplayName(b), 'ru')
-      ));
-  }, [users]);
+  const sortedAssignees = React.useMemo(() =>
+    assignmentRecipients(users || [], inboxCompanyId, draft.projectName).sort((a, b) => (
+      roleOrder(a.role) - roleOrder(b.role)
+      || roleLabel(a.role).localeCompare(roleLabel(b.role), 'ru')
+      || userDisplayName(a).localeCompare(userDisplayName(b), 'ru')
+    )), [users, inboxCompanyId, draft.projectName]);
+
+  React.useEffect(() => {
+    if (creating || !draft.rows.some(row => row.assignedTo && !matchesRecipient(row, sortedAssignees))) return;
+    setDraft(prev => ({
+      ...prev,
+      rows: prev.rows.map(row => row.assignedTo && !matchesRecipient(row, sortedAssignees)
+        ? { ...row, assignedTo: '', assignedUserId: null }
+        : row),
+    }));
+  }, [creating, draft.rows, sortedAssignees]);
 
   const assigneeGroupsForRole = React.useCallback((role = '') => {
     const groups = new Map();
@@ -684,7 +715,7 @@ export default function AssignmentsPage({
     const projectName = clean(draft.projectName);
     const rows = (draft.rows || []).filter(row => clean(row.title));
     if (!projectName || rows.length === 0 || typeof createAiTask !== 'function' || creating) return;
-    if (rows.some(row => !clean(row.assignedTo) || !clean(row.dueDate))) {
+    if (rows.some(row => !matchesRecipient(row, sortedAssignees) || !clean(row.dueDate))) {
       setCreateError('Укажите одного ответственного и срок по каждому поручению.');
       return;
     }
@@ -727,7 +758,7 @@ export default function AssignmentsPage({
 
   const draftRows = draft.rows || [];
   const canSubmitDraft = clean(draft.projectName) && validDraftRows.length > 0 && !creating
-    && validDraftRows.every(row => clean(row.assignedTo) && clean(row.dueDate));
+    && validDraftRows.every(row => matchesRecipient(row, sortedAssignees) && clean(row.dueDate));
 
   const statButton = (id, label, value) => {
     const active = filters.scope === id;
@@ -860,8 +891,9 @@ export default function AssignmentsPage({
                       }}
                       style={inp}
                     >
-                      <option value="">Исполнитель не выбран</option>
-                      {assigneeGroups.length === 0 && row.assignedRole && <option value="" disabled>Нет пользователей этой роли</option>}
+                      <option value="">{assigneeGroups.length ? 'Исполнитель не выбран'
+                        : row.assignedRole ? 'Нет доступных исполнителей этой роли на объекте'
+                        : 'Нет доступных исполнителей на объекте'}</option>
                       {assigneeGroups.map(group => (
                         <optgroup key={group.role} label={group.label}>
                           {group.items.map(item => (

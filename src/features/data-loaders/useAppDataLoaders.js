@@ -20,6 +20,7 @@ const SYSTEM_ASSIGNMENT_ROLES = ['директор', 'зам_директора'
 const EXECUTOR_ROLES = ['мастер', 'субподрядчик', 'бригадир'];
 const executorMayReadActs = (user) => ['бригадир','субподрядчик'].includes(user?.role) || Number(user?.staffId || user?.staff_id) > 0;
 const canLoadPeopleDataForRole = (role) => PEOPLE_DATA_ROLES.includes(role);
+const readsOwnAssignmentMembership = role => ['снабженец', 'кладовщик'].includes(role);
 const canLoadUserDirectoryForRole = (role) => USER_DIRECTORY_ROLES.includes(role);
 const canLoadAccountingDataForRole = (role) => ACCOUNTING_DATA_ROLES.includes(role);
 const assignmentsPathForRole = (role) => SYSTEM_ASSIGNMENT_ROLES.includes(role) ? '/assignments?include_system=true' : '/assignments';
@@ -500,6 +501,13 @@ export const useAppDataLoaders = (ctx) => {
         const canLoadEstimates = canLoadEstimatesForUser();
         const estimatesLoadPath = isWorkerRole ? ESTIMATES_FULL_PATH : ESTIMATES_SUMMARY_PATH;
         const shouldLoadPeopleAtBoot = canLoadPeopleDataForRole(role);
+        // The dashboard never reads these memberships. Invalidate before awaiting
+        // its data so a slow refresh cannot erase a newer Assignments response.
+        const selfOnly = readsOwnAssignmentMembership(role);
+        if (selfOnly) {
+          mobileLoadedScopesRef.current.delete('mobile:assignments');
+          setUsers([]);
+        }
         const shouldLoadUsersAtBoot = canLoadUserDirectoryForRole(role) || isLeadershipRole;
         const shouldLoadAccountingAtBoot = canLoadAccountingDataForRole(role) || isFinanceRole;
         const shouldLoadBrigadeAtBoot = shouldLoadPeopleAtBoot || shouldLoadAccountingAtBoot || isWorkerRole;
@@ -542,7 +550,7 @@ export const useAppDataLoaders = (ctx) => {
         }
         const safeWorkJournal = Array.isArray(wj) ? wj : [];
         setProjects(Array.isArray(p)?p:[]);
-        setUsers(Array.isArray(u)?u:[]);
+        if (!selfOnly && journalScope === currentJournalScope.current) setUsers(Array.isArray(u)?u:[]);
         setSupplyRequests(Array.isArray(sr)?sr:[]);
         setAiTasks(Array.isArray(ait)?ait:[]);
         if (expensesCurrent()) setOwnExpenses(Array.isArray(oe)?oe:[]);
@@ -664,14 +672,22 @@ export const useAppDataLoaders = (ctx) => {
       setSupplierCatalog(Array.isArray(scat)?scat:[]);
     });
     if (page === 'assignments') return loadMobileScopeOnce('mobile:assignments', async () => {
+      // These roles can create assignments. /users returns only their own membership.
+      const selfOnly = readsOwnAssignmentMembership(role);
+      const readOwn = selfOnly && journalScope && memberRole === role;
       const [p, ait, u] = await Promise.all([
         role === 'поставщик' ? Promise.resolve([]) : getApi('/projects'),
         canSeeProjectDocs ? getApi(assignmentsPathForRole(role)) : Promise.resolve([]),
-        canLoadUserDirectory ? getApi('/users') : Promise.resolve([]),
+        readOwn ? getApi('/users', null, 'assignment-self:' + journalScope)
+          : canLoadUserDirectory ? getApi('/users') : Promise.resolve([]),
       ]);
+      if (journalScope !== currentJournalScope.current) return;
       setProjects(Array.isArray(p)?p:[]);
       setAiTasks(Array.isArray(ait)?ait:[]);
-      setUsers(Array.isArray(u)?u:[]);
+      const directory = Array.isArray(u) ? u : [];
+      if (readOwn && !Array.isArray(u)) mobileLoadedScopesRef.current.delete('mobile:assignments');
+      setUsers(selfOnly ? directory.filter(row => readOwn && row?.active !== false && row?.role === role
+        && Number(row.id) === Number(user.id) && Number(row.companyId) === Number(companyContext.selectedCompanyId)) : directory);
     });
     if (['projects','site','works','documents','cable'].includes(page)) return loadMobileScopeOnce('mobile:projects-docs', async () => {
       if (canSeeProjectDocs) markEstimatesLoading(true);
