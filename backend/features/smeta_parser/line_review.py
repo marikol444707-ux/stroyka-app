@@ -13,12 +13,21 @@ def line_amount(quantity, price):
         return None
 
 
-def simple_line_review(items):
+def review_simple_lines(items):
+    accepted = []
     problems = []
     for row in items:
-        qty, rate, total = row["quantity"], row["priceWork"], row["lineTotal"]
-        if qty is None or qty <= 0:
-            reason = "не распознано положительное количество"
+        qty, rate, total = row["rawQuantity"], row["baseUnitPrice"], row["lineTotal"]
+        adjustment = total is not None and total < 0
+        if not qty or (qty < 0 and not adjustment):
+            problems.append({"row": row["sourceRow"], "reason": "строка пропущена, проверьте количество"})
+            continue
+        if rate is not None and rate < 0 and not adjustment:
+            problems.append({"row": row["sourceRow"], "reason": "строка пропущена, проверьте знак цены"})
+            continue
+        accepted.append(row)
+        if adjustment:
+            reason = "проверьте отрицательную корректировку"
         elif rate is None or total is None:
             reason = "цены не распознаны"
         else:
@@ -33,7 +42,10 @@ def simple_line_review(items):
                 reason = f"количество × цена = {expected:.2f} ₽, в файле {actual:.2f} ₽".replace(".", ",")
         problems.append({"row": row["sourceRow"], "reason": reason})
     if not problems:
-        return {}
+        return accepted, {}
     summary = ". ".join(f"Строка {p['row']} — {p['reason']}" for p in problems[:5])
-    return {"requiresReview": True, "lineIssues": problems,
-            "warning": f"Сверьте с оригиналом. Строк с замечаниями — {len(problems)}. {summary}."}
+    skipped = len(items) - len(accepted)
+    if skipped:
+        summary = f"Пропущено строк — {skipped}. " + summary
+    return accepted, {"requiresReview": True, "lineIssues": problems,
+                      "warning": f"Сверьте с оригиналом. Строк с замечаниями — {len(problems)}. {summary}."}

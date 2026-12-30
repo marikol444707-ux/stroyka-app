@@ -27,14 +27,36 @@ class SimpleWorkbook(unittest.TestCase):
         stream.seek(0)
         parse = next(r.endpoint for r in app.routes if r.path == "/parse-smeta")
         result = parse(UploadFile(stream, filename="grand.xlsx"), {})
-        self.assertEqual(result["count"], 7)
-        self.assertIsNone(result["items"][4]["quantity"])
-        self.assertIsNone(result["items"][5]["priceWork"])
+        self.assertEqual(result["count"], 5)
+        self.assertEqual([row["sourceRow"] for row in result["items"]], [2, 3, 5, 7, 9])
+        self.assertIsNone(result["items"][3]["priceWork"])
         self.assertEqual(result["items"][1]["lineTotal"], 27.47)
-        self.assertEqual(result["items"][3]["lineTotal"], 1.01)
+        self.assertEqual(result["items"][2]["lineTotal"], 1.01)
         self.assertTrue(result["meta"]["requiresReview"])
         self.assertEqual([problem["row"] for problem in result["meta"]["lineIssues"]], [3, 4, 6, 7, 9])
         self.assertIn("274,70", result["meta"]["warning"])
+        self.assertIn("строка пропущена", result["meta"]["warning"])
+        from ..estimates.manual_rows import validated_sections
+        validated_sections([{"items": result["items"]}])
+
+    def test_scaled_rate_converted_once_and_checked_against_source_volume(self):
+        app = FastAPI()
+        register_smeta_parser_module(app, {"get_current_user": lambda: {}})
+        book = Workbook()
+        sheet = book.active
+        sheet.append(["Наименование", "Ед.", "Кол-во", "Цена", "Сумма"])
+        sheet.append(["Монтаж кабеля", "100 м", "2,5", "137,35", "343,38"])
+        stream = BytesIO()
+        book.save(stream)
+        stream.seek(0)
+        parse = next(r.endpoint for r in app.routes if r.path == "/parse-smeta")
+        result = parse(UploadFile(stream, filename="cable.xlsx"), {})
+        row = result["items"][0]
+        self.assertEqual((row["quantity"], row["unit"], row["unitFactor"]), (250, "м", 100))
+        self.assertEqual((row["rawQuantity"], row["baseUnitPrice"]), (2.5, 137.35))
+        self.assertAlmostEqual(row["priceWork"], 1.3735)
+        self.assertEqual(row["lineTotal"], 343.38)
+        self.assertFalse(result["meta"].get("requiresReview"))
 
     def parse(self, money):
         app = FastAPI()

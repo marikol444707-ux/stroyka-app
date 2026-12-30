@@ -114,9 +114,13 @@ describe('estimate import file validation', () => {
 describe('estimate import versioning', () => {
   test('a mismatched source total stays a draft even when activation is allowed', async () => {
     const warning = 'Строка 3 — количество × цена = 274,70 ₽, в файле 27,47 ₽';
-    const data = {count:1, meta:{requiresReview:true,warning}, items:[{
+    const data = {count:2, meta:{requiresReview:true,warning}, items:[{
       name:'Монтаж',section:'Работы',unit:'м',quantity:2,priceWork:137.35,
       sourceRow:3,total:27.47,lineTotal:27.47,type:'work',
+    },{
+      name:'Укладка кабеля',section:'Работы',unit:'м',quantity:250,priceWork:1.3735,
+      sourceRow:4,total:343.38,lineTotal:343.38,type:'work',rawUnit:'100 м',rawQuantity:2.5,
+      unitFactor:100,baseUnitPrice:137.35,
     }]};
     const fetchFn = jest.fn(async () => data);
     const alertFn = jest.fn();
@@ -133,6 +137,7 @@ describe('estimate import versioning', () => {
     expect(alertFn).toHaveBeenCalledWith(warning);
     expect(draft.est.status).toBe('Черновик');
     expect(draft.est.sections[0].items[0]).toMatchObject({sourceRow:3,lineTotal:27.47});
+    expect(draft.est.sections[0].items[1]).toMatchObject({quantity:250,unit:'м',priceWork:1.3735,lineTotal:343.38});
   });
 
   test('uses the next group version instead of stale form version', async () => {
