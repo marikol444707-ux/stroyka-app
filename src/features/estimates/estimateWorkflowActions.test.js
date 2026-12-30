@@ -43,6 +43,20 @@ describe('estimate workflow detail loading', () => {
     expect(setEstimatesList).toHaveBeenCalledTimes(1);
   });
 
+  it('passes the accountant project to the detail request for signed estimate lines', async () => {
+    const fetchFn = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [{id: 7, sectionsLoaded: true, sections: [{name: 'Материалы', items: []}]}],
+    });
+    const actions = createEstimateWorkflowActions({
+      API: 'https://example.test', setEstimatesList: jest.fn(), setSelectedEstimate: jest.fn(),
+      setEstimateReconciliations: jest.fn(), fetchFn,
+    });
+    await actions.loadEstimateDetails([{id: 7, sectionsLoaded: false, sections: []}], () => true, {statementProjectId: 172});
+    expect(fetchFn).toHaveBeenCalledWith(
+      'https://example.test/estimates?summary=false&ids=7&statement_project_id=172', undefined);
+  });
+
   it('does not mark a summary response as loaded or overwrite the existing list', async () => {
     const setEstimatesList = jest.fn();
     const fetchFn = jest.fn().mockResolvedValue({
