@@ -1,3 +1,4 @@
+import { openReportNotice, reportForNotice } from '../work-journal/reportNotice';
 import {useCompanyRecords} from './useCompanyRecords';
 import { hiddenActNotifications } from '../notifications/hiddenActNotifications';
 import { projectDocumentReviewLinks, projectDocumentReworkLinks } from '../documents/projectDocumentReviewLinks';
@@ -181,6 +182,11 @@ export function useAppCoreRuntime({
     workJournal: pendingMasterReports.ready ? pendingMasterReports.rows : workJournal,
     companyContext,
   }), [currentUser, pendingMasterReports, workJournal, companyContext]);
+
+  const resolveReportNotice = id => reportForNotice(id, {
+    user: currentUser, companyContext, projects, notifications: pendingMasterReportNotifications,
+    rows: pendingMasterReports.ready ? pendingMasterReports.rows : workJournal,
+  });
 
   const { askDirectorAgent, sendAiMessage } = createAiAssistantActions({
     API,
@@ -640,11 +646,14 @@ export function useAppCoreRuntime({
     warehouseProjectsStatus,
     markMyNotificationsRead,
     myNotifications,
+    resolveReportNotice,
     navigateTo: (page, notification) => {
       navigateTo(page);
       const companyId = Number(companyContext?.selectedCompanyId);
       const sameCompany = !notification?.companyId || !companyId || Number(notification.companyId) === companyId;
       if (!sameCompany) return;
+      if (page === 'projects' && canAccess(page)
+        && openReportNotice(notification, resolveReportNotice, currentUser, appMainState, setRecordFocus)) return;
       if ((page === 'assignments' || notification?.type === 'assignment' || notification?.recordType === 'assignment')
           && (notification?.taskId || notification?.id) && canAccess('assignments')) {
         const taskId = notification.taskId || notification.id;

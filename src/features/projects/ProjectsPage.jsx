@@ -553,6 +553,8 @@ export default function ProjectsPage({ ctx }) {
 
 	                    {activeProjectTab==='Производство работ'&&(
                       <ProjectWorkJournalPanel
+                        resolveReportNotice={ctx.resolveReportNotice}
+                        setShowNotifications={ctx.setShowNotifications}
                         API={API} companyContext={ctx.companyContext} user={user} onChanged={refreshData}
                         project={p}
                         projects={projects}

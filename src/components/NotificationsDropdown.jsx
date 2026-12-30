@@ -1,3 +1,4 @@
+import { RecordFocus } from '../features/navigation/RecordFocus';
 import { askText } from '../utils/actionDialogs';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { AssignmentLink } from '../features/notifications/AssignmentLink';
@@ -151,6 +152,18 @@ export default function NotificationsDropdown({
     !item?.companyId || !selectedCompanyId || Number(item.companyId) === selectedCompanyId
   ));
   const list = fullList.slice(0, compactDropdown ? 20 : 50);
+  const [focus, setFocus] = React.useContext(RecordFocus);
+  const returnEntry = useRef(null);
+  const returning = focus?.recordType === 'master_report_return' && focus.userId === user?.id;
+  useLayoutEffect(() => {
+    if (!showNotifications || !returning) return;
+    // Position the bell before the portaled mobile sheet measures its anchor.
+    bellRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    const target = returnEntry.current || closeRef.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: 'nearest' });
+    setFocus(null);
+  }, [showNotifications, returning, setFocus]);
   const width = dropdownWidth || '360px';
   const right = dropdownRight !== undefined ? dropdownRight : 0;
 
@@ -275,6 +288,7 @@ export default function NotificationsDropdown({
             key={n.id}
             type="button"
             className="notification-entry"
+            ref={returning && focus.id === n.id ? returnEntry : null}
             onClick={() => markReadAndOpen(n)}
             style={{
               padding: compactDropdown ? '12px' : '12px 18px',
