@@ -167,6 +167,7 @@ jobs:
             backend.features.supplier_access.test_postgres_chain.PostgresSupplyChainTests \
             backend.features.warehouse_receipts.test_inventory_admission_postgres \
             backend.features.warehouse_receipts.test_main_destination_receipt_postgres \
+            backend.features.warehouse_receipts.test_main_destination_vat_payment_postgres \
             backend.features.warehouse_receipts.test_production_writer_postgres \
             backend.features.warehouse_distribution.test_postgres.PostgresTests.test_recipient_is_a_company_member_and_saved_with_movement \
             backend.features.warehouse_distribution.test_transfers_postgres \

@@ -1292,6 +1292,31 @@ def _receive_supply_delivery_record(
                                       delivery['company_id'],
                                       source_type="supply_delivery", source_id=id,
                                       source_invoice_id=invoice_id)
+                try:
+                    from backend.features.material_traceability.receipt_lots import (
+                        create_receipt_lot, ensure_receipt_lot_schema,
+                    )
+                except ModuleNotFoundError:
+                    from features.material_traceability.receipt_lots import (
+                        create_receipt_lot, ensure_receipt_lot_schema,
+                    )
+                ensure_receipt_lot_schema(cur)
+                create_receipt_lot(
+                    cur,
+                    company_id=delivery['company_id'],
+                    project_id=delivery.get('project_id'),
+                    project_name=delivery.get('project') or '',
+                    warehouse_location='Основной склад',
+                    warehouse_target='main',
+                    warehouse_invoice_id=invoice_id,
+                    invoice_line_index=0,
+                    material_name=delivery['material_name'],
+                    document_quantity=received_qty,
+                    document_unit=delivery.get('unit') or 'шт',
+                    received_quantity=received_qty,
+                    unit=delivery.get('unit') or 'шт',
+                    created_by=data.get('receivedBy') or '',
+                )
             else:
                 _add_project_material(cur, delivery['material_name'], delivery['unit'], received_qty,
                                       _float_or_zero(delivery['price_per_unit']), delivery['project'],

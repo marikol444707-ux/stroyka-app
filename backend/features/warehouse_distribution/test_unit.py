@@ -113,8 +113,13 @@ class ContractTests(TestCase):
 
     def test_annulled_or_other_location_receipt(self):
         from fastapi import HTTPException
-        for change in (dict(status='Аннулирована'), dict(project='Other'), dict(items=[])):
+        for change in (dict(status='Аннулирована'), dict(location='Other'), dict(items=[])):
             lot, receipt = source()
             receipt.update(change)
             with self.assertRaises(HTTPException):
                 validate_source(lot, receipt)
+
+    def test_main_receipt_keeps_procurement_project(self):
+        lot, receipt = source()
+        receipt.update(project='Школа №1', location='Основной склад', warehouse_target='main')
+        validate_source(lot, receipt)

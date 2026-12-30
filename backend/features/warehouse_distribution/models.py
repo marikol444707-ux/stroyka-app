@@ -112,9 +112,18 @@ def validate_source(lot, receipt):
         conflict('Нужна активная партия основного склада')
     if receipt.get('status') == 'Аннулирована':
         conflict('Исходная накладная аннулирована')
-    location = str(receipt.get('project') or '').strip() or str(receipt.get('location') or '').strip()
-    if location != MAIN:
-        conflict('Исходная накладная не относится к основному складу')
+    target = str(receipt.get('warehouse_target') or '').strip()
+    stored_location = str(receipt.get('location') or '').strip()
+    stored_project = str(receipt.get('project') or '').strip()
+    # A project request received onto the main warehouse keeps its procurement
+    # object on the invoice. Physical identity is the main-warehouse target.
+    if target == 'main' or (not stored_project and stored_location == MAIN):
+        if stored_location != MAIN:
+            conflict('Исходная накладная не относится к основному складу')
+    else:
+        location = stored_project or stored_location
+        if location != MAIN:
+            conflict('Исходная накладная не относится к основному складу')
     try:
         items = receipt['items']
         if isinstance(items, str):

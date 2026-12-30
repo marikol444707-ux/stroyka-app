@@ -30,8 +30,16 @@ class MainDestinationReceiptPostgresTests(unittest.TestCase):
                 migration(cur, '0023_quality_journal_owners.py')
                 migration(cur, '0188_supply_delivery_destination.py')
                 migration(cur, '0188_supply_delivery_destination.py')
+                from ..material_traceability.receipt_lots import ensure_receipt_lot_schema
+                from ..warehouse_distribution.test_postgres_support import migration as distribution_migration
+                ensure_receipt_lot_schema(cur)
+                distribution_migration(cur, 'upgrade')
+            conn.commit()
         finally:
             conn.close()
+        flag = patch.dict(os.environ, {'WAREHOUSE_DISTRIBUTION_ENABLED': '1'})
+        flag.start()
+        cls.addClassCleanup(flag.stop)
 
     def query(self, statement, values=()):
         conn = self.main.get_db()
@@ -107,6 +115,21 @@ class MainDestinationReceiptPostgresTests(unittest.TestCase):
     def confirm(self, data=None):
         return confirm_receipt(copy.deepcopy(data or self.data), self.user, self.headers, self.deps)
 
+    def issue_to_project(self, warehouse_invoice_id, quantity):
+        from fastapi.testclient import TestClient
+        token = self.main.create_auth_token(self.fixture['users']['director'], two_factor_passed=True)
+        headers = {'Authorization': 'Bearer ' + token, 'X-Company-Id': '2', 'X-Company-Mode': 'company'}
+        with TestClient(self.main.app, raise_server_exceptions=False) as client:
+            sources = client.get('/warehouse-distributions/sources?companyId=2', headers=headers)
+            self.assertEqual(sources.status_code, 200, sources.text)
+            lot_id = next(row['lotId'] for row in sources.json()['items']
+                          if row['warehouseInvoiceId'] == warehouse_invoice_id)
+            issued = client.post('/warehouse-distributions', headers=headers, json=dict(
+                companyId=2, requestId=str(uuid4()), reason='M-11 на объект',
+                rows=[dict(lotId=lot_id, projectId=self.project_id, quantity=quantity)]))
+            self.assertEqual(issued.status_code, 200, issued.text)
+            return issued.json()
+
     def test_main_destination_posts_stock_history_invoice_and_keeps_request_link(self):
         result = self.confirm()
         self.assertTrue(result['ok'])
@@ -139,16 +162,32 @@ class MainDestinationReceiptPostgresTests(unittest.TestCase):
                              (self.request_id,))[0]
         self.assertEqual(request['project'], self.project)
         self.assertEqual(request['delivery_warehouse_target'], 'main')
+        self.assertEqual(request['status'], 'Поставлено')
         delivery = self.query('SELECT status, received_quantity FROM supply_deliveries WHERE id=%s',
                               (self.delivery_id,))[0]
         self.assertEqual(delivery['status'], 'Принято')
         self.assertEqual(float(delivery['received_quantity']), 2)
+        lot = self.query('''SELECT warehouse_target, warehouse_location, project_name, received_quantity, available_quantity
+            FROM warehouse_receipt_lots WHERE warehouse_invoice_id=%s''', (invoice['id'],))[0]
+        self.assertEqual(lot['warehouse_target'], 'main')
+        self.assertEqual(lot['warehouse_location'], 'Основной склад')
+        self.assertEqual(lot['project_name'], self.project)
+        self.assertEqual(float(lot['received_quantity']), 2)
         replay = self.confirm()
         self.assertTrue(replay['alreadyReceived'])
         self.assertEqual(self.query('SELECT quantity FROM warehouse_main WHERE company_id=2 AND name=%s',
                                    (self.material,)), [{'quantity': 2}])
         self.assertEqual(self.query('SELECT count(*) AS n FROM warehouse_invoices WHERE supply_delivery_id=%s',
                                    (self.delivery_id,)), [{'n': 1}])
+        self.assertEqual(self.query('SELECT count(*) AS n FROM warehouse_receipt_lots WHERE warehouse_invoice_id=%s',
+                                   (invoice['id'],)), [{'n': 1}])
+        cash_before = self.query('SELECT count(*) AS n FROM project_payments')[0]['n']
+        self.issue_to_project(invoice['id'], '2')
+        self.assertEqual(self.query('SELECT quantity FROM warehouse_main WHERE company_id=2 AND name=%s',
+                                   (self.material,)), [{'quantity': 0}])
+        self.assertEqual(self.query('SELECT quantity FROM materials WHERE project=%s AND name=%s',
+                                   (self.project, self.material)), [{'quantity': 2}])
+        self.assertEqual(self.query('SELECT count(*) AS n FROM project_payments')[0]['n'], cash_before)
 
     def test_legacy_null_destination_still_posts_to_the_object_warehouse(self):
         self.query('UPDATE supply_requests SET delivery_warehouse_target=NULL WHERE id=%s', (self.request_id,))
