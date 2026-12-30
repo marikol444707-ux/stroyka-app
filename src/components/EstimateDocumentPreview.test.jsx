@@ -100,3 +100,18 @@ test('generation response from a different company cannot be confirmed',async()=
   expect(screen.queryByText('Сохранить черновик')).toBeNull();
   expect(global.fetch).toHaveBeenCalledTimes(2);
 });
+
+test('an Excel exponent survives mapping and an invalid exponent is reported',()=>{
+  const grid=[rows[0],['Доля','100000','1e-05','т'],['Доля','1','2,5E+1','кг'],['Ошибка','10','1e500','т']];
+  const {items,meta}=mappedEstimate({rows:grid,source:'Excel'},initialMapping(grid));
+  expect(items.map(row=>row.quantity)).toEqual([0.00001,25]);
+  expect(items[0].lineTotal).toBe(1);
+  expect(meta.warning).toContain('4');
+});
+
+test('PDF quantities scale once and missing totals round to kopecks per original unit',()=>{
+  const grid=[['Монтаж кабеля','100 м','2,5','137,35'],['Прокладка','м','1','1,005']];
+  const {items}=mappedEstimate({rows:grid,source:'PDF'},{columns:[-1,-1,0,1,2,3,-1,-1],start:1});
+  expect(items[0]).toMatchObject({rawUnit:'100 м',quantity:250,rawQuantity:2.5,unit:'м',lineTotal:343.38});
+  expect(items[1].total).toBe(1.01);
+});

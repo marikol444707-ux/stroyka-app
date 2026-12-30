@@ -1,3 +1,4 @@
+import {roundKopecks} from '../../utils/formatMoney';
 import {estimateUnitScaleInfo} from '../../utils/estimateUtils';
 
 export const columnLabels = ['Раздел','Код','Наименование','Единица','Количество','Цена','Сумма','Тип'];
@@ -14,7 +15,7 @@ export function initialMapping(rows) {
 }
 
 function decimal(cell) {
-  if (!/^-?(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d+)?$/.test(cell)) return null;
+  if (!/^-?(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d+)?(?:[eE][+-]?\d+)?$/.test(cell)) return null;
   const value = Number(cell.replace(/\s/g,'').replace(',','.'));
   return Number.isFinite(value) ? value : null;
 }
@@ -31,14 +32,15 @@ export function mappedEstimate({rows, source}, {columns, start}) {
     const rawQuantity=decimal(volume), price=decimal(rate), explicit=decimal(amount);
     const {factor,unit}=estimateUnitScaleInfo(rawUnit);
     const quantity=rawQuantity*factor;
-    const total=explicit ?? (price || 0)*rawQuantity;
+    const product=(price || 0)*rawQuantity;
+    const total=explicit ?? roundKopecks(product);
     if (!name || /^(итого|всего|ндс)(?:\s|:|$)/i.test(name) || !unit || !rawQuantity ||
-        !Number.isFinite(quantity) || !Number.isFinite(total) || (rate && price===null) || (amount && explicit===null)) {
+        !Number.isFinite(quantity) || !Number.isFinite(product) || !Number.isFinite(total) || (rate && price===null) || (amount && explicit===null)) {
       skipped.push(sourceRow);
       return;
     }
     if (!total) unpriced.push(sourceRow);
-    if (explicit!==null && price!==null && Math.abs(price*rawQuantity-explicit)>0.01) conflicts.push(sourceRow);
+    if (explicit!==null && price!==null && roundKopecks(product)!==roundKopecks(explicit)) conflicts.push(sourceRow);
     const type = /^(материал|material)/i.test(kind) ? 'material' : /^(работ|work)/i.test(kind) ? 'work' : '';
     items.push({section:section||'Смета',sourceCode,name,unit,quantity,rawQuantity,rawUnit,unitFactor:factor,
       type,total,lineTotal:total,sourceRow,importKind:source});

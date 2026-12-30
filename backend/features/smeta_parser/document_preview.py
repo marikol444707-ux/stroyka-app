@@ -1,5 +1,6 @@
 """Bounded, read-only extraction. No persistence, model calls or formula evaluation."""
 import csv
+from itertools import islice
 from io import BytesIO, StringIO
 import re
 from xml.etree import ElementTree as ET
@@ -128,7 +129,7 @@ def _pdf_rows(text):
     # A plain text PDF may have just single spaces between fields.
     number = r'\d+(?:[.,]\d+)?'
     line_pattern = re.compile(
-        rf'^(?:\d+[.)]?\s+)?(.+?)\s+(м[²³23]?|шт\.?|кг|т|л|компл\.?|пог\.м|чел-ч)\s+'
+        rf'^(?:\d+[.)]?\s+)?(.+?)\s+((?:10{{1,4}}\s*)?(?:м[²³23]?|шт\.?|кг|т|л|компл\.?|пог\.м|чел-ч))\s+'
         rf'({number})(?:\s+({number}))?(?:\s+({number}))?$', re.I)
     for raw in text.splitlines():
         line = raw.strip()
@@ -167,8 +168,11 @@ def extract_preview(data, ext, preview):
                 text = data.decode('utf-8-sig')
             except UnicodeDecodeError:
                 text = data.decode('cp1251')
-            line = next((s for s in text.splitlines() if s.strip()), '')
-            separator = ';' if ';' in line else ('\t' if '\t' in line else ',')
+            # Score parsed records, not title lines or decimal commas inside quoted cells.
+            def score(delimiter):
+                reader = csv.reader(StringIO(text), delimiter=delimiter)
+                return sum(len(row) >= 3 for row in islice(reader, 50))
+            separator = max((';', '\t', ','), key=score)
             return _grid(csv.reader(StringIO(text), delimiter=separator), 'CSV')
         if ext in ('.xlsx','.xlsm'):
             import openpyxl

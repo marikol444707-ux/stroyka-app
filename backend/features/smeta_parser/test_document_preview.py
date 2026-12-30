@@ -71,3 +71,16 @@ class DocumentPreviewTests(unittest.TestCase):
                            ('a.csv','Акт о приёмке выполненных работ;1;2'.encode())]:
             result = self.parse(FakeUpload(name,data),preview='columns')
             self.assertEqual(set(result), {'error'})
+
+    def test_csv_titles_and_decimal_commas_do_not_choose_the_separator(self):
+        for sep in (';', '\t', ','):
+            table = 'Проект, корпус 1\nСмета\n' + sep.join(['Наименование','Единица','Количество']) + '\n'
+            table += sep.join(['"Монтаж, кабель"','100 м','"2,5"'])
+            data = self.parse(FakeUpload('sm.csv',table.encode()),preview='columns')
+            self.assertEqual(data['rows'][-1], ['Монтаж, кабель','100 м','2,5'])
+
+    def test_pdf_preserves_unit_multiplier_and_does_not_consume_model_number(self):
+        for unit in ('100 м', '10 шт.', '1000м²'):
+            line = f'1. Монтаж кабеля {unit} 2,5 137,35 343,38'
+            self.assertEqual(list(_pdf_rows(line)), [['Монтаж кабеля',unit,'2,5','137,35','343,38']])
+        self.assertEqual(list(_pdf_rows('Провод 220 м 1 2 2'))[0][:2], ['Провод 220','м'])
