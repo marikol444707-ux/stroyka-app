@@ -593,10 +593,11 @@ export default function ProjectDocumentsRegistryPanel({
                     outline: focus?.recordType === 'document' && Number(focus.id) === Number(doc.id)
                       && (!focus.version || String(focus.version) === String(doc.contractVersion || doc.contract_version || ''))
                       ? '2px solid ' + (C.accent || '#f97316') : undefined}}>
-                  <div style={{flex: 1, minWidth: 0}}>
-                    <b style={{fontSize: '12px', color: C.text}}>{doc.docType}{doc.number ? ' № ' + doc.number : ''}{doc.contractVersion ? ' · версия ' + doc.contractVersion : ''}{doc.contentVersion ? ' · ред. ' + doc.contentVersion : ''}</b>
-                    <p style={{color: C.textSec, margin: '2px 0', fontSize: '11px'}}>{[displayDueDate(doc.docDate), doc.counterparty, doc.notes, doc.reviewStatus].filter(Boolean).join(' · ') || '—'}</p>
-                    {doc.reviewReason && <p style={{color: C.warning, margin: '2px 0', fontSize: '11px'}}>Возврат: {doc.reviewReason}{doc.reviewDueAt ? ' · срок ' + displayDueDate(doc.reviewDueAt) : ''}</p>}
+                  <div role="group" aria-label="Сведения о документе"
+                    style={{flexGrow: 1, flexBasis: '24rem', minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.45}}>
+                    <b style={{fontSize: '14px', color: C.text}}>{doc.docType}{doc.number ? ' № ' + doc.number : ''}{doc.contractVersion ? ' · версия ' + doc.contractVersion : ''}{doc.contentVersion ? ' · ред. ' + doc.contentVersion : ''}</b>
+                    <p style={{color: C.textSec, margin: '2px 0', fontSize: '13px'}}>{[displayDueDate(doc.docDate), doc.counterparty, doc.notes, doc.reviewStatus].filter(Boolean).join(' · ') || '—'}</p>
+                    {doc.reviewReason && <p style={{color: C.warning, margin: '2px 0', fontSize: '13px'}}>Возврат: {doc.reviewReason}{doc.reviewDueAt ? ' · срок ' + displayDueDate(doc.reviewDueAt) : ''}</p>}
                     {showAmounts&&isCustomerKsAct(doc)&&doc.amount!=null&&<p style={{fontSize:12,margin:'4px 0'}}>За период {rubles(doc.amount)}</p>}
                     {showAmounts&&doc.docType==='Акт КС-2'&&(doc.ks2Volumes||[]).length>0&&
                       <p style={{fontSize:12,margin:'4px 0'}}>Включены объёмы журнала {doc.ks2Volumes.map(row=>'№ '+row.journalId+' · '+row.quantity).join(', ')}</p>}
