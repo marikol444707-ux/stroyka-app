@@ -299,6 +299,38 @@ describe('переход из поиска к объекту', () => {
   });
 });
 
+describe('объект из двух источников поиска', () => {
+  const project = {recordType:'project', page:'projects', id:21, projectId:21, companyId:3, title:'Север', subtitle:'Заказчик'};
+
+  test.each(['директор', 'прораб'])('%s видит одну строку на объект и сохраняет переход', async role => {
+    const original = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ok:true, json:async () => [
+      {...project, companyId:'3', id:'21', projectId:'21', subtitle:'Объект'},
+      {...project, id:22, projectId:22, subtitle:'Другой заказчик'},
+    ]});
+    const navigateTo = jest.fn();
+    try {
+      render(<AppHeaderBar API="/api" user={{...user, role}} activePage="projects" globalSearch="Север"
+        showSearch companyContext={{mode:'company', selectedCompanyId:3}}
+        navigateTo={navigateTo} searchResults={[project]}/>);
+      await screen.findByText('Другой заказчик');
+      expect(screen.getAllByText('Север')).toHaveLength(2);
+      expect(screen.queryByText('Объект')).toBeNull();
+      fireEvent.click(screen.getByText('Заказчик'));
+      expect(navigateTo).toHaveBeenCalledWith('projects', project);
+    } finally {
+      global.fetch = original;
+    }
+  });
+
+  test('не объединяет компании, конфликтующие ссылки и другие типы записей', () => {
+    const rows = [project, {...project, companyId:4}, {...project, companyId:null},
+      {...project, projectId:44}, {...project, recordType:'document'}];
+    const {result} = renderHook(() => useCompanySearch('/api', user, null, 'Север', true, rows));
+    expect(result.current.rows).toEqual(rows);
+  });
+});
+
 describe('одинаковые остатки в поиске', () => {
   const context = {mode:'company', selectedCompanyId:3};
   const projects = [{id:1, companyId:3, name:'Север'}, {id:2, companyId:3, name:'Юг'}];

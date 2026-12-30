@@ -24,6 +24,14 @@ export default function useCompanySearch(API,user,context,query,enabled,local) {
   const current=key && answer?.key===key ? answer : null;
   const combined=[...local,...(current?.items || [])];
   const identity = row => {
+    // The same project has the customer locally and "Объект" on the server.
+    if (row.page === 'projects' && row.recordType === 'project') {
+      const owner = positiveStoredId(row.companyId ?? row.company_id);
+      const id = positiveStoredId(row.id);
+      const target = positiveStoredId(row.projectId ?? row.project_id ?? row.id);
+      if (!owner || !id || target !== id) return row;
+      return JSON.stringify(['project', owner, id]);
+    }
     // Local stock includes the quantity, server hits only the project name.
     if (row.recordType === 'material' && row.page === 'warehouse') {
       const owner = positiveStoredId(row.companyId ?? row.company_id);
