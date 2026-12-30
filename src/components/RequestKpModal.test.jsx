@@ -95,3 +95,28 @@ it('allows explicit attribution to a manually chosen supplier without preselecti
   await screen.findByText('Тест завершён');
   expect(send.mock.calls[0][2]).toBe(origin);
 });
+
+it('clears the obsolete selection when the merged card disappears and never selects its replacement', () => {
+  const send = jest.fn();
+  function Fixture({ suppliers }) {
+    const [ids, setIds] = React.useState([]);
+    return <RequestKpModal showRequestKpModal={7} setShowRequestKpModal={jest.fn()}
+      C={{}} card={{}} btnG={{}} btnO={{}} badge={() => ({})} supplyRequests={[{ id: 7 }]}
+      parseSupplyItems={() => [{ materialName: 'Провод', quantity: 2, unit: 'м' }]} renderSupplyRequestOrigin={() => null}
+      suggestedSuppliers={{ requestId: 7, suppliers }} selectedSupplierIds={ids}
+      setSelectedSupplierIds={setIds} sendKpRequest={send} />;
+  }
+  const { rerender } = render(<Fixture suppliers={[{ id: 11, name: 'Архив' }]} />);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Архив' }));
+  expect(screen.getByRole('button', { name: 'Отправить (1)' })).toBeEnabled();
+  rerender(<Fixture suppliers={[]} />);
+  expect(screen.getByRole('button', { name: 'Отправить (0)' })).toBeDisabled();
+  expect(screen.getByText(/Нет доступных поставщиков для запроса КП/)).toBeVisible();
+  rerender(<Fixture suppliers={[{ id: 10, name: 'Завод' }]} />);
+  expect(screen.getByRole('checkbox', { name: 'Завод' })).not.toBeChecked();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Завод' }));
+  rerender(<Fixture suppliers={[{ id: 10, name: 'Завод', alreadyRequested: true }]} />);
+  expect(screen.getByRole('checkbox', { name: 'Завод' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Отправить (0)' })).toBeDisabled();
+  expect(send).not.toHaveBeenCalled();
+});
