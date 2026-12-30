@@ -633,7 +633,10 @@ test.each([['директор',7,'Europe/Moscow','01.01.2027 00:09:33'],['про
       const props=buildProps({showDocForm:false,companyId:4,user:{id,role},projectDocuments:[doc],
         companyContext:{mode:'company',selectedCompanyId:4,selectedCompany:{companyId:4,role}}});
       render(<CompanyTimeZone.Provider value={zone}><ProjectDocumentsRegistryPanel {...props}/></CompanyTimeZone.Provider>);
-      expect(screen.getByText(/^31\.12\.2026 · Возвращён/)).toBeInTheDocument();
+      const details = screen.getByRole('group', {name:'Сведения о документе'});
+      expect(details).toHaveTextContent('Акт № 1');
+      expect(details).toHaveTextContent('31.12.2026 · Возвращён');
+      expect(details).toHaveStyle({flexBasis:'24rem', flexGrow:'1', overflowWrap:'anywhere'});
       fireEvent.click(screen.getByRole('button',{name:'История согласования'}));
       const history=await screen.findByRole('region',{name:'История согласования'});
       await waitFor(()=>expect(history).toHaveTextContent(localTime));
