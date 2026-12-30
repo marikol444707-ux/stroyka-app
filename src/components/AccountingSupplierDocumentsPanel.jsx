@@ -69,7 +69,7 @@ export default function AccountingSupplierDocumentsPanel({
   const groups = React.useMemo(() => {
     const map = new Map();
     const ensureGroup = ({ supplierId, supplierName, record, documentKey }) => {
-      const {key, supplier, original, ids} = lookupSupplier(supplierId, record, documentKey);
+      const {key, supplier, original, ids, merged} = lookupSupplier(supplierId, record, documentKey);
       const name = supplier?.name || supplierName || 'Поставщик не указан';
       const originalName = supplierName || original?.name || 'Поставщик не указан';
       if (!map.has(key)) {
@@ -79,6 +79,7 @@ export default function AccountingSupplierDocumentsPanel({
           supplierName: name,
           supplier,
           supplierIds: ids,
+          merged,
           duplicateCount: ids.length || 1,
           sourceInfo: supplierSourceInfo(supplier || {}, {}),
           docs: [],
@@ -409,9 +410,12 @@ export default function AccountingSupplierDocumentsPanel({
                   <span title={group.sourceInfo?.detail || ''} style={{fontSize:'11px',fontWeight:800,color:primarySourceMeta.color,padding:'2px 7px',borderRadius:'999px',background:C.bg,border:'1px solid '+primarySourceMeta.color}}>
                     {primarySourceMeta.label}
                   </span>
+                  {!group.supplierId && (
+                    <span style={{fontSize:'12px',fontWeight:700,color:C.warning}}>Нет привязки к карточке</span>
+                  )}
                   {group.duplicateCount > 1 && (
                     <span title={'Связанные карточки: ' + (group.supplierIds || []).join(', ')} style={{fontSize:'11px',fontWeight:800,color:C.warning,padding:'2px 7px',borderRadius:'999px',background:C.warningLight,border:'1px solid '+C.warningBorder}}>
-                      дублей: {group.duplicateCount}
+                      {group.merged ? 'объединено карточек' : 'дублей'}: {group.duplicateCount}
                     </span>
                   )}
                 </div>

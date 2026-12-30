@@ -1,3 +1,5 @@
+import { groupCompanySuppliers } from './supplierUtils';
+
 // Read-only grouping for accounting documents. The global supplier catalog's
 // relation metadata may include contact-based candidates; it is not legal proof.
 const ownerKey = row => String(row?.companyId ?? row?.company_id ?? '');
@@ -23,11 +25,31 @@ export const buildAccountingSupplierLookup = (suppliers = []) => {
     const owner = ownerKey(row);
     const legal = legalKey(row);
     const key = owner && legal ? `legal:${owner}:${legal}` : `card:${owner}:${id}`;
-    if (!byGroup.has(key)) byGroup.set(key, []);
-    byGroup.get(key).push(row);
     if (!byId.has(id)) byId.set(id, []);
     byId.get(id).push({key, row});
   });
+
+  // Reuse the directory's reciprocal merge rules. A document must name
+  // the same company explicitly before it can follow an archived card.
+  const merged = new Map();
+  const catalog = suppliers.filter(row => Number(row.companySupplierLinkId) > 0 && Number(row.companyId) > 0);
+  for (const group of groupCompanySuppliers(catalog)) {
+    const ids = group._supplierIds;
+    if (ids.length < 2) continue;
+    const owner = ownerKey(group);
+    const unique = ids.every(id => byId.get(String(id))?.filter(entry => ownerKey(entry.row) === owner).length === 1);
+    if (!unique) continue;
+    for (const id of ids) merged.set(`${owner}:${id}`, group);
+  }
+
+  // A merged card cannot also supply the label of another legacy group.
+  for (const entries of byId.values()) {
+    for (const {key, row} of entries) {
+      if (merged.has(`${ownerKey(row)}:${row.id}`)) continue;
+      if (!byGroup.has(key)) byGroup.set(key, []);
+      byGroup.get(key).push(row);
+    }
+  }
 
   // Preserve the actual origin of each document even when a group has a
   // legally identical canonical card. Never import unverified related IDs.
@@ -43,6 +65,17 @@ export const buildAccountingSupplierLookup = (suppliers = []) => {
     if (!match) return {
       key: id ? `card:${owner}:${id}` : `unassigned:${owner}:${documentKey}`,
       supplier: null, original: null, ids: id ? [supplierId] : [],
+    };
+    const companyGroup = merged.get(`${ownerKey(match.row)}:${id}`);
+    if (companyGroup && !owner) return {
+      key: `card::${id}`, supplier: null, original: null, ids: [supplierId],
+    };
+    if (companyGroup) return {
+      key: `merged:${owner}:${companyGroup.id}`,
+      supplier: companyGroup,
+      original: match.row,
+      ids: companyGroup._supplierIds,
+      merged: true,
     };
     const rows = [...byGroup.get(match.key)].sort((a, b) => Number(a.id) - Number(b.id));
     const canonical = rows.find(row => Number(row.canonicalSupplierId || row.canonical_supplier_id) === Number(row.id)) || rows[0];
