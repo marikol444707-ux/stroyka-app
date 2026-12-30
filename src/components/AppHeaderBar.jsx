@@ -70,12 +70,13 @@ export default function AppHeaderBar({
     );
   const compact = Boolean(isCompactHeader || isMobile || touchCompact);
   const phoneLike = Boolean(isMobile || touchCompact);
-  const canSearchOnPhone = phoneLike && typeof canAccess === 'function' && searchPages.some(page => canAccess(page));
-  const mobileScope = JSON.stringify([activePage, currentUser.id, currentUser.companyId, currentRole, companyContext?.mode,
+  const canSearch = typeof canAccess === 'function' ? searchPages.some(page => canAccess(page)) : !phoneLike;
+  const canSearchOnPhone = phoneLike && canSearch;
+  const headerScope = JSON.stringify([activePage, currentUser.id, currentUser.companyId, currentRole, companyContext?.mode,
     companyContext?.selectedCompanyId, companyContext?.selectedCompany?.role]);
   const [searchScope, setSearchScope] = React.useState(null);
-  const mobileSearch = canSearchOnPhone && searchScope === mobileScope;
-  const searchEnabled = showSearch && (phoneLike ? mobileSearch : searchScope === null);
+  const mobileSearch = canSearchOnPhone && searchScope === headerScope;
+  const searchEnabled = canSearch && showSearch && (phoneLike ? mobileSearch : searchScope === null);
   const {rows:matches,status:searchStatus}=useCompanySearch(API,user,companyContext,globalSearch,searchEnabled,
     Array.isArray(searchResults) ? searchResults : []);
   // Company search can add matches after the local navigation limit is applied.
@@ -88,16 +89,22 @@ export default function AppHeaderBar({
   const toggleSearch = typeof setShowSearch === 'function' ? setShowSearch : () => {};
   const searchInput = React.useRef(null);
   const mobileToggle = React.useRef(null);
+  const previousScope = React.useRef(headerScope);
+  React.useLayoutEffect(() => {
+    const changed = previousScope.current !== headerScope;
+    previousScope.current = headerScope;
+    // A desktop input stays mounted when the company or role changes.
+    if ((!canSearch || changed) && (showSearch || globalSearch)) {
+      setShowSearch?.(false);
+      setGlobalSearch?.('');
+    }
+  }, [canSearch, headerScope, showSearch, globalSearch, setGlobalSearch, setShowSearch]);
   React.useLayoutEffect(() => {
     if (mobileSearch) searchInput.current?.focus();
     else if (searchScope !== null) {
       setSearchScope(null);
-      if (searchScope !== mobileScope) {
-        setShowSearch?.(false);
-        setGlobalSearch?.('');
-      }
     }
-  }, [mobileSearch, searchScope, mobileScope, setGlobalSearch, setShowSearch]);
+  }, [mobileSearch, searchScope]);
   const closeTimer = React.useRef(null);
   const cancelClose = () => clearTimeout(closeTimer.current);
   React.useEffect(() => () => clearTimeout(closeTimer.current), [activePage]);
@@ -109,7 +116,7 @@ export default function AppHeaderBar({
     cancelClose();
     toggleSearch(false);
     changeGlobalSearch('');
-    setSearchScope(mobileSearch ? null : mobileScope);
+    setSearchScope(mobileSearch ? null : headerScope);
     if (mobileSearch) mobileToggle.current?.focus();
   };
   const onSearchKeyDown = event => {
@@ -170,7 +177,7 @@ export default function AppHeaderBar({
           color:mobileSearch?'#fff':darkMode?'#68e8bb':'#03664f'}}>
         {mobileSearch ? <X size={20}/> : <Search size={20}/>}
       </button>}
-      <div onFocus={cancelClose} onBlur={phoneLike ? undefined : scheduleClose} onKeyDown={onSearchKeyDown}
+      {canSearch && <div onFocus={cancelClose} onBlur={phoneLike ? undefined : scheduleClose} onKeyDown={onSearchKeyDown}
         style={{flex:compact?'1 1 100%':'0 1 320px',maxWidth:compact?'none':'320px',position:'relative',order:compact?3:0,display:phoneLike&&!mobileSearch?'none':'block',minWidth:0}}>
         <Search size={15} style={{position:'absolute',left:'10px',top:phoneLike?'22px':'50%',transform:'translateY(-50%)',color:theme.textMuted}}/>
         <input ref={searchInput} aria-label="Поиск по компании" placeholder="Поиск..." value={globalSearch} onChange={e=>{changeGlobalSearch(e.target.value);toggleSearch(e.target.value.length>=2);}} style={{...inp,marginBottom:0,paddingLeft:'32px',minHeight:phoneLike?44:undefined,fontSize:phoneLike?'16px':'13px'}}/>
@@ -191,7 +198,7 @@ export default function AppHeaderBar({
             ))}
           </div>
         )}
-      </div>
+      </div>}
       <div className={phoneLike ? 'app-tools-mobile' : undefined} style={{position:'relative',display:mobileSearch?'none':'flex',gap:phoneLike?'6px':'8px',alignItems:'center',justifyContent:phoneLike?'flex-start':'flex-end',flexWrap:'wrap',marginLeft:phoneLike?0:'auto',width:phoneLike?'100%':'auto',maxWidth:'100%',minWidth:0,overflow:phoneLike?'hidden':'visible'}}>
         <CompanyContextSwitcher C={theme} companyContext={companyContext} isMobile={phoneLike}/>
         <button aria-label={darkMode?'Светлая тема':'Тёмная тема'} onClick={()=>toggleTheme(d=>!d)} title={darkMode?'Светлая тема':'Тёмная тема'} style={{...headerButtonStyle,fontSize:'16px'}}>{darkMode?'☀️':'🌙'}</button>

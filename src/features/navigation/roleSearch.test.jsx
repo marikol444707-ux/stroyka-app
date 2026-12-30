@@ -78,6 +78,71 @@ test('возврат в поиск до закрытия старой выдач
   }
 });
 
+test.each(Object.keys(ROLES))('ПК: поле поиска по компании зависит от доступных разделов — %s', role => {
+  const member = {...user, role};
+  const {result} = renderHook(() => useAppNavigationRuntime({
+    ROLES, state:{user:member},
+  }));
+  render(<AppHeaderBar user={member} activePage={ROLES[role].find(page => page !== 'dashboard')}
+    canAccess={result.current.canAccess}/>);
+  const input = screen.queryByRole('textbox', {name:'Поиск по компании'});
+  if (['менеджер_crm', 'заказчик', 'поставщик', 'system_owner', 'platform_admin', 'platform_support',
+    'billing_admin', 'account_owner', 'account_admin'].includes(role)) {
+    expect(input).toBeNull();
+  } else {
+    expect(input).toBeVisible();
+  }
+  expect(screen.getByRole('button', {name:'Открыть меню'})).toBeVisible();
+});
+
+test('смена компании на ПК не повторяет запрос и очищает строку до новой выдачи', () => {
+  const original = global.fetch;
+  global.fetch = jest.fn();
+  jest.useFakeTimers();
+  function Header({companyId}) {
+    const [globalSearch, setGlobalSearch] = React.useState('');
+    const [showSearch, setShowSearch] = React.useState(false);
+    return <AppHeaderBar API="/api" user={user} activePage="warehouse" canAccess={page => page === 'warehouse'}
+      companyContext={{mode:'company', selectedCompanyId:companyId}}
+      {...{globalSearch, setGlobalSearch, showSearch, setShowSearch}}/>;
+  }
+  try {
+    const {rerender} = render(<Header companyId={3}/>);
+    fireEvent.change(screen.getByLabelText('Поиск по компании'), {target:{value:'Север'}});
+    rerender(<Header companyId={4}/>);
+    jest.advanceTimersByTime(350);
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Поиск по компании')).toHaveValue('');
+  } finally {
+    global.fetch = original;
+    jest.useRealTimers();
+  }
+});
+
+test('при переходе в CRM снимает общий запрос и не запрашивает недоступные разделы', () => {
+  const original = global.fetch;
+  global.fetch = jest.fn();
+  jest.useFakeTimers();
+  try {
+    const setGlobalSearch = jest.fn();
+    const setShowSearch = jest.fn();
+    const view = role => <AppHeaderBar API="/api" user={{...user, role}} activePage={role === 'менеджер_crm' ? 'crm' : 'warehouse'}
+      canAccess={page => ROLES[role].includes(page)} companyContext={{mode:'company',selectedCompanyId:3}}
+      globalSearch="Север" showSearch setGlobalSearch={setGlobalSearch} setShowSearch={setShowSearch}/>;
+    const {rerender} = render(view('кладовщик'));
+    expect(screen.getByLabelText('Поиск по компании')).toBeVisible();
+    rerender(view('менеджер_crm'));
+    jest.advanceTimersByTime(300);
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(setGlobalSearch).toHaveBeenCalledWith('');
+    expect(setShowSearch).toHaveBeenCalledWith(false);
+    expect(screen.queryByLabelText('Поиск по компании')).toBeNull();
+  } finally {
+    global.fetch = original;
+    jest.useRealTimers();
+  }
+});
+
 test('мобильный поиск прораба учитывает назначения до ограничения выдачи', () => {
   const foreman = {...user, role:'прораб', assignedProjects:['Цех 2']};
   const {result} = renderHook(() => useAppNavigationRuntime({
