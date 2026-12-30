@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import {supportGrantTime} from './supportGrantTime';
 import '../platform-admin/OrganizationParticipants.css';
 
 export default function SupportWorkspace({API, C={}, btnG={}, onLogout}) {
@@ -67,7 +68,7 @@ export default function SupportWorkspace({API, C={}, btnG={}, onLogout}) {
     {data&&!data.items.length&&<p>Назначенных обращений нет. Администратор выдаёт доступ из карточки обращения.</p>}
     {data&&<ul className="organization-participants__list">{data.items.map(item=><li key={item.id} style={{borderColor:C.border}}>
       <strong>{item.companyName}</strong><span>Организация №{item.companyId} · Обращение №{item.ticketId}</span>
-      <span>{item.reasonLabel}</span><span>Доступ до {new Date(item.expiresAt).toLocaleString('ru-RU')}</span>
+      <span>{item.reasonLabel}</span><span>Доступ до {supportGrantTime(item.expiresAt)}</span>
       <button style={btnG} disabled={busy} onClick={event=>open(item.id,event.currentTarget)}>Открыть диагностику №{item.ticketId}</button>
     </li>)}</ul>}
     {data&&<div className="organization-participants__toolbar"><button style={btnG} disabled={busy||offset===0} onClick={()=>setOffset(n=>Math.max(0,n-25))}>Назад</button><span>Страница {offset/25+1}</span><button style={btnG} disabled={busy||!data.hasMore} onClick={()=>setOffset(n=>n+25)}>Далее</button></div>}
