@@ -160,6 +160,52 @@ class EstimateSummaryDefaultTests(unittest.TestCase):
         self.assertNotIn("priceWork", explicit[2]["sections"][0]["items"][0])
         self.assertEqual([x["summaryTotal"] for x in explicit], [294.7,0,0,294.7])
 
+    def test_material_reconciliation_returns_material_rows_without_money(self):
+        import json
+        from unittest.mock import MagicMock
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from .calculations import (_estimate_response_payload_from_row,
+                                   _estimate_sections_total_for_summary)
+        from .routes import register_estimate_read_module
+
+        sections = json.dumps([{"name":"Works","items":[
+            {"id":"work","name":"Работа","type":"work","quantity":2,"priceWork":500,"lineTotal":1000},
+            {"id":"material","name":"Цемент","type":"material","quantity":4,
+             "unit":"кг","priceMaterial":80,"purchasePrice":30,"lineTotal":320},
+        ]}])
+        row = (1, 1, "Site", "Estimate", "1", sections, "Заказчик", "Основная",
+               False, "Активная", None, 1, None, 2, 1, 2)
+        conn = MagicMock()
+        cur = conn.cursor.return_value
+        cur.fetchall.return_value = [row]
+        app = FastAPI()
+        register_estimate_read_module(app, {
+            "PACKAGE_LIMIT_ROLES": (),
+            "WORKER_EXECUTION_ROLES": (),
+            "_estimate_response_payload_from_row": _estimate_response_payload_from_row,
+            "_estimate_sections_total_for_summary": _estimate_sections_total_for_summary,
+            "_normalize_estimate_adjustment_rows": MagicMock(side_effect=lambda value: (value, False)),
+            "_resolve_work_company_context": lambda *args, **kwargs: {},
+            "_sanitize_worker_estimate_sections": lambda sections, *args, **kwargs: sections,
+            "_worker_allowed_estimate_items_for_scopes": lambda *args: {},
+            "effective_company_actors": lambda *args: [{"companyId":2,"role":"бухгалтер","id":2}],
+            "get_current_user": lambda: {"id": 2},
+            "get_db": lambda: conn,
+        })
+        client = TestClient(app)
+        response = client.get(
+            "/estimates?summary=false&ids=1&material_reconciliation=true",
+            headers={"X-Company-Mode":"company","X-Company-Id":"2"},
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()[0]
+        self.assertTrue(data["sectionsLoaded"])
+        items = data["sections"][0]["items"]
+        self.assertEqual([item["name"] for item in items], ["Цемент"])
+        self.assertNotIn("priceMaterial", str(items))
+        self.assertNotIn("purchasePrice", str(items))
+
     def test_statement_detail_requires_explicit_full_and_uses_existing_signed_scope(self):
         from unittest.mock import patch
         client, queries, _ = self.make_client([{"companyId": 2, "role": "бухгалтер", "id": 2}])

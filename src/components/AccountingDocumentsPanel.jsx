@@ -106,7 +106,7 @@ export default function AccountingDocumentsPanel({
       if (active) setPlanLoad({pending:pendingEstimateDetails, scope, vatScope, phase});
     };
     update('loading');
-    Promise.resolve().then(() => active && loader(pendingEstimateDetails, () => active))
+    Promise.resolve().then(() => active && loader(pendingEstimateDetails, () => active, {materialReconciliation: true}))
       .then(() => update('waiting'), () => update('error'));
     return () => { active = false; };
   }, [pendingEstimateDetails, scope, vatScope, planRetry]);

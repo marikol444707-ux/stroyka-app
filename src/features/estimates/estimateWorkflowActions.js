@@ -57,12 +57,15 @@ export const createEstimateWorkflowActions = ({
     return {...estimate, ...normalized, sectionsLoaded:true};
   };
 
-  const loadEstimateDetails = async (estimates, isCurrent = () => true) => {
+  const loadEstimateDetails = async (estimates, isCurrent = () => true, options = {}) => {
     const pending = (estimates || []).filter(estimate => estimate?.id && !estimateHasLoadedSections(estimate));
     if (!pending.length) return estimates || [];
     const ids = [...new Set(pending.map(estimate => Number(estimate.id)).filter(Number.isInteger))];
     if (!ids.length) return estimates || [];
-    const res = await fetchFn(API + '/estimates?summary=false&ids=' + encodeURIComponent(ids.join(',')), undefined);
+    const materialReconciliation = options?.materialReconciliation === true;
+    const materialQuery = materialReconciliation ? '&material_reconciliation=true' : '';
+    const res = await fetchFn(API + '/estimates?summary=false&ids='
+      + encodeURIComponent(ids.join(',')) + materialQuery, undefined);
     if (!res.ok) throw new Error(await res.text());
     const details = await res.json();
     const byId = new Map((Array.isArray(details) ? details : []).map(detail => [String(detail?.id), detail]));

@@ -195,6 +195,7 @@ def register_estimate_read_module(app, deps):
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(get_current_user),
         statement_project_id: Optional[int] = None,
+        material_reconciliation: bool = False,
     ):
         try:
             from backend.features.estimate_access.service import estimate_visibility_filter
@@ -238,6 +239,10 @@ def register_estimate_read_module(app, deps):
             for actor in company_actors
             if actor.get("companyId") or actor.get("company_id")
         }
+        material_reconciliation_company_id = (
+            int(x_company_id) if material_reconciliation and x_company_mode == "company"
+            and str(x_company_id or "").isdigit() else None
+        )
         # The existing role projection removes every price/total for limited
         # roles; the accountant summary is also always zero. For these effective
         # memberships only, avoid fetching/decompressing the JSON at all.
@@ -347,13 +352,20 @@ def register_estimate_read_module(app, deps):
             summary_total = _estimate_sections_total_for_summary(sections)
             sections_loaded = not summary
             if role == "бухгалтер":
-                sections_loaded = (row_company_id in statement_keys and r[1] == statement_project_id
-                                   and r[6] == "Заказчик" and not r[8] and r[9] == "Активная")
-                if sections_loaded:
-                    from .statement_lines import statement_sections
-                    sections = statement_sections(sections, r[0], statement_keys[row_company_id])
+                if material_reconciliation_company_id == row_company_id:
+                    # Accounting material reconciliation needs complete material
+                    # quantities, but never contract or internal prices. Keep this
+                    # explicit company-scoped path separate from signed statements.
+                    sections = project_sections("снабженец", sections)
+                    sections_loaded = True
                 else:
-                    sections = []
+                    sections_loaded = (row_company_id in statement_keys and r[1] == statement_project_id
+                                       and r[6] == "Заказчик" and not r[8] and r[9] == "Активная")
+                    if sections_loaded:
+                        from .statement_lines import statement_sections
+                        sections = statement_sections(sections, r[0], statement_keys[row_company_id])
+                    else:
+                        sections = []
                 summary_total = 0
             result.append(_estimate_response_payload_from_row(
                 r,
