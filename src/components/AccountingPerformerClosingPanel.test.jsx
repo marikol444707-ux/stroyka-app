@@ -1,6 +1,12 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import AccountingPerformerClosingPanel from './AccountingPerformerClosingPanel';
+import { promptAction } from '../utils/actionDialogs';
+
+jest.mock('../utils/actionDialogs', () => ({
+  confirmAction: jest.fn(),
+  promptAction: jest.fn(),
+}));
 
 function show(payments) {
   const month = new Date().toISOString().slice(0, 7);
@@ -225,4 +231,95 @@ test('a closing month requires a complete valid Russian period and preserves the
  expect(screen.queryByText('Выплачено / остаток')).toBeNull();
  fireEvent.change(field,{target:{value:current}});
  expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent('200,00 ₽');
+});
+
+const monthBounds = () => {
+  const month = new Date().toISOString().slice(0, 7);
+  const end = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  return { month, start: month + '-01', end };
+};
+
+test('works accepted after a paid monthly act get a separate act and are not paid against the closed act', async () => {
+  const { month, start, end } = monthBounds();
+  const paidWork = closingWork({ id: 11, executionTotal: 2678, issuedSource: 'estimate' });
+  const laterWork = closingWork({ id: 24, executionTotal: 433.88, issuedSource: 'manual', description: 'Разовая уборка' });
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 30 }) });
+  render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} staff={[]} listSearch=""
+    workJournal={[paidWork, laterWork]} interimActs={[{
+      id: 11, masterId: 1, project: 'Объект', workPackage: 'Основная', status: 'Оплачен',
+      periodStart: start, periodEnd: end, totalAmount: 2678, paidAmount: 2678, scanUrl: '/act-11.pdf',
+      workJournalIds: [11],
+    }]} />);
+  expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent('2 678,00 ₽ / 433,88 ₽');
+  fireEvent.click(screen.getByText('Выплатить'));
+  expect(await screen.findByText(/Сначала сформируйте отдельный акт/)).toBeInTheDocument();
+  expect(global.fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Сохранить'));
+  await screen.findByText('Сохранить');
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect(global.fetch.mock.calls[0][0]).toContain('/interim-acts');
+  expect(global.fetch.mock.calls[0][1].method).toBe('POST');
+  const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+  expect(body.workJournalIds).toEqual([24]);
+  expect(body.totalAmount).toBe(433.88);
+  expect(body.periodStart).toBe(start);
+  expect(body.periodEnd).toBe(end);
+  expect(month).toBeTruthy();
+});
+
+test('payment uses the signed follow-up act and ignores the already paid act', async () => {
+  const { start, end } = monthBounds();
+  promptAction.mockResolvedValue({ amount: '433.88' });
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+  render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} staff={[]} listSearch=""
+    refreshData={jest.fn()}
+    workJournal={[
+      closingWork({ id: 11, executionTotal: 2678 }),
+      closingWork({ id: 24, executionTotal: 433.88, issuedSource: 'manual' }),
+    ]} interimActs={[
+      { id: 11, masterId: 1, project: 'Объект', workPackage: 'Основная', status: 'Оплачен',
+        periodStart: start, periodEnd: end, totalAmount: 2678, paidAmount: 2678, scanUrl: '/act-11.pdf', workJournalIds: [11] },
+      { id: 30, masterId: 1, project: 'Объект', workPackage: 'Основная', status: 'Подписан',
+        periodStart: start, periodEnd: end, totalAmount: 433.88, paidAmount: 0, scanUrl: '/act-30.pdf', workJournalIds: [24] },
+    ]} />);
+  expect(screen.getByText('акт №11, акт №30')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Выплатить'));
+  await screen.findByText('Выплатить');
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect(global.fetch.mock.calls[0][0]).toContain('/interim-acts/30/pay');
+  expect(JSON.parse(global.fetch.mock.calls[0][1].body).amount).toBe(433.88);
+});
+
+test('unsigned follow-up act cannot be paid and a paid act is not reused', async () => {
+  const { start, end } = monthBounds();
+  global.fetch = jest.fn();
+  render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} staff={[]} listSearch=""
+    workJournal={[
+      closingWork({ id: 11, executionTotal: 2678 }),
+      closingWork({ id: 24, executionTotal: 433.88 }),
+    ]} interimActs={[
+      { id: 11, masterId: 1, project: 'Объект', workPackage: 'Основная', status: 'Оплачен',
+        periodStart: start, periodEnd: end, totalAmount: 2678, paidAmount: 2678, scanUrl: '/act-11.pdf', workJournalIds: [11] },
+      { id: 30, masterId: 1, project: 'Объект', workPackage: 'Основная', status: 'Новый',
+        periodStart: start, periodEnd: end, totalAmount: 433.88, paidAmount: 0, workJournalIds: [24] },
+    ]} />);
+  fireEvent.click(screen.getByText('Выплатить'));
+  expect(await screen.findByText(/подпишите акт №30/)).toBeInTheDocument();
+  expect(global.fetch).not.toHaveBeenCalled();
+});
+
+test('a draft monthly act can still be amended with later confirmed work', async () => {
+  const { start, end } = monthBounds();
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+  render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} staff={[]} listSearch=""
+    workJournal={[closingWork({ id: 1 }), closingWork({ id: 2, executionTotal: 50 })]}
+    interimActs={[{
+      id: 8, masterId: 1, project: 'Объект', workPackage: 'Основная', status: 'Новый',
+      periodStart: start, periodEnd: end, totalAmount: 200, paidAmount: 0, workJournalIds: [1],
+    }]} />);
+  fireEvent.click(screen.getByText('Дополнить'));
+  await screen.findByText('Дополнить');
+  expect(global.fetch.mock.calls[0][0]).toContain('/interim-acts/8');
+  expect(global.fetch.mock.calls[0][1].method).toBe('PUT');
+  expect(JSON.parse(global.fetch.mock.calls[0][1].body).workJournalIds).toEqual([1, 2]);
 });

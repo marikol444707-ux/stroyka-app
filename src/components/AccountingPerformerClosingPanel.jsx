@@ -2,7 +2,7 @@ import RussianPeriodField from './common/RussianPeriodField';
 import {isNpd} from '../features/payments/NpdReceipt';
 import RegistryExcel from './RegistryExcel';
 import ToolDeductionPanel from './ToolDeductionPanel';
-import { isSettlementAct, actRetention, actToolDeduction, isDraftAct } from '../utils/actSettlement';
+import { isSettlementAct, actRetention, actToolDeduction, isDraftAct, isConfirmedDebtAct, actRemaining, actOperationalRemaining } from '../utils/actSettlement';
 import { performerDebtRemainder } from '../utils/performerDebt';
 import PerformerRetentionPanel from './PerformerRetentionPanel';
 import React, { useMemo, useState } from 'react';
@@ -86,6 +86,8 @@ const missingActWorkIds = (act, actGroup) => {
   return (actGroup?.workJournalIds || []).map(Number).filter(Boolean).filter(id => !existing.has(id));
 };
 const canAmendAct = act => act && !lockedActStatuses.has(safeText(act.status));
+const actScanUrl = act => safeText(act?.scanUrl || act?.scan_url);
+const signedActRemaining = act => isConfirmedDebtAct(act) ? actRemaining(act) : 0;
 
 const paymentStaffId = payment => Number(payment?.staffId ?? payment?.staff_id ?? payment?.performerId ?? payment?.masterId ?? payment?.master_id ?? 0);
 const performerPaymentAmount = (payment, group, month) => {
@@ -318,18 +320,22 @@ export default function AccountingPerformerClosingPanel({
     }));
   }, [groups]);
 
-  const existingActFor = (staffId, performerName, project, workPackage, companyId, contractId) => {
-    const normalizedPackage = safeText(workPackage || 'Основная');
-    if (!(Number(staffId) > 0)) return undefined;
-    return (interimActs || []).find(act => {
-      if (!isSettlementAct(act)) return false;
-      if (companyId && act.companyId && Number(act.companyId) !== Number(companyId)) return false;
-      if (contractId && act.contractId && Number(act.contractId) !== Number(contractId)) return false;
-      if (safeText(act.project) !== safeText(project)) return false;
-      if (safeText(act.workPackage || act.work_package || 'Основная') !== normalizedPackage) return false;
-      if (dateOnly(act.periodStart) !== periodStart || dateOnly(act.periodEnd) !== periodEnd) return false;
-      return Number(act.masterId) === Number(staffId);
-    });
+  const closingActsFor = group => {
+    if (!(Number(group?.staffId) > 0)) return [];
+    const scoped = Array.isArray(group.rows) ? group : { ...group, rows: groups.find(item => item.key === group.key)?.rows || [] };
+    return (interimActs || []).filter(act => {
+      if (!coversClosingRows(act, scoped, periodStart, periodEnd)) return false;
+      if (group.companyId && act.companyId && Number(act.companyId) !== Number(group.companyId)) return false;
+      if (group.contractId && act.contractId && Number(act.contractId) !== Number(group.contractId)) return false;
+      if (safeText(act.project) !== safeText(group.project)) return false;
+      if (safeText(act.workPackage || act.work_package || 'Основная') !== safeText(group.workPackage || 'Основная')) return false;
+      return Number(act.masterId) === Number(group.staffId);
+    }).sort((left, right) => Number(left.id) - Number(right.id));
+  };
+  const amendableActFor = group => closingActsFor(group).find(canAmendAct);
+  const unclaimedWorkIds = actGroup => {
+    const ids = actGroup?.workJournalIds || (Array.isArray(actGroup?.rows) ? actGroup.rows : []).map(row => row.id);
+    return ids.map(Number).filter(id => id && !claimedWorkIds.has(id));
   };
 
   const claimedWorkIds = useMemo(() => settlementClaimedWorkIds(interimActs), [interimActs]);
@@ -351,7 +357,7 @@ export default function AccountingPerformerClosingPanel({
       setActionError('Для фиксации акта свяжите аккаунт исполнителя с карточкой сотрудника в разделе «Люди → Персонал».');
       return;
     }
-    const existingAct = existingActFor(actGroup.staffId, actGroup.performerName, actGroup.project, actGroup.workPackage, actGroup.companyId);
+    const existingAct = amendableActFor(actGroup);
     const payload = unactedGroupPayload(actGroup, existingAct);
     if (existingAct) {
       const missingIds = missingActWorkIds(existingAct, { workJournalIds: payload.workJournalIds });
@@ -421,10 +427,10 @@ export default function AccountingPerformerClosingPanel({
   const saveAllClosingActs = async () => {
     const unsaved = actGroups.filter(group => {
       if (!hasStaffIdentity(group)) return false;
-      const act = existingActFor(group.staffId, group.performerName, group.project, group.workPackage, group.companyId);
+      const act = amendableActFor(group);
       const payload = unactedGroupPayload(group, act);
       if (!act) return payload.workJournalIds.length > 0;
-      return canAmendAct(act) && missingActWorkIds(act, { workJournalIds: payload.workJournalIds }).length > 0;
+      return missingActWorkIds(act, { workJournalIds: payload.workJournalIds }).length > 0;
     });
     for (const group of unsaved) {
       await saveClosingAct(group);
@@ -433,9 +439,33 @@ export default function AccountingPerformerClosingPanel({
 
   const payPerformerGroup = async group => {
     if (!group?.project || group.payable <= 0 || !hasStaffIdentity(group)) return;
-    const savedAct = existingActFor(group.staffId, group.performerName, group.project, group.workPackage, group.companyId);
-    if (!savedAct) {
+    const acts = closingActsFor(group);
+    if (!acts.length) {
       setActionError('Сначала зафиксируйте акт по подтверждённым работам. Оплата без акта заблокирована.');
+      return;
+    }
+    if (unclaimedWorkIds(group).length && !amendableActFor(group)) {
+      setActionError('Сначала сформируйте отдельный акт на работы, принятые после подписания или оплаты. Оплаченный акт не меняется.');
+      return;
+    }
+    const signedPayable = acts.find(act => signedActRemaining(act) > 0 && actScanUrl(act));
+    const signedWithoutScan = acts.find(act => signedActRemaining(act) > 0 && !actScanUrl(act));
+    const unsignedOpen = acts.find(act => !isConfirmedDebtAct(act) && actOperationalRemaining(act) > 0);
+    const lockedActs = acts.filter(act => lockedActStatuses.has(safeText(act.status)));
+    let savedAct = signedPayable;
+    if (!savedAct && signedWithoutScan) {
+      setActionError('Оплата заблокирована: сначала загрузите скан подписанного бумажного акта.');
+      return;
+    }
+    if (!savedAct && unsignedOpen && !lockedActs.length) {
+      savedAct = unsignedOpen;
+    }
+    if (!savedAct && unsignedOpen) {
+      setActionError('Сначала загрузите скан и подпишите акт №' + unsignedOpen.id + '. Оплата идёт только по подписанному акту с остатком.');
+      return;
+    }
+    if (!savedAct) {
+      setActionError('Нет акта с остатком к оплате. Оплаченный акт повторно не выплачивается.');
       return;
     }
     if (setShowPayActModal && isNpd(staffById[group.staffId])) {
@@ -443,7 +473,8 @@ export default function AccountingPerformerClosingPanel({
       setShowPayActModal({...savedAct,employmentType:staffRow.employmentType,role:staffRow.role});
       return;
     }
-    const defaultAmount = Math.round(group.payable * 100) / 100;
+    const actRemainder = isConfirmedDebtAct(savedAct) ? signedActRemaining(savedAct) : actOperationalRemaining(savedAct);
+    const defaultAmount = Math.round(Math.min(group.payable, actRemainder) * 100) / 100;
     const answer = await promptAction({
       title: 'Выплата исполнителю',
       message: 'Сумма выплаты исполнителю ' + group.performerName + ' за ' + month,
@@ -453,6 +484,10 @@ export default function AccountingPerformerClosingPanel({
     if (!answer) return;
     const amount = toNumber(answer.amount);
     if (amount <= 0) return;
+    if (amount > actRemainder) {
+      setActionError('Сумма больше остатка выбранного акта №' + savedAct.id + '.');
+      return;
+    }
     if (amount > group.payable && !(await confirmAction('Сумма больше остатка к выплате. Всё равно провести?'))) return;
     try {
       const response = await fetch(API + '/interim-acts/' + savedAct.id + '/pay', {
@@ -480,8 +515,13 @@ export default function AccountingPerformerClosingPanel({
   };
 
   const unresolvedGroups = actGroups.filter(group => !hasStaffIdentity(group));
-  const canSaveMonth = actGroups.some(group => hasStaffIdentity(group)
-    && !existingActFor(group.staffId, group.performerName, group.project, group.workPackage, group.companyId));
+  const canSaveMonth = actGroups.some(group => {
+    if (!hasStaffIdentity(group)) return false;
+    const draft = amendableActFor(group);
+    const payload = unactedGroupPayload(group, draft);
+    if (!draft) return payload.workJournalIds.length > 0;
+    return missingActWorkIds(draft, { workJournalIds: payload.workJournalIds }).length > 0;
+  });
 
   return (
     <div className="performer-closing">
@@ -566,8 +606,9 @@ export default function AccountingPerformerClosingPanel({
         visibleGroups.map(group => {
           const open = expandedKey === group.key;
           const actGroup = actGroups.find(item => item.key === group.key);
-          const savedAct = existingActFor(group.staffId, group.performerName, group.project, group.workPackage, group.companyId);
-          const missingIds = missingActWorkIds(savedAct, actGroup);
+          const groupActs = closingActsFor(group);
+          const draftAct = amendableActFor(group);
+          const missingIds = unclaimedWorkIds(actGroup);
           return (
             <div key={group.key} style={{ ...card, padding: 0, marginBottom: '10px', overflow: 'hidden', borderLeft: '3px solid ' + (group.payable > 0 ? C.accent : C.success) }}>
               <div
@@ -596,10 +637,10 @@ export default function AccountingPerformerClosingPanel({
                     <CreditCard size={12} />
                     Выплатить
                   </button>
-                  {savedAct && !missingIds.length ? (
+                  {groupActs.length > 0 && !missingIds.length && !(draftAct && missingActWorkIds(draftAct, actGroup).length) ? (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: C.success, fontSize: '11px', fontWeight: 700 }}>
                       <CheckCircle2 size={13} />
-                      акт №{savedAct.id}
+                      {groupActs.map(act => 'акт №' + act.id).join(', ')}
                     </span>
                   ) : (
                     <button
@@ -611,7 +652,7 @@ export default function AccountingPerformerClosingPanel({
                       style={{ ...(btnO || btnG), padding: '6px 10px', fontSize: '11px', opacity: savingKey === actGroup?.key || !hasStaffIdentity(group) ? 0.55 : 1 }}
                     >
                       <Save size={12} />
-                      {savedAct ? 'Дополнить' : 'Сохранить'}
+                      {draftAct ? 'Дополнить' : 'Сохранить'}
                     </button>
                   )}
                   <button
