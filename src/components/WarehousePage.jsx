@@ -184,6 +184,7 @@ export default function WarehousePage(props) {
             user={user}
           />
           <WarehouseMaterialControlOverview
+            key={JSON.stringify([companyContext?.mode, companyContext?.selectedCompanyId, user?.id, companyContext?.selectedCompany?.role || user?.role])}
             C={C}
             badge={badge}
             btnB={btnB}
