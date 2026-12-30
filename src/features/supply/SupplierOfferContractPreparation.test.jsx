@@ -17,7 +17,7 @@ test('adds the contract once and displays the saved original after saving',async
  fireEvent.click(screen.getByRole('button',{name:'Проверить договор'}));
  mockHistory([contract]);
  fireEvent.click(screen.getByText('Save reviewed contract'));
- expect(await screen.findByText(/Договор № 362/)).toBeInTheDocument();
+ expect(await screen.findByText(/Договор № 362 от 22\.09\.2026/)).toBeInTheDocument();
  expect(screen.getByRole('link',{name:'Открыть договор'})).toHaveAttribute('href','/api/tenant-files/11/content');
  expect(screen.queryByText('Проверить договор до выставления счёта')).not.toBeInTheDocument();
 });
@@ -48,7 +48,7 @@ test('a changed party version requires choosing a contract for the changed parti
 test('a checked supplier contract is attached to the quote without the review wizard',async()=>{
  global.fetch=jest.fn(async(url,options={})=>({ok:true,json:async()=>String(url).includes('/saved-contracts')&&options.method==='POST'?{id:15}:String(url).includes('/saved-contracts')?{items:[{id:15,number:'ТЕСТ-Д1',date:'2026-12-11'}]}:String(url).includes('/contracts')?{items:[]}:{companyId:1,offerId:4,version:1}}));
  render(<SupplierOfferContractPreparation {...props}/>);
- fireEvent.click(await screen.findByRole('button',{name:'Прикрепить договор № ТЕСТ-Д1 от 2026-12-11'}));
+ fireEvent.click(await screen.findByRole('button',{name:'Прикрепить договор № ТЕСТ-Д1 от 11.12.2026'}));
  expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/saved-contracts'), expect.objectContaining({method:'POST'}));
  await screen.findByText('Загружаем договор…');
 });
@@ -65,3 +65,9 @@ test.each([
  {companyContext:{...props.companyContext,selectedCompany:{role:'поставщик'}}},
  {companyContext:{...props.companyContext,selectedCompany:{role:'директор',readOnly:true}}},
 ])('hides preparation outside editable approved company scope %j',extra=>{render(<SupplierOfferContractPreparation {...props} {...extra}/>);expect(screen.queryByRole('button')).toBeNull();});
+
+test('omits the date prefix for a linked contract without a date',async()=>{
+ mockHistory([{...contract,snapshot:{number:'Д-9'}}]);
+ render(<SupplierOfferContractPreparation {...props}/>);
+ expect(await screen.findByText(/Договор № Д-9 проверен и подключён/)).toBeVisible();
+});

@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatRuDate } from '../utils/ruDate';
 import { Check } from 'lucide-react';
 import { API } from '../api';
 import SupplierGoodsReturn from '../features/supplier-payments/SupplierGoodsReturn';
@@ -159,7 +160,7 @@ function SupplyDeliveriesPanel({
                     <b style={{color:C.text}}>Документы поставки</b>
                     <p style={{margin:'3px 0'}}>{delivery.documentParties.supplier?.fullName || 'Поставщик'} → {delivery.documentParties.buyer?.fullName || delivery.documentParties.consignee?.companyName || 'Заказчик'}</p>
                     <p style={{margin:'3px 0'}}>Доставка: {delivery.documentParties.consignee?.deliveryAddress || 'адрес не указан'}{delivery.documentParties.consignee?.contactName ? ' · '+delivery.documentParties.consignee.contactName : ''}{delivery.documentParties.consignee?.contactPhone ? ' · '+delivery.documentParties.consignee.contactPhone : ''}</p>
-                    {delivery.documentParties.contract && <p style={{margin:'3px 0'}}>Договор № {delivery.documentParties.contract.number || '—'}{delivery.documentParties.contract.date ? ' от '+delivery.documentParties.contract.date : ''}</p>}
+                    {delivery.documentParties.contract && <p style={{margin:'3px 0'}}>Договор № {delivery.documentParties.contract.number || '—'}{delivery.documentParties.contract.date ? ' от '+formatRuDate(delivery.documentParties.contract.date) : ''}</p>}
                   </div>
                 )}
                 {delivery.aiCheckResult && <p style={{color:C.accent,margin:'5px 0 0',fontSize:'11px'}}>🤖 {delivery.aiCheckResult}</p>}

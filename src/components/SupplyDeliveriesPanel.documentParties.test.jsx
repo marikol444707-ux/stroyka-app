@@ -21,7 +21,7 @@ test('shows frozen destination and opens document scanner before receipt', () =>
   }]} />);
   expect(screen.getByText(/Кисловодск, ул. Школьная, 4/)).toBeInTheDocument();
   expect(screen.getByText(/ООО Поставщик → ООО Покупатель/)).toBeInTheDocument();
-  expect(screen.getByText(/Договор № Д-7/)).toBeInTheDocument();
+  expect(screen.getByText(/Договор № Д-7 от 20\.09\.2026/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', {name:'Принять'}));
   expect(screen.getByRole('button', {name:'Подтвердить приёмку'})).toBeInTheDocument();
   expect(screen.getByLabelText('Количество Кабель')).toHaveValue(2);
