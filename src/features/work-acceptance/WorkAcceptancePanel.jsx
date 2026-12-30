@@ -30,9 +30,21 @@ function AcceptanceContent({ journalId, API, companyContext, user, C, onChanged,
       }
     },
   });
-  const quantity = accepted ?? String(data?.quantity ?? '');
-  const remaining = Math.round((Number(data?.quantity) - Number(quantity)) * 1e6) / 1e6;
-  const validAcceptance = Number.isFinite(Number(quantity)) && Number(quantity) > 0 && remaining >= 0 && (!remaining || reason.trim());
+  const roundQuantity = value => {
+    const number = Number(value);
+    return Number.isFinite(number)
+      ? Math.round((number + Number.EPSILON) * 1e6) / 1e6
+      : number;
+  };
+  const submittedQuantity = roundQuantity(data?.quantity);
+  const quantity = accepted ?? (Number.isFinite(submittedQuantity) ? String(submittedQuantity) : '');
+  const normalizedQuantity = roundQuantity(quantity);
+  const remaining = roundQuantity(submittedQuantity - normalizedQuantity);
+  const validAcceptance = Number.isFinite(normalizedQuantity)
+    && Number.isFinite(submittedQuantity)
+    && normalizedQuantity > 0
+    && remaining >= 0
+    && (!remaining || reason.trim());
   const upload = async files => {
     setUploading(true); setError('');
     try {
@@ -47,7 +59,9 @@ function AcceptanceContent({ journalId, API, companyContext, user, C, onChanged,
     finally { setUploading(false); }
   };
   const decide = decision => submit(path + '/acceptance', { expectedState: data.expectedState, decision,
-    acceptedQuantity: decision === 'accept' ? quantity : null, reason, photos });
+    // JSON must contain at most six decimal places; avoid binary-float residue
+    // such as 0.09999999999999964 rejected by the API validator.
+    acceptedQuantity: decision === 'accept' ? String(normalizedQuantity) : null, reason, photos });
   const resubmit = async () => {
     try {
       if (materials.some(item => !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0)) throw new Error('Укажите количество каждого добавленного материала.');
@@ -74,7 +88,7 @@ function AcceptanceContent({ journalId, API, companyContext, user, C, onChanged,
       </div>
       {(data.canReview || data.canResubmit) && <fieldset disabled={busy || uploading} style={{ border: 0, padding: 0, margin: '16px 0' }}>
         {data.canReview ? <>
-          <label>Принять ({data.unit})<input type="number" min="0.000001" max={data.quantity} step="0.000001" value={quantity} onChange={event => setAccepted(event.target.value)} /></label>
+          <label>Принять ({data.unit})<input type="number" min="0.000001" max={submittedQuantity} step="0.000001" value={quantity} onChange={event => setAccepted(event.target.value)} /></label>
           {remaining > 0 && <p>На доработку: {remaining} {data.unit}. Этот объём будет отдельной записью для повторной сдачи.</p>}
           {remaining < 0 && <p role="alert">Нельзя принять больше заявленного объёма.</p>}
           <label>Замечания<textarea maxLength={4000} value={reason} onChange={event => setReason(event.target.value)} /></label>
