@@ -165,3 +165,65 @@ test('an annulled invoice does not suppress a delivery', () => {
   render(<SupplySuppliersPanel {...props()} suppliers={[primary]} supplierInvoices={[{...bill,status:'Аннулирован'}]} supplyDeliveries={[delivery]}/>);
   expect(screen.getByText('1 732,50 ₽')).toBeInTheDocument();
 });
+
+const receipt = {id:71, companyId:2, number:'Н-81', totalWithVat:81, supplierName:'Основной'};
+test.each([
+  [{...receipt, settlementInvoiceId:63}, bill],
+  [{...receipt, supplierInvoiceId:63}, bill],
+  [receipt, {...bill, warehouseInvoiceId:71}],
+])('показывает накладную по явной связи со счётом один раз без увеличения итога %#', (doc, linked) => {
+  const docs=[doc, {...doc}];
+  const before=JSON.stringify(docs);
+  render(<SupplySuppliersPanel {...props()} suppliers={[primary]} supplierInvoices={[linked]} invoices={docs}
+    listSearch="Н-81" matchSearch={(query,...values)=>values.join(' ').includes(query)}/>);
+  fireEvent.click(screen.getByText('Основной'));
+  expect(screen.getAllByText('Складская накладная · № Н-81')).toHaveLength(1);
+  expect(screen.getByText('1 650,00 ₽')).toBeInTheDocument();
+  expect(screen.getByText(/по счёту поставщика/)).toBeInTheDocument();
+  expect(JSON.stringify(docs)).toBe(before);
+});
+
+test.each([
+  ['одно имя',receipt,[bill]],
+  ['другая компания',{...receipt,companyId:3,supplierInvoiceId:63},[bill]],
+  ['счёт другой компании',{...receipt,settlementInvoiceId:63},[{...bill,companyId:3}]],
+  ['нет компании',{...receipt,companyId:null,supplierInvoiceId:63},[bill]],
+  ['иной поставщик',{...receipt,supplierId:55,supplierInvoiceId:63},[bill]],
+  ['два счёта',{...receipt,supplierInvoiceId:63},[bill,{...bill,id:99,warehouseInvoiceId:71}]],
+  ['расхождение ссылок',{...receipt,settlementInvoiceId:63,supplierInvoiceId:64},[bill]],
+  ['нет счёта',{...receipt,supplierInvoiceId:88},[{...bill,warehouseInvoiceId:71}]],
+])('нет связи с карточкой при неоднозначности — %s', (_, doc, bills) => {
+  render(<SupplySuppliersPanel {...props()} suppliers={[primary]} supplierInvoices={bills} invoices={[doc]}/>);
+  fireEvent.click(screen.getByText('Основной'));
+  expect(screen.queryByText(/Н-81/)).toBeNull();
+});
+
+test.each(['прораб','кладовщик'])('связь со счётом не открывает стоимость накладной для роли %s', role => {
+  render(<SupplySuppliersPanel {...props()} user={{role}} suppliers={[primary]} supplierInvoices={[bill]}
+    invoices={[{...receipt,settlementInvoiceId:63}]}/>);
+  fireEvent.click(screen.getByText('Основной'));
+  expect(screen.getByText('Складская накладная · № Н-81')).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(/₽|На утверждении/);
+});
+
+test('две частичные накладные архивной карточки видны в основной, сумма счёта остаётся одна', () => {
+  const first = {...receipt, settlementInvoiceId:63};
+  render(<SupplySuppliersPanel {...props()} suppliers={merged} supplierInvoices={[{...bill,supplierId:4}]}
+    invoices={[first,{...first,id:72,number:'Н-82'},{...first,id:73,companyId:3,number:'ЧУЖАЯ'}]}/>);
+  fireEvent.click(screen.getByText('Основной'));
+  expect(screen.getAllByText(/Складская накладная · № Н-8/)).toHaveLength(2);
+  expect(screen.queryByText(/ЧУЖАЯ/)).toBeNull();
+  expect(screen.getByText('1 650,00 ₽')).toBeInTheDocument();
+});
+
+test('неоднозначный повтор накладной или счёта не подтверждает связь', () => {
+  const first = {...receipt, settlementInvoiceId:63};
+  const second = {...first, settlementInvoiceId:64};
+  const {rerender} = render(<SupplySuppliersPanel {...props()} suppliers={[primary]} supplierInvoices={[bill]}
+    invoices={[first,second]}/>);
+  fireEvent.click(screen.getByText('Основной'));
+  expect(screen.queryByText(/Н-81/)).toBeNull();
+  rerender(<SupplySuppliersPanel {...props()} suppliers={[primary]} supplierInvoices={[bill,{...bill,supplierId:99}]}
+    invoices={[first]}/>);
+  expect(screen.queryByText(/Н-81/)).toBeNull();
+});

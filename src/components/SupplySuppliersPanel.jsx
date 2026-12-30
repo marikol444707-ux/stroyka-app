@@ -1,5 +1,6 @@
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
+import { receiptHistoryLinks } from '../features/supply/receiptHistory';
 import SupplierCardDetails from '../features/supply/SupplierCardDetails';
 import SupplierMergeDialog from '../features/supply/SupplierMergeDialog';
 import { Check, ChevronDown, ChevronUp, Edit2, Plus, Search, Trash2, X } from 'lucide-react';
@@ -349,6 +350,9 @@ function SupplySuppliersPanel({
       });
   }, [supplierCategories, supplierGroups]);
 
+  const receiptLinks = React.useMemo(() =>
+    receiptHistoryLinks(invoices, supplierInvoices, catalogCompanyId), [invoices, supplierInvoices, catalogCompanyId]);
+
   const supplierStats = React.useCallback(supplier => {
     const rawLinkedInvoices = (invoices || []).filter(invoice => supplierMatchesRecord(supplier, invoice));
     const rawLinkedSupplierInvoices = (supplierInvoices || []).filter(invoice => supplierMatchesRecord(supplier, invoice));
@@ -361,6 +365,9 @@ function SupplySuppliersPanel({
     const supplierInvoiceDedupe = dedupeByDocumentKey(rawLinkedSupplierInvoices, documentKey(supplierInvoiceKey));
     const deliveryDedupe = dedupeByDocumentKey(rawLinkedDeliveries, documentKey(deliveryKey));
     const linkedInvoices = invoiceDedupe.rows;
+    const historyInvoices = supplier._companyScoped && supplierCompany(supplier) === Number(catalogCompanyId)
+      ? linkedInvoices.concat(supplier._supplierIds.flatMap(id => receiptLinks.get(String(id)) || []))
+      : linkedInvoices;
     const linkedSupplierInvoices = supplierInvoiceDedupe.rows;
     const linkedDeliveries = deliveryDedupe.rows;
     const linkedOffers = (supplierOffers || []).filter(offer => supplier._companyScoped
@@ -398,17 +405,21 @@ function SupplySuppliersPanel({
       .filter(delivery => !covered.has(delivery))
       .reduce((sum, delivery) => sum + toNumber(delivery.totalPrice ?? delivery.total_price), 0);
     const allDates = [
-      ...linkedInvoices.map(invoice => invoice.date || invoice.createdAt),
+      ...historyInvoices.map(invoice => invoice.date || invoice.createdAt),
       ...linkedSupplierInvoices.map(invoice => invoice.invoiceDate || invoice.createdAt),
       ...linkedDeliveries.map(delivery => delivery.receivedAt || delivery.shippedAt || delivery.createdAt),
     ].filter(Boolean).sort();
     const materials = Array.from(materialNames).filter(Boolean);
     const recent = [
-      ...linkedInvoices.map(invoice => ({
+      ...historyInvoices.map(invoice => ({
         type: 'Складская накладная',
         title: '№ ' + (invoice.number || invoice.id || 'без номера'),
         date: invoice.date || invoice.createdAt,
-        details: !showSupplierMoney ? (invoice.project || invoice.location || 'без объекта') : (invoice.project || invoice.location || 'без объекта') + ' · ' + formatMoney(invoice.totalWithVat || invoiceItemsTotal(invoice)),
+        details: [
+          invoice.project || invoice.location || 'без объекта',
+          supplier._companyScoped && !invoice.supplierId && !invoice.supplier_id && 'по счёту поставщика',
+          showSupplierMoney && formatMoney(invoice.totalWithVat || invoiceItemsTotal(invoice)),
+        ].filter(Boolean).join(' · '),
       })),
       ...linkedSupplierInvoices.map(invoice => ({
         type: 'Счёт поставщика',
@@ -428,7 +439,7 @@ function SupplySuppliersPanel({
       warehouseInvoices: linkedInvoices,
       supplierInvoices: linkedSupplierInvoices,
       deliveries: linkedDeliveries,
-      documentCount: linkedInvoices.length + linkedSupplierInvoices.length + linkedDeliveries.length,
+      documentCount: historyInvoices.length + linkedSupplierInvoices.length + linkedDeliveries.length,
       duplicateDocumentsCount: invoiceDedupe.duplicates.length + supplierInvoiceDedupe.duplicates.length + deliveryDedupe.duplicates.length,
       offers: linkedOffers,
       catalog: linkedCatalog,
@@ -439,13 +450,13 @@ function SupplySuppliersPanel({
       lastDate: allDates.length ? allDates[allDates.length - 1] : '',
       searchText: [
         ...materials,
-        ...linkedInvoices.map(invoice => invoice.number),
+        ...historyInvoices.map(invoice => invoice.number),
         ...linkedSupplierInvoices.map(invoice => invoice.invoiceNumber),
         ...linkedDeliveries.map(delivery => delivery.project),
         ...linkedCatalog.map(item => item.materialName),
       ].join(' '),
     };
-  }, [invoices, supplierInvoices, supplyDeliveries, supplierOffers, supplierCatalog, showSupplierMoney]);
+  }, [invoices, supplierInvoices, supplyDeliveries, supplierOffers, supplierCatalog, showSupplierMoney, receiptLinks, catalogCompanyId]);
 
   const supplierStatsById = React.useMemo(() => {
     const statsById = new Map();
