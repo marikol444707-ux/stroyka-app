@@ -133,5 +133,47 @@ test('B8-1: documents without supplier ID are not attributed by name to a catalo
     ]}/>);
   const groups = screen.getAllByRole('button', {name: /Одинаковое имя/});
   expect(groups).toHaveLength(3);
+  expect(screen.getAllByText('Нет привязки к карточке')).toHaveLength(2);
   [120, 210, 350].forEach(amount => expect(groups.some(el => el.textContent.includes(`1 док. · к расчёту ${amount},00 ₽`))).toBe(true));
+});
+
+const companyCards = [
+  {companyId:2, id:4, companySupplierLinkId:20, name:'Из накладной', canonicalSupplierId:12, relatedSupplierIds:[4,12]},
+  {companyId:2, id:12, companySupplierLinkId:21, name:'Основной', inn:'1111111111', canonicalSupplierId:12, relatedSupplierIds:[4,12]},
+];
+const historyPanel = (suppliers, owner = 2) => <AccountingSupplierDocumentsPanel C={{}} suppliers={suppliers}
+  invoices={[{id:101, companyId:owner, supplierId:4, supplierName:'Первичное имя', number:'Н-81', total:81}]}
+  supplierInvoices={[{id:202, companyId:2, supplierId:12, invoiceNumber:'С-35', amount:350}]}/>;
+
+test('подтверждённое объединение сохраняет исходную накладную и ручной счёт в основной карточке', () => {
+  render(historyPanel(companyCards));
+  const button=screen.getByRole('button',{name:/Основной/});
+  expect(button).toHaveTextContent('2 док. · к расчёту 431,00 ₽');
+  expect(button).toHaveTextContent('объединено карточек: 2');
+  fireEvent.click(button);
+  expect(screen.getByText('Поставщик: Первичное имя')).toBeInTheDocument();
+  expect(screen.getByText(/Н-81/)).toBeInTheDocument();
+  expect(screen.getByText("Счет/УПД № С-35")).toBeInTheDocument();
+});
+
+test.each([
+  ['обратной связи', {...companyCards[1], relatedSupplierIds:[12]}, 2],
+  ['привязки к каталогу компании', {...companyCards[1], companySupplierLinkId:null}, 2],
+  ['совпадения компании', companyCards[1], 3],
+  ['компании в накладной', companyCards[1], null],
+  ['совпадения ИНН', {...companyCards[1], inn:'2222222222'}, 2, '1111111111'],
+])('не объединяет документы без %s', (_, target, owner, inn = '') => {
+  const source = {...companyCards[0], inn};
+  render(historyPanel([source,target], owner));
+  expect(screen.getByRole('button',{name:/Основной/})).toHaveTextContent('1 док. · к расчёту 350,00 ₽');
+  expect(screen.getByRole('button',{name:/1 док. · к расчёту 81,00/})).toBeInTheDocument();
+  expect(screen.queryAllByText(/объединено карточек/)).toHaveLength(owner === 2 ? 0 : 1);
+});
+
+test('отдельная карточка с тем же ИНН не получает имя уже объединённого поставщика', () => {
+  const third = {...companyCards[1], id:15, companySupplierLinkId:23, name:'Третий', canonicalSupplierId:15, relatedSupplierIds:[15]};
+  render(<AccountingSupplierDocumentsPanel C={{}} suppliers={[...companyCards, third]}
+    supplierInvoices={[{id:203, companyId:2, supplierId:15, invoiceNumber:'С-36', amount:460}]}/>);
+  expect(screen.getByRole('button',{name:/Третий/})).toHaveTextContent('1 док. · к расчёту 460,00 ₽');
+  expect(screen.queryByText(/Основной/)).toBeNull();
 });
