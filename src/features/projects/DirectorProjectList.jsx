@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {CalendarDays, CircleAlert, Search, UserRound, X} from 'lucide-react';
 import {projectProgressReading} from '../../utils/projectEconomyUtils';
 import {businessDate, moscowTime, useCompanyZone} from '../../utils/moscowTime';
@@ -10,7 +10,7 @@ import './directorProjectList.css';
 const normalize = value => String(value ?? '').toLowerCase().replace(/ё/g,'е').trim().replace(/\s+/g,' ');
 const empty = {query:'', status:''};
 
-export function useProjectList(rows, scope, expandedId, stages, revealReport = false) {
+export function useProjectList(rows, scope, expandedId, stages, revealIntent = null) {
   const stagesById = React.useMemo(() => {
     const index = new Map();
     if (!scope) return index;
@@ -24,19 +24,21 @@ export function useProjectList(rows, scope, expandedId, stages, revealReport = f
     return index;
   }, [scope, stages]);
   const [filters, setFilters] = useState(empty);
-  const previousId = useRef(expandedId);
+  const [previous, setPrevious] = useState({expandedId, revealIntent:null});
   const query = normalize(filters.query);
   const matches = project => (!filters.status || filters.status === project.status)
     && (!query || [project.name, project.client, project.address].some(value => normalize(value).includes(query)));
   const results = scope ? rows.filter(matches) : rows;
   const visible = results.some(project => project.id === expandedId);
   useEffect(() => setFilters(empty), [scope]);
-  // The journal consumes a bell intent in a layout effect. Reveal its card
-  // before the heading takes focus, even when the expanded ID hasn't changed.
-  React.useLayoutEffect(() => {
-    if (expandedId != null && !visible && (revealReport || previousId.current !== expandedId)) setFilters(empty);
-    previousId.current = expandedId;
-  }, [expandedId, visible, revealReport]);
+  // Reveal during render. A layout effect runs too late for the child
+  // registry to focus a document in a previously hidden row.
+  if (previous.expandedId !== expandedId || previous.revealIntent !== revealIntent) {
+    setPrevious({expandedId, revealIntent});
+    if (expandedId != null && !visible && (revealIntent || previous.expandedId !== expandedId)) {
+      setFilters(empty);
+    }
+  }
 
   const retained = scope && !visible && expandedId != null && rows.find(project => project.id === expandedId);
   return {
