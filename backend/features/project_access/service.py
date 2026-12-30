@@ -174,9 +174,6 @@ def project_visibility_filter(company_actors, full_view_roles, column_prefix="p"
         clauses.append("(" + " AND ".join(actor_clauses) + ")")
         params.extend(actor_params)
     if not clauses:
-        if str((actor or {}).get("role") or "").strip() in ASSIGNED_OBJECT_ROLES:
-            # Empty assignments mean company-wide visibility for supply/warehouse.
-            return "TRUE", []
         return "FALSE", []
     return "(" + " OR ".join(clauses) + ")", params
 
@@ -349,6 +346,9 @@ def assigned_project_row_filter(actor, id_column="project_id", name_column="proj
         clauses.append(f"({id_column} IS NULL AND {name_column} = ANY(%s))")
         params.append(fallback_names)
     if not clauses:
+        if str((actor or {}).get("role") or "").strip() in ASSIGNED_OBJECT_ROLES:
+            # Empty assignments mean company-wide visibility for supply/warehouse.
+            return "TRUE", []
         return "FALSE", []
     return "(" + " OR ".join(clauses) + ")", params
 
