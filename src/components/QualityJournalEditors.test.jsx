@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import ProjectCableJournalEditModal from './ProjectCableJournalEditModal';
 import ProjectMaterialInspectionEditModal from './ProjectMaterialInspectionEditModal';
 import MasterCablePage from './MasterCablePage';
@@ -39,6 +39,20 @@ function Editor({ kind, saved, record = cable, builder = jest.fn(), preview = je
     ? <ProjectCableJournalEditModal {...styles} cable={draft} setEditingCable={setDraft} setCableJournal={saved} cableTypeOf={() => 'Силовой кабель'} showPreview={preview} buildCableJournalContent={builder} />
     : <ProjectMaterialInspectionEditModal {...styles} inspection={draft} setEditingInspection={setDraft} setMaterialInspections={saved} showPreview={preview} buildMaterialInspectionContent={builder} />;
 }
+
+test('cable fields scroll separately from the print, cancel and save actions', () => {
+  const preview = jest.fn();
+  render(<Editor kind="cable" saved={jest.fn()} builder={() => 'test'} preview={preview} />);
+  const fields = screen.getByRole('region', { name: 'Данные кабеля' });
+  expect(fields).toHaveAttribute('tabindex', '0');
+  expect(within(fields).getByPlaceholderText('напр. барабан №47')).toBeVisible();
+  expect(within(fields).queryByRole('button', { name: /Печать|Отмена|Сохранить/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /Печать/ }));
+  expect(preview).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+  expect(screen.getByText('Closed')).toBeVisible();
+  expect(fetch).not.toHaveBeenCalled();
+});
 
 test.each(['cable', 'inspection'])('%s prints exact identity but blocks unsaved draft printing', async kind => {
   const builder = jest.fn(() => 'document');
