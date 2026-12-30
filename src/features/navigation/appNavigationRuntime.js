@@ -24,7 +24,6 @@ export function useAppNavigationRuntime({
   } = data;
   const {
     globalSearch,
-    isMobile,
     masterProjectId,
     user,
   } = state;
@@ -149,8 +148,8 @@ export function useAppNavigationRuntime({
         taskId: recordType === 'assignment' ? row.id : undefined}))
       .filter(row => row.title && [row.title,row.subtitle,row.version].some(v => String(v || '').toLowerCase().includes(searchTerm)));
   };
-  const searchResults = (!isMobile && searchTerm.length >= 2) ? [
-    ...scoped(projects)
+  const searchResults = (searchTerm.length >= 2) ? [
+    ...scoped(visibleProjects(projects))
       .filter(project => String(project.name || '').toLowerCase().includes(searchTerm))
       .map(project => ({ icon: '📋', title: project.name, subtitle: project.client, page: 'projects',
         id: project.id, recordType: 'project', projectId: project.id, companyId: project.companyId ?? project.company_id })),
