@@ -455,6 +455,20 @@ describe('DOC-04 executive draft forms', () => {
     expect(html).toContain('Подписанные оригиналы и электронные подписи не создаются');
     expect(html).not.toContain('<img src="photo-1.jpg"');
   });
+  test('packet warns about 21 unlinked acts without printing their records or attachments', () => {
+    const orphan = {...legacy, companyId:2, projectId:null, photos:['legacy-secret.jpg']};
+    const linked = Array.from({length:5}, (_, i) => ({...own, actNumber:'LINKED-' + i}));
+    const html = buildExecPackageDocContent(project, {...context, hiddenActs:[
+      ...linked, ...Array.from({length:21}, (_, i) => ({...orphan, id:i+5})),
+      {...orphan, companyId:3}, {...orphan, status:'Аннулирован'}, {...orphan, projectName:'Другое'},
+      {...orphan, project_id:12}, {...orphan, company_id:3}, legacy,
+    ]});
+    expect(html).toContain('Не включены АОСР без привязки к объекту (21)');
+    expect(html).toContain('5 (5 подписан)');
+    expect(html).not.toContain('legacy-secret.jpg');
+    expect(html).not.toContain('LEGACY-ACT');
+    expect(buildExecPackageDocContent(project, context)).not.toContain('Не включены АОСР');
+  });
   test('unified packet closes registry tables and escapes IGD identity', () => {
     const html = buildExecPackageDocContent({...project, name: '<unsafe-project>'}, {
       ...context,
