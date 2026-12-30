@@ -624,7 +624,11 @@ test.each([['директор',7,'Europe/Moscow','01.01.2027 00:09:33'],['про
       {id:2,actorId:8,actorName:'Тест Прораб',actorRole:'прораб',decision:'submit',contentVersion:3},
       {id:1,actorId:9,actorName:null,actorRole:'сметчик',decision:'submit',contentVersion:1}]};
     const original=global.fetch;
-    global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));
+    const historyPath = '/project-documents/11/review-history';
+    const settlementPath = '/projects/17/customer-settlement';
+    global.fetch=jest.fn(async url=>({
+      ok:true, json:async()=>String(url).endsWith(settlementPath) ? {companyId:4,projectId:17} : response,
+    }));
     try {
       const props=buildProps({showDocForm:false,companyId:4,user:{id,role},projectDocuments:[doc],
         companyContext:{mode:'company',selectedCompanyId:4,selectedCompany:{companyId:4,role}}});
@@ -638,7 +642,12 @@ test.each([['директор',7,'Europe/Moscow','01.01.2027 00:09:33'],['про
       expect(history).toHaveTextContent('Сотрудник № 9');
       expect(history).toHaveTextContent('Срок: 05.01.2027');
       expect(history).not.toHaveTextContent('025698');
-      expect(global.fetch).toHaveBeenCalledTimes(1);
+      const calls = global.fetch.mock.calls;
+      const reads = path => calls.filter(([url]) => String(url).endsWith(path));
+      expect(reads(historyPath)).toHaveLength(1);
+      expect(reads(settlementPath)).toHaveLength(role === 'директор' ? 1 : 0);
+      expect(calls).toHaveLength(role === 'директор' ? 2 : 1);
+      expect(calls.every(([, options]) => (options?.method || 'GET') === 'GET')).toBe(true);
     } finally {global.fetch=original;}
   }
 );
