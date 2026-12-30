@@ -8305,6 +8305,19 @@
       "dependencies": [
         {
           "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/supplier-invoices/contract-choices"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
           "parameter": "_current_user",
           "roles": null
         }
