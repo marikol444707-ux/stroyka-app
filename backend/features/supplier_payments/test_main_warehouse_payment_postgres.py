@@ -19,6 +19,15 @@ class MainWarehousePaymentTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         payment_http.PaymentHTTPTests.setUpClass.__func__(cls)
+        from ..supplier_deal_parties.test_contract_postgres import statements
+        seed = cls('runTest')
+        for filename in ('0067_supplier_contract_originals.py', '0062_supplier_legacy_contract_binding.py',
+                         '0070_supplier_approved_legacy_binding.py', '0188_manual_invoice_contracts.py'):
+            for statement in statements('upgrade', filename):
+                seed.sql(statement)
+        seed.sql("""UPDATE company_requisites
+                       SET full_name='Synthetic buyer', inn='7702222222', basis='Устава',
+                           ks='30101810000000000001' WHERE company_id=2""")
 
     def setUp(self):
         payment_http.PaymentHTTPTests.setUp(self)
@@ -133,6 +142,66 @@ class MainWarehousePaymentTests(unittest.TestCase):
         self.approve(invoice, actor='accountant', expected=403, amount=1)
         pending, _ = self.seed_pair()
         self.approve(pending, actor='foreman', expected=403)
+
+    def save_manual_contract(self, supplier_id, number):
+        supplier_name, supplier_inn = self.sql(
+            'SELECT name, inn FROM suppliers WHERE id=%s', (supplier_id,))[0]
+        token = self.main.create_auth_token(self.fixture['users']['director'], two_factor_passed=True)
+        upload = self.client.post(
+            '/upload-photo', files={'file': ('contract.txt', b'contract', 'text/plain')},
+            data={'context': 'supplier-contract'},
+            headers={'Authorization': 'Bearer ' + token, **self.pay_headers()})
+        self.assertEqual(upload.status_code, 200, upload.text)
+        return self.api('director', 'POST', f'/companies/2/suppliers/{supplier_id}/contracts', {
+            'requestId': str(uuid4()), 'sourceFileId': upload.json()['fileId'], 'number': number,
+            'date': '2026-09-15',
+            'buyer': {'fullName': 'Synthetic buyer', 'inn': '7702222222', 'basis': 'Устава',
+                      'ks': '30101810000000000001'},
+            'supplier': {'fullName': supplier_name, 'inn': supplier_inn, 'basis': '',
+                         'ks': '30101810000000000001'},
+            'paymentTerms': 'По счёту',
+            'applicability': {'scope': 'company', 'projectId': None, 'term': 'open_ended',
+                              'startsOn': '2020-01-01', 'endsOn': None},
+            'reviewConfirmed': True,
+        }, **self.pay_headers())
+
+    def test_manual_invoice_with_contract_can_be_approved_and_paid(self):
+        supplier = self.sql("""INSERT INTO suppliers(name,inn,status,kor_account)
+            VALUES('Ручной с договором','7701234567','Активный','30101810000000000001')
+            RETURNING id""")[0][0]
+        self.sql('''INSERT INTO company_supplier_links(company_id,supplier_id,platform_account_id)
+                    SELECT 2,%s,platform_account_id FROM companies WHERE id=2''', (supplier,))
+        contract = self.save_manual_contract(supplier, 'РУЧ-ОПЛАТА')
+        created = self.api('accountant', 'POST', '/supplier-invoices', {
+            'companyId': 2, 'supplierId': supplier, 'supplierName': 'Ручной с договором',
+            'invoiceNumber': 'MANUAL-CONTRACT-' + uuid4().hex[:8],
+            'invoiceDate': '2026-12-30', 'amount': 90, 'vatAmount': 0,
+            'projectName': '', 'status': 'На утверждении',
+        }, **self.pay_headers())
+        self.assertEqual(created['contractVersionId'], contract['id'])
+        self.assertEqual(self.sql('''SELECT offer_id, request_id, project_name, contract_version_id
+            FROM supplier_invoices WHERE id=%s''', (created['id'],)),
+                         [(None, None, '', contract['id'])])
+        self.api('accountant', 'PUT', f"/supplier-invoices/{created['id']}",
+                 {'status': 'Утверждён', 'approvedBy': 'Бухгалтер', 'approvedAt': '2026-12-30'},
+                 **self.pay_headers())
+        self.doc(created['id'], actor='director')
+        snapshot = self.doc(created['id'])
+        self.assertEqual(snapshot['scope']['projectName'], '')
+        self.assertEqual(snapshot['remainingAmount'], '90.00')
+        self.assertEqual(snapshot['paymentRequisites']['contractVersionId'], contract['id'])
+        self.assertEqual(snapshot['paymentRequisites']['contractNumber'], 'РУЧ-ОПЛАТА')
+        self.pay(created['id'], '40.00')
+        self.assertEqual(self.doc(created['id'])['remainingAmount'], '50.00')
+        self.pay(created['id'], '50.00', actor='director')
+        self.assertEqual(self.sql('SELECT status, paid_amount, project_name FROM supplier_invoices WHERE id=%s',
+                                 (created['id'],)), [('Оплачен', 90, '')])
+        self.assertEqual(self.sql('''SELECT project_name FROM supplier_payment_documents
+            WHERE document_kind='invoice' AND document_id=%s''', (created['id'],)), [('',)])
+        self.doc(created['id'], actor='foreman', expected=403)
+        self.api('stranger', 'GET',
+                 f"/companies/2/supplier-payment-documents/invoice/{created['id']}",
+                 expected=403, **self.pay_headers())
 
     def test_amount_change_on_no_object_invoice_stays_blocked(self):
         invoice, _ = self.seed_pair()
