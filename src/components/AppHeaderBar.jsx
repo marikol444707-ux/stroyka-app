@@ -1,3 +1,5 @@
+import { RecordFocus } from '../features/navigation/RecordFocus';
+import { crmNoticeActor, crmNoticeTarget } from '../features/crm/crmLeadLink';
 import HeaderUnreadBadge from './HeaderUnreadBadge';
 import {actSearchTarget} from '../features/accounting/accountingTabs';
 import useCompanySearch from '../features/navigation/useCompanySearch';
@@ -85,6 +87,20 @@ export default function AppHeaderBar({
     (typeof canAccess !== 'function' || canAccess(row.page)) &&
     (row.recordType !== 'interim_act' || actSearchTarget(row, user, companyContext)));
   const openPage = typeof navigateTo === 'function' ? navigateTo : () => {};
+  const [focus, setFocus] = React.useContext(RecordFocus);
+  React.useEffect(() => {
+    if (focus?.recordType === 'crm_lead' && activePage !== 'crm') setFocus?.(null);
+  }, [activePage, focus, setFocus]);
+  const openNotification = (page, notice) => {
+    if (page !== 'crm' || notice?.type !== 'crm' || !String(notice.id).startsWith('crm:')) {
+      return openPage(page, notice);
+    }
+    const target = crmNoticeTarget(notice, crmNoticeActor(user, companyContext, canAccess));
+    if (!target) return;
+    // General navigation resets the shared editor, including an unsaved CRM draft.
+    if (activePage !== 'crm') openPage(page, notice);
+    setFocus?.(target);
+  };
   const openSidebar = typeof setSidebarVisible === 'function' ? setSidebarVisible : () => {};
   const changeGlobalSearch = typeof setGlobalSearch === 'function' ? setGlobalSearch : () => {};
   const toggleSearch = typeof setShowSearch === 'function' ? setShowSearch : () => {};
@@ -212,7 +228,7 @@ export default function AppHeaderBar({
           <MessageSquare size={18} color={theme.textSec}/>
           <HeaderUnreadBadge count={unreadMessagesCount}/>
         </button>
-        <NotificationsDropdown showNotifications={showNotifications} toggleNotifications={toggleNotifications} unreadNotifications={unreadNotifications} C={theme} btnG={btnG} btnO={btnO} myNotifications={myNotifications} notifications={notifications} markMyNotificationsRead={markMyNotificationsRead} closeNotifications={closeNotifications} navigateTo={openPage} getNotifPage={getNotifPage} setShowNotifications={setShowNotifications} setNotifications={setNotifications} user={currentUser} setUser={setUser} API={API} companyId={companyContext?.selectedCompanyId} isMobile={phoneLike} showVkConnect/>
+        <NotificationsDropdown showNotifications={showNotifications} toggleNotifications={toggleNotifications} unreadNotifications={unreadNotifications} C={theme} btnG={btnG} btnO={btnO} myNotifications={myNotifications} notifications={notifications} markMyNotificationsRead={markMyNotificationsRead} closeNotifications={closeNotifications} navigateTo={openNotification} getNotifPage={getNotifPage} setShowNotifications={setShowNotifications} setNotifications={setNotifications} user={currentUser} setUser={setUser} API={API} companyId={companyContext?.selectedCompanyId} isMobile={phoneLike} showVkConnect/>
       </div>
     </div>
   );

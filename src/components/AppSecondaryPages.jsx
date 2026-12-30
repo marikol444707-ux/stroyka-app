@@ -1,4 +1,5 @@
 import React from 'react';
+import { crmNoticeActor } from '../features/crm/crmLeadLink';
 import { canOpenManagerHome } from '../features/crm/managerHome';
 import { projectIsClosed } from '../features/estimates/estimateProjectScope';
 import {
@@ -213,6 +214,7 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
       {activePage === 'crm' && (
         <CrmPage
           key={`${user?.id}:${companyContext?.mode}:${companyContext?.selectedCompanyId}`}
+          noticeActor={crmNoticeActor(user, companyContext, canAccess)}
           managerDay={canOpenManagerHome(user, companyContext, canAccess)}
           API={API}
           C={C}
