@@ -664,14 +664,22 @@ export const useAppDataLoaders = (ctx) => {
       setSupplierCatalog(Array.isArray(scat)?scat:[]);
     });
     if (page === 'assignments') return loadMobileScopeOnce('mobile:assignments', async () => {
+      // These roles can create assignments. /users returns only their own membership.
+      const selfOnly = ['снабженец', 'кладовщик'].includes(role);
+      const readOwn = selfOnly && journalScope && memberRole === role;
       const [p, ait, u] = await Promise.all([
         role === 'поставщик' ? Promise.resolve([]) : getApi('/projects'),
         canSeeProjectDocs ? getApi(assignmentsPathForRole(role)) : Promise.resolve([]),
-        canLoadUserDirectory ? getApi('/users') : Promise.resolve([]),
+        readOwn ? getApi('/users', null, 'assignment-self:' + journalScope)
+          : canLoadUserDirectory ? getApi('/users') : Promise.resolve([]),
       ]);
+      if (journalScope !== currentJournalScope.current) return;
       setProjects(Array.isArray(p)?p:[]);
       setAiTasks(Array.isArray(ait)?ait:[]);
-      setUsers(Array.isArray(u)?u:[]);
+      const directory = Array.isArray(u) ? u : [];
+      if (readOwn && !Array.isArray(u)) mobileLoadedScopesRef.current.delete('mobile:assignments');
+      setUsers(selfOnly ? directory.filter(row => readOwn && row?.active !== false && row?.role === role
+        && Number(row.id) === Number(user.id) && Number(row.companyId) === Number(companyContext.selectedCompanyId)) : directory);
     });
     if (['projects','site','works','documents','cable'].includes(page)) return loadMobileScopeOnce('mobile:projects-docs', async () => {
       if (canSeeProjectDocs) markEstimatesLoading(true);

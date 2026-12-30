@@ -1477,3 +1477,56 @@ test('warehouse status does not promise directory refresh for a non-warehouse ro
   expect(paths).not.toContain('/api/projects');
   expect(result.current.warehouseProjectsStatus).toBe('noRefresh');
 });
+
+test.each(['снабженец','кладовщик'])('assignment picker reads only the current membership for %s', async role => {
+  const user = { id: 4, role };
+  const own = { ...user, companyId: 2, name: 'Иван', active: true, assignedProjects: ['Корпус'] };
+  const setUsers = jest.fn();
+  const context = { ...company(2), companies: [{ companyId: 2, role }], selectedCompany: { companyId: 2, role } };
+  const rows = [own, { ...own, id: 7 }, { ...own, companyId: 8 }, { ...own, role: 'директор' }, { ...own, active: false }];
+  global.fetch = jest.fn(async url => ({ ok: true, json: async () => url === '/api/users' ? rows : [] }));
+  const { result } = renderHook(() => useJournalHarness(context, {
+    user, setUsers, roleFlagsForUser: () => ({ role, canSeeProjectDocs: true }),
+  }));
+  await act(async () => { await result.current.refreshData('assignments'); });
+  expect(setUsers).toHaveBeenLastCalledWith([own]);
+  expect(fetch.mock.calls.filter(([url]) => url === '/api/users')).toHaveLength(1);
+  global.fetch = jest.fn(async () => ({ ok: false, status: 503 }));
+  await act(async () => { await result.current.refreshData('assignments'); });
+  expect(setUsers).toHaveBeenLastCalledWith([]);
+});
+
+test.each([
+  ['all_companies', 'кладовщик'], ['company', 'стройконтроль'], ['company', 'технадзор'],
+])('assignment picker does not fetch a directory for %s / %s', async (mode, role) => {
+  const setUsers = jest.fn();
+  const context = { ...company(2), mode, companies: [{ companyId: 2, role }], selectedCompany: { companyId: 2, role } };
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => [] }));
+  const { result } = renderHook(() => useJournalHarness(context, {
+    user: { id: 4, role }, setUsers, roleFlagsForUser: () => ({ role, canSeeProjectDocs: true }),
+  }));
+  await act(async () => { await result.current.refreshData('assignments'); });
+  expect(fetch.mock.calls.some(([url]) => url === '/api/users')).toBe(false);
+  expect(setUsers).toHaveBeenLastCalledWith([]);
+});
+
+test('a late assignment membership must not replace the recipients of the next company', async () => {
+  const role = 'кладовщик';
+  const setUsers = jest.fn();
+  const own = { id: 4, companyId: 2, role, name: 'Иван' };
+  const context = id => ({ ...company(id), companies: [{ companyId: id, role }] });
+  let finish;
+  global.fetch = jest.fn(url => url === '/api/users' ? new Promise(resolve => { finish = resolve; })
+    : Promise.resolve({ ok: true, json: async () => [] }));
+  const { result, rerender } = renderHook(({ id }) => useJournalHarness(context(id), {
+    user: { id: 4, role }, setUsers, roleFlagsForUser: () => ({ role, canSeeProjectDocs: true }),
+  }), { initialProps: { id: 2 } });
+  const pending = result.current.refreshData('assignments');
+  await waitFor(() => expect(finish).toBeDefined());
+  rerender({ id: 5 });
+  await act(async () => {
+    finish({ ok: true, json: async () => [own] });
+    await pending;
+  });
+  expect(setUsers).not.toHaveBeenCalledWith([own]);
+});
