@@ -2,10 +2,18 @@ import unittest
 from unittest.mock import Mock, patch
 
 from . import estimate_control as control
-from .material_rows import row_package, is_supply_material
+from .material_rows import row_package, is_supply_material, package_sections
 
 
 class MaterialPackages(unittest.TestCase):
+    def test_only_effective_packages_count_once_per_estimate(self):
+        source = [{"work_package": "Пакет-1", "sections_json": [{"items": [{"name": "Песок"}]}]}]
+        self.assertEqual(package_sections(source, lambda x: x, "Пакет-3"), ({}, 0))
+        source[0]["sections_json"][0]["items"].extend([{"workPackage": "Пакет-3"}] * 2)
+        groups, count = package_sections(source, lambda x: x, "Пакет-3")
+        self.assertEqual(list(groups), ["Пакет-3"])
+        self.assertEqual(count, 1)
+
     def test_row_section_header_precedence(self):
         self.assertEqual(row_package({"work_package": " 3 "}, {"workPackage": "2"}, "1"), "3")
         self.assertEqual(row_package({"workPackage": " "}, {"workPackage": "2"}, "1"), "2")

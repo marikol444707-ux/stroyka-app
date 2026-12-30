@@ -468,10 +468,9 @@ def _supply_material_estimate_control(cur, project_owner: dict, material_name: s
                      AND NOT COALESCE(is_template,false)
                      AND COALESCE(smeta_type,'Заказчик') IN ('Заказчик','Материалы')""", (company_id, project_id))
     estimates = _cursor_rows_as_dicts(cur, cur.fetchall())
-    estimate_count = len(estimates)
     # The default package may search other packages for legacy receipts.
     # Prefer a match in the requested package irrespective of database order.
-    groups = package_sections(estimates, _estimate_sections, package)
+    groups, estimate_count = package_sections(estimates, _estimate_sections, package)
     for candidate_package in sorted(groups, key=lambda value: value != package):
         if matched_rows and matched_package == package and candidate_package != package:
             break

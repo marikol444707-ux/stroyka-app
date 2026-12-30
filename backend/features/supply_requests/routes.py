@@ -293,8 +293,6 @@ def register_supply_request_read_module(app, deps):
             options = {}
             for estimate in cur.fetchall():
                 header = estimate["package"]
-                if not has_package_access(actor, header):
-                    continue
                 try:
                     sections = json.loads(estimate['sections_json'] or '[]')
                 except (TypeError, ValueError):

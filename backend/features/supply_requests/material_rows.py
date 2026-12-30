@@ -28,7 +28,9 @@ def is_supply_material(item, section_name, classify):
 
 def package_sections(estimates, parse_sections, requested):
     groups = {}
+    count = 0
     for estimate in estimates:
+        applicable = requested == "Основная"
         for section in parse_sections(estimate.get("sections_json")):
             for item in section.get("items") or []:
                 if not isinstance(item, dict):
@@ -36,6 +38,9 @@ def package_sections(estimates, parse_sections, requested):
                 package = row_package(item, section, estimate.get("work_package"))
                 if requested != "Основная" and package != requested:
                     continue
+                applicable = True
                 by_section = groups.setdefault(package, {})
                 by_section.setdefault(section.get("name") or "", []).append(item)
-    return groups
+        if applicable:
+            count += 1
+    return groups, count
