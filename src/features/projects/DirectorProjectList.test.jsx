@@ -2,8 +2,11 @@ import React from 'react';
 import {fireEvent, render, screen, within} from '@testing-library/react';
 import {Archive, Plus} from 'lucide-react';
 import ProjectCardHeader from '../../components/ProjectCardHeader';
+import ProjectDocumentsRegistryPanel from '../../components/ProjectDocumentsRegistryPanel';
 import ProjectsPage from './ProjectsPage';
 import {RecordFocus} from '../navigation/RecordFocus';
+
+jest.mock('../../features/customer-settlement/CustomerSettlementPanel',()=>()=>null);
 
 const company = id => ({mode:'company',selectedCompanyId:id,selectedCompany:{companyId:id,role:'директор'}});
 const projects = [
@@ -205,4 +208,24 @@ test('unrelated search hits do not reset the object list',()=>{
     expect(screen.getByRole('searchbox')).toHaveValue('Маяк');
     expect(screen.getByLabelText('Черновик')).not.toBeVisible();
   }
+});
+
+test('the registry receives focus on the document only after its project is visible',()=>{
+  const docs=[{id:71, companyId:4, projectId:1, side:'customer', docType:'Чертёж', number:'Т-12'}];
+  const onDocumentFocus=jest.fn(target=>expect(target).toBeVisible());
+  const registry=intent=>(
+    <RecordFocus.Provider value={[intent, jest.fn()]}>
+      <div onFocusCapture={event=>{
+        if (event.target.id==='project-document-71') onDocumentFocus(event.target);
+      }}>
+        {page({expandedProject:1,activeProjectTab:'📁 Реестр',ProjectDocumentsRegistryPanel,projectDocuments:docs,newProjectDoc:{}})}
+      </div>
+    </RecordFocus.Provider>
+  );
+  const {rerender}=render(registry(null));
+  fireEvent.change(screen.getByLabelText('Найти объект'),{target:{value:'Маяк'}});
+  expect(screen.getByText(/Чертёж № Т-12/)).not.toBeVisible();
+  rerender(registry({recordType:'document',id:71,companyId:4,projectId:1}));
+  expect(screen.getByText(/Чертёж № Т-12/)).toBeVisible();
+  expect(onDocumentFocus).toHaveBeenCalledTimes(1);
 });

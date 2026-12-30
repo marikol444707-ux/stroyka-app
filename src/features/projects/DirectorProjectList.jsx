@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {CalendarDays, CircleAlert, Search, UserRound, X} from 'lucide-react';
 import {projectProgressReading} from '../../utils/projectEconomyUtils';
 import {businessDate, moscowTime, useCompanyZone} from '../../utils/moscowTime';
@@ -24,22 +24,21 @@ export function useProjectList(rows, scope, expandedId, stages, revealIntent = n
     return index;
   }, [scope, stages]);
   const [filters, setFilters] = useState(empty);
-  const previousId = useRef(expandedId);
-  const previousIntent = useRef(null);
+  const [previous, setPrevious] = useState({expandedId, revealIntent:null});
   const query = normalize(filters.query);
   const matches = project => (!filters.status || filters.status === project.status)
     && (!query || [project.name, project.client, project.address].some(value => normalize(value).includes(query)));
   const results = scope ? rows.filter(matches) : rows;
   const visible = results.some(project => project.id === expandedId);
   useEffect(() => setFilters(empty), [scope]);
-  // Reveal before the destination takes focus. A search selection can remain in
-  // context, so only a new navigation should override a later manual filter.
-  React.useLayoutEffect(() => {
-    const newSelection = revealIntent && previousIntent.current !== revealIntent;
-    previousIntent.current = revealIntent;
-    if (expandedId != null && !visible && (newSelection || previousId.current !== expandedId)) setFilters(empty);
-    previousId.current = expandedId;
-  }, [expandedId, visible, revealIntent]);
+  // Reveal during render. A layout effect runs too late for the child
+  // registry to focus a document in a previously hidden row.
+  if (previous.expandedId !== expandedId || previous.revealIntent !== revealIntent) {
+    setPrevious({expandedId, revealIntent});
+    if (expandedId != null && !visible && (revealIntent || previous.expandedId !== expandedId)) {
+      setFilters(empty);
+    }
+  }
 
   const retained = scope && !visible && expandedId != null && rows.find(project => project.id === expandedId);
   return {
