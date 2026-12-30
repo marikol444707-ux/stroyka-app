@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import { CompanyTimeZone } from '../utils/moscowTime';
 import ProjectCardHeader from './ProjectCardHeader';
 
 test('object header money uses a comma and keeps kopecks', () => {
@@ -42,4 +43,32 @@ test('project disclosure, editing and archiving are three independent buttons', 
   expect(onToggle).not.toHaveBeenCalled();
   open.click();
   expect(onToggle).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ['2028-02-29', 'America/Los_Angeles', '29.02.2028'],
+  ['2026-12-31T21:30:00Z', 'Europe/Moscow', '01.01.2027 00:30'],
+  ['2026-12-31T20:15:00Z', 'Asia/Yekaterinburg', '01.01.2027 01:15'],
+  ['по договору', 'Europe/Moscow', 'по договору'],
+])('project deadline %s matches the home screen in %s', (deadline, zone, label) => {
+  const project = {name: 'Корпус', status: 'В работе', deadline, budget: 701};
+  render(<CompanyTimeZone.Provider value={zone}>
+    <ProjectCardHeader C={{}} project={project} statusColors={{'В работе': []}}
+      badge={() => ({})} isOpen={false} canSeeFinance={false} canManage={false} canArchive={false} />
+  </CompanyTimeZone.Provider>);
+  expect(screen.getByText('📅 ' + label)).toBeVisible();
+  expect(screen.queryByText(/₽/)).toBeNull();
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  expect(project.deadline).toBe(deadline);
+});
+
+test('no duplicate deadline when a summary is supplied and no calendar for an empty deadline', () => {
+  const props = {C: {}, statusColors: {'В работе': []}, badge: () => ({}), isOpen: true};
+  const project = {name: 'Корпус', status: 'В работе', deadline: ''};
+  const {rerender} = render(<ProjectCardHeader {...props} project={project}/>);
+  expect(screen.queryByText(/📅/)).toBeNull();
+  rerender(<ProjectCardHeader {...props} project={{...project, deadline: '2027-01-01'}}
+    summary={<span>Срок · 01.01.2027</span>}/>);
+  expect(screen.getByText('Срок · 01.01.2027')).toBeVisible();
+  expect(screen.queryByText(/📅/)).toBeNull();
 });
