@@ -62,11 +62,10 @@ export const createEstimateWorkflowActions = ({
     if (!pending.length) return estimates || [];
     const ids = [...new Set(pending.map(estimate => Number(estimate.id)).filter(Number.isInteger))];
     if (!ids.length) return estimates || [];
-    const statementProjectId = Number(options?.statementProjectId);
-    const statementQuery = Number.isInteger(statementProjectId) && statementProjectId > 0
-      ? '&statement_project_id=' + encodeURIComponent(statementProjectId) : '';
+    const materialReconciliation = options?.materialReconciliation === true;
+    const materialQuery = materialReconciliation ? '&material_reconciliation=true' : '';
     const res = await fetchFn(API + '/estimates?summary=false&ids='
-      + encodeURIComponent(ids.join(',')) + statementQuery, undefined);
+      + encodeURIComponent(ids.join(',')) + materialQuery, undefined);
     if (!res.ok) throw new Error(await res.text());
     const details = await res.json();
     const byId = new Map((Array.isArray(details) ? details : []).map(detail => [String(detail?.id), detail]));

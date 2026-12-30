@@ -52,9 +52,9 @@ describe('estimate workflow detail loading', () => {
       API: 'https://example.test', setEstimatesList: jest.fn(), setSelectedEstimate: jest.fn(),
       setEstimateReconciliations: jest.fn(), fetchFn,
     });
-    await actions.loadEstimateDetails([{id: 7, sectionsLoaded: false, sections: []}], () => true, {statementProjectId: 172});
+    await actions.loadEstimateDetails([{id: 7, sectionsLoaded: false, sections: []}], () => true, {materialReconciliation: true});
     expect(fetchFn).toHaveBeenCalledWith(
-      'https://example.test/estimates?summary=false&ids=7&statement_project_id=172', undefined);
+      'https://example.test/estimates?summary=false&ids=7&material_reconciliation=true', undefined);
   });
 
   it('does not mark a summary response as loaded or overwrite the existing list', async () => {
