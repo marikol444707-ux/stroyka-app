@@ -3,6 +3,7 @@ import { executorAmounts, workStatus, workSummary } from '../features/master-cab
 import useProtectedFileObjectUrl from '../features/uploads/useProtectedFileObjectUrl';
 import { usesWorkAcceptance } from '../features/work-acceptance/acceptance';
 import { ChevronDown, ChevronUp, Search } from 'lucide-react';
+import { ruCount } from '../utils/ruPlural';
 import { formatRub } from '../utils/formatMoney';
 import { formatRuDate } from '../utils/ruDate';
 
@@ -105,7 +106,7 @@ export default function MasterHistoryPage({
                 <span style={{ flex: '1 1 110px' }}>
                   <b style={{ color: C.text, fontSize: '14px', whiteSpace: 'nowrap' }}>📅 {formatRuDate(date)}</b>
                   <span style={{ display: 'block', color: C.textSec, marginTop: '3px', fontSize: '12px' }}>
-                    {group.works.length + ' работ · ' + projectNames.length + (projectNames.length === 1 ? ' объект' : ' объекта/объектов')}
+                    {ruCount(group.works.length, 'работа', 'работы', 'работ')} · {ruCount(projectNames.length, 'объект', 'объекта', 'объектов')}
                   </span>
                 </span>
                 <span style={{ flex: '1 1 180px', minWidth: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>

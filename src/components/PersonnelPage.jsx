@@ -13,6 +13,7 @@ import TimesheetPrintPanel from '../features/personnel/TimesheetPrintPanel';
 import { canEditTimesheet } from '../features/personnel/personnelActions';
 import { daysInMonthFor, payrollMonthNow } from '../utils/appRuntimeUtils';
 import { useCompanyPdContext } from '../features/pd-consent/useCompanyPdContext';
+import { ruCount } from '../utils/ruPlural';
 import { formatRub } from '../utils/formatMoney';
 import {
   profileForDocument,
@@ -1158,14 +1159,21 @@ export default function PersonnelPage({
           </div>
           {!!accruals.review.length && <p role="alert">Проверьте привязку и период актов № {accruals.review.join(', ')}.</p>}
           {filteredStaff.map(s=>{
-            const sWorks=[...accruals.rows,...accruals.journal].filter(p=>Number(p.staffId)===Number(s.id));
+            const forStaff = row => Number(row.staffId) === Number(s.id);
+            const acts = accruals.rows.filter(forStaff);
+            const works = accruals.journal.filter(forStaff);
+            const sWorks = [...acts, ...works];
             const sTotal=sWorks.reduce((ss,p)=>ss+Number(p.total||0),0);
             if(sWorks.length===0) return null;
+            const countLabel = [
+              acts.length && ruCount(acts.length, 'акт', 'акта', 'актов'),
+              works.length && ruCount(works.length, 'работа', 'работы', 'работ'),
+            ].filter(Boolean).join(' · ');
             const isOpen=expandedPieceworkProject===s.id;
             return (
               <div key={s.id} style={{...card,marginBottom:'10px'}}>
                 <div style={{padding:'14px',cursor:'pointer',display:'flex',justifyContent:'space-between',alignItems:'center'}} onClick={()=>setExpandedPieceworkProject(isOpen?null:s.id)}>
-                  <div><b style={{color:C.text,fontSize:'13px'}}>{s.name}</b><p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{sWorks.length+' работ'}</p></div>
+                  <div><b style={{color:C.text,fontSize:'13px'}}>{s.name}</b><p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{countLabel}</p></div>
                   <div style={{display:'flex',alignItems:'center',gap:'10px'}}><b style={{color:C.success,fontSize:'14px'}}>{formatRub(sTotal)}</b>{isOpen?<ChevronUp size={16}/>:<ChevronDown size={16}/>}</div>
                 </div>
                 {isOpen&&(
