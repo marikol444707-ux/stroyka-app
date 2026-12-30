@@ -1,6 +1,7 @@
 """Director summary totals must match primary records and stay company-scoped."""
 import unittest
-from datetime import date
+from datetime import date, datetime, timezone
+from unittest.mock import patch
 from decimal import Decimal
 
 from backend.features.director_summary.query import build_summary, records_for_metric
@@ -306,6 +307,48 @@ class DirectorSummaryQueryTests(unittest.TestCase):
 
     def metric(self, payload, key):
         return next(item for item in payload["metrics"] if item["key"] == key)
+
+    def test_midnight_applies_to_the_summary_and_its_deadline_records(self):
+        class Clock(datetime):
+            instant = datetime(2026, 12, 31, 20, 59, 59, tzinfo=timezone.utc)
+
+            @classmethod
+            def now(cls, tz=None):
+                return cls.instant.astimezone(tz)
+
+        self.cur.tables["projects"][0]["deadline"] = "2026-12-31"
+        self.cur.tables["companies"][1]["display_timezone"] = "Asia/Yekaterinburg"
+        with patch("backend.features.director_summary.query.datetime", Clock):
+            for zone, expected, overdue in [
+                (None, "2026-12-31", "0"),
+                ("Asia/Yekaterinburg", "2027-01-01", "1"),
+                ("Invalid/Zone", "2026-12-31", "0"),
+            ]:
+                with self.subTest(zone=zone):
+                    self.cur.tables["companies"][0]["display_timezone"] = zone
+                    summary = build_summary(self.cur, 2)
+                    records = records_for_metric(self.cur, 2, "deadlineOverdue")
+                    self.assertEqual(summary["generatedOn"], expected)
+                    self.assertEqual(self.metric(summary, "deadlineOverdue")["amount"], overdue)
+                    self.assertEqual(records["amount"], overdue)
+                    self.assertTrue(records["matched"])
+            self.cur.tables["companies"][0].pop("display_timezone")
+            Clock.instant = datetime(2026, 12, 31, 21, tzinfo=timezone.utc)
+            summary = build_summary(self.cur, 2)
+            self.assertEqual(summary["generatedOn"], "2027-01-01")
+            self.assertEqual(self.metric(summary, "deadlineOverdue")["amount"], "1")
+            self.assertEqual(records_for_metric(self.cur, 2, "deadlineOverdue")["count"], 1)
+            historical = build_summary(self.cur, 2, today=date(2026, 12, 30))
+            self.assertEqual(historical["generatedOn"], "2026-12-30")
+            self.assertEqual(self.metric(historical, "deadlineOverdue")["amount"], "0")
+
+    def test_summary_fixes_one_date_even_if_the_clock_crosses_midnight(self):
+        with patch("backend.features.director_summary.query._company_today",
+                   side_effect=[date(2026, 12, 1), date(2026, 12, 2)]) as clock:
+            summary = build_summary(self.cur, 2)
+            clock.assert_called_once()
+            self.assertEqual(summary["generatedOn"], "2026-12-01")
+            self.assertEqual(self.metric(summary, "deadlineOverdue")["amount"], "0")
 
     def test_balances_match_cash_and_bank_without_transfer_distortion(self):
         summary = build_summary(self.cur, 2, today=self.today)
