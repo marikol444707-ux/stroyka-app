@@ -72,6 +72,18 @@ const billedDeliveries = (allBills, countedBills, deliveries) => {
 
 const formatMoney = value => formatRub(toNumber(value));
 
+// Accept pasted INNs with whitespace, but never turn arbitrary text into an identity.
+const compactInn = value => {
+  const raw = String(value ?? '').trim();
+  return /^\d+(?:\s+\d+)*$/.test(raw) ? raw.replace(/\s/g, '') : '';
+};
+const fullInn = value => {
+  const digits = compactInn(value);
+  return [10, 12].includes(digits.length) ? digits : '';
+};
+const supplierInn = supplier => fullInn(supplier?.inn || supplier?.supplierInn || supplier?.supplier_inn);
+const supplierCompany = supplier => Number(supplier?.companyId ?? supplier?.company_id) || 0;
+
 const formatShortDate = value => {
   if (!value) return 'без даты';
   const raw = String(value).slice(0, 10);
@@ -275,6 +287,35 @@ function SupplySuppliersPanel({
   const supplierGroups = React.useMemo(() => suppliers.some(s => s.companySupplierLinkId)
     ? groupCompanySuppliers(suppliers) : groupSuppliers(suppliers), [suppliers]);
 
+  // A merged card may inherit an INN from a historical source. Match only
+  // rows already present in this catalog, never request another company's data.
+  const innsBySupplier = React.useMemo(() => {
+    const rowsByKey = new Map(suppliers.map(row => [`${supplierCompany(row)}:${row.id}`, row]));
+    const map = new Map();
+    supplierGroups.forEach(group => {
+      const owner = supplierCompany(group);
+      if (catalogCompanyId != null && owner && owner !== Number(catalogCompanyId)) return;
+      const keys = (group._supplierIds || [group.id]).map(id => `${owner}:${id}`);
+      const inns = new Set([supplierInn(group), ...keys.map(key => supplierInn(rowsByKey.get(key)))].filter(Boolean));
+      map.set(group, [...inns]);
+    });
+    return map;
+  }, [suppliers, supplierGroups, catalogCompanyId]);
+  const formInn = fullInn(newSupplier?.inn);
+  const existingInnCards = !editingItem && formInn
+    ? supplierGroups.filter(supplier => innsBySupplier.get(supplier)?.includes(formInn))
+    : [];
+  const showExistingInnCard = supplier => {
+    setSourceFilter('all');
+    setListSearch(formInn);
+    setOpenedSupplierId(supplier.id);
+    setCollapsedCategories(prev => {
+      const next = new Set(prev);
+      next.delete(supplier.category || 'Прочее');
+      return next;
+    });
+  };
+
   React.useEffect(() => {
     setOpenedSupplierId(previous => {
       if (previous == null) return null;
@@ -459,12 +500,14 @@ function SupplySuppliersPanel({
         || (sourceFilter === 'warehouse_invoice' && sourceInfo.filterTypes.includes('max_invoice'))
       );
       if (!sourceOk) return;
-      if (!matchSearch(listSearch, supplier.name, supplier.specialization, supplier.phone, supplier.email, sourceInfo.label, sourceInfo.detail, stats.searchText)) return;
+      const innQuery = compactInn(listSearch);
+      const innMatch = Boolean(innQuery && innsBySupplier.get(supplier)?.some(inn => inn.includes(innQuery)));
+      if (!innMatch && !matchSearch(listSearch, supplier.name, supplier.specialization, supplier.phone, supplier.email, sourceInfo.label, sourceInfo.detail, stats.searchText, ...(innsBySupplier.get(supplier) || []))) return;
       if (!byCategory.has(category)) byCategory.set(category, []);
       byCategory.get(category).push(row);
     });
     return byCategory;
-  }, [categories, supplierRows, possibleDuplicateRowsById, sourceFilter, listSearch, matchSearch]);
+  }, [categories, supplierRows, possibleDuplicateRowsById, sourceFilter, listSearch, matchSearch, innsBySupplier]);
 
   const sourceSummary = React.useMemo(() => {
     const initial = Object.fromEntries(SOURCE_FILTERS.map(filter => [filter.id, 0]));
@@ -573,6 +616,17 @@ function SupplySuppliersPanel({
             <input aria-label="Условия поставки" placeholder="Условия поставки" value={newSupplier.deliveryTerms || ''} onChange={e=>setNewSupplier({...newSupplier,deliveryTerms:e.target.value})} style={{...inp,marginBottom:0}}/>
             <textarea placeholder="Примечания / предмет договора" value={newSupplier.notes || ''} onChange={e=>setNewSupplier({...newSupplier,notes:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'1 / -1',minHeight:'64px',resize:'vertical'}}/>
           </div>
+          {existingInnCards.length > 0 && (
+            <div role="status" style={{marginTop:'12px',padding:'10px',border:'1px solid '+C.warningBorder,borderRadius:'8px',color:C.text,backgroundColor:C.warningLight,overflowWrap:'anywhere'}}>
+              <b>В реестре уже есть поставщик с ИНН {formInn}.</b>
+              <p style={{margin:'4px 0 8px',fontSize:'12px'}}>Проверьте существующую карточку перед добавлением. Введённые данные формы сохранятся.</p>
+              {existingInnCards.map(supplier => (
+                <button key={`${supplierCompany(supplier)}:${supplier.id}`} type="button" onClick={()=>showExistingInnCard(supplier)} style={{...btnG,minHeight:36,maxWidth:'100%',whiteSpace:'normal',overflowWrap:'anywhere',margin:'0 6px 6px 0'}}>
+                  Показать карточку: {supplier.name}
+                </button>
+              ))}
+            </div>
+          )}
           <DocumentRecognitionPanel
             C={C}
             card={card}
@@ -610,7 +664,7 @@ function SupplySuppliersPanel({
 
       <div style={{position:'relative',marginBottom:'12px'}}>
         <Search size={14} style={{position:'absolute',left:'10px',top:'50%',transform:'translateY(-50%)',color:C.textMuted}}/>
-        <input placeholder='🔍 Поиск поставщика, материала, счёта или объекта' value={listSearch} onChange={e=>setListSearch(e.target.value)} style={{...inp,marginBottom:0,paddingLeft:'32px'}}/>
+        <input placeholder='🔍 Поиск поставщика, ИНН, материала, счёта или объекта' value={listSearch} onChange={e=>setListSearch(e.target.value)} style={{...inp,marginBottom:0,paddingLeft:'32px'}}/>
       </div>
 
       <div style={{display:'flex',gap:'6px',flexWrap:'wrap',marginBottom:'12px'}}>
@@ -667,6 +721,7 @@ function SupplySuppliersPanel({
                         {isOpen ? <ChevronUp size={14} color={C.textSec}/> : <ChevronDown size={14} color={C.textSec}/>}
                       </div>
                       <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{supplier.phone+(supplier.email?' · '+supplier.email:'')+(supplier.specialization?' · '+supplier.specialization:'')}</p>
+                       {(innsBySupplier.get(supplier) || []).length > 0 && <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>ИНН: {innsBySupplier.get(supplier).join(', ')}</p>}
                       <div style={{display:'flex',flexWrap:'wrap',gap:'2px',marginTop:'4px'}}>
                         {[1,2,3,4,5].map(star=>(
                           <button  title={'Рейтинг '+star} type="button" aria-label={'Рейтинг '+star} key={star} aria-pressed={star===toNumber(supplier.rating)} disabled={!canEditSuppliers} style={{minWidth:36,minHeight:36,flex:'0 1 42px',background:'none',border:0,padding:0,color:star<=toNumber(supplier.rating)?'#f59e0b':'#94a3b8',fontSize:'19px',cursor:canEditSuppliers?'pointer':'default'}} onClick={event=>updateRating(supplier, star, event)}>★</button>
