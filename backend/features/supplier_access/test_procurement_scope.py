@@ -107,6 +107,38 @@ def load_routes(connection, *, package_allowed=True, selected_role="прораб
 
 
 class ProcurementScopeTest(unittest.TestCase):
+    def test_suggestions_skip_merged_sources_before_limit_without_promoting_pending_target(self):
+        connection = Connection(Cursor(company_id=1, populated=True))
+        load_routes(connection, selected_role="директор")[NAMES[0]](
+            7, current_user={"id": 1, "role": "директор", "company_id": 1},
+        )
+        sql, params = next(call for call in connection.cur.calls if "FROM company_supplier_links" in call[0])
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.executescript("""
+            CREATE TABLE companies(id INT, platform_account_id INT);
+            CREATE TABLE suppliers(id INT, name TEXT, status TEXT);
+            CREATE TABLE company_supplier_links(id INT, supplier_id INT, company_id INT,
+                platform_account_id INT, status TEXT, local_category TEXT, rating INT, profile TEXT);
+            INSERT INTO companies VALUES(1, 9), (2, 9);
+            INSERT INTO suppliers VALUES(10, 'Завод', 'Активный'), (11, 'Завод', 'Активный');
+            INSERT INTO company_supplier_links VALUES
+                (1, 10, 1, 9, 'На утверждении', '', 0, '{}'),
+                (2, 11, 1, 9, 'Активный', '', 0, NULL),
+                (3, 11, 2, 9, 'Активный', '', 0, '{"mergedIntoSupplierId":10}');
+        """)
+        for supplier_id in range(100, 202):
+            db.execute("INSERT INTO suppliers VALUES(?, 'Архив', 'Активный')", (supplier_id,))
+            db.execute("INSERT INTO company_supplier_links VALUES(?, ?, 1, 9, 'Активный', '', 0, ?)",
+                       (supplier_id, supplier_id, '{"mergedIntoSupplierId":10}'))
+
+        def candidates():
+            return [row[0] for row in db.execute(sql.replace("%s", "?"), params)]
+
+        self.assertEqual(candidates(), [11])
+        db.execute("UPDATE company_supplier_links SET status='Активный' WHERE id=1")
+        self.assertEqual(candidates(), [10, 11])
+
     def test_suggestions_count_received_deliveries_once_and_keep_manual_history(self):
         connection = Connection(Cursor(company_id=1, populated=True))
         load_routes(connection, selected_role="директор")[NAMES[0]](

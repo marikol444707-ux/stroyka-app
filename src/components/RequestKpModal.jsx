@@ -34,11 +34,11 @@ export default function RequestKpModal({
     [suggestedSuppliers]
   );
   React.useEffect(() => {
-    if (!showRequestKpModal || suggestedSupplierGroups.length === 0) return;
+    if (!showRequestKpModal) return;
     setSelectedSupplierIds(prev => {
       const prevIds = new Set((prev || []).map(String));
       const next = suggestedSupplierGroups
-        .filter(supplier => prevIds.has(String(supplier.id)))
+        .filter(supplier => !supplier.alreadyRequested && prevIds.has(String(supplier.id)))
         .map(supplier => supplier.id);
       const same = next.length === (prev || []).length && next.every((id, index) => String(id) === String(prev[index]));
       return same ? prev : next;
@@ -54,7 +54,10 @@ export default function RequestKpModal({
       String(s.category || '').trim().toLowerCase() === category.toLowerCase()).map(s=>s.id) : [];
   const items = req ? parseSupplyItems(req) : [];
   const selectedPositions = id => supplierItems[id] ?? items.map((_,index)=>index);
-  const validPositions = selectedSupplierIds.every(id => selectedPositions(id).length > 0);
+  const validPositions = selectedSupplierIds.every(id =>
+    suggestedSupplierGroups.some(s => String(s.id) === String(id) && !s.alreadyRequested)
+      && selectedPositions(id).length > 0
+  );
 
   async function sendRequest() {
     setSending(true);
@@ -108,7 +111,7 @@ export default function RequestKpModal({
         )}
         {!requestKpLoading && suggestedSuppliers && !suggestedSuppliers.error && (<>
           <div style={{padding:'10px 12px',backgroundColor:C.infoLight,border:'1.5px solid '+C.infoBorder,borderRadius:'8px',marginBottom:'12px',fontSize:'12px',color:C.text}}>
-            Поставщиков вашей компании: {suggestedSupplierGroups.length}. Отметьте адресатов запроса. Рейтинг и история поставок не подтверждают наличие нужного материала.
+            В списке поставщиков: {suggestedSupplierGroups.length}. Отметьте адресатов запроса. Рейтинг и история поставок не подтверждают наличие нужного материала.
           </div>
           {matching.length > 0 && <button type="button" disabled={sending}
             style={{...btnG,minHeight:44,marginBottom:12}} onClick={()=>setSelectedSupplierIds(matching)}>
@@ -126,7 +129,7 @@ export default function RequestKpModal({
           {!validDeadline && <p role="alert" style={{color:C.danger}}>Укажите дату и время в будущем.</p>}
           {suggestedSupplierGroups.length===0 && (
             <div style={{padding:'30px',textAlign:'center',color:C.textMuted,fontSize:'13px'}}>
-              В компании пока нет активных связей с поставщиками.<br/>Добавьте поставщиков в разделе «Снабжение → Поставщики».
+              Нет доступных поставщиков для запроса КП.<br/>Проверьте статус основной карточки в разделе «Снабжение → Поставщики».
             </div>
           )}
           {suggestedSupplierGroups.map(s=>{

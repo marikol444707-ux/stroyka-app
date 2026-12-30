@@ -691,6 +691,7 @@ def register_supply_request_read_module(app, deps):
                      JOIN suppliers s ON s.id=link.supplier_id
                     WHERE link.company_id=%s
                       AND link.status='Активный'
+                      AND COALESCE(link.profile->>'mergedIntoSupplierId','')=''
                       AND COALESCE(s.status,'Активный') IN ('Активный','')
                     ORDER BY s.name, s.id LIMIT 101""",
                 (company_id,),
