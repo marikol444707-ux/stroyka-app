@@ -6,6 +6,7 @@ import { createOfferInvoiceForm, createRequestForm, createShipmentForm, createSu
 
 export const createSupplyActions = ({
   API,
+  businessZone,
   editingItem,
   getProjectWorkPackageOptions,
   newOffer,
@@ -615,7 +616,7 @@ export const createSupplyActions = ({
     }
     notify(draft ? 'Черновик счёта сохранён' : 'Счёт выставлен — передан на проверку и утверждение', 'supply');
     setInvoicingOfferId(null);
-    setNewOfferInvoice(createOfferInvoiceForm());
+    setNewOfferInvoice(createOfferInvoiceForm({}, businessZone));
     await refreshData();
   };
 
@@ -641,7 +642,7 @@ export const createSupplyActions = ({
       if (!r.ok || data.detail || data.error) { alert('Ошибка: ' + (data.detail || data.error || 'не удалось отгрузить')); return false; }
       notify('Партия отгружена — ждёт приёмки', 'delivery');
       setShippingOfferId(null);
-      setShipmentForm(createShipmentForm());
+      setShipmentForm(createShipmentForm({}, businessZone));
       try {
         await refreshData();
       } catch {
