@@ -1,14 +1,20 @@
 import React from 'react';
 import { sendWorkBatch, clearWorkBatch, workBatchScope } from '../work-material-accounting/workCommands';
 
+export function roundManualQuantity(value) {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return 0;
+  return Math.round(amount * 1e6) / 1e6;
+}
+
 export function remainingManualVolume(item, journal, userId) {
   const relevant = (journal || []).filter(row =>
     Number(row.contractItemId) === item.contractItemId && Number(row.companyId ?? row._companyId) === item.companyId
     && Number(row.projectId) === item.projectId && Number(row.masterId) === Number(userId));
-  const sum = rows => rows.reduce((total, row) => total + Math.max(0, Number(row.quantity) || 0), 0);
-  const confirmed = Math.max(Number(item.confirmedQuantity) || 0, sum(relevant.filter(row => row.status === 'Подтверждено')));
+  const sum = rows => roundManualQuantity(rows.reduce((total, row) => total + Math.max(0, Number(row.quantity) || 0), 0));
+  const confirmed = Math.max(roundManualQuantity(item.confirmedQuantity), sum(relevant.filter(row => row.status === 'Подтверждено')));
   const outstanding = sum(relevant.filter(row => !['Подтверждено','Отклонено','Аннулировано'].includes(row.status)));
-  return {confirmed, outstanding, available: Math.max(0, Number(item.quantity) - confirmed - outstanding)};
+  return {confirmed, outstanding, available: Math.max(0, roundManualQuantity(roundManualQuantity(item.quantity) - confirmed - outstanding))};
 }
 
 const emptyDraft = today => ({quantity:'', date:today, roomId:'', comment:'', materials:[]});
@@ -35,9 +41,9 @@ export default function ManualWorkAssignmentsPanel({
   const availableMaterials = selected && typeof getWorkMaterialRows === 'function'
     ? (getWorkMaterialRows(project?.name, selected.workPackage) || [])
     : [];
-  const qty = Number(draft.quantity);
+  const qty = roundManualQuantity(draft.quantity);
   const usedMaterials = (draft.materials || []).filter(row => row.name && Number(row.quantity) > 0);
-  const canSend = selected && Number.isFinite(qty) && qty > 0 && qty <= volume.available
+  const canSend = selected && qty > 0 && qty <= volume.available
     && Number(selected.priceBrigade) > 0 && draft.date && draft.date <= today
     && (!exactRooms.length || exactRooms.some(room => String(room.id) === draft.roomId));
   const patch = (name, value) => setDraft(prev => ({...prev, [name]: value}));

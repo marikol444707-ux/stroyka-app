@@ -1,5 +1,5 @@
 """Exact scope and reserved volume for manual (off-estimate) work submissions."""
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from fastapi import HTTPException
 
@@ -8,6 +8,7 @@ TERMINAL_CONTRACTS = (
     "Аннулирован", "Удалён", "Удален", "Прекращён", "Прекращен",
     "Расторгнут", "Завершён", "Завершен", "Закрыт",
 )
+QUANTITY_PLACES = Decimal("0.000001")
 
 
 def _decimal(value):
@@ -18,6 +19,11 @@ def _decimal(value):
     except (InvalidOperation, ValueError, TypeError):
         pass
     raise HTTPException(400, "Некорректный объём договорной позиции")
+
+
+def _quantity(value):
+    """Keep the six-place quantity used by journal and estimate volumes."""
+    return _decimal(value).quantize(QUANTITY_PLACES, rounding=ROUND_HALF_UP)
 
 
 def _pair(row, first, second):
@@ -39,16 +45,17 @@ def reserved_volume(cur, item_id, company_id, project_id, done_quantity, *,
                    FROM work_journal WHERE contract_item_id=%s AND company_id=%s
                      AND (project_id=%s OR project_id IS NULL)""" + exclusion, params)
     confirmed, outstanding = _pair(cur.fetchone(), "confirmed", "outstanding")
-    return max(Decimal(0), _decimal(done_quantity or 0) - _decimal(excluded_confirmed),
-               _decimal(confirmed)) + _decimal(outstanding)
+    return _quantity(max(Decimal(0), _quantity(done_quantity or 0) - _quantity(excluded_confirmed),
+                         _quantity(confirmed)) + _quantity(outstanding))
 
 
 def require_manual_capacity(cur, item, company_id, project_id, requested, *,
                             excluded_id=None, excluded_confirmed=0):
-    qty = _decimal(requested)
+    qty = _quantity(requested)
     used = reserved_volume(cur, item["id"], company_id, project_id, item["done_quantity"],
                            excluded_id=excluded_id, excluded_confirmed=excluded_confirmed)
-    if qty <= 0 or qty > max(Decimal(0), _decimal(item["quantity"]) - used):
+    remaining = max(Decimal(0), _quantity(item["quantity"]) - used)
+    if qty <= 0 or qty > remaining:
         raise HTTPException(409, "Объём превышает остаток разового назначения с учётом работ на проверке")
 
 
@@ -68,7 +75,7 @@ def manual_assignment(cur, project, actor, item, *, estimate_id, line_key,
     """
     if estimate_id is not None or line_key:
         raise HTTPException(409, "Разовая работа вне сметы не имеет строки сметы")
-    qty = _decimal(quantity)
+    qty = _quantity(quantity)
     if qty <= 0:
         raise HTTPException(400, "Введите положительный объём работы")
     cur.execute(f"""SELECT i.id, i.contract_id, i.description, i.unit, i.quantity,

@@ -107,6 +107,17 @@ class ManualAssignmentTests(unittest.TestCase):
         _, room = self.call(Cursor([self.issued, self.volume, None]), room_id=None, room_name="")
         self.assertEqual(room, "Без помещения")
 
+    def test_fractional_remainder_accepts_the_exact_remaining_volume(self):
+        issued = dict(self.issued, quantity=Decimal("0.3"), done_quantity=Decimal("0.1"))
+        volume = {"confirmed": Decimal("0.1"), "outstanding": Decimal("0")}
+        cur = Cursor([issued, volume, None])
+        row, room = self.call(cur, quantity="0.2", room_id=None, room_name="")
+        self.assertEqual(row["quantity"], Decimal("0.3"))
+        self.assertEqual(room, "Без помещения")
+        with self.assertRaises(HTTPException) as e:
+            self.call(Cursor([issued, volume]), quantity="0.200001", room_id=None, room_name="")
+        self.assertEqual(e.exception.status_code, 409)
+
     def test_only_explicit_manual_source_is_off_estimate(self):
         self.assertTrue(is_manual_assignment({"issued_source": "manual"}, "Основная"))
         self.assertFalse(is_manual_assignment({"issued_source": "estimate"}, "Основная"))

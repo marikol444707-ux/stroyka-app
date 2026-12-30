@@ -8,7 +8,7 @@ clamping, price hiding for workers and contract total recalculation.
 
 from typing import Optional
 from ..money import amount_column
-from ..work_journal.manual_assignment import reserved_volume, _decimal
+from ..work_journal.manual_assignment import reserved_volume, _quantity
 
 from fastapi import Depends, Header, HTTPException
 
@@ -307,7 +307,7 @@ def register_brigade_contract_items_module(app, deps):
             done_quantity = float(row_get(item, "done_quantity", 2, 0) or 0)
             if row_get(item, "source_type", 3, None) == "manual" and new_work_package != "Прайс":
                 reserved = reserved_volume(cur, id, contract["companyId"], project["id"], done_quantity)
-                if _decimal(data.get("quantity", 0) or 0) < reserved:
+                if _quantity(data.get("quantity", 0) or 0) < reserved:
                     raise HTTPException(409, "Нельзя уменьшить объём ниже уже сданных и принятых работ")
             done_quantity = max(0, min(done_quantity, quantity)) if quantity > 0 else 0
             cur.execute(

@@ -24,6 +24,12 @@ function fill() {
 test('only exact assignment journal rows reserve volume', () => {
   expect(remainingManualVolume(item, journal, 5)).toEqual({confirmed: 2, outstanding: 3, available: 5});
 });
+test('fractional remainder stays submittable after confirmed tenths', () => {
+  const fractional = {...item, quantity: 0.3, confirmedQuantity: 0.1};
+  const confirmed = [{contractItemId: 14, companyId: 3, projectId: 9, masterId: 5, quantity: 0.1, status: 'Подтверждено'}];
+  expect(remainingManualVolume(fractional, confirmed, 5)).toEqual({confirmed: 0.1, outstanding: 0, available: 0.2});
+  expect(0.3 - 0.1).not.toBe(0.2);
+});
 test('shows own assigned rate, off-estimate label and blocks incomplete input', () => {
   render(<ManualWorkAssignmentsPanel {...props}/>);
   expect(screen.getByText('Мои работы вне сметы (1)')).toBeInTheDocument();
@@ -74,6 +80,23 @@ test('does not offer a room belonging to another company', () => {
   open();
   expect(screen.queryByRole('option', {name: 'Чужое'})).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Помещение')).not.toBeInTheDocument();
+});
+test('legacy fractional remainder can be submitted in full', async () => {
+  const previous = global.fetch;
+  global.fetch = jest.fn().mockResolvedValue({ok: true, json: async () => ({id: 43})});
+  try {
+    const fractional = {...item, quantity: 0.3, confirmedQuantity: 0.1};
+    const confirmed = [{contractItemId: 14, companyId: 3, projectId: 9, masterId: 5, quantity: 0.1, status: 'Подтверждено'}];
+    render(<ManualWorkAssignmentsPanel {...props} items={[fractional]} journal={confirmed} materialV2={false}/>);
+    expect(screen.getByText(/Доступно: 0.2 ч/)).toBeInTheDocument();
+    open();
+    fireEvent.change(screen.getByLabelText('Объём (ч)'), {target: {value: '0.2'}});
+    fireEvent.change(screen.getByLabelText('Помещение'), {target: {value: '21'}});
+    expect(screen.getByRole('button', {name: 'Отправить на проверку'})).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', {name: 'Отправить на проверку'}));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Работа отправлена на проверку'));
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body).quantity).toBe(0.2);
+  } finally { global.fetch = previous; }
 });
 test('legacy mode submits one scoped journal request and never supplies prices', async () => {
   const previous = global.fetch;
