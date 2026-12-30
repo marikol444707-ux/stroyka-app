@@ -24,7 +24,7 @@ export default function ConfirmWorkAcceptanceModal({
   const e = confirmingEntry;
   // ЖПР хранит пустой расход как null, старые записи могут содержать JSON.
   // Отсутствие самого поля не говорит ни о расходе, ни об остатках.
-  const emptyUsage = Number(e.estimateId) > 0 && (
+  const emptyUsage = (Number(e.estimateId) > 0 || e.issuedSource === 'manual') && (
     e.materialsUsed === null ||
     (Array.isArray(e.materialsUsed) && e.materialsUsed.length === 0) ||
     (typeof e.materialsUsed === 'string' && /^\s*\[\s*\]\s*$/.test(e.materialsUsed))
@@ -51,7 +51,7 @@ export default function ConfirmWorkAcceptanceModal({
         <h3 id="work-accept-title" style={{color:C.text,margin:'0 0 8px',fontWeight:'700'}}>Принять работу мастера</h3>
         <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 14px'}}>{(e.masterName||e.master_name||'—')+' · '+e.project}</p>
         <div style={{padding:'10px 12px',backgroundColor:C.bg,borderRadius:'8px',marginBottom:'12px'}}>
-          <b style={{color:C.text,fontSize:'13px',display:'block'}}>{e.description}</b>
+          <b style={{color:C.text,fontSize:'13px',display:'block'}}>{e.description}{e.issuedSource === 'manual' ? ' · вне сметы' : ''}</b>
           <p style={{color:C.textSec,fontSize:'11px',margin:'4px 0 0'}}>Мастер заявил: <b style={{color:C.text}}>{planNorm.toLocaleString('ru-RU',{maximumFractionDigits:3})+' '+unitNorm+' × '+formatRub(ppuNorm) + ' = '+formatRub(plan*ppu)}</b></p>
           {factor>1&&<p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>в смете единица: «{e.unit}» (коэф. ×{factor})</p>}
         </div>

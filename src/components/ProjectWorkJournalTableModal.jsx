@@ -129,6 +129,8 @@ export default function ProjectWorkJournalTableModal({
                         <td style={tblC}>
                           {item.unexpectedWorkId ? (
                             <span style={{padding: '2px 6px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', backgroundColor: '#fbbf24', color: '#78350f'}}>🆕 вне сметы</span>
+                          ) : item.issuedSource === 'manual' ? (
+                            <span style={{padding: '2px 6px', borderRadius: '8px', fontSize: '10px', fontWeight: '700', backgroundColor: '#fbbf24', color: '#78350f'}}>вне сметы</span>
                           ) : (
                             <span style={{padding: '2px 6px', borderRadius: '8px', fontSize: '10px', fontWeight: '600', backgroundColor: C.bg, color: C.textSec}}>по смете</span>
                           )}

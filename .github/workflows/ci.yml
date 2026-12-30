@@ -119,6 +119,7 @@ jobs:
             backend.features.supplier_payments.test_claim_fulfilment_postgres.ClaimFulfilmentTests \
             backend.features.material_traceability.test_stock_chain_postgres.StockChainPostgresTests \
             backend.features.work_acceptance.test_integration_postgres.WorkAcceptanceIntegrationPostgresTests \
+            backend.features.work_journal.test_manual_legacy_postgres.ManualOffEstimateLegacyPostgresTests \
             backend.features.quality_journals.test_distribution_receipt_postgres.DistributionQualityPostgresTests \
             backend.features.supplier_payments.test_managed_delivery_receipt_postgres.ManagedDeliveryReceiptTests \
             backend.features.supplier_payments.test_refund_vat_http_postgres.RefundVatHTTPTests

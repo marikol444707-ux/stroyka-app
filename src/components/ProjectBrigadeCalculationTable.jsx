@@ -96,7 +96,7 @@ export default function ProjectBrigadeCalculationTable({
 
           return (
             <tr key={item.id || index}>
-              <td style={tblC}>{item.name}</td>
+              <td style={tblC}>{item.name}{item.sourceType === 'manual' ? <span style={{display:'block',fontSize:'10px',fontWeight:700,color:C.warning || '#92400e'}}>вне сметы</span> : null}</td>
               <td style={tblC}>{unit}</td>
               <td style={tblC}>
                 {showLeadership ? (

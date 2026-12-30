@@ -13,6 +13,7 @@ import { journalRowMatchesProject } from '../features/work-journal/journalProjec
 import { formatRuDate } from '../utils/ruDate';
 import { formatRub } from '../utils/formatMoney';
 import { journalActClaims, journalActLabel } from '../utils/actedWorkJournal';
+import { isManualOffEstimateWork } from '../features/work-assignment/manualWorkerAssignments';
 
 
 function WorkJournalPhotoPreview({url, fileSrc, onOpen, C}) {
@@ -267,6 +268,7 @@ export default function ProjectWorkJournalPanel({
                       <b style={{fontSize: '12px', color: C.text}}>
                         {item.description}
                         {item.unexpectedWorkId ? <span title="Непредвиденная работа (доп.соглашение)" style={{marginLeft: '4px', color: C.warning}}>🆕</span> : null}
+                        {isManualOffEstimateWork(item) ? <span title="Разовая работа вне сметы" style={{marginLeft: '4px', color: C.warning, fontSize: '10px', fontWeight: 700}}>вне сметы</span> : null}
                         {item.hiddenWork ? (() => {
                           const status = getActStatusForJournal(item);
                           return (

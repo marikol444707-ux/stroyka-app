@@ -9,6 +9,8 @@ import { executorAmounts, ownsJournal, recentExecutorWorks, workStatus } from '.
 import { estimateMutationPayload, readEstimateMutationResponse } from '../features/estimates/estimateSaveClient';
 import { pricelistAssignments, workerPriceItems } from '../features/work-material-accounting/pricelistAssignments';
 import { matchesAssignedWork } from '../features/work-assignment/matchesAssignedWork';
+import ManualWorkAssignmentsPanel from '../features/work-assignment/ManualWorkAssignmentsPanel';
+import { isManualOffEstimateWork, manualWorkerAssignments } from '../features/work-assignment/manualWorkerAssignments';
 import WorkSubmitButton from '../features/work-journal/WorkSubmitButton';
 import { clearSubmittedDrafts } from '../features/work-material-accounting/workDrafts';
 import { workMaterialAccountingEnabled } from '../features/work-material-accounting/materialSources';
@@ -497,6 +499,7 @@ export default function MasterCabinetPage(props) {
       map.set(key, list);
     };
     assignedContractItems.forEach(contractItem => {
+      if (isManualOffEstimateWork(contractItem)) return;
       const contractPackage = String(contractItem.workPackage || contractItem.work_package || '').trim();
       if (!contractPackage) return;
       const contractKey = String(contractItem.estimateItemKey || contractItem.estimate_item_key || '').trim();
@@ -720,6 +723,9 @@ export default function MasterCabinetPage(props) {
     : [];
   const masterProjectOptions = directAssignedProjectOptions.length ? directAssignedProjectOptions : parentProjectOptions;
   const selectedMasterProject = masterProjectOptions.find(project => project.id === Number(masterProjectId)) || projects.find(project => project.id === Number(masterProjectId));
+  const manualAssignments = manualWorkerAssignments({user, context: props.companyContext,
+    project: masterProjectOptions.find(project => Number(project.id) === Number(masterProjectId)) || selectedMasterProject,
+    items: brigadeContractItems || [], contracts: brigadeContracts || []});
   const pricelistItems = workerPriceItems(directoryItems, brigadeContractItems, selectedMasterProject, props.companyContext?.selectedCompanyId, workMaterialAccountingEnabled());
   const categories = [...new Set(pricelistItems.map(item => item.category))];
   const documentProject = selectedMasterProject || (masterProjectOptions.length === 1 ? masterProjectOptions[0] : null);
@@ -1712,6 +1718,16 @@ export default function MasterCabinetPage(props) {
                 );
               })()}
 
+              {manualAssignments.length > 0 && (
+                <ManualWorkAssignmentsPanel key={user.id + ':' + props.companyContext?.selectedCompanyId + ':' + masterProjectId}
+                  items={manualAssignments} project={selectedMasterProject}
+                  rooms={projectRooms} journal={workJournal} user={user} companyContext={props.companyContext}
+                  API={API} C={C} today={today} refreshData={refreshData}
+                  materialV2={workMaterialAccountingEnabled()}
+                  getWorkMaterialRows={getWorkMaterialRows}
+                  prepareWorkMaterialGroups={prepareWorkMaterialGroups} />
+              )}
+
               {pricelistItems.length > 0 && !selectedBrigadeContract && selectedProjectHasActiveCustomerEstimate && (
                 <div style={{ padding: '12px', border: '1.5px solid ' + C.warningBorder, borderRadius: '10px', backgroundColor: C.warningLight, color: C.text, fontSize: '12px', marginTop: '12px' }}>
                   По объекту есть активная заказная смета. Работы закрываются только по назначенным сметным позициям, прайс-режим скрыт.
@@ -2186,7 +2202,7 @@ export default function MasterCabinetPage(props) {
                 return (
                   <div key={work.key} style={{ padding: '12px 0', borderBottom: '1.5px solid ' + C.border, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                      <b style={{ fontSize: '13px', color: C.text }}>{work.description}</b>
+                      <b style={{ fontSize: '13px', color: C.text }}>{work.description}{work.issuedSource === 'manual' ? ' · вне сметы' : ''}</b>
                       <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px' }}>{safeFmtMeasure(work.quantity, work.unit) + ' · ' + work.project + ' · ' + (formatRuDate(work.date) || 'Без даты')}</p>
                       {work.status && <span style={badge(statusColor, statusBg, statusBorder)}>{work.status}</span>}
                     </div>
