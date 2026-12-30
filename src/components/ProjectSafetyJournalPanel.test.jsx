@@ -10,7 +10,7 @@ function Harness({ selected = project, save = async () => null, rows = [] }) {
   const [show, setShow] = useState('tb');
   const [entry, setEntry] = useState(draft);
   const [participant, setParticipant] = useState('');
-  return <ProjectSafetyJournalPanel project={selected} projectName={selected.name} C={{}} tbJournal={rows}
+  return <ProjectSafetyJournalPanel key={selected.id} project={selected} projectName={selected.name} C={{}} tbJournal={rows}
     showForm={show} setShowForm={setShow} newTbEntry={entry} setNewTbEntry={setEntry}
     newParticipant={participant} setNewParticipant={setParticipant} listSearch="" setListSearch={() => {}}
     tbTypes={[{value:'Первичный'}]} matchSearch={() => true} saveTbEntry={save}
@@ -47,14 +47,14 @@ test('an unsuccessful save leaves the pending participant available for retry', 
   }
 });
 
-test('switching project does not send the pending name to another journal', async () => {
+test.each([{companyId:5}, {id:22}])('switching project %j does not send the pending name to another journal', async change => {
   const save = jest.fn(async () => null);
   const view = render(<Harness save={save} />);
   fireEvent.change(screen.getByPlaceholderText('ФИО участника'),{target:{value:'Первый'}});
-  view.rerender(<Harness save={save} selected={{...project,companyId:5}} />);
+  view.rerender(<Harness save={save} selected={{...project,...change}} />);
   fireEvent.click(screen.getByRole('button',{name:'Сохранить'}));
   await act(async () => {});
-  expect(save.mock.calls[0][0]).toMatchObject({companyId:5,participants:[]});
+  expect(save.mock.calls[0][0]).toMatchObject({companyId:change.companyId || 2,projectId:change.id || 11,participants:[]});
 });
 
 test('late response does not clear a newly typed participant', async () => {

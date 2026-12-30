@@ -52,12 +52,10 @@ export default function ProjectSafetyJournalPanel({
   form.current = newTbEntry;
   const pendingName = useRef(newParticipant);
   pendingName.current = newParticipant;
-  const projectKey = JSON.stringify([project?.companyId, project?.id]);
-  const previousProject = useRef(projectKey);
+  // The text lives above the keyed project row. Clear it on both replacement and unmount.
   useLayoutEffect(() => {
-    if (previousProject.current !== projectKey) setNewParticipant('');
-    previousProject.current = projectKey;
-  }, [projectKey, setNewParticipant]);
+    return () => setNewParticipant('');
+  }, [project?.id, project?.companyId, setNewParticipant]);
   const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   useLayoutEffect(() => {
