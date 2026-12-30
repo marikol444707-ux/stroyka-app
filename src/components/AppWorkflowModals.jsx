@@ -404,6 +404,7 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
       {showGenerateEstimate && (
         <GenerateEstimateModal
           key={receiptScope}
+          companyId={companyContext?.selectedCompanyId}
           showGenerateEstimate={showGenerateEstimate}
           setShowGenerateEstimate={setShowGenerateEstimate}
           generating={generating}

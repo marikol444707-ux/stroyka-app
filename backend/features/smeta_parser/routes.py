@@ -13,6 +13,7 @@ from io import BytesIO
 from fastapi import Depends, File, UploadFile
 
 from ..request_capacity import request_slot
+from .document_preview import extract_preview
 from .grand_totals import contract_charges, lsr_charges
 from .section_index import grey_positions, review_section_index, section_index_header
 from .units import unglue_estimate_unit
@@ -41,7 +42,7 @@ def register_smeta_parser_module(app, deps):
 
     @app.post("/parse-smeta")
     def parse_smeta(file: UploadFile = File(...), _current_user: dict = Depends(get_current_user),
-                    _slot=Depends(_wait_for_parse_slot)):
+                    _slot=Depends(_wait_for_parse_slot), preview: str = ''):
         import os, re, math
         try:
             import openpyxl
@@ -52,7 +53,11 @@ def register_smeta_parser_module(app, deps):
         SMETA_PARSE_MAX_BYTES = 15 * 1024 * 1024
         filename = os.path.basename(getattr(file, "filename", "") or "")
         ext = os.path.splitext(filename.lower())[1]
-        if ext not in SMETA_PARSE_ALLOWED_EXTENSIONS:
+        if preview not in ('', 'columns', 'source'):
+            return {"error": "Неизвестный режим предпросмотра"}
+        if not preview and ext in {'.pdf', '.xml', '.gsfx', '.csv'}:
+            preview = 'columns'
+        if not preview and ext not in SMETA_PARSE_ALLOWED_EXTENSIONS:
             return {"error": "Поддерживаются только Excel-файлы .xlsx/.xlsm. Старый .xls сначала сохраните как .xlsx."}
 
         # A sync FastAPI handler runs in its worker thread. openpyxl is synchronous,
@@ -60,6 +65,9 @@ def register_smeta_parser_module(app, deps):
         contents = file.file.read(SMETA_PARSE_MAX_BYTES + 1)
         if len(contents) > SMETA_PARSE_MAX_BYTES:
             return {"error": "Файл сметы превышает лимит 15 МБ. Разделите смету или загрузите документом без импорта."}
+
+        if preview:
+            return extract_preview(contents, ext, preview)
 
         try:
             # Read only values from the active sheet once. Some exports declare

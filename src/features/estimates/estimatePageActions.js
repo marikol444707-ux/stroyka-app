@@ -1,3 +1,4 @@
+import {companyHeaders} from './documentImport';
 import { confirmAction } from '../../utils/actionDialogs';
 import { applyConfirmedEstimateStatuses, estimateMutationPayload, estimateSaveFailure, readEstimateMutationResponse } from './estimateSaveClient';
 import { resolveEstimatePackage } from '../../utils/estimatePackage';
@@ -270,7 +271,8 @@ export function createEstimatePageActions({
   const handleEstimateImportFile = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    const fileError = estimateImportFileError(file);
+    const mapped = e.previewOnly && e.mappedData;
+    const fileError = mapped ? '' : estimateImportFileError(file);
     if (fileError) {
       alertFn(fileError);
       e.target.value = '';
@@ -285,9 +287,9 @@ export function createEstimatePageActions({
     fd.append('file', file);
     setImportValidating(true);
     try {
-      const data = await readApiResult(await fetchFn(API + '/parse-smeta', {method: 'POST', body: fd}));
+      const data = mapped || await readApiResult(await fetchFn(API + '/parse-smeta', {method: 'POST', body: fd}));
       if (data.error) throw new Error(data.error);
-      if (data.meta?.warning) alertFn(data.meta.warning);
+      if (!mapped && data.meta?.warning) alertFn(data.meta.warning);
       if (!Array.isArray(data.items) || !data.items.length) {
         throw new Error('В файле не найдены рабочие строки сметы. Если это ССР/сводный расчёт, загрузите его как документ, а рабочую смету импортируйте из ЛСР или СК.');
       }
@@ -343,9 +345,9 @@ export function createEstimatePageActions({
       });
 
       const projName = newEstimate.projectName || ((projects || []).find(p => p.id === Number(newEstimate.projectId))?.name || '');
-      const fileName = file.name.replace(/\.(xlsx|xlsm)$/i, '');
+      const fileName = file.name.replace(/\.(xlsx|xlsm|xml|gsfx|pdf|csv)$/i, '');
       const resolvedWorkPackage = resolveEstimatePackage(newEstimate.workPackage, fileName, newEstimate.name);
-      const estimateStatus = canActivateEstimateNow && !data.meta?.totalMismatch && !data.meta?.requiresReview ? (newEstimate.status || 'Активная') : 'Черновик';
+      const estimateStatus = !mapped && canActivateEstimateNow && !data.meta?.totalMismatch && !data.meta?.requiresReview ? (newEstimate.status || 'Активная') : 'Черновик';
       const estDraft = {
         projectId: newEstimate.projectId,
         projectName: projName,
@@ -354,6 +356,7 @@ export function createEstimatePageActions({
       };
       const est = {
         id: Date.now(),
+        ...(mapped ? {companyId:e.companyId || companyContext?.selectedCompanyId} : {}),
         name: fileName || newEstimate.name || 'Смета — ' + projName,
         projectId: newEstimate.projectId,
         projectName: projName,
@@ -364,7 +367,7 @@ export function createEstimatePageActions({
         sections: enrichEstimateMeasurementBasis(Object.values(sections)),
       };
       const lineCount = Object.values(sections).reduce((sum, section) => sum + (section.items || []).length, 0);
-      const draft = {est, data, sections, lineCount, sectionCount: Object.keys(sections).length};
+      const draft = {est, data, sections, mapped:!!mapped, lineCount, sectionCount: Object.keys(sections).length};
       if (e?.previewOnly) {
         if (e.target) e.target.value = '';
         return draft;
@@ -378,11 +381,11 @@ export function createEstimatePageActions({
     }
   };
 
-  const saveImportedEstimate = async ({est, data, sections}) => {
+  const saveImportedEstimate = async ({est, data, sections, mapped}) => {
     try {
       const saved = await readApiResult(await fetchFn(API + '/estimates', {
         method: 'POST',
-        headers: {'Content-Type': 'application/json'},
+        headers: {'Content-Type': 'application/json', ...companyHeaders(est.companyId)},
         body: JSON.stringify(est),
       }));
       if (!saved?.id) throw new Error('Сервер не вернул id сохранённой сметы');
@@ -415,6 +418,10 @@ export function createEstimatePageActions({
         ? '\nБез НДС ' + formatRub(meta.vat.netTotal) + '. НДС отдельной строкой ' + formatRub(meta.vat.vatAmount)
           + '. С НДС ' + formatRub(meta.vat.grossTotal) + '.'
         : '';
+      if (mapped) {
+        alertFn('Сохранён черновик. Позиций ' + data.count + '. Сверьте с оригиналом до активации.');
+        return true;
+      }
       alertFn('Импортировано ' + data.count + ' позиций. Результаты проверки появятся над сметой.' + vatText + mismatchText + (meta.requiresReview ? '\n' + meta.warning : ''));
       void (async () => {
         try {
@@ -459,6 +466,7 @@ export function createEstimatePageActions({
     } catch (err) {
       setImportValidating(false);
       alertFn('Ошибка импорта: ' + estimateImportRequestError(err));
+      return false;
     }
   };
 

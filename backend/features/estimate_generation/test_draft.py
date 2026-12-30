@@ -1,6 +1,6 @@
 import json
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from fastapi import HTTPException
 
@@ -64,3 +64,35 @@ class EstimateDraftTests(unittest.TestCase):
                     sample(priceMaterial=10), sample(name=""), sample() + sample(), sample()[:-1]]:
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 parse_draft(raw, "План")
+
+    def test_pdf_returns_checked_preview_without_insert(self):
+        self.cursor.fetchone.return_value = None
+        self.generate.return_value = sample()
+        source = 'Штукатурка 2,5 м²'
+        with patch('backend.features.project_access.service.resolve_project_parent',
+                   return_value={'id': 5, 'companyId': 7, 'name': 'Проект'}) as resolve:
+            result = self.endpoint({'sourceText': source, 'projectId': 5, 'status': 'Активная'},
+                                   _current_user={'id': 14, 'companyId': 7, 'role': 'сметчик'})
+        resolve.assert_called_once()
+        self.assertTrue(result['previewOnly'])
+        self.assertNotIn('id', result)
+        self.assertEqual((result['status'], result['projectId'], result['companyId']), ('Черновик', 5, 7))
+        self.assertEqual(result['sections'][0]['items'][0]['quantity'], 2.5)
+        self.assertIn(source, self.generate.call_args.kwargs['input_text'])
+        self.assertNotIn('прикинь', self.generate.call_args.kwargs['input_text'])
+        self.assertTrue(all(c.args[0].startswith('SELECT') for c in self.cursor.execute.call_args_list))
+        self.db.commit.assert_not_called()
+        self.db.close.assert_called_once()
+
+    def test_document_errors_never_fall_back_to_description_or_call_ai(self):
+        for text, project in [(None, 1), (' ', 1), ('a'*30001, 1), ('a', None)]:
+            with self.assertRaises(HTTPException) as exc:
+                self.endpoint({'sourceText': text, 'projectId': project, 'description': 'Ремонт'})
+            self.assertEqual(exc.exception.status_code, 400)
+        with patch('backend.features.project_access.service.resolve_project_parent', side_effect=HTTPException(403)):
+            with self.assertRaises(HTTPException) as exc:
+                self.endpoint({'sourceText': 'Работы', 'projectId': 12},
+                              _current_user={'id': 14, 'companyId': 7, 'role': 'сметчик'})
+            self.assertEqual(exc.exception.status_code, 403)
+        self.generate.assert_not_called()
+        self.db.commit.assert_not_called()
