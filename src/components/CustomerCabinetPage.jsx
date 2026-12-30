@@ -49,6 +49,7 @@ function openWorkSection(id) {
 }
 
 function RemarkCard({ remark, C, selected = false }) {
+  const zone = useCompanyZone();
   return (
     <div
       role={selected ? 'group' : undefined}
@@ -66,7 +67,7 @@ function RemarkCard({ remark, C, selected = false }) {
         {remark.violation || remark.description || '(пусто)'}
       </b>
       <p style={{ color: C.textSec, margin: '2px 0', fontSize: selected ? '13px' : '11px' }}>
-        {(remark.status || '') + (remark.deadline ? ' · до ' + remark.deadline : '')}
+        {(remark.status || '') + (remark.deadline ? ' · до ' + companyStamp(remark.deadline, zone) : '')}
       </p>
     </div>
   );
@@ -476,7 +477,7 @@ export default function CustomerCabinetPage(props) {
                             }}
                           >
                             <span style={{ color: C.textSec }}>
-                              {row.description + ' · ' + row.status + ' · ' +formatRub((row.total || 0)) + ' · ' + row.approvedAt}
+                              {[row.description, row.status, formatRub(row.total || 0), row.approvedAt && companyStamp(row.approvedAt, businessZone)].filter(Boolean).join(' · ')}
                             </span>
                             {isApprovedEstimateChangeStatus(row.status) && !hasChangePrice(row) &&
                               <small role="alert">Подрядчику нужно сверить стоимость соглашения до печати.</small>}
@@ -605,7 +606,7 @@ export default function CustomerCabinetPage(props) {
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(80px,1fr))', gap: '6px' }}>
                     {photos.map(entry => (
                       <WorkJournalPhotos key={entry.id} urls={entry.photoUrl} fileSrc={fileSrc}
-                        onOpen={setShowPhotoModal} gallery title={entry.description + ' · ' + entry.date}/>
+                        onOpen={setShowPhotoModal} gallery title={[entry.description, entry.date && companyStamp(entry.date, businessZone)].filter(Boolean).join(' · ')}/>
                     ))}
                   </div>
                 );
@@ -634,7 +635,7 @@ export default function CustomerCabinetPage(props) {
                       ) : null}
                     </b>
                     <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>
-                      {(entry.date || '') + ' · ' + (entry.status || '')}
+                      {[entry.date && companyStamp(entry.date, businessZone), entry.status].filter(Boolean).join(' · ')}
                     </p>
                   </div>
                 ))}
