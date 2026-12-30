@@ -11,17 +11,18 @@ const change = {
 };
 const navigateTo = jest.fn();
 
-function Cabinet({ role = 'мастер', companyId = 3, projects = [project], changes = [change], initial = [] }) {
+function Cabinet({ role = 'мастер', companyId = 3, membership = {}, projects = [project], changes = [change], initial = [] }) {
   const user = { id: 9, name: 'Иван', role, companyId: 3, assignedProjects: [project.name] };
+  const selectedCompany = { companyId, role, ...membership };
   const [showNotifications, setShowNotifications] = React.useState(true);
   const [notifications, setNotifications] = React.useState(initial);
   const actions = createNotificationActions({
-    user, projects, notifications, setNotifications, setShowNotifications, unexpectedWorksList: changes,
+    user: { ...user, companyId, role: selectedCompany.role }, projects, notifications, setNotifications, setShowNotifications, unexpectedWorksList: changes,
   });
   return <MasterCabinetPage
     API="/api" activePage="works" C={{}} ROLE_LABELS={{}} SURFACES={[]}
-    user={user} companyContext={{ mode: 'company', selectedCompanyId: companyId, selectedCompany: { companyId, role } }}
-    projects={projects} masterProjectId="11" estimatesList={[]} brigadeContractItems={[]}
+    user={user} companyContext={{ mode: 'company', selectedCompanyId: companyId, selectedCompany }}
+    projects={projects} masterProjectId={companyId === 4 ? '22' : '11'} estimatesList={[]} brigadeContractItems={[]}
     contracts={[]} brigadeContracts={[]} piecework={[]} materialTransfers={[]} pricelistItems={[]}
     interimActs={[]} rooms={[]} tools={[]} workJournal={[]} selectedWorks={{}} estimateDoneDrafts={{}}
     estimateWorkParams={{}} estimateWorkMaterials={{}} unexpectedWorksList={changes}
@@ -85,3 +86,26 @@ test('a stored notification cannot open another author’s change, ordinary rout
   expect(screen.queryByRole('region', { name: 'Изменение к смете' })).toBeNull();
   expect(navigateTo).toHaveBeenCalledWith('projects', expect.objectContaining({ id: note.id }));
 });
+
+test('the selected company and its worker role determine the decision, even with a different home company', () => {
+  const other = { ...project, companyId: 4, id: 22 };
+  const second = { ...change, id: 106, companyId: 4, projectId: 22, addedByRole: 'бригадир', quantity: 17 };
+  const view = membership => <Cabinet companyId={4} membership={{ role: 'бригадир', ...membership }}
+    projects={[project, other]} changes={[change, second]} />;
+  const { rerender } = render(view({}));
+  fireEvent.click(screen.getByRole('button', { name: /Допработа.*монтаж/ }));
+  expect(screen.getByRole('region', { name: 'Изменение к смете' })).toHaveTextContent('17 шт');
+  expect(navigateTo).not.toHaveBeenCalled();
+  rerender(view({ active: false }));
+  expect(screen.queryByRole('region', { name: 'Изменение к смете' })).toBeNull();
+});
+
+test.each([{ companyId: 4 }, { companyActive: false }, { active: false }, { role: 'прораб' }])(
+  'stale or non-worker membership cannot expose the detail (%j)', membership => {
+    render(<Cabinet membership={membership} initial={[
+      { id: 'unexpected:3:105:Отклонено', type: 'unexpected', recipientUserId: 9, projectId: 11, text: 'Допработа' },
+    ]} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Допработа/ }));
+    expect(screen.queryByRole('region', { name: 'Изменение к смете' })).toBeNull();
+  },
+);
