@@ -1,4 +1,9 @@
+export const auditEntityLabel = type => type === 'hidden_works_act' ? 'АОСР' : type;
+
 export const auditDescription = row => {
+  if (row?.action === 'customer_confirm' && row.entityType === 'hidden_works_act') {
+    return 'Акт скрытых работ';
+  }
   if (row?.action !== 'customer_decision') return row?.description || '';
   try {
     const data = JSON.parse(row.description);
@@ -22,6 +27,7 @@ const labels = {
   deactivate:'Отключение доступа', director_agent:'Помощник директора',
   estimate_delete:'Удаление сметы', invite_created:'Создание приглашения',
   invite_revoked:'Отзыв приглашения', pd_contract:'Договор о персональных данных',
+  customer_confirm:'Подтверждение заказчиком',
   customer_offer:'Передача допработы заказчику', customer_decision:'Решение заказчика',
   price_change:'Изменение цены', status_change:'Изменение статуса', cancel:'Отмена записи',
 };
