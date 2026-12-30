@@ -53,6 +53,7 @@ export default function AppOverlayLayer({
         navigateTo={navigateTo}
         setActivePage={setActivePage}
         role={controlNavigationRole(user, companyContext)}
+        companyContext={companyContext}
         C={theme}
       />
       {showChatPanel && (

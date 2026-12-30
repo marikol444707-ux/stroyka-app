@@ -47,6 +47,17 @@ export const controlNavigationRole = (user, companyContext) => {
   return company?.role || user?.role || '';
 };
 
+// A shortcut to an existing accounting tab, not a new permitted page.
+export const showSupplierContractsShortcut = (items, role, context) => {
+  const company = context?.selectedCompany;
+  const id = Number(context?.selectedCompanyId);
+  return role === 'директор' && context?.mode === 'company' && Boolean(context.context)
+    && !context.loading && !context.error && company?.role === role
+    && Number.isSafeInteger(id) && id > 0 && Number(company.companyId) === id
+    && !company.readOnly && company.active !== false && company.companyActive !== false
+    && Array.isArray(items) && items.some(item => item?.id === 'accounting');
+};
+
 const isControlRole = role => ['директор', 'зам_директора'].includes(role);
 const hasControlPage = id => CONTROL_PAGES.some(page => page.id === id);
 
