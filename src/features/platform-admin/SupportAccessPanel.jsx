@@ -1,4 +1,5 @@
 import {useEffect, useId, useRef, useState} from 'react';
+import {supportGrantTime} from '../participant-support/supportGrantTime';
 
 export default function SupportAccessPanel({prefix, ticketId, btnG, btnO, inp}) {
   const assigneeControl = useId();
@@ -62,11 +63,11 @@ export default function SupportAccessPanel({prefix, ticketId, btnG, btnO, inp}) 
       <ul className="organization-participants__list">{data.items.map(grant=><li key={grant.id}>
         <strong>{grant.assigneeName} · №{grant.assigneeId}</strong>
         <span>{grant.revokedAt?'Отозван':grant.active?'Действует':'Срок или условия доступа изменились'}</span>
-        <span>До {new Date(grant.expiresAt).toLocaleString('ru-RU')}</span>
+        <span>До {supportGrantTime(grant.expiresAt)}</span>
         <span>{grant.reason}</span>
         {!grant.revokedAt&&<button type="button" disabled={busy} style={btnG} onClick={()=>send(path+'/'+grant.id+'/revoke', {reason:'Администратор отозвал доступ к обращению'})}>Отозвать доступ</button>}
-        <details><summary>Последние действия</summary><ul>{grant.history.map((event,n)=><li key={n}>{({granted:'Доступ выдан',listed:'Показано в списке', 'diagnostic.read':'Диагностика открыта', revoked:'Доступ отозван'})[event.action]} · сотрудник №{event.actor_id} · {new Date(event.created_at).toLocaleString('ru-RU')}</li>)}</ul></details>
-        {grant.denials?.length>0&&<details><summary>Попытки открыть без доступа · {grant.denials.length}</summary><ul>{grant.denials.map((event,n)=><li key={n}>В доступе отказано · сотрудник №{event.actor_id} · {new Date(event.created_at).toLocaleString('ru-RU')}</li>)}</ul></details>}
+        <details><summary>Последние действия</summary><ul>{grant.history.map((event,n)=><li key={n}>{({granted:'Доступ выдан',listed:'Показано в списке', 'diagnostic.read':'Диагностика открыта', revoked:'Доступ отозван'})[event.action]} · сотрудник №{event.actor_id} · {supportGrantTime(event.created_at)}</li>)}</ul></details>
+        {grant.denials?.length>0&&<details><summary>Попытки открыть без доступа · {grant.denials.length}</summary><ul>{grant.denials.map((event,n)=><li key={n}>В доступе отказано · сотрудник №{event.actor_id} · {supportGrantTime(event.created_at)}</li>)}</ul></details>}
       </li>)}</ul>
       {data.hasMore&&<p>Показаны последние 25 доступов.</p>}
     </>}
