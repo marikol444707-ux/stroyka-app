@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { projectIsClosed } from '../estimates/estimateProjectScope';
-import { positiveStoredId } from '../estimates/projectEstimateOwnership';
+import { positiveStoredId, uniqueStoredProjectForName } from '../estimates/projectEstimateOwnership';
 import { canOpenManagerHome } from '../crm/managerHome';
 import {
   canAccessRole,
@@ -148,6 +148,18 @@ export function useAppNavigationRuntime({
         taskId: recordType === 'assignment' ? row.id : undefined}))
       .filter(row => row.title && [row.title,row.subtitle,row.version].some(v => String(v || '').toLowerCase().includes(searchTerm)));
   };
+  const stockProjects = searchTerm.length >= 2 && canAccess('warehouse')
+    && state.companyContext?.mode === 'company' && positiveStoredId(state.companyContext.selectedCompanyId) === company
+    && !state.companyContext.loading && !state.companyContext.error
+    ? visibleActiveProjects(projects).filter(project => positiveStoredId(project.companyId) === company) : [];
+  const stockLabel = material => {
+    const amount = [material.quantity, material.unit].filter(value => value != null && value !== '').join(' ');
+    if (positiveStoredId(material.companyId ?? material.company_id) !== company) return amount;
+    const project = uniqueStoredProjectForName(stockProjects, material.project);
+    const projectId = material.projectId ?? material.project_id;
+    if (!project || (projectId != null && positiveStoredId(projectId) !== positiveStoredId(project.id))) return amount;
+    return [project.name, amount].filter(Boolean).join(' · ');
+  };
   const searchResults = (searchTerm.length >= 2) ? [
     ...scoped(visibleProjects(projects))
       .filter(project => String(project.name || '').toLowerCase().includes(searchTerm))
@@ -166,7 +178,8 @@ export function useAppNavigationRuntime({
         id: client.id, recordType: 'client', companyId: client.companyId ?? client.company_id })),
     ...scoped(materials)
       .filter(material => String(material.name || '').toLowerCase().includes(searchTerm))
-      .map(material => ({ icon: '📦', title: material.name, subtitle: `${material.quantity} ${material.unit}`, page: 'warehouse',
+      .slice(0, 8)
+      .map(material => ({ icon: '📦', title: material.name, subtitle: stockLabel(material), page: 'warehouse',
         id: material.id, recordType: 'material', companyId: material.companyId ?? material.company_id })),
     ...scoped(tools)
       .filter(tool => String(tool.name || '').toLowerCase().includes(searchTerm))

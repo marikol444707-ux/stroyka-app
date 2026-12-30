@@ -297,3 +297,48 @@ describe('переход из поиска к объекту', () => {
     expect(actions.setEditingItem).toHaveBeenCalledWith(null);
   });
 });
+
+describe('одинаковые остатки в поиске', () => {
+  const context = {mode:'company', selectedCompanyId:3};
+  const projects = [{id:1, companyId:3, name:'Север'}, {id:2, companyId:3, name:'Юг'}];
+  const item = {id:51, name:'Кабель', quantity:0, unit:'м', project:'Север', companyId:3};
+  const search = (materials, visible = projects, companyContext = context) => renderHook(() =>
+    useAppNavigationRuntime({ROLES, data:{projects:visible, materials}, state:{user, globalSearch:'каб', companyContext}})
+  ).result.current.searchResults;
+
+  test('различает склады при одинаковом названии и нулевом остатке', () => {
+    const rows = search([item, {...item, id:52, project:'Юг'}, {...item, id:53, companyId:5}]);
+    expect(rows.map(row => [row.id, row.subtitle])).toEqual([[51, 'Север · 0 м'], [52, 'Юг · 0 м']]);
+  });
+
+  test.each([
+    [[projects[1]], item, context],
+    [[...projects, {...projects[0], id:4}], item, context],
+    [[{...projects[0], archived:true}], item, context],
+    [[{...projects[0], companyId:5}], item, context],
+    [projects, {...item, projectId:2}, context],
+    [projects, item, {...context, loading:true}],
+    [projects, item, {mode:'company'}],
+  ])('не добавляет недостоверное название объекта %#', (visible, material, scope) => {
+    expect(search([material], visible, scope)[0].subtitle).toBe('0 м');
+  });
+
+  test('ответ компании не дублирует позицию и сохраняет другие ID', async () => {
+    const original = global.fetch;
+    const row = {page:'warehouse', recordType:'material', title:'Кабель', companyId:3};
+    global.fetch = jest.fn().mockResolvedValue({ok:true, json:async () => [
+      {...row, id:'51', subtitle:'Север'}, {...row, id:52, subtitle:'Юг'},
+    ]});
+    const navigateTo = jest.fn();
+    try {
+      render(<AppHeaderBar API="/api" user={user} activePage="warehouse" globalSearch="каб" showSearch
+        companyContext={context} navigateTo={navigateTo} searchResults={search([item])} />);
+      await screen.findByText('Юг');
+      expect(screen.getAllByText('Кабель')).toHaveLength(2);
+      fireEvent.click(screen.getByText('Север · 0 м'));
+      expect(navigateTo).toHaveBeenCalledWith('warehouse', expect.objectContaining({id:51, companyId:3}));
+    } finally {
+      global.fetch = original;
+    }
+  });
+});

@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {positiveStoredId} from '../estimates/projectEstimateOwnership';
 
 export default function useCompanySearch(API,user,context,query,enabled,local) {
   const [answer,setAnswer]=useState(null);
@@ -22,7 +23,22 @@ export default function useCompanySearch(API,user,context,query,enabled,local) {
   },[API,key,company,term]);
   const current=key && answer?.key===key ? answer : null;
   const combined=[...local,...(current?.items || [])];
-  const identity = row => [row.recordType || row.page, row.id || '', row.version || '', row.title, row.subtitle].join('|');
-  return {rows:combined.filter((r,i)=>combined.findIndex(t=>identity(t)===identity(r))===i),
+  const identity = row => {
+    // Local stock includes the quantity, server hits only the project name.
+    if (row.recordType === 'material' && row.page === 'warehouse') {
+      const owner = positiveStoredId(row.companyId ?? row.company_id);
+      const id = positiveStoredId(row.id);
+      if (owner && id) return JSON.stringify(['material', owner, id]);
+    }
+    return [row.recordType || row.page, row.id || '', row.version || '', row.title, row.subtitle].join('|');
+  };
+  const seen = new Set();
+  const rows = combined.filter(row => {
+    const token = identity(row);
+    if (seen.has(token)) return false;
+    seen.add(token);
+    return true;
+  });
+  return {rows,
     status:current?.failed?'Не удалось выполнить поиск по компании':key&&!current?'Ищем…':'Ничего не найдено'};
 }
