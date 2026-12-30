@@ -52,7 +52,7 @@ export const buildSupplyControlIssues = ({
       action: 'Утвердить или отклонить',
     }));
   (invoices || [])
-    .filter(invoice => (invoice.location || '') !== 'Основной склад')
+    .filter(invoice => String(invoice.project || '').trim() || (invoice.location || '') !== 'Основной склад')
     .slice(0, 80)
     .forEach(invoice => {
       warehouseInvoiceEstimateControl(invoice)

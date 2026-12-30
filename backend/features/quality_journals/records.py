@@ -377,8 +377,16 @@ def _guard_delivery_accounting_write(cur, delivery):
         cur.execute('''SELECT company_id,warehouse_invoice_id,status FROM supplier_invoices
                        WHERE id=%s FOR UPDATE''', (invoice_id,))
         invoice = cur.fetchone()
+        linked_warehouse = invoice['warehouse_invoice_id'] if invoice else None
+        if linked_warehouse not in (None, warehouse_id):
+            cur.execute('''SELECT 1 FROM warehouse_invoices w
+                JOIN supply_deliveries d ON d.id=w.supply_delivery_id AND d.company_id=w.company_id
+                WHERE w.id=%s AND w.company_id=%s AND d.offer_id=%s AND d.request_id=%s''',
+                (linked_warehouse, company_id, delivery.get('offer_id'), delivery.get('request_id')))
+            if not cur.fetchone():
+                linked_warehouse = False
         if (not invoice or invoice['company_id'] != company_id
-                or invoice['warehouse_invoice_id'] not in (None, warehouse_id)
+                or linked_warehouse is False
                 or invoice['status'] == 'Аннулирован'):
             raise HTTPException(409, 'Связь счёта поставки требует сверки')
         if not managed:
@@ -590,7 +598,9 @@ def _ensure_supply_delivery_invoice_prepared(cur, delivery, received_qty=None, r
         warehouse_invoice_id = new_id['id'] if isinstance(new_id, dict) else new_id[0]
         if linked_supplier_invoice_id:
             cur.execute("UPDATE warehouse_invoices SET supplier_invoice_id=%s WHERE id=%s", (linked_supplier_invoice_id, warehouse_invoice_id))
-            cur.execute("UPDATE supplier_invoices SET company_id=%s, warehouse_invoice_id=%s WHERE id=%s", (company_id, warehouse_invoice_id, linked_supplier_invoice_id))
+            cur.execute("""UPDATE supplier_invoices SET company_id=%s,
+                    warehouse_invoice_id=COALESCE(warehouse_invoice_id, %s)
+                WHERE id=%s""", (company_id, warehouse_invoice_id, linked_supplier_invoice_id))
         return warehouse_invoice_id
     except Exception as e:
         raise HTTPException(status_code=500, detail=internal_error(e))
@@ -1107,8 +1117,6 @@ def _receive_supply_delivery_record(
             _lock_payment_document_writer(cur, 'delivery', id)
         else:
             _ensure_supply_runtime_columns(cur)
-        cur.execute("ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS delivery_warehouse_target TEXT")
-        cur.execute("ALTER TABLE supply_deliveries ADD COLUMN IF NOT EXISTS delivery_warehouse_target TEXT")
         cur.execute("SELECT * FROM supply_deliveries WHERE id=%s FOR UPDATE", (id,))
         delivery = cur.fetchone()
         if not delivery:
@@ -1142,7 +1150,10 @@ def _receive_supply_delivery_record(
         if str((_current_user or {}).get("role") or "") == "главный_инженер":
             # Only the unified receipt transaction validates originals and the
             # matched lines. This does not grant generic warehouse access.
-            if connection is None or not delivery.get("project") or delivery["project"] == "Основной склад":
+            # Choosing the destination stays available; the receipt itself stays
+            # limited to the object warehouse.
+            if (connection is None or not delivery.get("project") or delivery["project"] == "Основной склад"
+                    or delivery.get("receipt_warehouse_target") == "main"):
                 raise HTTPException(403, "Главный инженер принимает поставки только на объект по накладной")
             from .delivery_sources import require_receipt_project
             require_receipt_project(cur, _current_user, delivery)

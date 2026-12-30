@@ -422,7 +422,10 @@ def register_material_packaging_module(app, deps):
         if not rule:
             raise HTTPException(status_code=409, detail="Для этой строки пока нет подтвержденного правила упаковки")
         stored_unit = _text(item.get("unit") or item.get("documentUnit") or "шт", 50) or "шт"
-        storage_location = invoice.get("project") or invoice.get("location") or "Основной склад"
+        from ..supply_requests.delivery_destination import physical_invoice_location
+        storage_location = physical_invoice_location(
+            invoice.get("project"), invoice.get("location"), invoice.get("warehouse_target") or invoice.get("warehouseTarget")
+        ) or "Основной склад"
         cur.execute(
             """SELECT id,type,quantity,unit,date,issued_to,issued_by,source_invoice_id,source_invoice_line_index
                  FROM warehouse_history

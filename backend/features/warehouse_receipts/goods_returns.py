@@ -32,7 +32,10 @@ def mark_returns(cur, rows, roles):
     cur.execute("SELECT to_regclass('supplier_goods_return_credits') IS NOT NULL AS ready")
     if not cur.fetchone()['ready']:
         return
-    cur.execute("""SELECT r.company_id,r.source_delivery_id,
+    cur.execute("SELECT to_regclass('supplier_payment_receipt_relations') IS NOT NULL AS ready")
+    proof_rows = []
+    if cur.fetchone()['ready']:
+        cur.execute("""SELECT r.company_id,r.source_delivery_id,
             count(t.id) FILTER (WHERE c.operation_id IS NULL) AS pending
         FROM supplier_payment_receipt_relations r
         JOIN supplier_receipt_line_proofs pr ON pr.company_id=r.company_id AND pr.receipt_relation_id=r.id
@@ -46,9 +49,33 @@ def mark_returns(cur, rows, roles):
         WHERE r.company_id=ANY(%s) AND r.source_delivery_id=ANY(%s)
         GROUP BY r.company_id,r.source_delivery_id""",
         (list({k[0] for k in visible}),[k[1] for k in visible]))
-    for item in cur.fetchall():
+        proof_rows = cur.fetchall()
+    marked = set()
+    for item in proof_rows:
         delivery = visible.get((item['company_id'],item['source_delivery_id']))
         if delivery:
+            delivery.update(goodsReturnAvailable=True, pendingReturns=item['pending'])
+            marked.add((item['company_id'], item['source_delivery_id']))
+    from ..supplier_payments.partial_receipt_runtime import managed_receipts_enabled
+    if managed_receipts_enabled():
+        return
+    cur.execute("""SELECT d.company_id, d.id AS source_delivery_id,
+            count(t.id) FILTER (WHERE c.operation_id IS NULL) AS pending
+        FROM supply_deliveries d
+        JOIN warehouse_invoices w ON w.company_id=d.company_id AND w.supply_delivery_id=d.id
+            AND w.status='Принята' AND w.warehouse_target='main' AND w.location='Основной склад'
+        LEFT JOIN supplier_goods_returns t ON t.company_id=d.company_id AND t.delivery_id=d.id
+        LEFT JOIN supplier_goods_return_credits c ON c.company_id=t.company_id AND c.return_id=t.id
+            AND NOT EXISTS (SELECT 1 FROM supplier_payment_operations rev
+                            WHERE rev.company_id=c.company_id AND rev.reverses_id=c.operation_id)
+        WHERE d.company_id=ANY(%s) AND d.id=ANY(%s)
+          AND d.status='Принято' AND d.quality_status='Принято' AND d.received_at IS NOT NULL
+        GROUP BY d.company_id, d.id""",
+        (list({k[0] for k in visible}), [k[1] for k in visible]))
+    for item in cur.fetchall():
+        key = (item['company_id'], item['source_delivery_id'])
+        delivery = visible.get(key)
+        if delivery and key not in marked:
             delivery.update(goodsReturnAvailable=True, pendingReturns=item['pending'])
 
 
@@ -99,36 +126,70 @@ def _source(cur, deps, user, company, delivery, writing):
     require_schema(cur)
     if writing:
         deps['lock_stock'](cur)
-    cur.execute("""SELECT d.company_id,d.id,d.project_id,d.project,d.work_package,d.supplier_id,
-                d.material_name,d.unit,d.source_supplier_invoice_id AS invoice_id,
-                w.id AS receipt_id,w.number,w.warehouse_target,pr.quantity,pr.amount,
-                (d.received_at AT TIME ZONE 'Europe/Moscow')::date AS received_on,
-                COALESCE((to_jsonb(p)->>'archived')::boolean,FALSE) AS archived
-        FROM supply_deliveries d
-        JOIN projects p ON p.id=d.project_id AND p.company_id=d.company_id AND p.name=d.project
-        JOIN warehouse_invoices w ON w.company_id=d.company_id AND w.supply_delivery_id=d.id
-            AND w.supplier_id=d.supplier_id AND w.status='Принята' AND w.source_type='supply_delivery'
-            AND (
-                (w.warehouse_target='object' AND w.project_id=d.project_id AND w.project=d.project)
-                OR (w.warehouse_target='main' AND w.location='Основной склад'
-                    AND (w.project=d.project OR COALESCE(w.project,'')=''))
-            )
-        JOIN supplier_payment_receipt_relations r ON r.company_id=d.company_id
-            AND r.source_delivery_id=d.id AND r.warehouse_invoice_id=w.id
-        JOIN supplier_receipt_line_proofs pr ON pr.company_id=d.company_id AND pr.receipt_relation_id=r.id
-            AND pr.quantity=d.received_quantity::numeric AND pr.amount=r.amount
-        JOIN supplier_invoice_lines l ON l.company_id=d.company_id AND l.id=pr.invoice_line_id
-            AND l.material_name=d.material_name AND l.unit=d.unit AND l.work_package=d.work_package
-        JOIN supplier_invoice_line_specs s ON s.company_id=d.company_id AND s.id=l.spec_id
-            AND s.invoice_id=d.source_supplier_invoice_id
-        JOIN supplier_invoices i ON i.id=s.invoice_id AND i.company_id=d.company_id
-            AND i.supplier_id=d.supplier_id AND i.project_name=d.project
-        WHERE d.id=%s AND d.company_id=%s AND d.status='Принято' AND d.quality_status='Принято'
-            AND d.received_at IS NOT NULL AND (""" + scope + ')' +
-        (' FOR UPDATE OF d,w FOR SHARE OF p' if writing else ''), (delivery, company, *params))
-    row = cur.fetchone()
+    cur.execute("SELECT to_regclass('supplier_payment_receipt_relations') IS NOT NULL AS ready")
+    row = None
+    if cur.fetchone()['ready']:
+        cur.execute("""SELECT d.company_id,d.id,d.project_id,d.project,d.work_package,d.supplier_id,
+                    d.material_name,d.unit,d.source_supplier_invoice_id AS invoice_id,
+                    w.id AS receipt_id,w.number,w.warehouse_target,pr.quantity,pr.amount,
+                    (d.received_at AT TIME ZONE 'Europe/Moscow')::date AS received_on,
+                    COALESCE((to_jsonb(p)->>'archived')::boolean,FALSE) AS archived
+            FROM supply_deliveries d
+            JOIN projects p ON p.id=d.project_id AND p.company_id=d.company_id AND p.name=d.project
+            JOIN warehouse_invoices w ON w.company_id=d.company_id AND w.supply_delivery_id=d.id
+                AND w.supplier_id=d.supplier_id AND w.status='Принята' AND w.source_type='supply_delivery'
+                AND (
+                    (w.warehouse_target='object' AND w.project_id=d.project_id AND w.project=d.project)
+                    OR (w.warehouse_target='main' AND w.location='Основной склад'
+                        AND (w.project=d.project OR COALESCE(w.project,'')=''))
+                )
+            JOIN supplier_payment_receipt_relations r ON r.company_id=d.company_id
+                AND r.source_delivery_id=d.id AND r.warehouse_invoice_id=w.id
+            JOIN supplier_receipt_line_proofs pr ON pr.company_id=d.company_id AND pr.receipt_relation_id=r.id
+                AND pr.quantity=d.received_quantity::numeric AND pr.amount=r.amount
+            JOIN supplier_invoice_lines l ON l.company_id=d.company_id AND l.id=pr.invoice_line_id
+                AND l.material_name=d.material_name AND l.unit=d.unit AND l.work_package=d.work_package
+            JOIN supplier_invoice_line_specs s ON s.company_id=d.company_id AND s.id=l.spec_id
+                AND s.invoice_id=d.source_supplier_invoice_id
+            JOIN supplier_invoices i ON i.id=s.invoice_id AND i.company_id=d.company_id
+                AND i.supplier_id=d.supplier_id AND i.project_name=d.project
+            WHERE d.id=%s AND d.company_id=%s AND d.status='Принято' AND d.quality_status='Принято'
+                AND d.received_at IS NOT NULL AND (""" + scope + ')' +
+            (' FOR UPDATE OF d,w FOR SHARE OF p' if writing else ''), (delivery, company, *params))
+        row = cur.fetchone()
     if not row:
-        raise HTTPException(404, 'Нужна принятая без замечаний поставка с подтверждённой строкой счёта')
+        # Test copies keep line-proof receipts off. A project delivery received
+        # onto the main warehouse still has to be returnable from that stock.
+        from ..supplier_payments.partial_receipt_runtime import managed_receipts_enabled
+        if managed_receipts_enabled():
+            raise HTTPException(404, 'Нужна принятая без замечаний поставка с подтверждённой строкой счёта')
+        cur.execute("""SELECT d.company_id,d.id,p.id AS project_id,d.project,d.work_package,d.supplier_id,
+                    d.material_name,d.unit,
+                    COALESCE(d.source_supplier_invoice_id, i.id) AS invoice_id,
+                    w.id AS receipt_id,w.number,w.warehouse_target,
+                    d.received_quantity::numeric AS quantity,
+                    COALESCE(w.total_with_vat, w.total_base, d.received_quantity * d.price_per_unit) AS amount,
+                    (d.received_at AT TIME ZONE 'Europe/Moscow')::date AS received_on,
+                    COALESCE((to_jsonb(p)->>'archived')::boolean,FALSE) AS archived
+            FROM supply_deliveries d
+            JOIN projects p ON p.company_id=d.company_id AND p.name=d.project
+                AND (d.project_id IS NULL OR p.id=d.project_id)
+            JOIN warehouse_invoices w ON w.company_id=d.company_id AND w.supply_delivery_id=d.id
+                AND w.supplier_id=d.supplier_id AND w.status='Принята' AND w.source_type='supply_delivery'
+                AND w.warehouse_target='main' AND w.location='Основной склад'
+                AND (w.project=d.project OR COALESCE(w.project,'')='')
+            JOIN supplier_invoices i ON i.company_id=d.company_id AND i.supplier_id=d.supplier_id
+                AND i.project_name=d.project
+                AND (i.id=d.source_supplier_invoice_id OR i.warehouse_invoice_id=w.id
+                     OR (i.request_id=d.request_id AND i.offer_id=d.offer_id))
+                AND COALESCE(i.status,'') NOT IN ('Аннулирован','Отклонён')
+            WHERE d.id=%s AND d.company_id=%s AND d.status='Принято' AND d.quality_status='Принято'
+                AND d.received_at IS NOT NULL AND (""" + scope + ')' +
+            (' FOR UPDATE OF d,w FOR SHARE OF p' if writing else ''), (delivery, company, *params))
+        rows = cur.fetchall()
+        if len(rows) != 1 or not rows[0].get('invoice_id'):
+            raise HTTPException(404, 'Нужна принятая без замечаний поставка с подтверждённой строкой счёта')
+        row = rows[0]
     if writing and row['archived']:
         raise HTTPException(409, 'Объект в архиве')
     if physical:
@@ -157,12 +218,23 @@ def _stock(cur, row, writing):
     if len(records) != 1:
         return None, Decimal(0)
     cur.execute("SELECT to_regclass('warehouse_receipt_lots') IS NOT NULL AS lots")
+    lot = None
     if cur.fetchone()['lots']:
-        cur.execute("""SELECT 1 FROM warehouse_receipt_lots
-            WHERE company_id=%s AND warehouse_invoice_id=%s""", (company,receipt))
-        if cur.fetchone():
-            return None, Decimal(0)  # Never consume a separately allocated lot as pooled object stock.
-    return records[0], row['quantity'] - outbound_from_receipt(cur, company, receipt)
+        cur.execute("""SELECT id, available_quantity FROM warehouse_receipt_lots
+            WHERE company_id=%s AND warehouse_invoice_id=%s AND status='active'
+            ORDER BY id""" + (' FOR UPDATE' if writing else ''), (company, receipt))
+        lots = cur.fetchall()
+        if lots:
+            # Object receipts with a lot stay on the allocated-lot path.
+            # A main-warehouse supply receipt owns exactly one lot.
+            if row.get('warehouse_target') != 'main' or len(lots) != 1:
+                return None, Decimal(0)
+            lot = lots[0]
+    stock = dict(records[0])
+    if lot:
+        stock['lot_id'] = lot['id']
+        return stock, Decimal(str(lot['available_quantity'] or 0))
+    return stock, row['quantity'] - outbound_from_receipt(cur, company, receipt)
 
 
 def _load(cur, row, writing, finance):
@@ -176,7 +248,11 @@ def _load(cur, row, writing, finance):
     qty = sum((v['quantity'] for v in previous),Decimal(0))
     qty -= replaced_quantity(cur, row['company_id'], 'delivery', receipt=row['receipt_id'], delivery=row['id'])
     stock, source_left = _stock(cur,row,writing)
-    available = max(Decimal(0), min(source_left-qty, Decimal(str(stock['quantity'] or 0)))) if stock else Decimal(0)
+    if stock and stock.get('lot_id'):
+        # Lot balance already excludes earlier returns and movements.
+        available = max(Decimal(0), min(source_left, Decimal(str(stock['quantity'] or 0))))
+    else:
+        available = max(Decimal(0), min(source_left-qty, Decimal(str(stock['quantity'] or 0)))) if stock else Decimal(0)
     if writing:
         return stock, previous, qty, available
     from ..supplier_payments.goods_return_settlement import load_settlements, project_item
@@ -225,6 +301,12 @@ def _handover(cur, row, actor, data):
     saved = cur.fetchone()
     if not saved or Decimal(str(saved['quantity'])) != Decimal(str(stock['quantity'])) - qty:
         raise HTTPException(409, 'Не удалось сохранить точный остаток на складе')
+    if stock.get('lot_id'):
+        cur.execute("""UPDATE warehouse_receipt_lots SET available_quantity=available_quantity-%s
+            WHERE id=%s AND company_id=%s AND status='active' AND available_quantity>=%s""",
+            (qty, stock['lot_id'], company, qty))
+        if cur.rowcount != 1:
+            raise HTTPException(409, 'Партия изменилась')
     insert_movement(cur, company_id=company, project_id=row['project_id'], material=row['material_name'],
                     movement_type='расход (возврат поставщику)', quantity=qty, unit=row['unit'],
                     date=day.isoformat(), project=('Основной склад' if row.get('warehouse_target') == 'main' else row['project']),

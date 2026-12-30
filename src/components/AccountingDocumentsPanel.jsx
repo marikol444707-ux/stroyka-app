@@ -275,7 +275,8 @@ export default function AccountingDocumentsPanel({
     const materialRiskRows = materialControl.outsideRows.length + materialControl.stockMismatchRows.length;
     const moneyText = (value) => formatRub(Number(value || 0));
     const projectInvoices = (invoices || []).filter(invoice => {
-      const place = invoice?.location === 'Основной склад' ? '' : (invoice?.project || invoice?.location || '');
+      const place = String(invoice?.project || '').trim()
+        || (invoice?.location === 'Основной склад' ? '' : (invoice?.location || ''));
       return Boolean(place) && Number(invoice.companyId ?? invoice.company_id) === Number(selectedProject.companyId)
         && journalRowMatchesProject({...invoice, project:place}, selectedProject, projects);
     });

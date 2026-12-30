@@ -14,7 +14,8 @@ export const buildWarehouseInvoiceEstimateControl = ({
   const linkedWorkLabel = (item = {}) => item.parentWorkName || item.parent_work_name || item.estimateWorkName || item.estimate_work_name || item.workName || item.work_name || '';
   const invoiceRows = warehouseInvoiceItems(inv);
   const items = invoiceRows.items || [];
-  const place = inv?.location === 'Основной склад' ? '' : (inv?.project || inv?.location || '');
+  const place = String(inv?.project || '').trim()
+    || (inv?.location === 'Основной склад' ? '' : (inv?.location || ''));
   if (!place) {
     return items.map((item, index) => ({
       index,

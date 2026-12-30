@@ -5,6 +5,7 @@ import { API } from '../api';
 import { WarehouseInvoiceCard, WarehouseInvoiceForm } from './warehouse/WarehouseInvoicesParts';
 import { createMaterialTransferForm } from '../features/warehouse/warehouseInitialForms';
 import { uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
+import { invoicePhysicalLocation, invoiceProcurementProject } from '../utils/deliveryWarehouse';
 import { identifiedInvoiceLines } from '../utils/warehouseInvoiceSource';
 import FormErrorNotice from './common/FormErrorNotice';
 
@@ -394,9 +395,7 @@ export default function WarehouseInvoicesPanel({
     .replace(/\s+/g, ' ')
     .trim(), []);
 
-  const invoiceProjectName = (inv = {}) => (
-    inv.location === 'Основной склад' ? '' : (inv.project || inv.location || '')
-  );
+  const invoiceProjectName = (inv = {}) => invoiceProcurementProject(inv);
 
   const packageOf = (row = {}) => String(row.workPackage || row.work_package || row.packageName || '').trim();
   const invoiceLineKeyFor = ({ materialName = '', workPackage = '', unit = '' } = {}) => [
@@ -428,7 +427,7 @@ export default function WarehouseInvoicesPanel({
 
   const prepareTransferFromInvoice = (inv, invoiceRows, estimateControl) => {
     const projectName = invoiceProjectName(inv);
-    if (!projectName) {
+    if (!projectName || invoicePhysicalLocation(inv) === 'Основной склад') {
       setPanelError('Эта накладная заведена на основной склад. Для передачи выберите объектную накладную или сделайте перемещение на объект.');
       return;
     }

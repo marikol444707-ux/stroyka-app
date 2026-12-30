@@ -82,6 +82,9 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
   React.useEffect(() => {
     setDestinationChoice(delivery?.deliveryWarehouseTarget || null);
   }, [delivery?.id, delivery?.deliveryWarehouseTarget]);
+  const savedDestination = deliveryWarehouse(deliveryProject, delivery?.deliveryWarehouseTarget).target;
+  const destinationChanged = Boolean(destinationChoice && savedDestination && destinationChoice !== savedDestination);
+  const destinationPayload = destinationChanged ? { deliveryWarehouseTarget: destinationChoice } : {};
   const directDestination = deliveryWarehouse(deliveryProject, destinationChoice || delivery?.deliveryWarehouseTarget);
   const draftKey = scan.companyId && scan.receiverId && delivery
     ? JSON.stringify(['receipt-qty', scan.companyId, scan.receiverId, delivery.id, shippedQty]) : null;
@@ -251,7 +254,7 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
       const response = await fetch(API + '/warehouse-receipts/confirm', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...payload, physicalReceiptConfirmed: true, actualLines,
-          ...(destinationChoice ? { deliveryWarehouseTarget: destinationChoice } : {}) }),
+          ...destinationPayload }),
       });
       const data = await readApiJson(response);
       const ids = data?.warehouseInvoiceIds;
@@ -296,7 +299,7 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
         body: JSON.stringify({
           quantityAcceptance: true, physicalReceiptConfirmed: true,
           receivedQuantity: quantity, qualityStatus,
-          ...(destinationChoice ? { deliveryWarehouseTarget: destinationChoice } : {}),
+          ...destinationPayload,
         }),
       });
       const data = await readApiJson(response);

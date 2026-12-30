@@ -68,3 +68,12 @@ def shipment_destination(project, request_target=None, shipment_target=None):
 
 def receipt_location(project, stored_target=None):
     return MAIN_WAREHOUSE if effective_destination(project, stored_target) == "main" else project
+
+
+def physical_invoice_location(project=None, location=None, warehouse_target=None):
+    """Physical stock place. The procurement project may stay on a main-warehouse invoice."""
+    target = str(warehouse_target or "").strip()
+    stored_location = str(location or "").strip()
+    if target == "main" or stored_location == MAIN_WAREHOUSE:
+        return MAIN_WAREHOUSE
+    return stored_location or str(project or "").strip()

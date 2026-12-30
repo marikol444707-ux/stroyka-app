@@ -5,6 +5,7 @@ from backend.features.supply_requests.delivery_destination import (
     changed_destination,
     destination_label,
     effective_destination,
+    physical_invoice_location,
     receipt_location,
     requested_destination,
     shipment_destination,
@@ -45,6 +46,10 @@ class DeliveryDestinationPolicyTests(unittest.TestCase):
         self.assertEqual(shipment_destination('Школа №1', None, None), 'object')
         with self.assertRaises(DeliveryDestinationError):
             shipment_destination('Школа №1', 'main', 'object')
+
+    def test_physical_location_keeps_main_warehouse_when_project_is_saved(self):
+        self.assertEqual(physical_invoice_location('Школа №1', 'Основной склад', 'main'), 'Основной склад')
+        self.assertEqual(physical_invoice_location('Школа №1', 'Школа №1', 'object'), 'Школа №1')
 
 
 if __name__ == '__main__':

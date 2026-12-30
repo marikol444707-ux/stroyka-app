@@ -44,8 +44,6 @@ def apply_receipt_destination_choice(cur, delivery, data, actor):
         DESTINATION_ROLES, DeliveryDestinationError, changed_destination, effective_destination,
     )
     role = (actor or {}).get('role') or ''
-    if role not in DESTINATION_ROLES:
-        raise HTTPException(403, 'Изменить назначение поставки может снабженец или руководство')
     cur.execute('''SELECT id,project,status,company_id,
             to_jsonb(supply_requests)->>'delivery_warehouse_target' AS delivery_warehouse_target
         FROM supply_requests WHERE id=%s AND company_id=%s FOR UPDATE''',
@@ -53,6 +51,17 @@ def apply_receipt_destination_choice(cur, delivery, data, actor):
     request = cur.fetchone()
     if not request:
         raise HTTPException(409, 'Заявка поставки не найдена')
+    try:
+        current = effective_destination(request['project'], request.get('delivery_warehouse_target'))
+        echoed = effective_destination(request['project'], requested)
+    except DeliveryDestinationError as exc:
+        raise HTTPException(exc.status_code, str(exc)) from exc
+    # The delivery list always returns the saved destination. Echoing that same
+    # value is a receipt confirmation, not a destination change.
+    if echoed == current:
+        return
+    if role not in DESTINATION_ROLES:
+        raise HTTPException(403, 'Изменить назначение поставки может снабженец или руководство')
     cur.execute('''SELECT id FROM supply_deliveries
         WHERE request_id=%s AND company_id=%s
           AND (received_at IS NOT NULL OR status IN ('Принято','Проблема'))

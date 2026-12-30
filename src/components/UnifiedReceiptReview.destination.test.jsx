@@ -26,6 +26,21 @@ test('receipt window shows the saved destination and lets supply officer choose 
   }));
 });
 
+test('foreman confirms the saved destination without sending a change', async () => {
+  const done = jest.fn();
+  fetch.mockResolvedValue(response({ok: true, invoiceId: 9, delivery: {id: 22}}));
+  render(<UnifiedReceiptReview API="/api" role="прораб" scan={{
+    companyId: 2,
+    delivery: {id: 22, materialName: 'Цемент', unit: 'кг', shippedQuantity: 4, project: 'Объект 3', deliveryWarehouseTarget: 'object'},
+    parsed: {documentType: 'waybill', items: [{name: 'Цемент', unit: 'кг', quantity: 4}]},
+    originalUrls: [],
+    location: 'Объект 3',
+  }} onConfirmed={done} />);
+  fireEvent.click(screen.getByRole('button', {name: 'Подтвердить приёмку'}));
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(JSON.parse(fetch.mock.calls[0][1].body).deliveryWarehouseTarget).toBeUndefined();
+});
+
 test('foreman sees the main warehouse destination without a selector', () => {
   render(<UnifiedReceiptReview API="/api" role="прораб" scan={{
     delivery: {id: 22, materialName: 'Цемент', unit: 'кг', shippedQuantity: 4, project: 'Объект 3', deliveryWarehouseTarget: 'main'},

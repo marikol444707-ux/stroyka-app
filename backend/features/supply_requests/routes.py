@@ -1097,7 +1097,7 @@ def register_supply_request_write_module(app, deps):
                 raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
             project_id = exact_project.project_id
             project_name = exact_project.project_name
-            from .delivery_destination import (
+            from backend.features.supply_requests.delivery_destination import (
                 DESTINATION_ROLES, DeliveryDestinationError, requested_destination,
             )
             target = getattr(r, 'deliveryWarehouseTarget', None)
@@ -1392,7 +1392,7 @@ def register_supply_request_write_module(app, deps):
                 raise HTTPException(status_code=403, detail="Нет доступа к разделу сметы заявки: " + (package_name or "Основная"))
         if action == 'set_delivery_target':
             from ..audit_ownership.runtime import insert_audit_event
-            from .delivery_destination import (
+            from backend.features.supply_requests.delivery_destination import (
                 DESTINATION_ROLES, DeliveryDestinationError, changed_destination, effective_destination,
             )
             conn.autocommit = False

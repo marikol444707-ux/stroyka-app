@@ -91,8 +91,14 @@ def trace_history(cur, allocation, *, event=None, creating=False, owned=True):
     cur.execute('SELECT * FROM warehouse_invoices WHERE id=%s AND company_id=%s FOR SHARE',
                 (a['receipt_id'], a['company_id']))
     receipt = cur.fetchone()
+    receipt_on_main = (
+        str(receipt.get('warehouse_target') or '') == 'main'
+        or str(receipt.get('location') or '') == MAIN
+    ) if receipt else False
+    lot_on_main = bool(lot) and lot.get('warehouse_target') == 'main' and lot.get('warehouse_location') == MAIN
     if (not project or project['name'] != a['project_name'] or not lot or not receipt
-            or receipt.get('project_id') is not None or lot.get('project_id') is not None
+            or (receipt.get('project_id') is not None and not receipt_on_main)
+            or (lot.get('project_id') is not None and not lot_on_main)
             or lot['warehouse_invoice_id'] != a['receipt_id']
             or lot['invoice_line_index'] != a['invoice_line_index']
             or lot['material_name'] != a['material_name'] or lot['unit'] != a['unit']
