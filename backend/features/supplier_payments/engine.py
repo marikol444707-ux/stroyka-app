@@ -29,7 +29,7 @@ def _documents(context, company_id, command):
         if doc['kind'] not in ('invoice', 'warehouse') or doc['companyId'] != company_id:
             raise HTTPException(409, 'Документ принадлежит другой компании')
         positive_id(doc['id']); positive_id(doc['payerCompanyId']); positive_id(doc['supplierId'])
-        if not doc['projectName']:
+        if doc['projectName'] is None or (doc['kind'] != 'invoice' and not str(doc['projectName']).strip()):
             raise HTTPException(409, 'Не определён объект оплаты')
         try:
             doc['amount'] = schedule_paid_amount(doc['amount'])
@@ -38,8 +38,18 @@ def _documents(context, company_id, command):
             raise HTTPException(409, 'Суммы документа требуют проверки')
         if doc['amount'] <= 0 or doc['paidAmount'] > doc['amount']:
             raise HTTPException(409, 'Суммы документа требуют проверки')
-        identities.add((doc['payerCompanyId'], doc['supplierId'], doc['projectName'], doc['workPackage']))
-    if len(identities) != 1 or len({d['paidAmount'] for d in documents}) != 1:
+        identities.add((doc['payerCompanyId'], doc['supplierId'], doc['workPackage']))
+    projects = {doc['projectName'] for doc in documents}
+    main_warehouse_pair = (
+        len(documents) == 2
+        and {d['kind'] for d in documents} == {'invoice', 'warehouse'}
+        and projects == {'', 'Основной склад'}
+    )
+    shared_project = len(projects) == 1
+    if ((not main_warehouse_pair and not shared_project)
+            or len(identities) != 1
+            or len({d['paidAmount'] for d in documents}) != 1
+            or len({d['amount'] for d in documents}) != 1):
         raise HTTPException(409, 'Связанные документы требуют сверки')
     if len(documents) == 2 and {d['kind'] for d in documents} != {'invoice', 'warehouse'}:
         raise HTTPException(409, 'Операция не поддерживает несколько счетов')
@@ -125,6 +135,13 @@ def execute_in_transaction(cur, authorize_and_lock, actor_id, company_id, body, 
         if cur.fetchone():
             raise HTTPException(409, 'UUID операции уже использован для присоединения накладной')
     documents = _documents(context, company_id, command)
+    ledger_documents = context.get('ledgerDocuments') or documents
+    if context.get('mainWarehousePair'):
+        ledger_documents = [doc for doc in documents if doc['kind'] == 'invoice']
+        if len(ledger_documents) != 1:
+            raise HTTPException(409, 'Счёт основного склада требует сверки')
+        if command['documentKind'] != 'invoice':
+            raise HTTPException(409, 'Оплату накладной основного склада оформляйте по связанному счёту')
     original = None
     if command['kind'] == 'reversal':
         cur.execute('SELECT * FROM supplier_payment_operations WHERE id=%s AND company_id=%s',
@@ -143,7 +160,7 @@ def execute_in_transaction(cur, authorize_and_lock, actor_id, company_id, body, 
     signed = settlements.cash_amount(command['kind'],amount,original['kind'] if original else None)
     context['reversedKind'] = original['kind'] if original else None
     validate_new(cur, context, command, signed)
-    records = [_baseline(cur, doc, company_id) for doc in documents]
+    records = [_baseline(cur, doc, company_id) for doc in ledger_documents]
     records = canonical_records(cur, records, company_id, command)
     _require_same_document_group(cur, records, company_id)
     effective = settlements.prepare(cur,documents,command,original,amount)
@@ -173,7 +190,7 @@ def execute_in_transaction(cur, authorize_and_lock, actor_id, company_id, body, 
             reversal_statuses[(doc['kind'], doc['id'])] = live[
                 'status' if doc['kind'] == 'invoice' else 'accounting_status']
             recalculate_statuses = recalculate_statuses and payment_status_eligible(doc['kind'], live)
-    first = documents[0]
+    first = ledger_documents[0]
     payment_id = None
     if signed != 0:
         cur.execute('''INSERT INTO project_payments

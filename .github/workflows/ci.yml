@@ -179,7 +179,8 @@ jobs:
             backend.features.supplier_payments.test_delivery_payment_guards_postgres.DeliveryPaymentGuardTests \
             backend.features.supplier_payments.test_allocation_routes_postgres.AllocationHTTPPostgresTests \
             backend.features.supplier_payments.test_allocation_access_postgres \
-            backend.features.supplier_payments.test_cancellations_postgres.CancellationTests
+            backend.features.supplier_payments.test_cancellations_postgres.CancellationTests \
+            backend.features.supplier_payments.test_main_warehouse_payment_postgres.MainWarehousePaymentTests
 
       - name: Run mandatory PostgreSQL checks for migration locks and rollback
         run: |

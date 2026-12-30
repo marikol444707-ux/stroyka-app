@@ -102,17 +102,19 @@ def document(cur, deps, actor_id, company_id, kind, document_id):
     if context is None:
         context = build_document_resolver(deps['authorize_read'])(cur, actor_id, company_id, command)
     documents = context['documents']
+    ledger_documents = context.get('ledgerDocuments') or documents
     by_key = {(d['kind'], d['id']): d for d in documents}
-    predicates = ' OR '.join('(document_kind=%s AND document_id=%s)' for _ in documents)
+    predicates = ' OR '.join('(document_kind=%s AND document_id=%s)' for _ in ledger_documents)
     cur.execute('SELECT * FROM supplier_payment_documents WHERE ' + predicates,
-                tuple(value for doc in documents for value in (doc['kind'], doc['id'])))
+                tuple(value for doc in ledger_documents for value in (doc['kind'], doc['id'])))
     records = cur.fetchall()
-    _require(not records or len(records) == len(documents))
+    _require(not records or len(records) == len(ledger_documents))
     by_record = {}
     sources = {}
+    ledger_by_key = {(d['kind'], d['id']): d for d in ledger_documents}
     for record in records:
         _require(record['company_id'] == company_id)
-        doc = by_key.get((record['document_kind'], record['document_id']))
+        doc = ledger_by_key.get((record['document_kind'], record['document_id']))
         _require(doc is not None and all(record[stored] == doc[live] for stored, live in (
             ('payer_company_id', 'payerCompanyId'), ('supplier_id', 'supplierId'),
             ('project_name', 'projectName'), ('work_package', 'workPackage'), ('amount', 'amount'))))
@@ -128,6 +130,10 @@ def document(cur, deps, actor_id, company_id, kind, document_id):
         _require_same_document_group(cur, list(unique_sources.values()), company_id)
     doc = by_key[(kind, document_id)]
     record = by_record.get((kind, document_id))
+    if record is None and context.get('mainWarehousePair'):
+        invoice_doc = next(item for item in ledger_documents if item['kind'] == 'invoice')
+        record = by_record.get(('invoice', invoice_doc['id']))
+        _require(doc['paidAmount'] == invoice_doc['paidAmount'])
     source = sources[record['id']] if record else None
     canonical = next((d for d in documents if d['kind'] == 'invoice'), doc)
     payment_requisites = None

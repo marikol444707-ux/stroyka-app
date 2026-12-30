@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from fastapi import HTTPException
 
 from .commands import positive_id
+from ..supplier_finance_scope import is_company_scope_project
 
 
 def _row(cur, row):
@@ -94,7 +95,10 @@ def build_payment_access(deps, *, operation='update'):
         # document, including the lookahead row, in _authorize_operations.
         if operation == "read" and project is None and work_package is None:
             return actor
-        require_project_access(actor, project)
+        # Empty project and the Main Warehouse label are company-level documents,
+        # not a missing object assignment. Finance membership is already required.
+        if not is_company_scope_project(project):
+            require_project_access(actor, project)
         if not has_package_access(actor, work_package or 'Основная'):
             raise HTTPException(403, 'Нет доступа к пакету документа')
         return actor

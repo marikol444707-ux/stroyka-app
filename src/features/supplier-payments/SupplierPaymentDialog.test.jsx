@@ -19,6 +19,15 @@ beforeEach(() => {
 afterAll(() => { if (originalFlag === undefined) delete process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED;
   else process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED = originalFlag; });
 
+test('shows a no-object remainder and keeps the recorded-payment action available', () => {
+  state.snapshot = {...state.snapshot, remainingAmount: '1000.00',
+    scope: { projectName: '', workPackage: '', supplierId: 3 }};
+  render(<SupplierPaymentDialog {...props} documentKind="invoice" documentId={7} />);
+  expect(screen.getByText(/Без объекта/)).toBeInTheDocument();
+  expect(screen.getByText('Остаток долга:')).toHaveTextContent('1 000,00 ₽');
+  expect(screen.getByRole('button', {name: 'Зафиксировать выполненную оплату'})).toBeDisabled();
+});
+
 test('default-off does not render or start the hook', () => {
   delete process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED;
   const { container } = render(<SupplierPaymentDialog {...props} />);
