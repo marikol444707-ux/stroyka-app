@@ -413,9 +413,10 @@ export function buildAppActionGroups({
     addActivity
   });
 
+  const businessZone = companyBusinessZone(companyContext.selectedCompanyId, companyRequisites);
   const warehouseActions = createWarehouseCrudActions({
     API,
-    businessZone: companyBusinessZone(companyContext.selectedCompanyId, companyRequisites),
+    businessZone,
     addActivity,
     calcVat,
     createInvoiceControlReviewTasksForInvoice,
@@ -535,6 +536,7 @@ export function buildAppActionGroups({
 
   const supplyActions = createSupplyActions({
     API,
+    businessZone,
     supplyRequestCreationRef: supplyWorkflowState.supplyRequestCreationRef,
     offerSelectionRef: supplyWorkflowState.offerSelectionRef,
     editingItem,

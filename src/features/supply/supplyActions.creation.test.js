@@ -206,3 +206,39 @@ describe('request creation in-flight protection', () => {
     expect(deps.supplyRequestCreationRef.current).toBe(false);
   });
 });
+
+describe('supplier document calendar after a successful save', () => {
+  const originalFetch = global.fetch;
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-31T20:00:00Z'));
+    global.fetch = jest.fn().mockImplementation(async () => response({ id: 5 }));
+  });
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.useRealTimers();
+  });
+
+  it.each([[4, '2027-01-01'], [9, '2026-12-31']])(
+    'resets forms using only the selected company calendar (profile %i)',
+    async (companyId, expected) => {
+      const deps = context({
+        companyRequisites: { companyId, timeZone: 'Asia/Yekaterinburg' },
+        newOfferInvoice: { invoiceNumber: 'T-1', invoiceDate: '2026-12-10', amount: '200' },
+        shipmentForm: { shippedQuantity: '1', waybillDate: '2026-12-11' },
+        setInvoicingOfferId: jest.fn(), setNewOfferInvoice: jest.fn(),
+        setShippingOfferId: jest.fn(), setShipmentForm: jest.fn(),
+      });
+      const { supplyActions } = buildAppActionGroups({
+        API: deps.API, user: { id: 7, role: 'поставщик' }, companyContext: deps.companyContext,
+        constants: { ROLE_LABELS: {} }, appMainState: deps, supplyWorkflowState: deps,
+        coreRuntime: deps, businessRuntime: deps,
+      });
+      await supplyActions.createInvoiceFromOffer(71, { draft: true });
+      await supplyActions.createShipmentFromOffer({ id: 71 });
+      expect(JSON.parse(global.fetch.mock.calls[0][1].body).invoiceDate).toBe('2026-12-10');
+      expect(JSON.parse(global.fetch.mock.calls[1][1].body).waybillDate).toBe('2026-12-11');
+      expect(deps.setNewOfferInvoice).toHaveBeenCalledWith(expect.objectContaining({ invoiceDate: expected }));
+      expect(deps.setShipmentForm).toHaveBeenCalledWith(expect.objectContaining({ waybillDate: expected }));
+    }
+  );
+});

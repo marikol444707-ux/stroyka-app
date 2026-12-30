@@ -1,4 +1,4 @@
-const todayIso = () => new Date().toISOString().split('T')[0];
+import { businessDate } from '../../utils/moscowTime';
 
 export const createSupplyRequestForm = (overrides = {}) => ({
   items: [{materialName: '', quantity: '', unit: 'шт', workPackage: ''}],
@@ -20,9 +20,9 @@ export const createKpResponseForm = (overrides = {}) => ({
   ...overrides,
 });
 
-export const createOfferInvoiceForm = (overrides = {}) => ({
+export const createOfferInvoiceForm = (overrides = {}, zone) => ({
   invoiceNumber: '',
-  invoiceDate: todayIso(),
+  invoiceDate: businessDate(new Date(), zone),
   amount: '',
   vatAmount: '',
   description: '',
@@ -30,10 +30,10 @@ export const createOfferInvoiceForm = (overrides = {}) => ({
   ...overrides,
 });
 
-export const createShipmentForm = (overrides = {}) => ({
+export const createShipmentForm = (overrides = {}, zone) => ({
   shippedQuantity: '',
   waybillNumber: '',
-  waybillDate: todayIso(),
+  waybillDate: businessDate(new Date(), zone),
   vehicleNumber: '',
   driverName: '',
   documentUrl: '',

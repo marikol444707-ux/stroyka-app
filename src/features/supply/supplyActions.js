@@ -2,10 +2,11 @@ import { checkedWrite } from '../../utils/checkedWrite';
 import { confirmAction } from '../../utils/actionDialogs';
 import { emptySupplierForm, hasSupplierLegalIdentity, normalizeSupplierPayload } from '../../utils/supplierUtils';
 import { supplyNotificationSummary } from '../../utils/supplyNotificationUtils';
-import { createRequestForm, createSupplierOfferForm } from './supplyInitialForms';
+import { createOfferInvoiceForm, createRequestForm, createShipmentForm, createSupplierOfferForm } from './supplyInitialForms';
 
 export const createSupplyActions = ({
   API,
+  businessZone,
   editingItem,
   getProjectWorkPackageOptions,
   newOffer,
@@ -615,7 +616,7 @@ export const createSupplyActions = ({
     }
     notify(draft ? 'Черновик счёта сохранён' : 'Счёт выставлен — передан на проверку и утверждение', 'supply');
     setInvoicingOfferId(null);
-    setNewOfferInvoice({ invoiceNumber: '', invoiceDate: new Date().toISOString().split('T')[0], amount: '', vatAmount: '', description: '', fileUrl: '' });
+    setNewOfferInvoice(createOfferInvoiceForm({}, businessZone));
     await refreshData();
   };
 
@@ -641,7 +642,7 @@ export const createSupplyActions = ({
       if (!r.ok || data.detail || data.error) { alert('Ошибка: ' + (data.detail || data.error || 'не удалось отгрузить')); return false; }
       notify('Партия отгружена — ждёт приёмки', 'delivery');
       setShippingOfferId(null);
-      setShipmentForm({ shippedQuantity: '', waybillNumber: '', waybillDate: new Date().toISOString().split('T')[0], vehicleNumber: '', driverName: '', documentUrl: '', photoUrl: '' });
+      setShipmentForm(createShipmentForm({}, businessZone));
       try {
         await refreshData();
       } catch {
