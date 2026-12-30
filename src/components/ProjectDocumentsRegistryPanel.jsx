@@ -163,6 +163,7 @@ export default function ProjectDocumentsRegistryPanel({
   const requested = React.useRef(null);
   const openedDocument = React.useRef(null);
   const [completed, setCompleted] = useState(null);
+  const [dismissedFocus, setDismissedFocus] = useState(null);
   const belongs = doc => {
     const owner=doc.companyId ?? doc.company_id;
     const parent=doc.projectId ?? doc.project_id;
@@ -170,7 +171,7 @@ export default function ProjectDocumentsRegistryPanel({
     if (parent) return Number(parent)===Number(projectId);
     return (doc.projectName || doc.project || doc.project_name)===projectName;
   };
-  const documentId = focus?.recordType === 'document' && positiveStoredId(focus.id);
+  const documentId = focus !== dismissedFocus && focus?.recordType === 'document' && positiveStoredId(focus.id);
   const selectedDocument = documentId && positiveStoredId(focus.companyId) === Number(companyId)
     && positiveStoredId(focus.projectId) === Number(projectId);
   // Old notifications carry just the ID. They may target a row already in
@@ -200,6 +201,14 @@ export default function ProjectDocumentsRegistryPanel({
     };
     Promise.resolve(loadAll()).then(finish, finish);
   }, [missing, focus, loadAll]);
+  useEffect(() => {
+    if (!missing) return;
+    // The user moved on while the registry was loading. Keep the refreshed
+    // data, but leave the current tab and keyboard focus alone.
+    const dismiss = () => setDismissedFocus(focus);
+    document.addEventListener('focusin', dismiss, {once:true});
+    return () => document.removeEventListener('focusin', dismiss);
+  }, [missing, focus]);
   const archivedTarget = focused && Boolean(focused.archivedAt);
   useEffect(() => {
     if (!focused || openedDocument.current === focus) return;
@@ -645,12 +654,13 @@ export default function ProjectDocumentsRegistryPanel({
 
               return (
                 <div key={doc.id} id={'project-document-' + doc.id} tabIndex={-1}
+                  role="group" aria-labelledby={'project-document-title-' + doc.id}
                   style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', padding: '8px 0', borderBottom: '1px solid ' + C.border, flexWrap: 'wrap',
                     outline: doc === focused
                       ? '2px solid ' + (C.accent || '#f97316') : undefined}}>
                   <div role="group" aria-label="Сведения о документе"
                     style={{flexGrow: 1, flexBasis: '24rem', minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.45}}>
-                    <b style={{fontSize: '14px', color: C.text}}>{doc.docType}{doc.number ? ' № ' + doc.number : ''}{doc.contractVersion ? ' · версия ' + doc.contractVersion : ''}{doc.contentVersion ? ' · ред. ' + doc.contentVersion : ''}</b>
+                    <b id={'project-document-title-' + doc.id} style={{fontSize: '14px', color: C.text}}>{doc.docType}{doc.number ? ' № ' + doc.number : ''}{doc.contractVersion ? ' · версия ' + doc.contractVersion : ''}{doc.contentVersion ? ' · ред. ' + doc.contentVersion : ''}</b>
                     <p style={{color: C.textSec, margin: '2px 0', fontSize: '13px'}}>{[displayDueDate(doc.docDate), doc.counterparty, doc.notes, doc.reviewStatus].filter(Boolean).join(' · ') || '—'}</p>
                     {doc.reviewReason && <p style={{color: C.warning, margin: '2px 0', fontSize: '13px'}}>Возврат: {doc.reviewReason}{doc.reviewDueAt ? ' · срок ' + displayDueDate(doc.reviewDueAt) : ''}</p>}
                     {showAmounts&&isCustomerKsAct(doc)&&doc.amount!=null&&<p style={{fontSize:12,margin:'4px 0'}}>За период {rubles(doc.amount)}</p>}

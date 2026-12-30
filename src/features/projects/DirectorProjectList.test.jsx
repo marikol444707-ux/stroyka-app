@@ -1,5 +1,5 @@
 import React from 'react';
-import {fireEvent, render, screen, within} from '@testing-library/react';
+import {act, fireEvent, render, screen, within} from '@testing-library/react';
 import {Archive, Plus} from 'lucide-react';
 import ProjectCardHeader from '../../components/ProjectCardHeader';
 import ProjectDocumentsRegistryPanel from '../../components/ProjectDocumentsRegistryPanel';
@@ -321,6 +321,7 @@ describe('документ из поиска после изменения в д
   const intent = {recordType:'document', id:81, companyId:4, projectId:3, version:'2'};
   const item = {id:81, companyId:4, projectId:3, side:'customer', docType:'Чертёж',
     number:'Новый', contractVersion:2, archivedAt:'2026-02-05'};
+  const documentRow = {name:/^Чертёж № Новый · версия 2/};
   const view = (refreshData, docs=[], hit=intent, scope=company(4)) => (
     <RecordFocus.Provider value={[hit, jest.fn()]}>
       {page({expandedProject:3, showArchive:true, activeProjectTab:'📁 Реестр', ProjectDocumentsRegistryPanel,
@@ -335,10 +336,30 @@ describe('документ из поиска после изменения в д
     rerender(view(refresh, [{...item, contractVersion:1, archivedAt:null}]));
     expect(screen.getByText(/Чертёж № Новый/)).not.toHaveFocus();
     rerender(view(refresh, [item]));
-    expect(document.getElementById('project-document-81')).toHaveFocus();
+    expect(screen.getByRole('group', documentRow)).toHaveFocus();
     expect(refresh).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', {name:'Активные', pressed:false}));
-    expect(document.getElementById('project-document-81')).toBeNull();
+    expect(screen.queryByRole('group', documentRow)).toBeNull();
+  });
+
+  test.each([null, '2026-02-05'])('поздний ответ не забирает фокус из нового поиска (архив: %s)', archivedAt => {
+    const refresh = jest.fn(() => new Promise(() => {}));
+    const screenWithSearch = (docs, hit) => (
+      <><input aria-label="Поиск по компании"/>{view(refresh, docs, hit)}</>
+    );
+    const {rerender} = render(screenWithSearch([], intent));
+    const search = screen.getByRole('textbox', {name:'Поиск по компании'});
+    act(() => search.focus());
+    fireEvent.change(search, {target:{value:'Другой запрос'}});
+    const docs = [{...item, archivedAt}];
+    rerender(screenWithSearch(docs, intent));
+    expect(search).toHaveFocus();
+    expect(screen.getByRole('button', {name:'Активные', pressed:true})).toBeVisible();
+
+    // Новый выбор того же документа должен по-прежнему открывать его.
+    rerender(screenWithSearch(docs, {...intent}));
+    expect(screen.getByRole('group', documentRow)).toHaveFocus();
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   test('при недоступной записи сообщает об этом, новый выбор повторяет чтение', async () => {
@@ -363,9 +384,9 @@ describe('документ из поиска после изменения в д
     const notice = {recordType:'document', id:81};
     const {rerender} = render(view(refresh, [], notice));
     rerender(view(refresh, [{...item, companyId:8}, {...item, projectId:1}], notice));
-    expect(document.getElementById('project-document-81')).toBeNull();
+    expect(screen.queryByRole('group', documentRow)).toBeNull();
     rerender(view(refresh, [item], notice));
-    expect(document.getElementById('project-document-81')).toHaveFocus();
+    expect(screen.getByRole('group', documentRow)).toHaveFocus();
     expect(refresh).not.toHaveBeenCalled();
   });
 
@@ -375,6 +396,6 @@ describe('документ из поиска после изменения в д
     rerender(view(refresh, [], intent, {...company(4), selectedCompany:{...company(4).selectedCompany, active:false}}));
     rerender(view(refresh, [item]));
     expect(refresh).not.toHaveBeenCalled();
-    expect(document.getElementById('project-document-81')).toHaveFocus();
+    expect(screen.getByRole('group', documentRow)).toHaveFocus();
   });
 });
