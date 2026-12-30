@@ -14,6 +14,8 @@ export default function SupportWorkspace({API, C={}, btnG={}, onLogout}) {
   const opener = useRef(null);
   const detailHeading = useRef(null);
   const alertRef = useRef(null);
+  const pendingPage = useRef(null);
+  const pageStart = useRef(null);
   const path = API+'/participant-support/workspace';
   useEffect(()=>{
     active.current=true;
@@ -30,6 +32,21 @@ export default function SupportWorkspace({API, C={}, btnG={}, onLogout}) {
     })();
     return ()=>{active.current=false;abort.abort();};
   },[path,offset,retry]);
+  const changePage = (next, source) => {
+    pendingPage.current = {path, source};
+    setOffset(next);
+  };
+  useEffect(()=>{
+    if(!data && !error) return;
+    const requested = pendingPage.current;
+    pendingPage.current = null;
+    // A fast response can reuse the pagination button instead of unmounting it.
+    if(requested?.path !== path) return;
+    if(document.activeElement !== document.body && document.activeElement !== requested.source) return;
+    const target = error ? alertRef.current : pageStart.current;
+    target?.focus();
+    target?.closest('li')?.scrollIntoView?.({block:'nearest'});
+  },[data,error,path]);
   const open=async (id,button)=>{
     opener.current=button;
     const version=++command.current;setDetail(null);setError('');setBusy(true);
@@ -62,16 +79,19 @@ export default function SupportWorkspace({API, C={}, btnG={}, onLogout}) {
   return <main className="organization-participants" style={{color:C.text,background:C.bg,borderColor:C.border}}>
     <h3>Назначенные обращения</h3>
     <p>Диагностика по организациям. Каждый просмотр записывается в историю.</p>
-    <div className="organization-participants__toolbar"><button style={btnG} disabled={busy} onClick={()=>setRetry(n=>n+1)}>Обновить обращения</button>{onLogout&&<button style={btnG} onClick={onLogout}>Выйти</button>}</div>
+    <div className="organization-participants__toolbar"><button style={btnG} disabled={busy} onClick={()=>{pendingPage.current=null;setRetry(n=>n+1);}}>Обновить обращения</button>{onLogout&&<button style={btnG} onClick={onLogout}>Выйти</button>}</div>
     {error&&<p ref={alertRef} role="alert" tabIndex={-1}>{error}</p>}
     {!data&&!error&&<p role="status">Загружаю…</p>}
-    {data&&!data.items.length&&<p>Назначенных обращений нет. Администратор выдаёт доступ из карточки обращения.</p>}
-    {data&&<ul className="organization-participants__list">{data.items.map(item=><li key={item.id} style={{borderColor:C.border}}>
+    {data&&!data.items.length&&<p ref={pageStart} tabIndex={-1}>
+      {offset > 0 ? 'На этой странице обращений нет. Вернитесь назад или обновите список.'
+        : 'Назначенных обращений нет. Администратор выдаёт доступ из карточки обращения.'}
+    </p>}
+    {data&&<ul className="organization-participants__list">{data.items.map((item,index)=><li key={item.id} style={{borderColor:C.border}}>
       <strong>{item.companyName}</strong><span>Организация №{item.companyId} · Обращение №{item.ticketId}</span>
       <span>{item.reasonLabel}</span><span>Доступ до {supportGrantTime(item.expiresAt)}</span>
-      <button style={btnG} disabled={busy} onClick={event=>open(item.id,event.currentTarget)}>Открыть диагностику №{item.ticketId}</button>
+      <button ref={index===0?pageStart:null} style={btnG} disabled={busy} onClick={event=>open(item.id,event.currentTarget)}>Открыть диагностику №{item.ticketId}</button>
     </li>)}</ul>}
-    {data&&<div className="organization-participants__toolbar"><button style={btnG} disabled={busy||offset===0} onClick={()=>setOffset(n=>Math.max(0,n-25))}>Назад</button><span>Страница {offset/25+1}</span><button style={btnG} disabled={busy||!data.hasMore} onClick={()=>setOffset(n=>n+25)}>Далее</button></div>}
+    {data&&<div className="organization-participants__toolbar"><button style={btnG} disabled={busy||offset===0} onClick={event=>changePage(Math.max(0,offset-25),event.currentTarget)}>Назад</button><span>Страница {offset/25+1}</span><button style={btnG} disabled={busy||!data.hasMore} onClick={event=>changePage(offset+25,event.currentTarget)}>Далее</button></div>}
     {detail&&<article aria-label={'Диагностика обращения №'+detail.ticketId}>
       <h4 ref={detailHeading} tabIndex={-1}>{detail.companyName} · Обращение №{detail.ticketId}</h4>
       <p><strong>Причина:</strong> {detail.reasonLabel}</p>
