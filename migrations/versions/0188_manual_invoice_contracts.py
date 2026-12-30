@@ -7,21 +7,42 @@ down_revision = "0187_receipt_order_header"
 branch_labels = None
 depends_on = None
 
+# Release rehearsals start from a 0142 dump whose supplier_invoices stub has only id.
+# Production catalogs already have the 0044 binding columns and constraint.
+_BINDING_COLUMNS = '''
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema='public' AND table_name='supplier_invoices'
+       AND column_name='contract_version_id'
+'''
+
 
 def upgrade():
-    op.execute('''ALTER TABLE public.supplier_invoices
-        DROP CONSTRAINT supplier_invoices_contract_owner,
-        ADD CONSTRAINT supplier_invoices_contract_owner CHECK (
-            contract_version_id IS NULL OR (
-                company_id IS NOT NULL AND supplier_id IS NOT NULL AND (
-                    (offer_id IS NOT NULL AND request_id IS NOT NULL)
-                    OR (offer_id IS NULL AND request_id IS NULL)
-                )
-            )
-        ),
-        ADD CONSTRAINT supplier_invoices_contract_company_fk
-            FOREIGN KEY (contract_version_id, company_id)
-            REFERENCES public.supplier_contract_versions(id, company_id)''')
+    op.execute(f'''DO $$ BEGIN
+        IF EXISTS ({_BINDING_COLUMNS})
+           AND to_regclass('public.supplier_contract_versions') IS NOT NULL THEN
+            ALTER TABLE public.supplier_invoices
+                DROP CONSTRAINT IF EXISTS supplier_invoices_contract_owner,
+                DROP CONSTRAINT IF EXISTS supplier_invoices_contract_company_fk;
+            ALTER TABLE public.supplier_invoices
+                ADD CONSTRAINT supplier_invoices_contract_owner CHECK (
+                    contract_version_id IS NULL OR (
+                        company_id IS NOT NULL AND supplier_id IS NOT NULL AND (
+                            (offer_id IS NOT NULL AND request_id IS NOT NULL)
+                            OR (offer_id IS NULL AND request_id IS NULL)
+                        )
+                    )
+                );
+            IF EXISTS (
+                SELECT 1 FROM pg_indexes
+                 WHERE schemaname='public' AND indexname='uq_contract_registry_version_owner'
+            ) THEN
+                ALTER TABLE public.supplier_invoices
+                    ADD CONSTRAINT supplier_invoices_contract_company_fk
+                    FOREIGN KEY (contract_version_id, company_id)
+                    REFERENCES public.supplier_contract_versions(id, company_id);
+            END IF;
+        END IF;
+    END $$''')
     op.execute('''CREATE OR REPLACE FUNCTION public.guard_supplier_document_contract() RETURNS trigger
         LANGUAGE plpgsql AS $$
         DECLARE legacy_allowed BOOLEAN := FALSE;
@@ -74,8 +95,62 @@ def upgrade():
         END IF;
         IF NEW.contract_version_id IS NOT NULL THEN
             IF TG_TABLE_NAME='supplier_invoices' AND NEW.offer_id IS NULL THEN
-                IF NEW.request_id IS NOT NULL OR NEW.company_id IS NULL OR NEW.supplier_id IS NULL
-                   OR NOT EXISTS (
+                IF NEW.request_id IS NOT NULL OR NEW.company_id IS NULL OR NEW.supplier_id IS NULL THEN
+                    RAISE EXCEPTION 'Contract does not match document identity';
+                END IF;
+                -- Current archive and latest-version rules apply only when the binding is created.
+                -- Later invoice updates keep the saved version even after the contract is retired.
+                IF TG_OP='INSERT' THEN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM public.supplier_contract_versions v
+                        LEFT JOIN public.supplier_contract_registry_versions m
+                          ON m.contract_version_id=v.id AND m.company_id=v.company_id
+                        LEFT JOIN public.supplier_contract_registry r
+                          ON r.id=m.registry_id AND r.company_id=m.company_id
+                        LEFT JOIN public.supplier_offers o
+                          ON o.id=v.offer_id AND o.company_id=v.company_id
+                        WHERE v.id=NEW.contract_version_id AND v.company_id=NEW.company_id
+                          AND COALESCE(r.supplier_id, o.supplier_id)=NEW.supplier_id
+                          AND v.reviewed_at IS NOT NULL AND length(btrim(COALESCE(v.reviewed_by,'')))>0
+                          AND COALESCE(r.archived, FALSE)=FALSE
+                          AND (r.id IS NULL OR NOT EXISTS (
+                              SELECT 1 FROM public.supplier_contract_registry_versions n
+                              WHERE n.registry_id=r.id AND n.company_id=r.company_id
+                                AND n.contract_version_id>v.id))
+                          AND (v.offer_id IS NULL OR NOT EXISTS (
+                              SELECT 1 FROM public.supplier_contract_versions n
+                              WHERE n.offer_id=v.offer_id AND n.version>v.version))
+                          AND (v.snapshot_json->'buyer'->>'companyId')::int = NEW.company_id
+                          AND (v.snapshot_json->'supplier'->>'supplierId')::int = NEW.supplier_id
+                    ) THEN
+                        RAISE EXCEPTION 'Contract does not match document identity';
+                    END IF;
+                ELSIF OLD.contract_version_id IS NULL THEN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM public.supplier_contract_versions v
+                        LEFT JOIN public.supplier_contract_registry_versions m
+                          ON m.contract_version_id=v.id AND m.company_id=v.company_id
+                        LEFT JOIN public.supplier_contract_registry r
+                          ON r.id=m.registry_id AND r.company_id=m.company_id
+                        LEFT JOIN public.supplier_offers o
+                          ON o.id=v.offer_id AND o.company_id=v.company_id
+                        WHERE v.id=NEW.contract_version_id AND v.company_id=NEW.company_id
+                          AND COALESCE(r.supplier_id, o.supplier_id)=NEW.supplier_id
+                          AND v.reviewed_at IS NOT NULL AND length(btrim(COALESCE(v.reviewed_by,'')))>0
+                          AND COALESCE(r.archived, FALSE)=FALSE
+                          AND (r.id IS NULL OR NOT EXISTS (
+                              SELECT 1 FROM public.supplier_contract_registry_versions n
+                              WHERE n.registry_id=r.id AND n.company_id=r.company_id
+                                AND n.contract_version_id>v.id))
+                          AND (v.offer_id IS NULL OR NOT EXISTS (
+                              SELECT 1 FROM public.supplier_contract_versions n
+                              WHERE n.offer_id=v.offer_id AND n.version>v.version))
+                          AND (v.snapshot_json->'buyer'->>'companyId')::int = NEW.company_id
+                          AND (v.snapshot_json->'supplier'->>'supplierId')::int = NEW.supplier_id
+                    ) THEN
+                        RAISE EXCEPTION 'Contract does not match document identity';
+                    END IF;
+                ELSIF NOT EXISTS (
                     SELECT 1 FROM public.supplier_contract_versions v
                     LEFT JOIN public.supplier_contract_registry_versions m
                       ON m.contract_version_id=v.id AND m.company_id=v.company_id
@@ -86,14 +161,6 @@ def upgrade():
                     WHERE v.id=NEW.contract_version_id AND v.company_id=NEW.company_id
                       AND COALESCE(r.supplier_id, o.supplier_id)=NEW.supplier_id
                       AND v.reviewed_at IS NOT NULL AND length(btrim(COALESCE(v.reviewed_by,'')))>0
-                      AND COALESCE(r.archived, FALSE)=FALSE
-                      AND (r.id IS NULL OR NOT EXISTS (
-                          SELECT 1 FROM public.supplier_contract_registry_versions n
-                          WHERE n.registry_id=r.id AND n.company_id=r.company_id
-                            AND n.contract_version_id>v.id))
-                      AND (v.offer_id IS NULL OR NOT EXISTS (
-                          SELECT 1 FROM public.supplier_contract_versions n
-                          WHERE n.offer_id=v.offer_id AND n.version>v.version))
                       AND (v.snapshot_json->'buyer'->>'companyId')::int = NEW.company_id
                       AND (v.snapshot_json->'supplier'->>'supplierId')::int = NEW.supplier_id
                 ) THEN
@@ -113,17 +180,20 @@ def upgrade():
 
 
 def downgrade():
-    op.execute('''DO $$ BEGIN
-        IF EXISTS (SELECT 1 FROM public.supplier_invoices
-                   WHERE contract_version_id IS NOT NULL AND offer_id IS NULL) THEN
-            RAISE EXCEPTION 'Cannot remove manual invoice contract bindings';
+    op.execute(f'''DO $$ BEGIN
+        IF EXISTS ({_BINDING_COLUMNS}) THEN
+            IF EXISTS (SELECT 1 FROM public.supplier_invoices
+                       WHERE contract_version_id IS NOT NULL AND offer_id IS NULL) THEN
+                RAISE EXCEPTION 'Cannot remove manual invoice contract bindings';
+            END IF;
+            ALTER TABLE public.supplier_invoices
+                DROP CONSTRAINT IF EXISTS supplier_invoices_contract_company_fk,
+                DROP CONSTRAINT IF EXISTS supplier_invoices_contract_owner;
+            ALTER TABLE public.supplier_invoices
+                ADD CONSTRAINT supplier_invoices_contract_owner CHECK (contract_version_id IS NULL OR
+                    (company_id IS NOT NULL AND offer_id IS NOT NULL AND request_id IS NOT NULL AND supplier_id IS NOT NULL));
         END IF;
-        END $$''')
-    op.execute('''ALTER TABLE public.supplier_invoices
-        DROP CONSTRAINT supplier_invoices_contract_company_fk,
-        DROP CONSTRAINT supplier_invoices_contract_owner,
-        ADD CONSTRAINT supplier_invoices_contract_owner CHECK (contract_version_id IS NULL OR
-            (company_id IS NOT NULL AND offer_id IS NOT NULL AND request_id IS NOT NULL AND supplier_id IS NOT NULL))''')
+    END $$''')
     op.execute('''CREATE OR REPLACE FUNCTION public.guard_supplier_document_contract() RETURNS trigger
         LANGUAGE plpgsql AS $$
         DECLARE legacy_allowed BOOLEAN := FALSE;

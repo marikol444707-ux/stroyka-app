@@ -47,7 +47,7 @@ def eligible_manual_invoice_contracts(cur, company_id, supplier_id):
         ORDER BY v.reviewed_at DESC, v.id DESC LIMIT 101''', (company_id, supplier_id))
     rows = cur.fetchall()
     if len(rows) >= 101:
-        return []
+        raise HTTPException(409, 'Список договоров этого поставщика слишком велик для выбора')
     result = []
     seen = set()
     for row in rows:

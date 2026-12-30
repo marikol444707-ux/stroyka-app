@@ -55,12 +55,22 @@ def register_document_contract_routes(app, deps):
                 contract = None
                 if document['contract_version_id'] is not None:
                     visibility=' AND '+contract_access_filter('v') if current_user.get('role')=='поставщик' else ''
-                    cur.execute('''SELECT v.* FROM supplier_contract_versions v
-                        WHERE v.id=%s AND v.company_id=%s AND v.offer_id=%s'''+visibility,
-                        (document['contract_version_id'], document['company_id'], document['offer_id']))
-                    row = cur.fetchone()
-                    if not row:
-                        raise HTTPException(409, 'Версия договора документа не найдена')
+                    if table == 'supplier_invoices' and document.get('offer_id') is None:
+                        cur.execute('''SELECT v.* FROM supplier_contract_versions v
+                            WHERE v.id=%s AND v.company_id=%s'''+visibility,
+                            (document['contract_version_id'], document['company_id']))
+                        row = cur.fetchone()
+                        snapshot = row.get('snapshot_json') if row else None
+                        supplier_id = (snapshot.get('supplier') or {}).get('supplierId') if isinstance(snapshot, dict) else None
+                        if not row or supplier_id != document.get('supplier_id'):
+                            raise HTTPException(409, 'Версия договора документа не найдена')
+                    else:
+                        cur.execute('''SELECT v.* FROM supplier_contract_versions v
+                            WHERE v.id=%s AND v.company_id=%s AND v.offer_id=%s'''+visibility,
+                            (document['contract_version_id'], document['company_id'], document['offer_id']))
+                        row = cur.fetchone()
+                        if not row:
+                            raise HTTPException(409, 'Версия договора документа не найдена')
                     contract = serialize_contract(row)
                 payment_schedule = None
                 if contract and contract['snapshot'].get('paymentSchedule') is not None:

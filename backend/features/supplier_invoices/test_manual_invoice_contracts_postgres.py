@@ -89,6 +89,16 @@ class ManualInvoiceContractTests(unittest.TestCase):
         self.assertEqual(listed['contractVersionId'], saved['id'])
         self.assertEqual(listed['paymentTerms'], 'По счёту')
         self.assertEqual(listed['paymentRequisites']['contractNumber'], 'РУЧ-1')
+        context = self.api('accountant', 'GET',
+                           f"/supplier-invoices/{created['id']}/contract-context", **self.headers())
+        self.assertEqual(context['bindingStatus'], 'bound')
+        self.assertEqual(context['contract']['id'], saved['id'])
+        registry_id = self.sql('''SELECT registry_id FROM supplier_contract_registry_versions
+                                  WHERE contract_version_id=%s AND company_id=2''', (saved['id'],))[0][0]
+        self.sql('UPDATE supplier_contract_registry SET archived=TRUE WHERE id=%s AND company_id=2', (registry_id,))
+        self.sql("UPDATE supplier_invoices SET status='Утверждён', paid_amount=50 WHERE id=%s", (created['id'],))
+        self.assertEqual(self.sql('SELECT status, paid_amount FROM supplier_invoices WHERE id=%s',
+                                  (created['id'],)), [('Утверждён', 50)])
         self.api('accountant', 'GET',
                  f"/supplier-invoices/contract-choices?supplierId={self.fixture['supplierId']}",
                  expected=403, **self.headers(3))

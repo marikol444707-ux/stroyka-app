@@ -21,6 +21,19 @@ class ManualContractSelectionTests(unittest.TestCase):
         }):
             self.assertTrue(bindings_enabled())
 
+    def test_truncated_contract_search_is_not_treated_as_no_contracts(self):
+        class Cursor:
+            def execute(self, *_args, **_kwargs):
+                return None
+
+            def fetchall(self):
+                return [{}] * 101
+
+        from .manual_contracts import eligible_manual_invoice_contracts
+        with self.assertRaises(HTTPException) as error:
+            eligible_manual_invoice_contracts(Cursor(), 2, 5)
+        self.assertEqual(error.exception.status_code, 409)
+
     def test_disabled_flags_reject_an_explicit_contract(self):
         with patch.dict(os.environ, {
             'SUPPLIER_DEAL_PARTIES_ENABLED': '0',

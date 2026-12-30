@@ -25,6 +25,8 @@ class ManualInvoiceBindingMigrationTests(unittest.TestCase):
         self.assertIn('offer_id IS NULL AND request_id IS NULL', sql)
         self.assertIn('supplier_invoices_contract_company_fk', sql)
         self.assertIn('NEW.offer_id IS NULL', sql)
+        self.assertIn("column_name='contract_version_id'", sql)
+        self.assertIn("ELSIF OLD.contract_version_id IS NULL THEN", sql)
         self.assertNotIn('UPDATE public.supplier_invoices SET', sql)
 
     def test_quote_bindings_keep_deal_party_checks(self):
