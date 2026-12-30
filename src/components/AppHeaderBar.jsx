@@ -1,3 +1,4 @@
+import {actSearchTarget} from '../features/accounting/accountingTabs';
 import useCompanySearch from '../features/navigation/useCompanySearch';
 import React from 'react';
 import { Menu, MessageSquare, Search, Settings, X, Zap } from 'lucide-react';
@@ -68,7 +69,9 @@ export default function AppHeaderBar({
   const {rows:matches,status:searchStatus}=useCompanySearch(API,user,companyContext,globalSearch,searchEnabled,
     Array.isArray(searchResults) ? searchResults : []);
   // Company search can add matches after the local navigation limit is applied.
-  const resultList = typeof canAccess === 'function' ? matches.filter(row => canAccess(row.page)) : matches;
+  const resultList = matches.filter(row =>
+    (typeof canAccess !== 'function' || canAccess(row.page)) &&
+    (row.recordType !== 'interim_act' || actSearchTarget(row, user, companyContext)));
   const openPage = typeof navigateTo === 'function' ? navigateTo : () => {};
   const openSidebar = typeof setSidebarVisible === 'function' ? setSidebarVisible : () => {};
   const changeGlobalSearch = typeof setGlobalSearch === 'function' ? setGlobalSearch : () => {};

@@ -1,3 +1,6 @@
+import {RecordFocus} from '../features/navigation/RecordFocus';
+import {actSearchTarget} from '../features/accounting/accountingTabs';
+import {positiveStoredId} from '../features/estimates/projectEstimateOwnership';
 import { checkedWrite } from '../utils/checkedWrite';
 import SubmitButton from './common/SubmitButton';
 import RegistryExcel from './RegistryExcel';
@@ -86,6 +89,32 @@ export default function AccountingActsPanel({
     if (statusFilter === 'paid') return ['Оплачен', 'Частично оплачен', 'Оплачен частично'].includes(String(act.status || ''));
     return String(act.status || '') === statusFilter;
   });
+  const [intent, clearIntent] = React.useContext(RecordFocus);
+  const [highlighted, setHighlighted] = React.useState(null);
+  const focus = actSearchTarget(intent, user, companyContext);
+  const pending = focus && intent.userId === user.id && intent.role === user.role;
+  const target = pending && (interimActs || []).find(act => positiveStoredId(act.id) === focus.id
+    && positiveStoredId(act.companyId ?? act.company_id) === focus.companyId);
+  const targetRef = React.useRef(null);
+  React.useLayoutEffect(() => {
+    if (intent?.recordType !== 'interim_act') return;
+    if (!pending) {
+      clearIntent?.(null);
+      return;
+    }
+    // Keep a settlement form open until the user returns to the registry.
+    if (settlementContract || !target) return;
+    if (listSearch || statusFilter !== 'all') {
+      if (listSearch) setListSearch('');
+      setStatusFilter('all');
+      return;
+    }
+    if (!targetRef.current) return;
+    targetRef.current.focus({preventScroll:true});
+    setHighlighted(target);
+    targetRef.current.scrollIntoView?.({block:'center'});
+    clearIntent?.(null);
+  }, [intent, clearIntent, pending, target, settlementContract, listSearch, setListSearch, statusFilter]);
   const journalClaims = journalActClaims(interimActs);
   const workPayTotal = (work) => Number(work.executionTotal ?? work.execution_total ?? 0);
   // Only an explicit empty list on a loaded, confirmed estimate row is evidence of missing usage.
@@ -143,9 +172,15 @@ export default function AccountingActsPanel({
     return acc;
   }, {});
 
-  if (settlementContract) return <div><button style={btnO} onClick={() => setSettlementContract(null)}>← Все акты</button><ContractSettlementPanel contract={settlementContract} {...{companyContext, user, C, showPreview}} onChanged={refreshData} /></div>;
+  if (settlementContract) return <div>
+    {pending && <p role="status">Чтобы перейти к найденному акту, вернитесь в «Все акты».</p>}
+    <button style={btnO} onClick={() => setSettlementContract(null)}>← Все акты</button><ContractSettlementPanel contract={settlementContract} {...{companyContext, user, C, showPreview}} onChanged={refreshData} /></div>;
   return (
     <div>
+      {pending && !target && <p role="status">
+        Акт не найден в загруженном списке. Повторите поиск после обновления.
+        <button type="button" onClick={() => clearIntent?.(null)} style={btnG}>Закрыть</button>
+      </p>}
       <FormErrorNotice message={actionError} onClose={() => setActionError('')} />
       <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
@@ -354,7 +389,9 @@ export default function AccountingActsPanel({
         const checkMaterials = isDailyAct && !isCancelledAct(act) &&
           workIds.some(id => emptyUsage.has(act.companyId + ':' + id));
         return (
-          <div key={act.id} style={{ ...card, padding: '14px', marginBottom: '8px', borderLeft: '3px solid ' + (act.status === 'Оплачен' ? C.success : remaining > 0 && paidAmount > 0 ? C.warning : C.textSec) }}>
+          <div key={act.id} ref={act === target ? targetRef : undefined} tabIndex={-1}
+            onBlur={act === highlighted ? () => setHighlighted(null) : undefined}
+            style={{ ...card, ...(act === highlighted ? {outline:'3px solid #079669', outlineOffset:2} : {}), padding: '14px', marginBottom: '8px', borderLeft: '3px solid ' + (act.status === 'Оплачен' ? C.success : remaining > 0 && paidAmount > 0 ? C.warning : C.textSec) }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
               <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                 <b style={{ color: C.text, fontSize: '13px' }}>{actLabel(act) + ' №' + act.id + ' · ' + act.masterName}</b>

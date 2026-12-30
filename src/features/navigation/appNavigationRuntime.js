@@ -1,3 +1,4 @@
+import {actSearchTarget} from '../accounting/accountingTabs';
 import { useEffect } from 'react';
 import { projectIsClosed } from '../estimates/estimateProjectScope';
 import { positiveStoredId, uniqueStoredProjectForName } from '../estimates/projectEstimateOwnership';
@@ -100,6 +101,13 @@ export function useAppNavigationRuntime({
 
   const navigateTo = (page, target) => {
     if (!canAccess(page)) return;
+    const actHit = page === 'accounting' && target?.recordType === 'interim_act';
+    if (actHit) {
+      const focus = actSearchTarget(target, user, state.companyContext);
+      if (!focus) return;
+      actions.setAccountingTab('acts');
+      actions.setRecordFocus(focus);
+    }
     // Searching for the object already being edited should only reveal its row.
     // The form and editingItem are shared by multiple pages.
     const editing = state.editingItem;
@@ -110,7 +118,8 @@ export function useAppNavigationRuntime({
       && Number(editing.companyId ?? editing.company_id ?? company) === company
       && Number(target.companyId ?? company) === company;
     setActivePage(page);
-    if (!keepProjectEditor) {
+    const keepActForm = actHit && state.activePage === 'accounting' && state.accountingTab === 'acts' && state.showForm;
+    if (!keepProjectEditor && !keepActForm) {
       setShowForm(false);
       setEditingItem(null);
     }
@@ -170,7 +179,8 @@ export function useAppNavigationRuntime({
     ...extraMatches(data.contracts,'projects','📄',r=>r.number || r.contractNumber || r.name,r=>r.projectName || r.project, 'contract'),
     ...extraMatches(data.projectDocuments,'projects','📄',r=>r.name || r.title || r.fileName || [r.docType, r.number].filter(Boolean).join(' '),
       r=>[r.projectName || r.project, r.contractVersion || r.contract_version ? 'версия ' + (r.contractVersion || r.contract_version) : ''].filter(Boolean).join(' · '), 'document'),
-    ...extraMatches(data.interimActs,'accounting','📄',r=>'Акт № '+r.id,r=>r.project, 'interim_act'),
+    ...extraMatches(data.interimActs,'accounting','📄',r=>'Акт № '+r.id,r=>r.project, 'interim_act')
+      .filter(row => actSearchTarget(row, user, state.companyContext)),
     ...extraMatches(data.staff,'personnel','👤',r=>r.name || r.fullName,r=>r.position || r.role, 'staff'),
     ...extraMatches(data.aiTasks,'assignments','📌',r=>r.title,r=>[r.assignedTo,r.status,r.dueDate].filter(Boolean).join(' · '), 'assignment'),
     ...scoped(clients)
