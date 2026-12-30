@@ -48,17 +48,17 @@ describe('переход из общего поиска к материалу', 
   const projects = [{id:5, companyId:2, name:'Север'}, {id:6, companyId:2, name:'Юг'}];
   const hit = {recordType:'material', id:501, companyId:2, userId:10};
   const item = {id:501, companyId:2, name:'Кабель', project:'Север', quantity:27, unit:'м', price:123};
-  function Stock({intent=hit, rows=[item], visible=projects, isMobile=false}) {
+  function Stock({intent=hit, rows=[item], visible=projects, isMobile=false, loadMaterialsPage}) {
     const [project, select] = React.useState(null);
     const [focus, setFocus] = React.useState(intent);
     return <RecordFocus.Provider value={[focus, setFocus]}>
       <WarehouseObjectsPanel C={{}} isMobile={isMobile} user={{id:10, role:'прораб'}}
         companyContext={{mode:'company', selectedCompanyId:2, selectedCompany:{role:'прораб'}}}
         projects={projects} visibleActiveProjects={()=>visible} selectedWarehouseProject={project}
-        setSelectedWarehouseProject={select} materials={rows} newTransfer={{}}
+        setSelectedWarehouseProject={select} materials={rows} loadMaterialsPage={loadMaterialsPage} newTransfer={{}}
         renderMaterialReconciliationPanel={()=>null}/>
       <button onClick={()=>{select(null); setFocus({...intent});}}>Повторить</button>
-      <button onClick={()=>{select(null); setFocus({...intent,id:502});}}>Другой объект</button>
+      <button onClick={()=>setFocus({...intent,id:502})}>Другой объект</button>
     </RecordFocus.Provider>;
   }
 
@@ -96,6 +96,25 @@ describe('переход из общего поиска к материалу', 
     expect(document.activeElement).toHaveTextContent('56');
     expect(screen.getByText('Юг')).toBeVisible();
     expect(screen.queryByText('Север')).toBeNull();
+  });
+
+  test('запрашивает отсутствующую позицию один раз и сверяет ID после загрузки', () => {
+    const load = jest.fn();
+    const intent = {...hit, projectHint:'Север', title:'Кабель'};
+    const stock = rows => <Stock {...{intent, rows}} loadMaterialsPage={load}/>;
+    const view = render(stock([]));
+    expect(load).toHaveBeenCalledWith({projectName:'Север', search:'Кабель', offset:0});
+    view.rerender(stock([{...item, id:99}]));
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Кабель')).toBeNull();
+    view.rerender(stock([item]));
+    expect(document.activeElement).toHaveTextContent('27');
+  });
+
+  test('не запрашивает склад, которого нет в доступном списке', () => {
+    const load = jest.fn();
+    render(<Stock rows={[]} intent={{...hit, projectHint:'Скрытый', title:'Кабель'}} loadMaterialsPage={load}/>);
+    expect(load).not.toHaveBeenCalled();
   });
 
   test('после загрузки остатков открывает точную строку', () => {

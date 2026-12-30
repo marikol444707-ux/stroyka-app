@@ -108,6 +108,7 @@ export default function WarehouseObjectsPanel({
   const [intent, clearIntent] = React.useContext(RecordFocus);
   const [pin, setPin] = React.useState(null);
   const targetRef = React.useRef(null);
+  const requestedPin = React.useRef(null);
   const activePin = !intent && pin && pin.userId === user?.id && companyContext?.mode === 'company'
     && pin.companyId === positiveStoredId(companyContext.selectedCompanyId) ? pin : null;
   const target = activePin && !companyContext.loading && !companyContext.error
@@ -124,14 +125,28 @@ export default function WarehouseObjectsPanel({
     }
   }, [intent, clearIntent, showTransferForm, pin, activePin]);
   React.useLayoutEffect(() => {
-    if (!activePin || deferredObjectMaterialSearch) return;
-    if (target?.project && !selectedWarehouseProject) {
+    if (!activePin || deferredObjectMaterialSearch || showTransferForm) return;
+    if (target?.project && target.project !== selectedWarehouseProject) {
       setSelectedWarehouseProject(target.project);
       return;
     }
     targetRef.current?.focus({preventScroll:true});
     targetRef.current?.scrollIntoView?.({block:'center'});
-  }, [activePin, target?.project, selectedWarehouseProject, setSelectedWarehouseProject, useCompactRows, deferredObjectMaterialSearch]);
+  }, [activePin, target?.project, selectedWarehouseProject, setSelectedWarehouseProject, useCompactRows, deferredObjectMaterialSearch, showTransferForm]);
+
+  // A server search hit can precede its stock page. The subtitle is only a
+  // query hint. Display still requires the exact company, ID and visible project.
+  React.useEffect(() => {
+    if (!activePin || target || showTransferForm || companyContext.loading || companyContext.error
+        || requestedPin.current === activePin || typeof loadMaterialsPage !== 'function') return;
+    const id = positiveStoredId(activePin.id);
+    const search = typeof activePin.title === 'string' ? activePin.title.trim() : '';
+    if (!id || !search || (materials || []).some(row => positiveStoredId(row.id) === id)) return;
+    const project = uniqueStoredProjectForName(visibleWarehouseProjects, activePin.projectHint);
+    if (!project || positiveStoredId(project.companyId) !== activePin.companyId) return;
+    requestedPin.current = activePin;
+    loadMaterialsPage({projectName:project.name, search, offset:0});
+  }, [activePin, target, showTransferForm, companyContext, materials, visibleWarehouseProjects, loadMaterialsPage]);
 
   const selectedMaterialControlProject = React.useMemo(() => {
     return uniqueStoredProjectForName(visibleWarehouseProjects, selectedWarehouseProject);
