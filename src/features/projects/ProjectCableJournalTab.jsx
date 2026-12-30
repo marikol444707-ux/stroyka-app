@@ -1,4 +1,5 @@
 import React from 'react';
+import {formatJournalReceiptDate} from '../../utils/qualityJournalDate';
 import { selectQualityJournalRows } from '../../utils/qualityJournalScope';
 
 export default function ProjectCableJournalTab({
@@ -160,7 +161,7 @@ export default function ProjectCableJournalTab({
           <tbody>
             {rows.map(row => (
               <tr key={row.id} style={{ cursor: 'pointer' }} onClick={() => setEditingCable(row)}>
-                <td style={tblC}>{row.receivedAt || '—'}</td>
+                <td style={tblC}>{formatJournalReceiptDate(row.receivedAt)}</td>
                 <td style={tblC}>{cableTypeOf(row)}</td>
                 <td style={{ ...tblC, maxWidth: '220px', whiteSpace: 'normal' }}>{row.cableBrand}{row.aiFilled ? <span title="Заполнено AI" style={{ marginLeft: '4px' }}>🤖</span> : null}</td>
                 <td style={tblC}>{row.crossSection ? row.crossSection + ' мм²' : '—'}</td>

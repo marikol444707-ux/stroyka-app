@@ -1,4 +1,5 @@
 import React from 'react';
+import {formatJournalReceiptDate} from '../utils/qualityJournalDate';
 import { Bot, Check, Eye } from 'lucide-react';
 import { API } from '../api';
 import useJournalMutation, { journalRowKey } from '../hooks/useJournalMutation';
@@ -92,7 +93,7 @@ export default function ProjectMaterialInspectionEditModal({
             <SummaryCell label="Материал" labelStyle={labelStyle} valueStyle={summaryValue}>{inspection.materialName || '—'}</SummaryCell>
             <SummaryCell label="Количество" labelStyle={labelStyle} valueStyle={summaryValue}>{(inspection.quantity || 0) + ' ' + (inspection.unit || '')}</SummaryCell>
             <SummaryCell label="Поставщик" labelStyle={labelStyle} valueStyle={summaryValue}>{inspection.supplier || '—'}</SummaryCell>
-            <SummaryCell label="Дата приёмки" labelStyle={labelStyle} valueStyle={summaryValue}>{inspection.receivedAt || '—'}</SummaryCell>
+            <SummaryCell label="Дата приёмки" labelStyle={labelStyle} valueStyle={summaryValue}>{formatJournalReceiptDate(inspection.receivedAt)}</SummaryCell>
           </div>
 
           <div style={twoColumnGridStyle()}>
