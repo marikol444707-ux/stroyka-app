@@ -308,6 +308,7 @@ describe('одинаковые остатки в поиске', () => {
 
   test('различает склады при одинаковом названии и нулевом остатке', () => {
     const rows = search([item, {...item, id:52, project:'Юг'}, {...item, id:53, companyId:5}]);
+    expect(rows.map(row => row.projectHint)).toEqual(['Север', 'Юг']);
     expect(rows.map(row => [row.id, row.subtitle])).toEqual([[51, 'Север · 0 м'], [52, 'Юг · 0 м']]);
   });
 
@@ -320,7 +321,13 @@ describe('одинаковые остатки в поиске', () => {
     [projects, item, {...context, loading:true}],
     [projects, item, {mode:'company'}],
   ])('не добавляет недостоверное название объекта %#', (visible, material, scope) => {
-    expect(search([material], visible, scope)[0].subtitle).toBe('0 м');
+    expect(search([material], visible, scope)[0]).toMatchObject({subtitle:'0 м', projectHint:''});
+  });
+
+  test('не разбирает имя объекта по разделителю в оформленной подписи', () => {
+    const name = 'Север · очередь 2';
+    const [row] = search([{...item, project:name}], [{...projects[0], name}]);
+    expect(row).toMatchObject({subtitle:'Север · очередь 2 · 0 м', projectHint:name});
   });
 
   test('ответ компании не дублирует позицию и сохраняет другие ID', async () => {
@@ -336,7 +343,7 @@ describe('одинаковые остатки в поиске', () => {
       await screen.findByText('Юг');
       expect(screen.getAllByText('Кабель')).toHaveLength(2);
       fireEvent.click(screen.getByText('Север · 0 м'));
-      expect(navigateTo).toHaveBeenCalledWith('warehouse', expect.objectContaining({id:51, companyId:3}));
+      expect(navigateTo).toHaveBeenCalledWith('warehouse', expect.objectContaining({id:51, companyId:3, projectHint:'Север'}));
     } finally {
       global.fetch = original;
     }

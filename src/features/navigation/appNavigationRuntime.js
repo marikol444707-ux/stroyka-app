@@ -152,13 +152,14 @@ export function useAppNavigationRuntime({
     && state.companyContext?.mode === 'company' && positiveStoredId(state.companyContext.selectedCompanyId) === company
     && !state.companyContext.loading && !state.companyContext.error
     ? visibleActiveProjects(projects).filter(project => positiveStoredId(project.companyId) === company) : [];
-  const stockLabel = material => {
+  const stockDetails = material => {
     const amount = [material.quantity, material.unit].filter(value => value != null && value !== '').join(' ');
-    if (positiveStoredId(material.companyId ?? material.company_id) !== company) return amount;
+    const unlinked = {subtitle:amount, projectHint:''};
+    if (positiveStoredId(material.companyId ?? material.company_id) !== company) return unlinked;
     const project = uniqueStoredProjectForName(stockProjects, material.project);
     const projectId = material.projectId ?? material.project_id;
-    if (!project || (projectId != null && positiveStoredId(projectId) !== positiveStoredId(project.id))) return amount;
-    return [project.name, amount].filter(Boolean).join(' · ');
+    if (!project || (projectId != null && positiveStoredId(projectId) !== positiveStoredId(project.id))) return unlinked;
+    return {subtitle:[project.name, amount].filter(Boolean).join(' · '), projectHint:project.name};
   };
   const searchResults = (searchTerm.length >= 2) ? [
     ...scoped(visibleProjects(projects))
@@ -179,7 +180,7 @@ export function useAppNavigationRuntime({
     ...scoped(materials)
       .filter(material => String(material.name || '').toLowerCase().includes(searchTerm))
       .slice(0, 8)
-      .map(material => ({ icon: '📦', title: material.name, subtitle: stockLabel(material), page: 'warehouse',
+      .map(material => ({ icon: '📦', title: material.name, ...stockDetails(material), page: 'warehouse',
         id: material.id, recordType: 'material', companyId: material.companyId ?? material.company_id })),
     ...scoped(tools)
       .filter(tool => String(tool.name || '').toLowerCase().includes(searchTerm))
