@@ -1,8 +1,10 @@
 import React from 'react';
+import { businessDate } from '../utils/moscowTime';
 import { FileText } from 'lucide-react';
 import { formatRub } from '../utils/formatMoney';
 
 export default function DashboardProductionSummaryPanel({
+  today = businessDate(),
   workJournal,
   workDocDate,
   normalizeDocDate,
@@ -24,8 +26,10 @@ export default function DashboardProductionSummaryPanel({
   const buildDailyReport = typeof buildDailyObjectReportContent === 'function' ? buildDailyObjectReportContent : () => '';
   const goToPage = typeof setActivePage === 'function' ? setActivePage : () => {};
   const changeAccountingTab = typeof setAccountingTab === 'function' ? setAccountingTab : () => {};
-  const today = new Date().toISOString().split('T')[0];
-  const yest = new Date(Date.now()-24*3600*1000).toISOString().split('T')[0];
+  // Subtract one calendar day, independent of the browser zone and DST.
+  const previousDay = new Date(today + 'T00:00:00Z');
+  previousDay.setUTCDate(previousDay.getUTCDate() - 1);
+  const yest = previousDay.toISOString().slice(0, 10);
   const wj = safeWorkJournal.filter(w=>w.status==='Подтверждено');
   const todayWorks = wj.filter(w=>getWorkDocDate(w)===today);
   const yestWorks = wj.filter(w=>getWorkDocDate(w)===yest);
