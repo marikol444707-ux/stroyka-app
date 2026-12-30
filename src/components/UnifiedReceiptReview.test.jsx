@@ -699,3 +699,59 @@ test('scanned linked quantity fallback rejects impossible and edited dates', asy
   }
   expect(fetch.mock.calls.filter(call=>call[0].endsWith('/receive'))).toHaveLength(0);
 });
+
+
+test('linked scan without a recognized date opens the editor and uses the corrected date in full receipt confirmation', async () => {
+  const done = jest.fn();
+  const linked = { ...scan, parsed: { ...scan.parsed, date: '' }, delivery: {id: 1, materialName: 'Цемент', unit: 'т', shippedQuantity: 10} };
+  fetch.mockResolvedValueOnce(response({status:'review', reasons:['invalid_waybill_identity']}))
+    .mockResolvedValueOnce(response({...match, matchedBatch:{...match.matchedBatch, waybillDate:'2026-10-18'}}))
+    .mockResolvedValueOnce(response({ok:true, warehouseInvoiceIds:[42]}));
+  render(<UnifiedReceiptReview API="/api" scan={linked} onConfirmed={done}/>);
+  await screen.findByRole('alert');
+  const date = screen.getByLabelText('Дата документа');
+  const editor = date.closest('details');
+  const recheck = screen.getByRole('button',{name:'Повторить проверку'});
+  const quantityOnly = screen.getByRole('button',{name:'Подтвердить приёмку'});
+  expect(editor).toHaveAttribute('open');
+  expect(screen.getByText(/Не удалось распознать дату/)).toBeInTheDocument();
+  expect(quantityOnly).toBeDisabled();
+  expect(recheck).toBeDisabled();
+  fireEvent.change(date,{target:{value:'31.02.2026'}});
+  expect(recheck).toBeDisabled();
+  fireEvent.change(date,{target:{value:'18.10.2026'}});
+  expect(editor).toHaveAttribute('open');
+  expect(screen.getByText(/Дата введена. Нажмите/)).toBeInTheDocument();
+  expect(quantityOnly).toBeDisabled();
+  expect(recheck).toBeEnabled();
+  fireEvent.click(recheck);
+  const confirmation = await screen.findByRole('checkbox');
+  const qty = screen.getByLabelText('Фактически принято: Цемент');
+  expect(JSON.parse(fetch.mock.calls[1][1].body).document.waybillDate).toBe('2026-10-18');
+  fireEvent.change(qty,{target:{value:'10'}});
+  fireEvent.click(confirmation);
+  fireEvent.click(screen.getByRole('button',{name:'Подтвердить фактическую приёмку'}));
+  await screen.findByText(/Приёмка подтверждена/);
+  expect(fetch.mock.calls.map(call=>call[0])).toEqual(['/api/warehouse-receipts/resolve','/api/warehouse-receipts/resolve','/api/warehouse-receipts/confirm']);
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).toMatchObject({document:{waybillDate:'2026-10-18'}, originalUrls:['/original'], physicalReceiptConfirmed:true});
+  expect(done).toHaveBeenCalledTimes(1);
+});
+
+test('missing scan date stays blocked if corrected identity still does not match', async () => {
+  fetch.mockResolvedValueOnce(response({status:'review'})).mockResolvedValueOnce(response({status:'review'}));
+  render(<UnifiedReceiptReview API="/api" scan={{...scan, parsed:{...scan.parsed,date:''},delivery:{id:1,materialName:'Цемент',unit:'т',shippedQuantity:10}}}/>);
+  await screen.findByRole('alert');
+  fireEvent.change(screen.getByLabelText('Дата документа'),{target:{value:'18.10.2026'}});
+  fireEvent.click(screen.getByRole('button',{name:'Повторить проверку'}));
+  await screen.findByRole('alert');
+  expect(screen.getByRole('button',{name:'Подтвердить приёмку'})).toBeDisabled();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test('a recognized valid scan date does not automatically expand the editor', async () => {
+  fetch.mockResolvedValue(response(match));
+  render(<UnifiedReceiptReview API="/api" scan={scan}/>);
+  await screen.findByLabelText('Фактически принято: Цемент');
+  expect(screen.getByLabelText('Дата документа').closest('details')).not.toHaveAttribute('open');
+  expect(screen.queryByText(/Не удалось распознать дату/)).not.toBeInTheDocument();
+});

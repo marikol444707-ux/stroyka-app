@@ -138,6 +138,8 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
   const documentChanged = documentDraft !== payload.document;
   const dateKey = documentDraft.documentType === 'payment_invoice' ? 'invoiceDate' : 'waybillDate';
   const documentDateValid = dateInputValid && isDocumentDate(documentDraft[dateKey]);
+  const initialDateKey = initialPayload.document.documentType === 'payment_invoice' ? 'invoiceDate' : 'waybillDate';
+  const missingScanDate = initialPayload.originalUrls.length > 0 && !isDocumentDate(initialPayload.document[initialDateKey]);
   const candidates = (result?.candidateBatches || []).filter(candidate => positiveId(candidate.id)
     && (payload.companyId == null || candidate.companyId == null || String(candidate.companyId) === String(payload.companyId))
     && (payload.sourceSupplierInvoiceId == null || String(candidate.sourceSupplierInvoiceId) === String(payload.sourceSupplierInvoiceId)));
@@ -332,9 +334,12 @@ export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNe
       <label><input type="radio" name="manual-receipt-source" checked={fromSupplier} disabled={busy} onChange={() => editDocument('documentType', documentDraft.documentType === 'inventory_act' ? 'delivery_note' : documentDraft.documentType || 'delivery_note')}/> От поставщика (накладная)</label>
       <label><input type="radio" name="manual-receipt-source" checked={!fromSupplier} disabled={busy} onChange={() => editDocument('documentType', 'inventory_act')}/> Без поставщика</label>
     </fieldset>}
-    {showDocumentEditor && !complete && !busy && result?.status !== 'existing_receipt' && !(result?.status === 'match' && !remaining.length) && <details open={Boolean(scan.recognitionError) || Boolean(scan.manualEntry)}>
+    {showDocumentEditor && !complete && !busy && result?.status !== 'existing_receipt' && !(result?.status === 'match' && !remaining.length) && <details open={Boolean(scan.recognitionError) || Boolean(scan.manualEntry) || missingScanDate}>
       <summary>Проверить или исправить распознанные реквизиты и строки</summary>
       <p>Изменения не создают приход. Сверьте данные с оригиналом.</p>
+      {missingScanDate && (!documentDateValid
+        ? <p role="status">Не удалось распознать дату. Введите дату из оригинала в формате ДД.ММ.ГГГГ.</p>
+        : documentChanged && <p role="status">Дата введена. Нажмите «Повторить проверку», чтобы сверить исправленные реквизиты с отгрузкой.</p>)}
       <label>Тип документа<select aria-label="Тип документа" disabled={initialPayload.document.documentType === 'payment_invoice'} value={documentDraft.documentType} onChange={e=>editDocument('documentType',e.target.value)}>
         <option value="">Выберите тип</option><option value="waybill">Накладная</option><option value="delivery_note">Товарная накладная</option><option value="upd">УПД</option><option value="payment_invoice">Счёт на оплату</option>{canChooseNoSupplier && <option value="inventory_act">Акт прихода без поставщика — основной склад</option>}
       </select></label>
