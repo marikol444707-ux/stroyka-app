@@ -8,7 +8,8 @@ import SupplyFileLink from './SupplyFileLink';
 import SupplierAttachmentInput from './SupplierAttachmentInput';
 import InvoiceLineTaxFields from './InvoiceLineTaxFields';
 import { supplierOrders, shipmentLimits, invoiceDelivery, invoiceShipments } from './supplierOrderProjection';
-import { createShipmentForm } from './supplyInitialForms';
+import { createOfferInvoiceForm, createShipmentForm } from './supplyInitialForms';
+import { useCompanyZone } from '../../utils/moscowTime';
 import SupplierProfile from './SupplierProfile';
 import React, {useCallback, useState} from 'react';
 import SupplierRequestRegistry from './SupplierRequestRegistry';
@@ -111,6 +112,7 @@ export default function SupplierCabinetPage({
   uploadPhoto,
   user,
 }) {
+  const zone = useCompanyZone();
   const [activeUploads, setActiveUploads] = useState(() => new Set());
   const attachmentBusy = activeUploads.size > 0;
   const setAttachmentBusy = useCallback((busy, key) => setActiveUploads(current => {
@@ -504,14 +506,17 @@ export default function SupplierCabinetPage({
                               <div style={{display:'flex',gap:'6px',flexWrap:'wrap',justifyContent:'flex-end'}}>
                               {hasInvoice
                                 ? <span style={badge(hasInvoice.status==='Оплачен'||hasInvoice.status==='Частично оплачен'?C.success:C.info,hasInvoice.status==='Оплачен'||hasInvoice.status==='Частично оплачен'?C.successLight:C.infoLight,hasInvoice.status==='Оплачен'||hasInvoice.status==='Частично оплачен'?C.successBorder:C.infoBorder)}>💳 {hasInvoice.status}</span>
-                                : <button onClick={()=>{setInvoicingOfferId(o.id);setNewOfferInvoice({invoiceNumber:'',invoiceDate:new Date().toISOString().split('T')[0],amount:o.totalPrice||'',vatAmount:'',description:'Материал: '+req.materialName,fileUrl:''});}} style={{...btnO,padding:'5px 12px',fontSize:'12px'}}>💳 Выставить счёт</button>}
+                                : <button onClick={()=>{setInvoicingOfferId(o.id);setNewOfferInvoice(createOfferInvoiceForm({
+                                  amount:o.totalPrice||'',
+                                  description:'Материал: '+req.materialName,
+                                }, zone));}} style={{...btnO,padding:'5px 12px',fontSize:'12px'}}>💳 Выставить счёт</button>}
                               {order && <span style={{fontSize:12}}>{order.status}</span>}
                               {canShip && !hasInvoice && <span>Сначала выставьте счёт</span>}
                               {canShip && <button disabled={shipmentBusy || !hasInvoice} title={hasInvoice ? undefined : 'Сначала выставьте счёт'}
                                 onClick={()=>{setShippingOfferId(o.id);setShipmentForm(createShipmentForm({
                                   requestId: crypto.randomUUID(),
                                   shippedItems: remaining.map(line=>({...line,shippedQuantity:String(line.toShip)})),
-                                }));}}
+                                }, zone));}}
                                 style={{...btnGr,padding:'5px 12px',fontSize:12}}>
                                 🚚 {order.shipments.length ? 'Отгрузить остаток' : 'Отгрузить'}
                               </button>}
@@ -667,10 +672,10 @@ export default function SupplierCabinetPage({
                           <label style={{fontSize:'11px',color:C.textSec,display:'block',marginBottom:'3px'}}>Номер счёта *</label>
                           <input value={newOfferInvoice.invoiceNumber} onChange={e=>setNewOfferInvoice({...newOfferInvoice,invoiceNumber:e.target.value})} placeholder='№ 123/05' style={{...inp,marginBottom:0}}/>
                         </div>
-                        <div>
-                          <label style={{fontSize:'11px',color:C.textSec,display:'block',marginBottom:'3px'}}>Дата счёта</label>
-                          <input type='date' value={newOfferInvoice.invoiceDate} onChange={e=>setNewOfferInvoice({...newOfferInvoice,invoiceDate:e.target.value})} style={{...inp,marginBottom:0}}/>
-                        </div>
+                        <label>
+                          <span style={{fontSize:'11px',color:C.textSec,display:'block',marginBottom:'3px'}}>Дата счёта</span>
+                          <input type='date' value={newOfferInvoice.invoiceDate} onChange={e=>setNewOfferInvoice({...newOfferInvoice,invoiceDate:e.target.value})} style={{...inp,minWidth:0,minHeight:44,marginBottom:0}}/>
+                        </label>
                         <div>
                           <label style={{fontSize:'11px',color:C.textSec,display:'block',marginBottom:'3px'}}>Сумма (₽) *</label>
                           <input type='number' step='any' inputMode='decimal' value={newOfferInvoice.amount} onChange={e=>setNewOfferInvoice({...newOfferInvoice,amount:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -716,7 +721,7 @@ export default function SupplierCabinetPage({
                         </label>)}
                         <label>
                           <span style={{fontSize:'11px',color:C.textSec,display:'block',marginBottom:'3px'}}>Дата накладной</span>
-                          <input type='date' value={shipmentForm.waybillDate} onChange={e=>setShipmentForm({...shipmentForm,waybillDate:e.target.value})} style={{...inp,marginBottom:0}}/>
+                          <input type='date' value={shipmentForm.waybillDate} onChange={e=>setShipmentForm({...shipmentForm,waybillDate:e.target.value})} style={{...inp,minWidth:0,minHeight:44,marginBottom:0}}/>
                         </label>
                         <input placeholder='Номер накладной / УПД' value={shipmentForm.waybillNumber} onChange={e=>setShipmentForm({...shipmentForm,waybillNumber:e.target.value})} style={{...inp,marginBottom:0}}/>
                         <input placeholder='Машина / госномер' value={shipmentForm.vehicleNumber} onChange={e=>setShipmentForm({...shipmentForm,vehicleNumber:e.target.value})} style={{...inp,marginBottom:0}}/>
