@@ -1,4 +1,4 @@
-import {act,fireEvent, render, waitFor} from '@testing-library/react';
+import {act,fireEvent, render, screen, waitFor} from '@testing-library/react';
 
 import ProjectDocumentsRegistryPanel from './ProjectDocumentsRegistryPanel';
 import {RecordFocus} from '../features/navigation/RecordFocus';
@@ -497,13 +497,26 @@ test('return keeps the existing document and the originating employee, reason, d
       decision:'return',reason:'Уточнить объём',dueAt:'2026-12-30',assigneeId:9,contentVersion:3});
     rerender(view([{...doc,reviewStatus:'Возвращён',reviewReason:'Уточнить объём',reviewDueAt:'2026-12-30'}],{id:9,role:'прораб'}));
     expect(container.querySelectorAll('#project-document-21')).toHaveLength(1);
-    expect(getByText(/Возврат: Уточнить объём · срок 2026-12-30/)).toBeInTheDocument();
+    expect(getByText(/Возврат: Уточнить объём · срок 30\.12\.2026/)).toBeInTheDocument();
     expect(getByRole('button',{name:'На согласование'})).toBeInTheDocument();
     expect(queryByRole('button',{name:'Согласовать'})).toBeNull();
     expect(queryByLabelText('Причина возврата')).toBeNull();
   } finally {
     global.fetch=originalFetch;
   }
+});
+
+test.each([
+  ['2028-02-29', ' · срок 29.02.2028'],
+  ['2027-02-29', ' · срок 2027-02-29'],
+  ['по договорённости', ' · срок по договорённости'],
+  ['', ''],
+])('shows a calendar deadline without changing other stored values (%s)', (reviewDueAt, suffix) => {
+  const doc = {id: 22, companyId: 12, projectId: 17, side: 'customer', docType: 'Письмо',
+    reviewStatus: 'Возвращён', reviewReason: 'Уточнить дату', reviewDueAt};
+  const props = buildProps({companyId: 12, showDocForm: false, user: {id: 7, role: 'директор'}, projectDocuments: [doc]});
+  render(<ProjectDocumentsRegistryPanel {...props}/>);
+  expect(screen.getByText('Возврат: Уточнить дату' + suffix)).toBeInTheDocument();
 });
 
 test('an already open return form does not remain actionable after a different revision or decision',()=>{
@@ -561,7 +574,7 @@ test('history opens on demand on the existing document, shows stored decisions, 
     expect(await findByText('Направлено на согласование · ред. 2')).toBeInTheDocument();
     expect(await findByText('Ответственный: Вы')).toBeInTheDocument();
     expect(await findByText('Причина: Уточнить объём')).toBeInTheDocument();
-    expect(await findByText('Срок: 2026-12-30')).toBeInTheDocument();
+    expect(await findByText('Срок: 30.12.2026')).toBeInTheDocument();
     fireEvent.click(getByRole('button',{name:'Скрыть историю'}));
     expect(queryByText('Возвращено на доработку · ред. 3')).toBeNull();
     fireEvent.click(getByRole('button',{name:'История согласования'}));

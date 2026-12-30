@@ -1,13 +1,6 @@
 import React from 'react';
-import { projectDocumentReviewLinks, projectDocumentReworkLinks } from '../documents/projectDocumentReviewLinks';
+import { displayDueDate, projectDocumentReviewLinks, projectDocumentReworkLinks } from '../documents/projectDocumentReviewLinks';
 import './dashboardDocumentReview.css';
-
-function displayDueDate(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime()) || !date.toISOString().startsWith(value)) return value;
-  return value.split('-').reverse().join('.');
-}
 
 export default function DashboardDocumentReviewPanel({documents, projects, user, companyContext, canAccess, navigateTo}) {
   if (typeof canAccess !== 'function' || !canAccess('projects') || typeof navigateTo !== 'function') return null;

@@ -7,7 +7,7 @@ import { Check, Eye, Plus, Trash2, Upload, X } from 'lucide-react';
 import { API } from '../api';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { createProjectDocumentForm } from '../features/documents/projectDocumentInitialForms';
-import { canReviewProjectDocuments } from '../features/documents/projectDocumentReviewLinks';
+import { canReviewProjectDocuments, displayDueDate } from '../features/documents/projectDocumentReviewLinks';
 import { AssignmentLink } from '../features/notifications/AssignmentLink';
 import { RecordFocus } from '../features/navigation/RecordFocus';
 import { openOrCreateSourceAssignment, sourceAssignmentPayload } from '../features/assignments/openSourceAssignment';
@@ -105,7 +105,7 @@ function DocumentReviewHistory({doc, user, C, btnG}) {
           <div>{person(event.actorId)}{event.actorRole?' · '+event.actorRole:''}{event.createdAt?' · '+event.createdAt.replace('T',' '):''}</div>
           {event.reason&&<div>Причина: {event.reason}</div>}
           {event.assigneeId&&<div>Ответственный: {person(event.assigneeId)}</div>}
-          {event.dueAt&&<div>Срок: {event.dueAt}</div>}
+          {event.dueAt&&<div>Срок: {displayDueDate(event.dueAt)}</div>}
         </li>)}
       </ol>}
     </div>}
@@ -585,7 +585,7 @@ export default function ProjectDocumentsRegistryPanel({
                   <div style={{flex: 1, minWidth: 0}}>
                     <b style={{fontSize: '12px', color: C.text}}>{doc.docType}{doc.number ? ' № ' + doc.number : ''}{doc.contractVersion ? ' · версия ' + doc.contractVersion : ''}{doc.contentVersion ? ' · ред. ' + doc.contentVersion : ''}</b>
                     <p style={{color: C.textSec, margin: '2px 0', fontSize: '11px'}}>{[doc.docDate, doc.counterparty, doc.notes, doc.reviewStatus].filter(Boolean).join(' · ') || '—'}</p>
-                    {doc.reviewReason && <p style={{color: C.warning, margin: '2px 0', fontSize: '11px'}}>Возврат: {doc.reviewReason}{doc.reviewDueAt ? ' · срок ' + doc.reviewDueAt : ''}</p>}
+                    {doc.reviewReason && <p style={{color: C.warning, margin: '2px 0', fontSize: '11px'}}>Возврат: {doc.reviewReason}{doc.reviewDueAt ? ' · срок ' + displayDueDate(doc.reviewDueAt) : ''}</p>}
                     {showAmounts&&isCustomerKsAct(doc)&&doc.amount!=null&&<p style={{fontSize:12,margin:'4px 0'}}>За период {rubles(doc.amount)}</p>}
                     {showAmounts&&doc.docType==='Акт КС-2'&&(doc.ks2Volumes||[]).length>0&&
                       <p style={{fontSize:12,margin:'4px 0'}}>Включены объёмы журнала {doc.ks2Volumes.map(row=>'№ '+row.journalId+' · '+row.quantity).join(', ')}</p>}
