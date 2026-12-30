@@ -455,6 +455,17 @@ describe('DOC-04 executive draft forms', () => {
     expect(html).toContain('Подписанные оригиналы и электронные подписи не создаются');
     expect(html).not.toContain('<img src="photo-1.jpg"');
   });
+  test('unified packet closes registry tables and escapes IGD identity', () => {
+    const html = buildExecPackageDocContent({...project, name: '<unsafe-project>'}, {
+      ...context,
+      companyRequisites: {...profile, fullName: '<unsafe-company>'},
+    });
+    expect(html).toContain('</table><p style="font-size:11px;color:#666">Реестр не заменяет');
+    expect(html).toContain('</table><p style="font-size:11px;color:#666">Файлы и подписанные оригиналы');
+    expect(html).toContain('&lt;unsafe-project&gt;');
+    expect(html).toContain('&lt;unsafe-company&gt;');
+  });
+
   test.each([buildJPRDocContent, buildAOSKDocContent, buildExecPackageDocContent])('wrong company profile blocks printing', builder => {
     const html = builder(project, {...context, companyRequisites: {...profile, companyId:3}});
     expect(html).toContain('role="alert"');
