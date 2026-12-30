@@ -123,6 +123,37 @@ body:has(.app-authenticated-shell--mobile) {
   flex: 0 0 auto;
   width: 100%;
   min-height: calc(60px + var(--safe-bottom));
+  background-color: #fff;
+  border-top: 1px solid #cedfd9;
+  color: #47605b;
+}
+
+.mobile-bottom-nav > button {
+  font: inherit;
+  color: inherit;
+  background-color: transparent;
+}
+
+.mobile-bottom-nav > button[aria-current="page"] {
+  background-color: #d9f2e9;
+  color: #006b51;
+  font-weight: 700;
+}
+
+.mobile-bottom-nav > button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
+html[data-theme="dark"] .mobile-bottom-nav {
+  background-color: #152d29;
+  border-color: #34504a;
+  color: #b3cac2;
+}
+
+html[data-theme="dark"] .mobile-bottom-nav > button[aria-current="page"] {
+  background-color: #234d42;
+  color: #75e3bd;
 }
 
 .mobile-menu-backdrop,
