@@ -79,5 +79,27 @@ test('owner can mark a separate write permission', async () => {
   fireEvent.change(screen.getByLabelText('Компания'), {target: {value: '2'}});
   fireEvent.change(screen.getByLabelText('Причина'), {target: {value: 'нужно исправить'}});
   fireEvent.click(screen.getByRole('button', {name: 'Открыть доступ'}));
-  await waitFor(() => expect(screen.getByText(/Доступ открыт/)).toBeInTheDocument());
+  expect(await screen.findByText(/Доступ открыт/)).toBeInTheDocument();
+});
+
+test('журнал и история показывают один момент в МСК с секундами независимо от зоны браузера', async () => {
+  const fetchJson = jest.fn(async () => ({
+    history: [{
+      id: 1, actorName: 'Оператор', status: 'closed', reason: 'Сверка времени',
+      openedAt: '2026-12-31T21:01:02Z', closedAt: '2027-01-01T02:06:07+05:00',
+    }],
+    requests: [
+      {id: 2, at: '2026-12-31 21:01:02.123456', method: 'GET', path: '/reports'},
+      {id: 3, at: 'invalid', method: 'GET', path: '/documents'},
+    ],
+  }));
+  const sendJson = jest.fn();
+  render(<SupportDataAccessPanel fetchJson={fetchJson} sendJson={sendJson} />);
+  const request = await screen.findByText(/GET \/reports/);
+  expect(request).toHaveTextContent('01.01.2027 00:01:02 МСК');
+  const session = screen.getByText(/Сверка времени/);
+  expect(session).toHaveTextContent('01.01.2027 00:01:02 МСК');
+  expect(session).toHaveTextContent('01.01.2027 00:06:07 МСК');
+  expect(screen.getByText(/GET \/documents/)).toHaveTextContent('нет данных');
+  expect(sendJson).not.toHaveBeenCalled();
 });

@@ -25,7 +25,7 @@ test('director sees who is viewing the company and the past visits', async () =>
   );
   expect(await screen.findByText(/Поддержка · Ирина · только просмотр до/)).toBeInTheDocument();
   expect(screen.getByRole('region', {name: 'Прошлые входы поддержки'})).toBeInTheDocument();
-  expect(screen.getByText(/проверяли договор/)).toBeInTheDocument();
+  expect(screen.getByText(/проверяли договор/)).toHaveTextContent('01.12.2026 13:00:00 МСК');
   expect(global.fetch).toHaveBeenCalledWith(
     '/company/support-data-access',
     expect.objectContaining({
