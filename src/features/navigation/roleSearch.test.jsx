@@ -75,6 +75,71 @@ test('возврат в поиск до закрытия старой выдач
   }
 });
 
+test('мобильный поиск прораба учитывает назначения до ограничения выдачи', () => {
+  const foreman = {...user, role:'прораб', assignedProjects:['Цех 2']};
+  const {result} = renderHook(() => useAppNavigationRuntime({
+    ROLES, data, state: {user:foreman, isMobile:true, globalSearch:'цех'},
+  }));
+  expect(result.current.searchResults.filter(row => row.recordType === 'project').map(row => row.id)).toEqual([3]);
+});
+
+function PhoneSearch({navigateTo, member = user, activePage = 'warehouse', companyContext}) {
+  const [showSearch, setShowSearch] = React.useState(false);
+  const [globalSearch, setGlobalSearch] = React.useState('');
+  const {canAccess, searchResults} = useAppNavigationRuntime({
+    ROLES, data, state: {user: member, isMobile: true, globalSearch},
+  });
+  return <AppHeaderBar isMobile user={member} companyContext={companyContext} {...{activePage, navigateTo, showSearch, setShowSearch,
+    globalSearch, setGlobalSearch, canAccess, searchResults}}/>;
+}
+
+test('на телефоне склад видит доступные результаты своей компании и открывает материал один раз', () => {
+  const navigateTo = jest.fn();
+  render(<PhoneSearch navigateTo={navigateTo}/>);
+  const toggle = screen.getByRole('button', {name:'Открыть поиск по компании'});
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('textbox', {name:'Поиск по компании'})).toBeNull();
+  userEvent.click(toggle);
+  const input = screen.getByRole('textbox', {name:'Поиск по компании'});
+  expect(input).toHaveFocus();
+  userEvent.type(input, 'цех');
+  expect(screen.queryByText('Цех 0')).toBeNull();
+  expect(screen.queryByText('Цех — краска')).toBeNull();
+  userEvent.click(screen.getByText('Цех — трубы'));
+  expect(navigateTo).toHaveBeenCalledTimes(1);
+  expect(navigateTo).toHaveBeenCalledWith('warehouse', expect.objectContaining({id:11, companyId:3}));
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(input).toHaveValue('');
+});
+
+test('на телефоне Escape закрывает поиск, смена роли или страницы скрывает прежнюю выдачу', () => {
+  const navigateTo = jest.fn();
+  const {rerender} = render(<PhoneSearch navigateTo={navigateTo}/>);
+  const toggle = screen.getByRole('button', {name:'Открыть поиск по компании'});
+  const search = () => {
+    userEvent.click(toggle);
+    userEvent.type(screen.getByRole('textbox', {name:'Поиск по компании'}), 'цех');
+    expect(screen.getByText('Цех — трубы')).toBeVisible();
+  };
+  search();
+  userEvent.keyboard('{ArrowDown}{Escape}');
+  expect(toggle).toHaveFocus();
+  search();
+  rerender(<PhoneSearch navigateTo={navigateTo} member={{...user, role:'бухгалтер'}}/>);
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  rerender(<PhoneSearch navigateTo={navigateTo}/>);
+  expect(screen.queryByText('Цех — трубы')).toBeNull();
+  search();
+  rerender(<PhoneSearch navigateTo={navigateTo} companyContext={{mode:'company', selectedCompanyId:5}}/>);
+  expect(screen.getByPlaceholderText('Поиск...')).toHaveValue('');
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  rerender(<PhoneSearch navigateTo={navigateTo}/>);
+  search();
+  rerender(<PhoneSearch activePage="assignments" navigateTo={navigateTo}/>);
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(navigateTo).not.toHaveBeenCalled();
+});
+
 const hits = [
   {page:'projects', id:1, title:'Цех — объект'},
   {page:'assignments', id:3, title:'Цех — проверка'},
