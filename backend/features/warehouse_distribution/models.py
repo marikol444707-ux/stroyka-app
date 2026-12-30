@@ -115,10 +115,16 @@ def validate_source(lot, receipt):
     target = str(receipt.get('warehouse_target') or '').strip()
     stored_location = str(receipt.get('location') or '').strip()
     stored_project = str(receipt.get('project') or '').strip()
+    request_id = receipt.get('supply_request_id')
+    delivery_id = receipt.get('supply_delivery_id')
     # A project request received onto the main warehouse keeps its procurement
-    # object on the invoice. Physical identity is the main-warehouse target.
-    if target == 'main' or (not stored_project and stored_location == MAIN):
-        if stored_location != MAIN:
+    # object on the invoice. Any other main-warehouse receipt still has no project.
+    if stored_project and stored_project != MAIN:
+        if (target != 'main' or stored_location != MAIN
+                or not request_id or not delivery_id):
+            conflict('Исходная накладная не относится к основному складу')
+        lot_project = str(lot.get('project_name') or '').strip()
+        if lot_project and lot_project != stored_project:
             conflict('Исходная накладная не относится к основному складу')
     else:
         location = stored_project or stored_location

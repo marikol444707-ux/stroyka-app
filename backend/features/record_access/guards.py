@@ -428,7 +428,8 @@ def _apply_warehouse_movement(cur, m, company_id, _current_user):
             from features.supplier_payments.receipt_exceptions import assert_stock_source
         assert_stock_source(cur, company_id=company_id, warehouse_id=source_invoice_id)
     elif source_invoice_id is not None or source_invoice_line_index is not None:
-        cur.execute("""SELECT id,number,project,location,warehouse_target,items
+        cur.execute("""SELECT id,number,project,location,
+                              to_jsonb(warehouse_invoices)->>'warehouse_target' AS warehouse_target,items
                        FROM warehouse_invoices
                        WHERE id=%s AND company_id=%s
                          AND COALESCE(status,'Принята') <> 'Аннулирована' FOR UPDATE""", (source_invoice_id, company_id))

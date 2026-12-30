@@ -139,7 +139,18 @@ def _warehouse_invoice_owner(row, company_ids, projects_by_name):
             supplier_invoice_id=row.get("supplier_invoice_id"),
         )
     if target == "main" and project_name and location == MAIN_WAREHOUSE:
-        # Procurement object stays on the invoice; stock is on the main warehouse.
+        # Procurement object stays on the invoice only for a request receipt.
+        if not _positive_int(row.get("supply_request_id")) or not _positive_int(row.get("supply_delivery_id")):
+            return _item(
+                "warehouse_invoices",
+                row.get("id"),
+                "mismatched",
+                "warehouse_target_project_mismatch",
+                company_id=row.get("company_id"),
+                request_id=row.get("supply_request_id"),
+                delivery_id=row.get("supply_delivery_id"),
+                supplier_invoice_id=row.get("supplier_invoice_id"),
+            )
         base = _project_owner(
             "warehouse_invoices",
             row.get("id"),

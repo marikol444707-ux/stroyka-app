@@ -164,6 +164,24 @@ class WarehouseOwnershipReportTests(unittest.TestCase):
         self.assertEqual(report["summary"]["mismatched"], 0)
         self.assertEqual(report["verifiedPreview"][0]["projectId"], 11)
 
+    def test_main_warehouse_project_without_request_is_mismatched(self):
+        rows = base_rows()
+        rows["warehouse_invoices"] = [{
+            "id": 61,
+            "company_id": 3,
+            "project": "Object A",
+            "location": "Основной склад",
+            "warehouse_target": "main",
+            "supply_delivery_id": None,
+            "supply_request_id": None,
+            "supplier_invoice_id": None,
+        }]
+
+        report = build_report_from_rows(rows)
+
+        self.assertEqual(report["summary"]["mismatched"], 1)
+        self.assertEqual(report["needsReview"][0]["reason"], "warehouse_target_project_mismatch")
+
     def test_main_target_cannot_hide_object_project(self):
         rows = base_rows()
         rows["warehouse_invoices"] = [{

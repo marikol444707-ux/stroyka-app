@@ -16,6 +16,71 @@ from .ownership import positive_id
 MAIN = 'Основной склад'
 
 
+def request_main_procurement(cur, lot, receipt):
+    """A main-warehouse lot may keep a project only when it came from that request."""
+    request_id = positive_id(receipt.get('supply_request_id'))
+    delivery_id = positive_id(receipt.get('supply_delivery_id'))
+    company_id = positive_id(receipt.get('company_id') or lot.get('company_id'))
+    if not request_id or not delivery_id or not company_id:
+        return None
+    if (str(receipt.get('warehouse_target') or '').strip() != 'main'
+            or str(receipt.get('location') or '').strip() != MAIN):
+        return None
+    with cur.connection.cursor(cursor_factory=RealDictCursor) as owned:
+        owned.execute('''SELECT r.project, r.project_id,
+                to_jsonb(r)->>'delivery_warehouse_target' AS request_target,
+                d.project AS delivery_project, d.project_id AS delivery_project_id,
+                to_jsonb(d)->>'delivery_warehouse_target' AS delivery_target
+            FROM supply_requests r
+            JOIN supply_deliveries d
+              ON d.company_id=r.company_id AND d.request_id=r.id AND d.id=%s
+            WHERE r.id=%s AND r.company_id=%s
+            FOR SHARE OF r, d''', (delivery_id, request_id, company_id))
+        row = owned.fetchone()
+        if not row:
+            return None
+        project_name = str(row['project'] or '').strip()
+        if (not project_name or str(row['delivery_project'] or '').strip() != project_name
+                or str(receipt.get('project') or '').strip() != project_name):
+            return None
+        try:
+            from ..supply_requests.delivery_destination import (
+                DeliveryDestinationError, effective_destination, shipment_destination,
+            )
+        except ModuleNotFoundError:
+            from features.supply_requests.delivery_destination import (
+                DeliveryDestinationError, effective_destination, shipment_destination,
+            )
+        try:
+            if effective_destination(project_name, row['request_target']) != 'main':
+                return None
+            shipment_destination(project_name, row['request_target'], row['delivery_target'])
+        except DeliveryDestinationError:
+            return None
+        request_project_id = positive_id(row['project_id'])
+        delivery_project_id = positive_id(row['delivery_project_id'])
+        if request_project_id and delivery_project_id and request_project_id != delivery_project_id:
+            return None
+        procurement_id = request_project_id or delivery_project_id
+        lot_name = str(lot.get('project_name') or '').strip()
+        if lot_name and lot_name != project_name:
+            return None
+        for stored_id in (lot.get('project_id'), receipt.get('project_id')):
+            if stored_id is None:
+                continue
+            stored_id = positive_id(stored_id)
+            if not stored_id:
+                return None
+            if procurement_id and stored_id != procurement_id:
+                return None
+            owned.execute('SELECT name FROM projects WHERE id=%s AND company_id=%s',
+                          (stored_id, company_id))
+            project = owned.fetchone()
+            if not project or project['name'] != project_name:
+                return None
+        return dict(project=project_name, project_id=procurement_id)
+
+
 def distribution_quality_enabled():
     return os.getenv('OWNED_DISTRIBUTION_QUALITY_ENABLED') == '1'
 
@@ -91,14 +156,10 @@ def trace_history(cur, allocation, *, event=None, creating=False, owned=True):
     cur.execute('SELECT * FROM warehouse_invoices WHERE id=%s AND company_id=%s FOR SHARE',
                 (a['receipt_id'], a['company_id']))
     receipt = cur.fetchone()
-    receipt_on_main = (
-        str(receipt.get('warehouse_target') or '') == 'main'
-        or str(receipt.get('location') or '') == MAIN
-    ) if receipt else False
-    lot_on_main = bool(lot) and lot.get('warehouse_target') == 'main' and lot.get('warehouse_location') == MAIN
+    request_owned = request_main_procurement(cur, lot, receipt) if lot and receipt else None
     if (not project or project['name'] != a['project_name'] or not lot or not receipt
-            or (receipt.get('project_id') is not None and not receipt_on_main)
-            or (lot.get('project_id') is not None and not lot_on_main)
+            or (receipt.get('project_id') is not None and not request_owned)
+            or (lot.get('project_id') is not None and not request_owned)
             or lot['warehouse_invoice_id'] != a['receipt_id']
             or lot['invoice_line_index'] != a['invoice_line_index']
             or lot['material_name'] != a['material_name'] or lot['unit'] != a['unit']

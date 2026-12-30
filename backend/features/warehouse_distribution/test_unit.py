@@ -121,5 +121,15 @@ class ContractTests(TestCase):
 
     def test_main_receipt_keeps_procurement_project(self):
         lot, receipt = source()
-        receipt.update(project='Школа №1', location='Основной склад', warehouse_target='main')
+        lot['project_name'] = 'Школа №1'
+        receipt.update(project='Школа №1', location='Основной склад', warehouse_target='main',
+                       supply_request_id=11, supply_delivery_id=21)
         validate_source(lot, receipt)
+
+    def test_main_receipt_project_without_request_is_rejected(self):
+        from fastapi import HTTPException
+        lot, receipt = source()
+        receipt.update(project='Школа №1', location='Основной склад', warehouse_target='main')
+        with self.assertRaises(HTTPException) as error:
+            validate_source(lot, receipt)
+        self.assertEqual(error.exception.status_code, 409)
