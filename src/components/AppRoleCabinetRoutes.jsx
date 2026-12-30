@@ -87,6 +87,8 @@ export default function AppRoleCabinetRoutes({
   if (user?.role === 'стройконтроль') {
     return (
       <ConstructionControlCabinetPage
+        companyContext={data.companyContext}
+        initialDataLoaded={initialDataLoaded}
         user={user}
         handleLogout={handleLogout}
         C={C}

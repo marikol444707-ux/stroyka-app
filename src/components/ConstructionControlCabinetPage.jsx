@@ -5,7 +5,8 @@ import { C as themeColors } from '../constants/uiTheme';
 import ControlDay from './ControlDay';
 import ControlWorkRecords from './ControlWorkRecords';
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
-import { visibleProjectsForUser } from '../utils/accessUtils';
+import { qualityJournalOwnerId } from '../utils/projectObjectLinksUtils';
+import { assignedProjectsForUser, visibleProjectsForUser } from '../utils/accessUtils';
 import RoleAppShell from './RoleAppShell';
 
 const positiveId = (value) => {
@@ -26,12 +27,85 @@ export function recordMatchesProject(row, project) {
   return Boolean(name) && name === rowName;
 }
 
-export default function ConstructionControlCabinetPage(props) {
-  const {projects, user, refreshData} = props;
-  const objects = useMemo(
-    () => visibleProjectsForUser(projects || [], user),
-    [projects, user],
+const activeInspector = member => member?.role === 'стройконтроль'
+  && member.active !== false && member.companyActive !== false && !member.readOnly;
+
+function controlProjects(projects, user, context, loaded) {
+  if (!context) return { objects: visibleProjectsForUser(projects, user) };
+  const member = context.selectedCompany;
+  const companyId = qualityJournalOwnerId(context, 'selectedCompanyId');
+  if (context.loading) return { objects: [], loading: true };
+  if (context.error || context.readOnly || context.mode !== 'company' || !companyId || !activeInspector(member)
+      || qualityJournalOwnerId(member, 'companyId', 'company_id') !== companyId) {
+    return { objects: [], needsCompany: true };
+  }
+  if (loaded === false) return { objects: [], loading: true };
+
+  // Match the selected membership, not the account's previous company.
+  // Original numeric tokens refer to IDs even after a project is renamed.
+  const raw = member.assignedProjectTokens ?? member.assignedProjects;
+  const tokens = Array.isArray(raw) ? raw.map(value => String(value ?? '').trim()).filter(Boolean) : [];
+  if (!tokens.length && member.isDefault && companyId === positiveId(user?.companyId ?? user?.company_id)) {
+    const legacy = String(user?.projectName || user?.project_name || '').trim();
+    if (legacy) tokens.push(legacy);
+  }
+  if (!tokens.length && companyId === qualityJournalOwnerId(user, 'companyId', 'company_id')
+      && assignedProjectsForUser(user).length) {
+    return { objects: [], mismatch: true };
+  }
+  const ids = new Set(tokens.filter(value => /^[1-9][0-9]*$/.test(value)));
+  const names = new Set(tokens.filter(value => !ids.has(value)));
+  const objects = (projects || []).filter(row => qualityJournalOwnerId(row, 'companyId', 'company_id') === companyId
+    && qualityJournalOwnerId(row, 'id', 'projectId', 'project_id') && row.id && (ids.has(String(row.id)) || names.has(String(row.name || '').trim())));
+  return { objects, assigned: tokens.length > 0 };
+}
+
+function EmptyControlProjects({ state, companyContext, refreshData, card, btnG }) {
+  const [busy, setBusy] = useState(false);
+  const reloadCompany = state.needsCompany || state.mismatch;
+  const retry = reloadCompany ? companyContext?.refresh : refreshData;
+  const choose = state.needsCompany && !companyContext.error && typeof companyContext.setSelectedCompanyId === 'function'
+    ? (companyContext.companies || []).filter(activeInspector) : [];
+  const message = state.loading ? 'Загружаем объекты…'
+    : state.needsCompany ? (choose.length ? 'Выберите компанию для стройконтроля.' : 'Не удалось подтвердить доступ к компании.')
+    : state.mismatch ? 'В профиле есть объекты, но компания не подтвердила назначения. Обновите данные компании.'
+    : state.assigned ? 'Назначенные объекты не загрузились. Обновите список.'
+    : 'Объекты не назначены. Обратитесь к руководителю компании.';
+  const reload = async () => {
+    setBusy(true);
+    try {
+      if (reloadCompany) await retry();
+      else await retry('projects');
+    } catch {
+      // Keep the empty state and allow another attempt.
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div style={{ ...card, padding: 16 }}>
+      <p role="status">{message}</p>
+      {choose.length > 0 && choose.map(item => (
+        <button key={item.companyId} style={{ ...btnG, minHeight: 44, maxWidth: '100%', overflowWrap: 'anywhere' }} type="button" onClick={() => companyContext.setSelectedCompanyId(item.companyId)}>
+          {item.companyName || 'Компания №' + item.companyId}
+        </button>
+      ))}
+      {!state.loading && !choose.length && (state.assigned || reloadCompany) && typeof retry === 'function' && (
+        <button type="button" style={{ ...btnG, minHeight: 44 }} disabled={busy} onClick={reload}>
+          {busy ? 'Обновляем…' : reloadCompany ? 'Обновить компании' : 'Обновить объекты'}
+        </button>
+      )}
+    </div>
   );
+}
+
+export default function ConstructionControlCabinetPage(props) {
+  const {projects, user, refreshData, companyContext, initialDataLoaded} = props;
+  const state = useMemo(
+    () => controlProjects(projects, user, companyContext, initialDataLoaded),
+    [projects, user, companyContext, initialDataLoaded],
+  );
+  const { objects } = state;
   const [projectKey, setProjectKey] = useState('');
   const selected = objects.find((project) => String(project.id) === projectKey) || objects[0] || null;
   const [section, setSection] = useState('works');
@@ -48,12 +122,12 @@ export default function ConstructionControlCabinetPage(props) {
   }, []);
 
   const scope = [user?.id, selected?.companyId ?? selected?.company_id, selected?.id].join(':');
-  return <ObjectControl key={scope} {...props} objects={objects} selected={selected}
+  return <ObjectControl key={scope} {...props} objects={objects} selected={selected} projectState={state}
     section={section} setSection={setSection} setProjectKey={setProjectKey}/>;
 }
 
 function ObjectControl({
-  objects, selected, section, setSection, setProjectKey,
+  objects, selected, section, setSection, setProjectKey, projectState, companyContext,
   user,
   handleLogout,
   C,
@@ -181,7 +255,7 @@ function ObjectControl({
       API={API}
     >
       {!selected ? (
-        <p role="status" style={{ ...card, padding: '16px' }}>Объекты не назначены. Обратитесь к руководителю компании.</p>
+        <EmptyControlProjects state={projectState} companyContext={companyContext} refreshData={refreshData} card={card} btnG={btnG}/>
       ) : (
         <div>
           {section === 'photos' && <section aria-label="Фото объекта" style={{...card,padding:16}}>

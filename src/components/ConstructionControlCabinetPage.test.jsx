@@ -1,3 +1,4 @@
+import AppRoleCabinetRoutes from './AppRoleCabinetRoutes';
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
@@ -59,7 +60,7 @@ test('issues a remark for the selected object', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Предписания' }));
   fireEvent.change(screen.getByLabelText('Замечание'), { target: { value: 'Трещина в плите' } });
   fireEvent.click(screen.getByRole('button', { name: 'Выдать предписание' }));
-  await waitFor(() => expect(screen.getByText('Предписание выдано')).toBeInTheDocument());
+  expect(await screen.findByText('Предписание выдано')).toBeInTheDocument();
   const post = global.fetch.mock.calls.find(([, init]) => init && init.method === 'POST');
   expect(String(post[0])).toContain('/prescriptions');
   const body = JSON.parse(post[1].body);
@@ -204,4 +205,92 @@ test('для пустого объекта нет лишнего поиска', 
   renderCabinet({workJournal:[],hiddenActs:[]});
   expect(screen.queryByRole('searchbox')).toBeNull();
   expect(screen.getByText('По этому объекту работ пока нет.')).toBeVisible();
+});
+
+const member = { companyId: 2, role: 'стройконтроль', active: true, assignedProjects: ['Школа', 'Корпус'], assignedProjectTokens: [9, 'Корпус'] };
+const company = { mode: 'company', selectedCompanyId: 2, selectedCompany: member };
+const controlRoute = (data, actor = user, actions = {}) => (
+  <AppRoleCabinetRoutes user={actor} ui={{}} state={{}} actions={actions} selectors={{}} builders={{}}
+    data={{ companyContext: company, initialDataLoaded: true, projects: [project], ...data }} />
+);
+
+test('стройконтроль видит назначения выбранной компании по ID и имени, даже если в профиле прежние названия', () => {
+  render(controlRoute({
+    projects: [
+      { ...project, name: 'Школа после переименования' },
+      { id: 10, companyId: 2, name: 'Корпус' },
+      { id: 11, companyId: 2, name: 'Школа' },
+      { id: 12, companyId: 2, name: '9' },
+      { id: 13, companyId: 3, name: 'Корпус' },
+      { id: 16, companyId: 2, company_id: 3, name: 'Корпус' },
+    ],
+    workJournal: [{ id: 1, companyId: 2, projectId: 10, description: 'Монтаж перекрытий' }],
+  }, { ...user, assignedProjects: ['Прежний объект'] }));
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Школа после переименования', 'Корпус']);
+  fireEvent.change(screen.getByLabelText('Объект'), { target: { value: '10' } });
+  expect(screen.getByText('Монтаж перекрытий')).toBeInTheDocument();
+});
+
+test.each([
+  { active: false }, { companyActive: false }, { companyId: 8 }, { role: 'прораб' },
+  { assignedProjects: [], assignedProjectTokens: [] }, { assignedProjects: ['Школа'], assignedProjectTokens: [18] },
+])('не подменяет назначения участника старым профилем %j', changes => {
+  render(controlRoute({ companyContext: { ...company, selectedCompany: { ...member, ...changes } } }));
+  expect(screen.getByRole('button', { name: 'Предписания' })).toBeDisabled();
+  expect(screen.queryByText(/Школа/)).not.toBeInTheDocument();
+});
+
+test('при загрузке и временно пустом списке не сообщает об отсутствии назначений, даёт повторить загрузку', async () => {
+  const refreshData = jest.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
+  const route = (loaded, projects) => controlRoute({ initialDataLoaded: loaded, projects }, user, { refreshData });
+  const { rerender } = render(route(false, []));
+  expect(screen.getByRole('status')).toHaveTextContent('Загружаем объекты');
+  rerender(route(true, []));
+  expect(screen.queryByText(/Объекты не назначены/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Обновить объекты' }));
+  await waitFor(() => expect(refreshData).toHaveBeenCalledWith('projects'));
+  rerender(route(true, [project]));
+  expect(screen.getByRole('button', { name: 'Предписания' })).toBeEnabled();
+});
+
+test('стройконтроль не видит прошлую компанию во время смены контекста и при ошибке', () => {
+  const { rerender } = render(controlRoute({}));
+  expect(screen.getByRole('button', { name: 'Предписания' })).toBeEnabled();
+  rerender(controlRoute({ companyContext: { ...company, loading: true } }));
+  expect(screen.getByRole('button', { name: 'Предписания' })).toBeDisabled();
+  rerender(controlRoute({ companyContext: { ...company, error: 'offline' } }));
+  expect(screen.getByRole('button', { name: 'Предписания' })).toBeDisabled();
+});
+
+test('сохраняет старое одиночное назначение только в своей основной компании', () => {
+  const selectedCompany = { ...member, assignedProjects: [], assignedProjectTokens: [], isDefault: true };
+  const actor = { ...user, projectName: 'Школа', assignedProjects: [] };
+  const { rerender } = render(controlRoute({ companyContext: { ...company, selectedCompany } }, actor));
+  expect(screen.getByRole('button', { name: 'Предписания' })).toBeEnabled();
+  rerender(controlRoute({ companyContext: { ...company, selectedCompany: { ...selectedCompany, isDefault: false } } }, actor));
+  expect(screen.getByRole('button', { name: 'Предписания' })).toBeDisabled();
+});
+
+test('из общего обзора можно выбрать только активную компанию стройконтроля', () => {
+  const setSelectedCompanyId = jest.fn();
+  const companies = [
+    { ...member, companyName: 'Участок А' },
+    { ...member, companyId: 3, companyName: 'Участок Б', companyActive: false },
+    { ...member, companyId: 4, companyName: 'Участок В', role: 'мастер' },
+  ];
+  render(controlRoute({ companyContext: { mode: 'all_companies', companies, setSelectedCompanyId } }));
+  expect(screen.getByRole('button', { name: 'Предписания' })).toBeDisabled();
+  expect(screen.queryByText(/Участок [БВ]/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Участок А' }));
+  expect(setSelectedCompanyId).toHaveBeenCalledWith(2);
+});
+
+test('если профиль и компания расходятся, обновляет назначения без показа объектов из профиля', async () => {
+  const refresh = jest.fn().mockResolvedValue(null);
+  const selectedCompany = { ...member, assignedProjects: [], assignedProjectTokens: [] };
+  render(controlRoute({ companyContext: { ...company, selectedCompany, refresh } }));
+  expect(screen.getByRole('status')).toHaveTextContent('компания не подтвердила назначения');
+  expect(screen.getByRole('button', { name: 'Предписания' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Обновить компании' }));
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
 });
