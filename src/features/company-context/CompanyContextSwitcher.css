@@ -1,0 +1,16 @@
+/* Keep the native select itself touch-sized without adding height to the tool row. */
+.app-header-bar .app-tools-mobile .company-context-switcher,
+.safe-sticky-header .dashboard-tools-mobile .company-context-switcher {
+  padding-block: 0 !important;
+}
+
+@media (max-width: 420px) {
+  .app-header-bar .app-tools-mobile .company-context-switcher {
+    flex-basis: 100% !important;
+  }
+}
+
+.company-context-switcher select:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -3px;
+}
