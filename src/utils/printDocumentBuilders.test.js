@@ -439,14 +439,21 @@ describe('DOC-04 executive draft forms', () => {
     expect(presc.cells[1].textContent).toBe('');
     expect(presc.cells[4].textContent).toBe('29.12.2026');
   });
-  test('executive package is a checklist rather than a claim of acceptance', () => {
-    const html = buildExecPackageDocContent(project, context);
-    expect(html).toContain('не подтверждает его полноту');
-    expect(html).toContain('проверить отдельно');
-    expect(html).toContain('344/пр');
-    expect(html).not.toContain('если ФЗ-44');
-    expect(html).not.toContain('4 сторонами');
-    expect(html).not.toContain('СНиП 12-01-2004');
+  test('executive package is a unified print packet with registries and safe attachments', () => {
+    const html = buildExecPackageDocContent(project, {
+      ...context,
+      generatedAt: '2026-12-30',
+      hiddenActs: [{ ...own, photos: 'photo-1.jpg', certificates: [{name: 'cert-1.pdf'}] }],
+    });
+    expect(html).toContain('ЕДИНЫЙ ПАКЕТ ИСПОЛНИТЕЛЬНОЙ ДОКУМЕНТАЦИИ');
+    expect(html).toContain('Реестр АОСР');
+    expect(html).toContain('АОСК');
+    expect(html).toContain('ИГД');
+    expect(html).toContain('photo-1.jpg');
+    expect(html).toContain('cert-1.pdf');
+    expect(html).toContain('2026-12-30');
+    expect(html).toContain('Подписанные оригиналы и электронные подписи не создаются');
+    expect(html).not.toContain('<img src="photo-1.jpg"');
   });
   test.each([buildJPRDocContent, buildAOSKDocContent, buildExecPackageDocContent])('wrong company profile blocks printing', builder => {
     const html = builder(project, {...context, companyRequisites: {...profile, companyId:3}});
