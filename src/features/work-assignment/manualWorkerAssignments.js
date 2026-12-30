@@ -20,7 +20,7 @@ export function manualWorkerAssignments({user, context, project, items = [], con
       || context?.loading || context?.error
       || (member && (id(member.companyId) !== companyId || member.active === false || member.companyActive === false))
       || !WORKER_ROLES.includes(user?.role) || !WORKER_ROLES.includes(role)
-      || (project.companyId ?? project.company_id) != null && id(project.companyId ?? project.company_id) !== companyId) {
+      || ((project.companyId ?? project.company_id) != null && id(project.companyId ?? project.company_id) !== companyId)) {
     return [];
   }
   const ownContracts = new Map(), repeatedContracts = new Set();
