@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import './AppSidebar.css';
-import { ChevronRight, LogOut, ScrollText } from 'lucide-react';
+import { ChevronRight, LogOut, ScrollText, X } from 'lucide-react';
 import { C as DEFAULT_C } from '../constants/uiTheme';
 import { controlNavigationRole, groupMenuItems, isMenuItemActive, showSupplierContractsShortcut } from './AppMenuItems';
 import { openSupplierContractCheck } from '../features/supplier-payments/contractCheckPlace';
@@ -59,6 +59,59 @@ export default function AppSidebar({
   const labels = roleLabels || {};
   const colorForRole = typeof roleColor === 'function' ? roleColor : () => theme.accent || '#f97316';
   const isOpen = isMobile ? sidebarVisible : true;
+  const drawerOpen = Boolean(isMobile && sidebarVisible);
+  const closeRef = React.useRef(null);
+  const logoutRef = React.useRef(null);
+  const accountRef = React.useRef(null);
+  const profileCloseRef = React.useRef(null);
+  const profileWasOpen = React.useRef(false);
+  const opener = React.useRef(null);
+  const openedByHover = React.useRef(false);
+  const wasOpen = React.useRef(false);
+
+  React.useLayoutEffect(() => {
+    if (drawerOpen && !wasOpen.current) {
+      opener.current = document.activeElement;
+      closeRef.current?.focus({preventScroll:true});
+    }
+    if (!drawerOpen && wasOpen.current) {
+      // The desktop sidebar is permanent. Clear the mobile request on resize.
+      if (!isMobile && sidebarVisible && typeof setSidebarVisible === 'function') {
+        setSidebarVisible(false);
+      }
+      openedByHover.current = false;
+      opener.current = null;
+    }
+    wasOpen.current = drawerOpen;
+  }, [drawerOpen, isMobile, sidebarVisible, setSidebarVisible]);
+
+  React.useLayoutEffect(() => {
+    if (drawerOpen && accountOpen !== profileWasOpen.current) {
+      const target = accountOpen ? profileCloseRef : accountRef;
+      target.current?.focus({preventScroll:true});
+    }
+    profileWasOpen.current = accountOpen;
+  }, [accountOpen, drawerOpen]);
+
+  const dismissDrawer = () => {
+    setSidebarOpen(false);
+    opener.current?.focus?.({preventScroll:true});
+  };
+  const onDrawerKey = event => {
+    if (event.defaultPrevented || accountOpen) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      dismissDrawer();
+    } else if (event.key === 'Tab') {
+      const first = closeRef.current;
+      const last = logoutRef.current;
+      if (event.target === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus({preventScroll:true});
+      }
+    }
+  };
   const closeAfterNavigate = () => {
     if (isMobile) setSidebarOpen(false);
   };
@@ -74,14 +127,31 @@ export default function AppSidebar({
 
   return (
     <>
-      {isMobile && <div style={{position:'fixed',top:0,left:0,width:'16px',height:'100vh',zIndex:200}} onMouseEnter={()=>setSidebarOpen(true)}/>}
-      <div ref={sidebarRef} inert={!isOpen} className="app-sidebar safe-drawer" onMouseLeave={isMobile ? ()=>setSidebarOpen(false) : undefined} style={{position:'fixed',top:0,left:0,height:'100vh',width:isMobile?'min(86vw,300px)':'240px',zIndex:300,transform:isOpen?'translateX(0)':'translateX(-100%)',transition:'transform 0.25s cubic-bezier(0.4,0,0.2,1)',display:'flex',flexDirection:'column',boxShadow:isOpen?'4px 0 30px rgba(0,0,0,0.15)':'none'}}>
+      {isMobile && !drawerOpen && <div className="sidebar-edge" onPointerEnter={event => {
+        if (event.pointerType !== 'mouse') return;
+        openedByHover.current = true;
+        setSidebarOpen(true);
+      }}/>}
+      {drawerOpen && <div className="sidebar-backdrop" aria-hidden="true" onClick={dismissDrawer}/>}
+      <div ref={sidebarRef} inert={!isOpen || (drawerOpen && accountOpen)} className="app-sidebar safe-drawer"
+        role={drawerOpen ? 'dialog' : undefined} aria-label={drawerOpen ? 'Разделы' : undefined}
+        aria-modal={drawerOpen ? true : undefined}
+        onKeyDown={drawerOpen ? onDrawerKey : undefined}
+        onMouseLeave={drawerOpen ? () => {
+          if (openedByHover.current && !accountOpen) dismissDrawer();
+        } : undefined}
+        style={{position:'fixed',top:0,left:0,height:'100vh',width:isMobile?'min(86vw,300px)':'240px',zIndex:300,transform:isOpen?'translateX(0)':'translateX(-100%)',transition:'transform 0.25s cubic-bezier(0.4,0,0.2,1)',display:'flex',flexDirection:'column',boxShadow:isOpen?'4px 0 30px rgba(0,0,0,0.15)':'none'}}>
         <div className="sidebar-brand">
           <img src="/site-assets/brand/logo-c2-dark.svg" alt="СтройКа" width="130" height="36" />
           <p>ERP система</p>
         </div>
         <div className="sidebar-profile">
-          <button type="button" aria-label="Аккаунт" onClick={()=>setAccountOpen(true)}>
+          {drawerOpen && (
+            <button type="button" ref={closeRef} className="sidebar-close" aria-label="Закрыть меню" onClick={dismissDrawer}>
+              <X size={20} aria-hidden="true"/>
+            </button>
+          )}
+          <button type="button" ref={accountRef} aria-label="Аккаунт" onClick={()=>setAccountOpen(true)}>
             <span className="sidebar-avatar" style={{borderColor:colorForRole(currentRole)}}>{currentName.charAt(0)}</span>
             <span className="sidebar-identity">
               <span>{currentName}</span>
@@ -119,7 +189,7 @@ export default function AppSidebar({
           </div>))}
         </nav>
         <div className="sidebar-footer">
-          <button type="button" aria-label="Выйти" onClick={logout}>
+          <button type="button" ref={logoutRef} aria-label="Выйти" onClick={logout}>
             <LogOut size={18} aria-hidden="true"/>Выйти
           </button>
         </div>
@@ -128,6 +198,7 @@ export default function AppSidebar({
         API={API}
         user={currentUser}
         open={accountOpen}
+        closeButtonRef={profileCloseRef}
         onClose={()=>setAccountOpen(false)}
         onDeleted={finishAccountDeletion}
         C={theme}

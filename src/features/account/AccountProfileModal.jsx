@@ -7,6 +7,7 @@ export default function AccountProfileModal({
   user,
   open,
   onClose,
+  closeButtonRef,
   onDeleted,
   C = {},
 }) {
@@ -109,7 +110,7 @@ export default function AccountProfileModal({
                 Владелец платформы не может удалить свой аккаунт этой кнопкой.
               </p>
             )}
-            <button type="button" onClick={close} style={{
+            <button ref={closeButtonRef} type="button" onClick={close} style={{
               width: '100%', minHeight: 44, marginTop: 10, borderRadius: 10, cursor: 'pointer',
               border: '1px solid ' + theme.border, background: theme.bg, color: theme.text,
             }}>
