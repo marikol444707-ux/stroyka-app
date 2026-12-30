@@ -55,6 +55,12 @@ def _worker_estimate_item_kind_for_sanitize(item):
         or ""
     ).strip().lower()
     if category:
+        # A positive work price is authoritative even when an imported row
+        # carries a material category. Keep such rows visible to the worker
+        # cabinet; category-only rows are classified below only when no work
+        # price is present.
+        if price_work > 0:
+            return "work"
         text = " ".join(
             str(item.get(key) or "").strip().lower()
             for key in ("name", "category", "materialCategory", "material_category")
