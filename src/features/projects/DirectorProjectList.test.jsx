@@ -4,6 +4,7 @@ import {Archive, Plus} from 'lucide-react';
 import ProjectCardHeader from '../../components/ProjectCardHeader';
 import ProjectDocumentsRegistryPanel from '../../components/ProjectDocumentsRegistryPanel';
 import ProjectsPage from './ProjectsPage';
+import {brigadeSearchTarget} from './projectContractScope';
 import {RecordFocus} from '../navigation/RecordFocus';
 
 jest.mock('../../features/customer-settlement/CustomerSettlementPanel',()=>()=>null);
@@ -228,4 +229,52 @@ test('the registry receives focus on the document only after its project is visi
   rerender(registry({recordType:'document',id:71,companyId:4,projectId:1}));
   expect(screen.getByText(/Чертёж № Т-12/)).toBeVisible();
   expect(onDocumentFocus).toHaveBeenCalledTimes(1);
+});
+
+describe('поиск договора бригады по номеру', () => {
+  const hit = {recordType:'brigade_contract', id:14, companyId:4};
+  const contract = {id:14, companyId:4, projectId:1};
+
+  test('находит объект по сохранённой связи, в том числе для серверного результата без projectId', () => {
+    for (const projectId of [1, '1', null]) {
+      expect(brigadeSearchTarget({...hit, projectId}, [contract], projects, 4))
+        .toEqual({...hit, projectId:1, showArchive:false});
+    }
+    expect(brigadeSearchTarget({...hit, projectId:2}, [contract], projects, 4)).toBeNull();
+    expect(brigadeSearchTarget(hit, [contract], projects.slice(1), 4)).toBeNull();
+    expect(brigadeSearchTarget(hit, [contract], projects, 8)).toBeNull();
+    expect(brigadeSearchTarget(hit, [contract, {...contract,projectId:2}], projects, 4)).toBeNull();
+    expect(brigadeSearchTarget(hit, [{...hit,projectName:'Северный'}], projects, 4)).toBeNull();
+  });
+
+  test('открывает договор в архиве, если объект завершён без гарантийных замечаний', () => {
+    const archived = {...contract, projectId:3};
+    const intent = brigadeSearchTarget(hit, [archived], projects, 4);
+    expect(intent.showArchive).toBe(true);
+    render(<RecordFocus.Provider value={[intent, jest.fn()]}>
+      {page({expandedProject:intent.projectId, showArchive:intent.showArchive, activeProjectTab:'📁 Реестр',
+        ProjectDocumentsRegistryPanel, brigadeContracts:[archived], newProjectDoc:{}})}
+    </RecordFocus.Provider>);
+    expect(screen.getByText('Сданный')).toBeVisible();
+    expect(screen.queryByText('Северный')).toBeNull();
+    expect(screen.getByText(/Договор бригады № БР-14/)).toHaveFocus();
+  });
+
+  test('снимает фильтр и фокусирует договор, а не документ с тем же ID', () => {
+    const registry=intent=>(
+      <RecordFocus.Provider value={[intent, jest.fn()]}>
+        {page({expandedProject:1,activeProjectTab:'📁 Реестр',ProjectDocumentsRegistryPanel,
+          projectDocuments:[{...contract,side:'customer',docType:'Чертёж',number:'Т-14'}],
+          brigadeContracts:[contract], contracts:[{...contract,number:'И-14'}],newProjectDoc:{}})}
+      </RecordFocus.Provider>
+    );
+    const {rerender}=render(registry(null));
+    fireEvent.change(screen.getByLabelText('Найти объект'),{target:{value:'Маяк'}});
+    expect(screen.getByText(/Договор бригады № БР-14/)).not.toBeVisible();
+    rerender(registry(brigadeSearchTarget(hit, [contract], projects, 4)));
+    const row=screen.getByText(/Договор бригады № БР-14/);
+    expect(row).toBeVisible();
+    expect(row).toHaveFocus();
+    expect(screen.getByLabelText('Найти объект')).toHaveValue('');
+  });
 });

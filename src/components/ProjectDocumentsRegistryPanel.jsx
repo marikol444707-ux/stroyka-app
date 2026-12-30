@@ -188,6 +188,17 @@ export default function ProjectDocumentsRegistryPanel({
     return (doc.projectName || doc.project || doc.project_name)===projectName;
   };
   const linked=relatedDocuments.filter(belongs);
+  const brigadeRow = React.useRef(null);
+  const focusedContract = focus?.recordType === 'brigade_contract'
+    && Number(focus.companyId) === Number(companyId) && Number(focus.projectId) === Number(projectId)
+    && linked.find(item => item.kind === 'Договор бригады' && Number(item.id) === Number(focus.id)
+      && Number(item.projectId ?? item.project_id) === Number(projectId));
+  const hasContract = Boolean(focusedContract);
+  useEffect(() => {
+    if (!hasContract) return;
+    brigadeRow.current?.scrollIntoView?.({block: 'center'});
+    brigadeRow.current?.focus({preventScroll: true});
+  }, [focus, hasContract]);
   const customerContracts = projectDocuments
     .filter(doc => belongs(doc) && isCustomerContract(doc) && doc.partySnapshot)
     .sort((left, right) => Number(right.contractVersion || 1) - Number(left.contractVersion || 1) || Number(right.id) - Number(left.id));
@@ -567,8 +578,13 @@ export default function ProjectDocumentsRegistryPanel({
 
       {linked.length>0 && <section style={{...card,padding:16,marginBottom:12}}>
         <b>Связанные документы объекта ({linked.length})</b>
-        {linked.map(item=><div key={item.kind+':'+item.id} style={{padding:'8px 0',borderBottom:'1px solid '+C.border}}>
-          {item.kind} № {item.number || item.contractNumber || item.actNumber || item.id}
+        {linked.map(item=><div key={item.kind+':'+item.id}
+          ref={item === focusedContract ? brigadeRow : null}
+          tabIndex={item === focusedContract ? -1 : undefined}
+          style={{padding:'8px 0',borderBottom:'1px solid '+C.border,overflowWrap:'anywhere',
+            outline:item === focusedContract ? '2px solid ' + (C.accent || '#06715c') : undefined}}>
+          {item.kind} № {item.number || item.contractNumber || item.actNumber ||
+            (item.kind === 'Договор бригады' ? 'БР-' + item.id : item.id)}
           {[displayDueDate(item.contractDate || item.date || item.periodEnd),item.status || item.signStatus].filter(Boolean).map((value,index)=>
             <span key={index}> · {value}</span>)}
         </div>)}

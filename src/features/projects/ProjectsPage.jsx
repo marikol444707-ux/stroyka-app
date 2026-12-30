@@ -230,7 +230,7 @@ export default function ProjectsPage({ ctx }) {
   const revealSearch = directorList && intent?.companyId === Number(company.selectedCompanyId)
     && (intent.userId == null || intent.userId === user?.id)
     && ((intent.recordType === 'project' && intent.id === expandedProject)
-      || (intent.recordType === 'document' && intent.projectId === expandedProject));
+      || (['document', 'brigade_contract'].includes(intent.recordType) && intent.projectId === expandedProject));
   const list = useProjectList(rows, scope, expandedProject, projectStages,
     revealReport || revealSearch ? intent : null);
   const emptyProjectMessage = () => {
