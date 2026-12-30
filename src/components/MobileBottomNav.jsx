@@ -26,6 +26,7 @@ export default function MobileBottomNav({activePage, isMobile, moreButtonRef, me
       {visibleItems.map(item=>(
         <button type="button" key={item.id}
           ref={item.id === 'more' ? moreButtonRef : undefined}
+          aria-label={item.id === 'companychat' && unreadMessagesCount > 0 ? 'Чат, непрочитанных: ' + unreadMessagesCount : undefined}
           aria-expanded={item.id === 'more' ? menuOpen : undefined}
           aria-controls={item.id === 'more' && menuOpen ? 'mobile-sections' : undefined}
           onClick={()=>{
@@ -42,9 +43,17 @@ export default function MobileBottomNav({activePage, isMobile, moreButtonRef, me
             changeQuickActions(false);
           }
         }} aria-current={activePage===item.id?'page':undefined} style={{flex:'1 1 0',minWidth:'44px',minHeight:'44px',justifyContent:'center',border:0,position:'relative',display:'flex',flexDirection:'column',alignItems:'center',cursor:'pointer',padding:'4px 2px',borderRadius:'8px'}}>
-          <span style={{position:'relative'}}>
+          <span style={{display:'inline-flex',alignItems:'center',gap:'3px'}}>
             {item.icon}
-            {item.id==='companychat'&&unreadMessagesCount>0&&<span style={{position:'absolute',top:'-6px',right:'-8px',backgroundColor:'#b42318',color:'white',borderRadius:'10px',padding:'1px 5px',fontSize:'9px',fontWeight:'700',minWidth:'14px',textAlign:'center',lineHeight:'1.2'}}>{unreadMessagesCount>99?'99+':unreadMessagesCount}</span>}
+            {item.id === 'companychat' && unreadMessagesCount > 0 && (
+              <span aria-hidden="true" style={{
+                backgroundColor:'#a92337', color:'#fff', borderRadius:'12px', padding:'1px 4px',
+                fontSize:'10px', fontWeight:700, lineHeight:1.3, minWidth:'16px',
+                boxSizing:'border-box', textAlign:'center', pointerEvents:'none',
+              }}>
+                {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
+              </span>
+            )}
           </span>
           <span style={{fontSize:'11px',marginTop:'2px'}}>{item.label || allowedMenuItems.get(item.id)?.label}</span>
         </button>
