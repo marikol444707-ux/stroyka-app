@@ -117,9 +117,4 @@ export function supportSessionHeaderValue() {
   return view ? String(view.id) : '';
 }
 
-export function formatSupportWhen(value) {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('ru-RU');
-}
+export { supportGrantTime as formatSupportWhen } from '../participant-support/supportGrantTime';
