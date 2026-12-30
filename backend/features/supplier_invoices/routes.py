@@ -36,6 +36,7 @@ _SUPPLIER_RECEIPTS = """
     LEFT JOIN LATERAL (
         SELECT w.*, count(*) OVER () AS match_count FROM warehouse_invoices w
          WHERE w.company_id = si.company_id AND COALESCE(w.status,'Принята') <> 'Аннулирована'
+           AND COALESCE(to_jsonb(w)->>'selected_action','') <> 'supply_receipt_partial'
            AND (w.supplier_id IS NULL OR w.supplier_id = si.supplier_id)
            AND (w.supplier_invoice_id IS NULL OR w.supplier_invoice_id = si.id)
            AND (w.supply_delivery_id IS NULL OR w.supply_delivery_id = ANY(shipments.ids))
@@ -222,6 +223,7 @@ def register_supplier_invoices_module(app, deps):
                   SELECT w.*
                     FROM warehouse_invoices w
                    WHERE COALESCE(w.status,'Принята') <> 'Аннулирована'
+           AND COALESCE(to_jsonb(w)->>'selected_action','') <> 'supply_receipt_partial'
                      AND w.company_id=si.company_id
                      AND (
                         (si.warehouse_invoice_id IS NOT NULL AND w.id=si.warehouse_invoice_id)
@@ -496,6 +498,7 @@ def register_supplier_invoices_module(app, deps):
 
             if not warehouse_invoice_id and request_id:
                 cur.execute('''SELECT id FROM warehouse_invoices WHERE supply_request_id=%s
+                    AND COALESCE(to_jsonb(warehouse_invoices)->>'selected_action','') <> 'supply_receipt_partial'
                     AND COALESCE(status,'') <> 'Аннулирована' ORDER BY id DESC LIMIT 1''', (request_id,))
                 warehouse_invoice_id = _row_get(cur.fetchone(), 'id', 0)
 
@@ -505,6 +508,8 @@ def register_supplier_invoices_module(app, deps):
                 if (not row or row['company_id'] != company_id or row['status'] == 'Аннулирована'
                         or (request_id and row.get('supply_request_id') not in (None, request_id))):
                     raise HTTPException(409, 'Складская накладная и компания требуют сверки')
+                if row.get('selected_action') == 'supply_receipt_partial':
+                    raise HTTPException(409, 'Частичное поступление уже относится к счёту поставщика')
                 # location is a warehouse display label, not an object identity.
                 warehouse_project = row.get('project') or ''
                 if warehouse_project and (not linked_offer or warehouse_project != project_name):
@@ -736,7 +741,7 @@ def register_supplier_invoices_module(app, deps):
             if next_warehouse_invoice_id:
                 cur.execute("""SELECT id, project, location, supplier_invoice_id, status,
                                       company_id, supplier_id, supplier_name,
-                                      total_with_vat, total_base
+                                      total_with_vat, total_base, to_jsonb(warehouse_invoices)->>'selected_action' AS selected_action
                                FROM warehouse_invoices
                                WHERE id=%s FOR UPDATE""", (next_warehouse_invoice_id,))
                 warehouse_invoice_row = cur.fetchone()
@@ -746,6 +751,8 @@ def register_supplier_invoices_module(app, deps):
                 if (_row_get(warehouse_invoice_row, "status", 4, "") or "") == "Аннулирована":
                     cur.close(); conn.close()
                     raise HTTPException(status_code=409, detail="Аннулированную накладную нельзя связать со счётом")
+                if _row_get(warehouse_invoice_row, 'selected_action', 10, '') == 'supply_receipt_partial':
+                    raise HTTPException(409, 'Частичное поступление нельзя связать как полную накладную')
                 warehouse_company_id = _positive_int_or_none(
                     _row_get(warehouse_invoice_row, "company_id", 5),
                 )

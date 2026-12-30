@@ -170,6 +170,8 @@ def build_document_resolver(authorize):
         _require(all(row['company_id'] == company_id for rows in locked.values() for row in rows))
         invoice = next(iter(locked['invoice']), None)
         warehouse = next(iter(locked['warehouse']), None)
+        if warehouse and warehouse.get('selected_action') == 'supply_receipt_partial':
+            raise HTTPException(409, 'Частичное поступление оплачивается по общему счёту поставщика')
         if invoice and warehouse:
             _require(invoice['warehouse_invoice_id'] == warehouse['id']
                      and warehouse['supplier_invoice_id'] == invoice['id'])

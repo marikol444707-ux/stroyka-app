@@ -76,7 +76,7 @@ def resolve_warehouse_receipt_policy(payload: dict, *, target_project: str, role
 
 def warehouse_invoice_accounting_required(invoice: dict) -> bool:
     invoice = invoice or {}
-    if _text(invoice, "selectedAction", "selected_action") == "receive_stock_without_supplier":
+    if _text(invoice, "selectedAction", "selected_action") in ("receive_stock_without_supplier", "supply_receipt_partial"):
         return False
     explicit = invoice.get("accountingRequired")
     if explicit is None:

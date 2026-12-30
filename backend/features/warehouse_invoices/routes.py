@@ -288,6 +288,8 @@ def register_warehouse_invoices_accounting_module(app, deps):
                 client_account_roles=CLIENT_ACCOUNT_ROLES,
             )
             _current_user = actor
+            if row.get('selected_action') == 'supply_receipt_partial':
+                raise HTTPException(409, 'Частичное поступление оплачивается по общему счёту поставщика')
             if not warehouse_invoice_accounting_required(row):
                 raise HTTPException(
                     status_code=409,
