@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import RegistryExcel from './RegistryExcel';
-import { auditActionLabel, auditDescription } from '../utils/auditActionLabels';
+import { auditActionLabel, auditDescription, auditEntityLabel } from '../utils/auditActionLabels';
 import { moscowTime, useCompanyZone } from '../utils/moscowTime';
 import {API} from '../api';
 
@@ -304,7 +304,7 @@ export default function ActivityLogPage({C, auditLog, users, roleLabels, isMobil
         <span><b style={{color:C.textMuted}}>Работник:</b> {row.userName || '—'}</span>
         <span><b style={{color:C.textMuted}}>Роль:</b> {roleLabels[row.userRole] || row.userRole || '—'}</span>
         <span><b style={{color:C.textMuted}}>Объект:</b> {row.projectName || '—'}</span>
-        <span><b style={{color:C.textMuted}}>Тип:</b> {row.entityType || '—'}{row.entityId ? ` №${row.entityId}` : ''}</span>
+        <span><b style={{color:C.textMuted}}>Тип:</b> {auditEntityLabel(row.entityType) || '—'}{row.entityId ? ` №${row.entityId}` : ''}</span>
       </div>
     </div>
   );
@@ -363,7 +363,7 @@ export default function ActivityLogPage({C, auditLog, users, roleLabels, isMobil
                           <td style={{padding:'12px',color:C.textSec,borderBottom:`1px solid ${C.border}`}}>{row.userName || '—'}</td>
                           <td style={{padding:'12px',color:C.textSec,borderBottom:`1px solid ${C.border}`}}>{roleLabels[row.userRole] || row.userRole || '—'}</td>
                           <td style={{padding:'12px',color:C.textSec,borderBottom:`1px solid ${C.border}`}}>{row.projectName || '—'}</td>
-                          <td style={{padding:'12px',color:C.textSec,borderBottom:`1px solid ${C.border}`}}>{row.entityType || '—'}{row.entityId ? ` №${row.entityId}` : ''}</td>
+                          <td style={{padding:'12px',color:C.textSec,borderBottom:`1px solid ${C.border}`}}>{auditEntityLabel(row.entityType) || '—'}{row.entityId ? ` №${row.entityId}` : ''}</td>
                         </tr>
                       ))}
                     </tbody>
