@@ -325,9 +325,9 @@ def require_child_project_identity(child, parent, *, child_label="Докумен
 ASSIGNED_OBJECT_ROLES = ("снабженец", "кладовщик")
 
 
-def assigned_project_row_filter(actor, id_column="project_id", name_column="project"):
+def assigned_project_row_filter(actor, id_column="project_id", name_column="project", company_column="company_id"):
     """Match child rows by stored project_id, and by name only when project_id is missing."""
-    for column in (id_column, name_column):
+    for column in (id_column, name_column, company_column):
         text = str(column or "").strip()
         if not text or not text.replace("_", "").replace(".", "").isalnum():
             raise ValueError("Invalid project column")
@@ -347,8 +347,9 @@ def assigned_project_row_filter(actor, id_column="project_id", name_column="proj
         params.append(fallback_names)
     if not clauses:
         if str((actor or {}).get("role") or "").strip() in ASSIGNED_OBJECT_ROLES:
-            # Empty assignments mean company-wide visibility for supply/warehouse.
-            return "TRUE", []
+            company_id = _company_id(actor)
+            if company_id:
+                return f"{company_column} = %s", [company_id]
         return "FALSE", []
     return "(" + " OR ".join(clauses) + ")", params
 
@@ -374,7 +375,9 @@ def assigned_supply_request_filter(cur, actor, name_column="project"):
     names = _assigned_projects(actor)
     if not names:
         if str((actor or {}).get("role") or "").strip() in ASSIGNED_OBJECT_ROLES:
-            return "TRUE", []
+            company_id = _company_id(actor)
+            if company_id:
+                return "company_id = %s", [company_id]
         return "FALSE", []
     text = str(name_column or "").strip()
     if not text or not text.replace("_", "").replace(".", "").isalnum():
