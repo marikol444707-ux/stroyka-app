@@ -482,7 +482,7 @@ export default function SupplierCabinetPage({
                           Ваш ответ: <b>{formatRub(Number(o.pricePerUnit)) + '/'+req.unit}</b>{o.deliveryDays?' · '+o.deliveryDays+' дн.':''}{o.paymentTerms?' · '+o.paymentTerms:''}
                         </p>)}
                       </div>
-                      <div>
+                      <div className={g.key==='won' ? 'supplier-order-controls' : undefined}>
                         {g.key==='wait' && !isResponding && (
                           <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap',justifyContent:'flex-end'}}>
                             <button onClick={()=>{setRespondingOfferId(o.id);setNewKpResponse({pricePerUnit:o.pricePerUnit||'',deliveryDays:o.deliveryDays??'',paymentTerms:o.paymentTerms||'Постоплата',vatIncluded:o.vatIncluded!==false,validUntil:o.validUntil||'',supplierMessage:o.supplierMessage||'',pdfUrl:o.pdfUrl||'',expectedRespondedAt:o.respondedAt||null,itemsKp:readOfferItems(o)});}} style={{...btnO,padding:'5px 12px',fontSize:'12px'}}>💰 Отправить КП</button>
@@ -503,8 +503,7 @@ export default function SupplierCabinetPage({
                             const hasInvoice = order?.documents.find(inv=>inv.status && !['Черновик','Аннулирован'].includes(inv.status));
                             const remaining = order?.lines.filter(line=>line.toShip>0) || [];
                             const canShip = order && !order.review && remaining.length>0;
-                            return (<div>
-                              <div style={{display:'flex',gap:'6px',flexWrap:'wrap',justifyContent:'flex-end'}}>
+                            return (<div className="supplier-order-actions" role="group" aria-label="Счёт и отгрузка">
                               {hasInvoice
                                 ? <span style={badge(hasInvoice.status==='Оплачен'||hasInvoice.status==='Частично оплачен'?C.success:C.info,hasInvoice.status==='Оплачен'||hasInvoice.status==='Частично оплачен'?C.successLight:C.infoLight,hasInvoice.status==='Оплачен'||hasInvoice.status==='Частично оплачен'?C.successBorder:C.infoBorder)}>💳 {hasInvoice.status}</span>
                                 : <button onClick={()=>{setInvoicingOfferId(o.id);setNewOfferInvoice(createOfferInvoiceForm({
@@ -521,7 +520,6 @@ export default function SupplierCabinetPage({
                                 style={{...btnGr,padding:'5px 12px',fontSize:12}}>
                                 🚚 {order.shipments.length ? 'Отгрузить остаток' : 'Отгрузить'}
                               </button>}
-                              </div>
                             </div>);
                           })()
                         )}

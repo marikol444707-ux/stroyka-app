@@ -49,3 +49,31 @@ html[data-theme="dark"] .supplier-day {background:linear-gradient(110deg,#0e2723
   .supplier-cabinet-day .supplier-attention button:last-child:nth-child(odd) {grid-column:span 2}
   .supplier-cabinet-day .supplier-registry-filters button {white-space:normal}
 }
+
+.supplier-order-controls {
+  flex:0 1 390px;
+  min-width:0;
+  max-width:100%;
+}
+.supplier-order-actions {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,176px),1fr));
+  align-items:center;
+  gap:12px;
+  text-align:center;
+  line-height:1.45;
+  font-size:13px;
+  overflow-wrap:anywhere;
+}
+.supplier-order-actions > * {min-width:0; justify-content:center}
+.supplier-order-actions > button {min-height:44px !important; white-space:normal}
+.supplier-order-actions > button:nth-child(3):last-child {grid-column:1 / -1}
+.supplier-order-actions > button:enabled {background:#006b51 !important; border-color:#006b51 !important}
+.supplier-order-actions > button:enabled:hover {background:#005440 !important}
+.supplier-order-actions > button:focus-visible {outline:2px solid var(--c-accent); outline-offset:2px}
+.supplier-order-actions > button:disabled {
+  background:var(--c-bg) !important;
+  border-color:var(--c-border) !important;
+  color:var(--c-text-muted) !important;
+  cursor:not-allowed !important;
+}

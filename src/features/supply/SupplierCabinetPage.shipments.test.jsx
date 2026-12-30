@@ -1,5 +1,5 @@
 import React from 'react';
-import {fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import { shipmentLimits, supplierOrders } from './supplierOrderProjection';
 import SupplierCabinetPage from './SupplierCabinetPage';
 function Cabinet({send, paymentTerms='Постоплата', paidAmount=0, invoiceStatus='На утверждении'}) {
@@ -8,8 +8,8 @@ function Cabinet({send, paymentTerms='Постоплата', paidAmount=0, invoi
  return <SupplierCabinetPage API="/api" C={{}} badge={()=>({})} user={{id:7,role:'поставщик'}} supplierTab="requests" suppliers={[]} supplierRequisites={{}}
   supplierOffers={[{id:70,requestId:879,companyId:1,supplierId:158,status:'Утверждено',paymentTerms,totalPrice:526000}]}
   supplyRequests={[{id:879,companyId:1,companyName:'ООО Заказчик',materialName:'Кабель',quantity:2,unit:'м',workPackage:'Основная',project:'Тест',deliveryAddress:'Кисловодск, ул. Школьная, 4',contactName:'Иван'}]}
-  supplyDeliveries={[{id:16,offerId:70,requestId:879,companyId:1,supplierId:158,materialName:'Кабель',unit:'м',workPackage:'Основная',shippedQuantity:1,receivedQuantity:1,status:'Принято'}]}
-  supplierInvoices={[{id:144,offerId:70,requestId:879,companyId:1,supplierId:158,status:invoiceStatus,amount:263000,paidAmount}]}
+  supplyDeliveries={invoiceStatus ? [{id:16,offerId:70,requestId:879,companyId:1,supplierId:158,materialName:'Кабель',unit:'м',workPackage:'Основная',shippedQuantity:1,receivedQuantity:1,status:'Принято'}] : []}
+  supplierInvoices={invoiceStatus ? [{id:144,offerId:70,requestId:879,companyId:1,supplierId:158,status:invoiceStatus,amount:263000,paidAmount}] : []}
   parseSupplyItems={r=>[r]} shippingOfferId={shippingOfferId} setShippingOfferId={setShippingOfferId} shipmentForm={shipmentForm} setShipmentForm={setShipmentForm}
   createShipmentFromOffer={send} />;
 }
@@ -89,4 +89,22 @@ it('uses server precision per stored line and preserves the exact remaining ship
  expect(shipmentLimits([{...line,shippedQuantity:'1.1236'}],order).blocked).toBe(true);
  expect(project([1.00115]).lines[0].toShip).toBe(1.0012);
  expect(project(['0.00004']).review).toBe(true);
+});
+
+it('groups the status, invoice action and disabled shipment with its explanation before invoicing',()=>{
+ const previous=window.location.href;
+ window.history.replaceState({},'', '/app?supplyRequestId=879');
+ try {
+  const {rerender}=render(<Cabinet invoiceStatus={null}/>);
+  const actions=()=>within(screen.getByRole('group',{name:'Счёт и отгрузка'}));
+  expect(actions().getByText('Ожидает отгрузки')).toBeVisible();
+  expect(actions().getByRole('button',{name:/Выставить счёт/})).toBeEnabled();
+  expect(actions().getByText('Сначала выставьте счёт')).toBeVisible();
+  expect(actions().getByRole('button',{name:/Отгрузить/})).toBeDisabled();
+  rerender(<Cabinet/>);
+  expect(actions().queryByText('Сначала выставьте счёт')).not.toBeInTheDocument();
+  expect(actions().getByRole('button',{name:/Отгрузить остаток/})).toBeEnabled();
+ } finally {
+  window.history.replaceState({},'',previous);
+ }
 });
