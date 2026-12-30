@@ -1,3 +1,4 @@
+import HeaderUnreadBadge from './HeaderUnreadBadge';
 import {actSearchTarget} from '../features/accounting/accountingTabs';
 import useCompanySearch from '../features/navigation/useCompanySearch';
 import React from 'react';
@@ -148,6 +149,7 @@ export default function AppHeaderBar({
   const openQuickActions = typeof setShowQuickActions === 'function' ? setShowQuickActions : () => {};
   const openStatus = typeof openSystemStatus === 'function' ? openSystemStatus : () => {};
   const toggleChat = typeof setShowChatPanel === 'function' ? setShowChatPanel : () => {};
+  const actionColor = darkMode ? '#75e3bd' : '#006b51';
   const headerButtonStyle = {
     padding: phoneLike ? '8px 10px' : '8px 12px',
     backgroundColor: theme.bgGray,
@@ -169,7 +171,7 @@ export default function AppHeaderBar({
   return (
     <div className="app-header-bar safe-top-bar" style={{'--safe-pad-top':phoneLike?'6px':compact?'10px':'12px','--safe-pad-bottom':phoneLike?'6px':compact?'10px':'12px','--safe-pad-x':compact?'12px':'24px',backgroundColor:theme.bgWhite,borderBottom:'1.5px solid '+theme.border,display:'flex',alignItems:compact?'flex-start':'center',gap:phoneLike?'6px':compact?'8px':'15px',flexWrap:'wrap',flexShrink:0,boxShadow:'0 1px 3px rgba(0,0,0,0.04)',width:'100%',maxWidth:'100vw',minWidth:0,boxSizing:'border-box',overflow:phoneLike?'hidden':'visible',justifyContent:compact?'flex-start':'space-between'}}>
       <button aria-label="Открыть меню" onClick={()=>openSidebar(true)} title="Открыть меню" style={headerButtonStyle}><Menu size={18}/></button>
-      <div style={{width:'8px',height:'32px',borderRadius:'4px',background:'linear-gradient(135deg,#f97316,#ea580c)',flexShrink:0,display:phoneLike?'none':'block'}}/>
+      <div style={{width:'8px',height:'32px',borderRadius:'4px',backgroundColor:actionColor,flexShrink:0,display:phoneLike?'none':'block'}}/>
       <h2 style={{margin:0,color:theme.text,fontSize:phoneLike?'17px':'18px',lineHeight:1.2,fontWeight:'700',flex:phoneLike?'1 1 0':compact?'1 1 calc(100% - 56px)':'1 1 auto',minWidth:0,alignSelf:'center',whiteSpace:phoneLike?'normal':'nowrap',overflow:'hidden',textOverflow:'ellipsis',overflowWrap:'anywhere',maxWidth:phoneLike?'calc(100vw - 92px)':'none'}}>{menuPageLabel(menuList, activePage, controlNavigationRole(user, companyContext))||'СтройКа'}</h2>
       {canSearchOnPhone && <button type="button" ref={mobileToggle} onClick={toggleMobileSearch}
         aria-expanded={mobileSearch} aria-label={mobileSearch ? 'Закрыть поиск' : 'Открыть поиск по компании'}
@@ -199,12 +201,17 @@ export default function AppHeaderBar({
           </div>
         )}
       </div>}
-      <div className={phoneLike ? 'app-tools-mobile' : undefined} style={{position:'relative',display:mobileSearch?'none':'flex',gap:phoneLike?'6px':'8px',alignItems:'center',justifyContent:phoneLike?'flex-start':'flex-end',flexWrap:'wrap',marginLeft:phoneLike?0:'auto',width:phoneLike?'100%':'auto',maxWidth:'100%',minWidth:0,overflow:phoneLike?'hidden':'visible'}}>
+      <div role="group" aria-label="Инструменты раздела" className={phoneLike ? 'app-tools-mobile' : undefined} style={{position:'relative',display:mobileSearch?'none':'flex',gap:phoneLike?'6px':'8px',alignItems:'center',justifyContent:phoneLike?'flex-start':'flex-end',flexWrap:'wrap',marginLeft:phoneLike?0:'auto',width:phoneLike?'100%':'auto',maxWidth:'100%',minWidth:0}}>
         <CompanyContextSwitcher C={theme} companyContext={companyContext} isMobile={phoneLike}/>
         <button aria-label={darkMode?'Светлая тема':'Тёмная тема'} onClick={()=>toggleTheme(d=>!d)} title={darkMode?'Светлая тема':'Тёмная тема'} style={{...headerButtonStyle,fontSize:'16px'}}>{darkMode?'☀️':'🌙'}</button>
-        <button onClick={()=>openQuickActions(true)} title="Быстрые действия" aria-label="Быстрые действия" style={{...headerButtonStyle,background:'linear-gradient(135deg,#f97316,#ea580c)',border:'none',color:'white',fontWeight:'700',fontSize:'13px',gap:'4px'}}><Zap size={17}/><span style={{fontSize:'13px',display:phoneLike?'none':'inline'}}>Быстрые действия</span></button>
+        <button type="button" onClick={()=>openQuickActions(true)} title="Быстрые действия" aria-label="Быстрые действия" style={{...headerButtonStyle,backgroundColor:actionColor,border:'none',color:darkMode?'#0b1c1a':'#fff',fontWeight:'700',fontSize:'13px',gap:'4px'}}><Zap size={17}/><span style={{fontSize:'13px',display:phoneLike?'none':'inline'}}>Быстрые действия</span></button>
         {currentRole==='system_owner'&&<button onClick={openStatus} title='Статус системы' style={{...headerButtonStyle,gap:'5px',fontSize:phoneLike?'0':'12px',fontWeight:'700'}}><Settings size={17}/><span style={{display:phoneLike?'none':'inline'}}>Статус</span></button>}
-        <button onClick={()=>toggleChat(s=>!s)} title='Чат' style={{...headerButtonStyle,position:'relative'}}><MessageSquare size={18} color={theme.textSec}/>{unreadMessagesCount>0&&<span style={{position:'absolute',top:'-4px',right:'-4px',backgroundColor:'#ef4444',color:'white',borderRadius:'50%',padding:'1px 5px',fontSize:'10px',fontWeight:'700',minWidth:'16px',textAlign:'center'}}>{unreadMessagesCount>99?'99+':unreadMessagesCount}</span>}</button>
+        <button type="button" onClick={()=>toggleChat(s=>!s)} title="Чат"
+          aria-label={unreadMessagesCount > 0 ? 'Чат, непрочитанных: ' + unreadMessagesCount : 'Чат'}
+          style={{...headerButtonStyle,position:'relative'}}>
+          <MessageSquare size={18} color={theme.textSec}/>
+          <HeaderUnreadBadge count={unreadMessagesCount}/>
+        </button>
         <NotificationsDropdown showNotifications={showNotifications} toggleNotifications={toggleNotifications} unreadNotifications={unreadNotifications} C={theme} btnG={btnG} btnO={btnO} myNotifications={myNotifications} notifications={notifications} markMyNotificationsRead={markMyNotificationsRead} closeNotifications={closeNotifications} navigateTo={openPage} getNotifPage={getNotifPage} setShowNotifications={setShowNotifications} setNotifications={setNotifications} user={currentUser} setUser={setUser} API={API} companyId={companyContext?.selectedCompanyId} isMobile={phoneLike} showVkConnect/>
       </div>
     </div>
