@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { companyStamp, useCompanyZone } from '../../utils/moscowTime';
 import { API } from '../../api';
 import useCustomerCommands from './useCustomerCommands';
 import { customerRemark } from './projectSelection';
 import { CustomerAttachment, recordLoadIssue } from './CustomerDocuments';
 
 export default function CustomerWarranty({ project, user, records = [], loadState, refresh, fileSrc, C, card, inp, btnB, btnG }) {
+  const zone = useCompanyZone();
   const [description, setDescription] = useState('');
   const [foundAt, setFoundAt] = useState('');
   const [phone, setPhone] = useState('');
@@ -58,7 +60,7 @@ export default function CustomerWarranty({ project, user, records = [], loadStat
   const blocked = command.blocked || uploading;
   return <section style={{ ...card, padding: 20, marginBottom: 16 }} aria-label="Гарантийные обращения">
     <h3 style={{ marginTop: 0 }}>Гарантийные обращения</h3>
-    {project.warrantyEndDate && <p>Гарантия до {project.warrantyEndDate}</p>}
+    {project.warrantyEndDate && <p>Гарантия до {companyStamp(project.warrantyEndDate, zone)}</p>}
     {project.warrantyContact && <p>Контакт подрядчика: {project.warrantyContact}</p>}
     <form onSubmit={async event => {
       event.preventDefault(); if (blocked || upload.current.busy || uploadError || !description.trim()) return;
@@ -102,7 +104,7 @@ export default function CustomerWarranty({ project, user, records = [], loadStat
       <CustomerAttachment value={row.photoUrl} fileSrc={fileSrc} label="Фотография обращения" />
       {row.closeReason && <p>Причина закрытия: {row.closeReason}</p>}
       {row.fixNotes && <p style={{ whiteSpace: 'pre-wrap' }}>Ответ подрядчика: {row.fixNotes}</p>}
-      {row.fixedAt && <p>Устранено: {row.fixedAt}</p>}
+      {row.fixedAt && <p>Устранено: {companyStamp(row.fixedAt, zone)}</p>}
       {row.fixPhotoUrl && <CustomerAttachment value={row.fixPhotoUrl} fileSrc={fileSrc} label="Подтверждающий файл устранения" />}
     </article>)}
   </section>;

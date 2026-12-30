@@ -322,17 +322,17 @@ test('выбор замечания с одинаковым текстом сл�
   const section = within(document.getElementById('customer-remarks'));
   const buttons = screen.getAllByRole('button',{name:/Проверить шов/});
   fireEvent.click(buttons[1]);
-  expect(section.getByRole('group',{name:'Замечание из уведомления'})).toHaveTextContent(second.deadline);
+  expect(section.getByRole('group',{name:'Замечание из уведомления'})).toHaveTextContent('03.01.2027');
   expect(section.getAllByText('Проверить шов')).toHaveLength(2);
   fireEvent.click(section.getByRole('button',{name:'К уведомлению'}));
   expect(buttons[1]).toHaveFocus();
   expect(section.queryByRole('group',{name:'Замечание из уведомления'})).toBeNull();
-  expect(section.getAllByText(/На проверке · до/)[0]).toHaveTextContent(first.deadline);
+  expect(section.getAllByText(/На проверке · до/)[0]).toHaveTextContent('02.01.2027');
   fireEvent.click(buttons[0]);
   rerender(page([second]));
   expect(section.queryByRole('group',{name:'Замечание из уведомления'})).toBeNull();
   expect(section.queryByRole('button',{name:'К уведомлению'})).toBeNull();
-  expect(section.getByText(/На проверке · до/)).toHaveTextContent(second.deadline);
+  expect(section.getByText(/На проверке · до/)).toHaveTextContent('03.01.2027');
 });
 
 test('заказчик листает уведомления, возвращается к одиннадцатому и не переносит выбор на другой объект', () => {
@@ -375,4 +375,27 @@ test('заказчик листает уведомления, возвращае
   expect(notes.getAllByRole('button')).toHaveLength(5);
   rerender(page(11, 4));
   expect(notes.getByText('1–5 из 11')).toBeVisible();
+});
+
+test('журнал, фото и гарантия показывают календарную дату, а время устранения учитывает полночь в Москве', () => {
+  const row = {companyId:2, projectId:3, createdByUserId:1, id:11};
+  const ready = {scope:'1:2:3:',status:'ready'};
+  useProgressData.mockReturnValue({loading:false,estimates:[],journal:[
+    {...row,description:'Фасад',status:'Подтверждено',date:'2028-02-29',photoUrl:'/photo.test'},
+    {...row,id:12,description:'Двери',status:'Подтверждено',photoUrl:'/door.test'},
+  ]});
+  render(<CustomerCabinetPage {...props} user={{...props.user,role:'заказчик'}}
+    projects={[{...props.projects[0],warrantyEndDate:'2029-01-31'}]}
+    warrantyDefects={[{...row,description:'Ремонт',fixedAt:'2026-12-31T21:05:00Z'},
+      {...row,id:12,createdByUserId:5,description:'Другой автор',fixedAt:'2029-01-20'}]}
+    customerRecordsLoadState={{warranty:ready,extraWorks:ready}}
+    unexpectedWorksList={[{...row,status:'Отклонено',description:'Дополнение',approvedAt:'2026-12-31T21:10:00Z'}]}
+    isApprovedEstimateChangeStatus={()=>false} matchSearch={()=>true} fmtMeasure={()=>'1 м'} />);
+  expect(screen.getByText('29.02.2028 · Подтверждено')).toBeVisible();
+  expect(screen.getByTitle('Фасад · 29.02.2028')).toBeVisible();
+  expect(screen.getByTitle('Двери')).toBeVisible();
+  expect(screen.getByText('Гарантия до 31.01.2029')).toBeVisible();
+  expect(screen.getByText('Устранено: 01.01.2027, 00:05 МСК')).toBeVisible();
+  expect(screen.getByText(/Дополнение.*01\.01\.2027, 00:10 МСК/)).toBeVisible();
+  expect(screen.queryByText('Другой автор')).toBeNull();
 });
