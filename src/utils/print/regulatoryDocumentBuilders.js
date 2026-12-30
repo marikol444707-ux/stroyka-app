@@ -244,6 +244,19 @@ export const buildSupplementaryAgreementDocContent = (unexpectedWork = {}, proje
   return html;
 };
 
+// A matching name is a reason to warn, never proof of project ownership.
+const unlinkedActCount = (project, acts) => {
+  const companyId = qualityJournalOwnerId(project, 'companyId', 'company_id');
+  const name = String(project.name || '').trim();
+  if (!companyId || !name || !qualityJournalOwnerId(project, 'id')) return 0;
+  return (acts || []).filter(act =>
+    qualityJournalOwnerId(act, 'companyId', 'company_id') === companyId
+    && act.projectId == null && act.project_id == null
+    && String(act.projectName ?? act.project_name ?? '').trim() === name
+    && !['Аннулирован', 'Аннулирована'].includes(act.status)
+  ).length;
+};
+
 export const buildExecPackageDocContent = (project = {}, context = {}) => {
   const {
     hiddenActs = [],
@@ -296,6 +309,11 @@ export const buildExecPackageDocContent = (project = {}, context = {}) => {
   html += '<p><b>Заказчик / технический заказчик:</b> ' + val(project.client) + '</p>';
   html += '<p><b>Дата формирования:</b> ' + val(context.generatedAt || new Date().toISOString().slice(0, 10)) + '</p>';
   html += '<p style="font-size:11px;color:#666">Пакет объединяет сформированные разделы и реестр загруженных вложений. Подписанные оригиналы и электронные подписи не создаются этой выгрузкой.</p>';
+  const omitted = unlinkedActCount(project, hiddenActs);
+  if (omitted) {
+    html += '<p role="alert"><b>Не включены АОСР без привязки к объекту (' + omitted
+      + ').</b> В этих актах совпадает только название объекта. Проверьте привязку перед подписанием.</p>';
+  }
 
   html += section('Реестр состава ИД', '<table class="exec-package-table"><tr><th>№</th><th>Документ</th><th>Кол-во</th><th>Норматив / примечание</th></tr>');
   const items = [
