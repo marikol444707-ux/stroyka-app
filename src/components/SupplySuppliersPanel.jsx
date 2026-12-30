@@ -21,6 +21,7 @@ import {
   supplierSourceInfo,
   warehouseInvoiceDocumentKey,
 } from '../utils/supplierUtils';
+import { formatRuDate } from '../utils/ruDate';
 import { formatRub, roundKopecks } from '../utils/formatMoney';
 
 const toNumber = value => {
@@ -85,13 +86,8 @@ const fullInn = value => {
 const supplierInn = supplier => fullInn(supplier?.inn || supplier?.supplierInn || supplier?.supplier_inn);
 const supplierCompany = supplier => Number(supplier?.companyId ?? supplier?.company_id) || 0;
 
-const formatShortDate = value => {
-  if (!value) return 'без даты';
-  const raw = String(value).slice(0, 10);
-  const date = new Date(raw);
-  if (Number.isNaN(date.getTime())) return raw;
-  return date.toLocaleDateString('ru-RU');
-};
+// Preserve the calendar day printed on the document regardless of device time zone.
+const formatShortDate = value => formatRuDate(value) || 'без даты';
 
 const itemName = item => item?.materialName || item?.material_name || item?.name || '';
 
