@@ -207,7 +207,8 @@ export function useAppMainState(companyContextKey = '', user, companyContext) {
   const [showNotifications, setShowNotifications] = useState(false);
   const [previewContent, setPreviewContent] = useState(null);
   const [previewTitle, setPreviewTitle] = useState('');
-  const [dailyReportDate, setDailyReportDate] = useState(new Date().toISOString().split('T')[0]);
+  // A null selection follows the company calendar until the user edits the date.
+  const [dailyReportDate, setDailyReportDate] = useState(null);
   const [globalSearch, setGlobalSearch] = useState('');
   const [showSearch, setShowSearch] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -323,11 +324,12 @@ export function useAppMainState(companyContextKey = '', user, companyContext) {
   const [companyReqForm, setCompanyReqForm] = useState(createCompanyRequisitesForm);
   const [profileData, setProfileData] = useState(createProfileForm);
   const [newLead, setNewLead] = useState(createLeadForm);
-  const leadContext = useRef(companyContextKey);
+  const formContext = useRef(companyContextKey);
   useLayoutEffect(() => {
-    if (leadContext.current === companyContextKey) return;
-    leadContext.current = companyContextKey;
+    if (formContext.current === companyContextKey) return;
+    formContext.current = companyContextKey;
     setNewLead(createLeadForm());
+    setDailyReportDate(null);
     // Other pages share these two fields and own their own editor lifecycle.
     if (activePage === 'crm') {
       setEditingItem(null);

@@ -54,6 +54,23 @@ const workShortcutStyle = {
   cursor:'pointer', overflowWrap:'anywhere',
 };
 
+function useDashboardDay(zone) {
+  const [day, setDay] = React.useState(() => businessDate(new Date(), zone));
+  React.useEffect(() => {
+    const refresh = () => setDay(businessDate(new Date(), zone));
+    refresh();
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [zone]);
+  return day;
+}
+
 function DirectorSectionLinks({ isMobile, role, canAccess, navigateTo, emerald }) {
   if (!['директор', 'зам_директора'].includes(role) || typeof canAccess !== 'function') return null;
   const menuById = new Map(buildAppMenuItems().map(item => [item.id, item]));
@@ -108,7 +125,7 @@ export default function DashboardPage({
   aiTasks,
   canUseDirectorAgent,
   companyContext,
-  dailyReportDate,
+  dailyReportDate: selectedReportDate,
   directorAgentAnswer,
   directorAgentError,
   directorAgentLoading,
@@ -256,6 +273,8 @@ export default function DashboardPage({
     user,
   };
   const zone = useCompanyZone();
+  const today = useDashboardDay(zone);
+  const dailyReportDate = selectedReportDate ?? today;
   const summaryRef = React.useRef(null);
   const recordsRef = React.useRef(null);
   const currentUserRole = user?.role || '';
@@ -328,7 +347,6 @@ export default function DashboardPage({
   const openEstimateControl = typeof openEstimateControlReport === 'function' ? openEstimateControlReport : () => {};
   const getSupplyControlIssues = typeof supplyControlIssues === 'function' ? supplyControlIssues : () => [];
 
-  const _today = new Date().toISOString().split('T')[0];
   const getVisibleActiveProjects = typeof visibleActiveProjects === 'function'
     ? visibleActiveProjects
     : (list = []) => (list || []).filter(project => !project?.archived);
@@ -440,7 +458,6 @@ export default function DashboardPage({
   const risks = [];
   lowStockList.slice(0,2).forEach(m=>risks.push({icon:'📦',text:'Мало на объекте: '+m.name,severity:'warn',page:'warehouse'}));
   lowMainStockList.slice(0,2).forEach(m=>risks.push({icon:'🏭',text:'Мало на складе: '+m.name,severity:'warn',page:'warehouse',tab:'main'}));
-  const today = businessDate(new Date(), zone);
   const deadlines = dashboardProjects
     .filter(p => p.deadline && !projectIsClosed(p) && (!deputy || p.id != null))
     .map(project => ({project, date: businessDate(project.deadline, zone)}))
@@ -533,7 +550,7 @@ export default function DashboardPage({
   const supplyControlIssueRowsRaw = showSupplyWarnings ? getSupplyControlIssues() : [];
   const supplyControlIssueRows = Array.isArray(supplyControlIssueRowsRaw) ? supplyControlIssueRowsRaw : [];
   if (supplyControlIssueRows.length > 0) risks.push({icon:'🛒',text:'Снабжение требует внимания: '+supplyControlIssueRows.length+' замеч.',severity:'danger',page:'supply'});
-  const directorSkillDate = showDashboardExtra ? (formatDocDate(dailyReportDate)||_today) : _today;
+  const directorSkillDate = (showDashboardExtra && formatDocDate(dailyReportDate)) || today;
   const directorSkillDailyWorks = showDashboardExtra ? workJournalList.filter(w=>getWorkDocDate(w)===directorSkillDate) : [];
   const directorSkillEstimateIssues = showDashboardExtra && isLeadershipUser() ? getEstimateControlIssues().length : 0;
   const directorSkillSupplyIssues = showDashboardExtra
@@ -618,7 +635,7 @@ export default function DashboardPage({
             onClick={() => safeSetMobileExpandedRenderLists(prev => ({...prev,[dashboardExtraKey]:true}))}>
             Показать ещё
           </button> : <>
-            <DashboardProductionSummaryPanel workJournal={workJournalList} workDocDate={getWorkDocDate}
+            <DashboardProductionSummaryPanel today={today} workJournal={workJournalList} workDocDate={getWorkDocDate}
               normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate}
               user={user} setActivePage={safeSetActivePage} setAccountingTab={safeSetAccountingTab}/>
             <DashboardActivityPanel auditLog={auditLogList}/>
@@ -677,7 +694,7 @@ export default function DashboardPage({
             </button>
           ) : (
             <>
-              <DashboardProductionSummaryPanel workJournal={works} workDocDate={getWorkDocDate}
+              <DashboardProductionSummaryPanel today={today} workJournal={works} workDocDate={getWorkDocDate}
                 normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate}
                 user={user} showMoney={false} canOpenActs={actions.canAccess('accounting')}
                 setActivePage={page => {if (actions.canAccess(page)) safeNavigateTo(page);}}
@@ -773,7 +790,7 @@ export default function DashboardPage({
             onClick={() => safeSetMobileExpandedRenderLists(prev => ({...prev,[dashboardExtraKey]:true}))}>
             Показать ещё
           </button> : <>
-            {allowed('projects') && <DashboardProductionSummaryPanel workJournal={workJournalList}
+            {allowed('projects') && <DashboardProductionSummaryPanel today={today} workJournal={workJournalList}
               workDocDate={getWorkDocDate} normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate}
               user={user} showMoney={false} canOpenActs={allowed('accounting')}
               setActivePage={page => {if (allowed(page)) safeSetActivePage(page);}}
@@ -886,7 +903,7 @@ export default function DashboardPage({
               Показать ещё
             </button>
           )}
-          {showDashboardExtra&&(!accountantDay || canOpenAccountantWork)&&<DashboardProductionSummaryPanel workJournal={workJournalList} workDocDate={getWorkDocDate} normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} user={user} showMoney={subscriptionRole !== 'главный_инженер'} showPreview={previewDocument} buildDailyObjectReportContent={buildDailyObjectReport} setActivePage={safeSetActivePage} setAccountingTab={safeSetAccountingTab}/>}
+          {showDashboardExtra&&(!accountantDay || canOpenAccountantWork)&&<DashboardProductionSummaryPanel today={today} workJournal={workJournalList} workDocDate={getWorkDocDate} normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} user={user} showMoney={subscriptionRole !== 'главный_инженер'} showPreview={previewDocument} buildDailyObjectReportContent={buildDailyObjectReport} setActivePage={safeSetActivePage} setAccountingTab={safeSetAccountingTab}/>}
           {showDashboardExtra&&<DashboardActivityPanel auditLog={auditLogList}/>}
         </div>
       </div>
