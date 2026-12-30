@@ -72,6 +72,10 @@ export const useAppDataLoaders = (ctx) => {
     setWarehouses, setWarrantyDefects, setWorkJournal, setWorkJournalPage, user, WORK_JOURNAL_PAGE_LIMIT,
   } = ctx;
 
+  const memberRole = companyContext?.selectedCompany?.role || companyContext?.companies?.find(
+    item => Number(item.companyId) === Number(companyContext.selectedCompanyId)
+  )?.role;
+  const customerCabinet = user?.role === 'заказчик' || memberRole === 'заказчик';
   const journalScope = qualityJournalScopeKey(companyContext, user);
   const currentJournalScope = useRef(journalScope);
   currentJournalScope.current = journalScope;
@@ -123,8 +127,15 @@ export const useAppDataLoaders = (ctx) => {
     const scopeKey = journalScope;
     if (scopeKey !== currentJournalScope.current) return null;
     const generation = ++journalRequests.current[kind];
-    if (!preserveRows) setJournalRows(kind, []);
     const base = { scopeKey, generation, revision: getQualityJournalRevision(), complete: false };
+    // The customer cabinet uses the work journal and approved acts, not the two internal registers.
+    if (customerCabinet) {
+      journalStatuses.current[kind] = 'idle';
+      setJournalRows(kind, []);
+      setJournalState(kind, { ...base, status: 'idle', error: '' });
+      return null;
+    }
+    if (!preserveRows) setJournalRows(kind, []);
     const mutationIssue = qualityJournalMutationIssue();
     if (mutationIssue) {
       journalStatuses.current[kind] = 'blocked';
@@ -205,7 +216,7 @@ export const useAppDataLoaders = (ctx) => {
     };
     // Scope includes user, company and membership role; old completions are ignored.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [journalScope]);
+  }, [journalScope, customerCabinet]);
 
   const roleFlags = () => roleFlagsForUser(user);
   const canLoadEstimatesForUser = (targetUser = user) => {

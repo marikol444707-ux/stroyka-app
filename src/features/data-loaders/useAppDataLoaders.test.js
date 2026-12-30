@@ -42,7 +42,7 @@ test('technical supervision loads issued prescriptions when the cabinet refreshe
   expect(fetch.mock.calls.some(([url]) => String(url).includes('/prescriptions'))).toBe(true);
   expect(setPrescriptionsList).toHaveBeenCalledWith([row]);
 });
-test.each(['зам_директора', 'стройконтроль', 'заказчик', 'менеджер_crm'])('%s startup journal and materials reads follow backend role access', async (role) => {
+test.each(['зам_директора', 'стройконтроль', 'заказчик', 'менеджер_crm'])('%s startup reads only the journals and materials used by the cabinet', async (role) => {
   global.fetch = jest.fn(async () => ({ ok: true, headers: snapshotHeaders, json: async () => [] }));
   const { result } = renderHook(() => useJournalHarness(company(2), {
     user: { id: 4, role },
@@ -55,9 +55,38 @@ test.each(['зам_директора', 'стройконтроль', 'зака�
   }));
   await act(async () => { await result.current.loadMobileInitial(); });
   const urls = global.fetch.mock.calls.map(([url]) => String(url));
-  expect(urls.some((url) => url.includes('/material-inspection'))).toBe(role !== 'менеджер_crm');
-  expect(urls.some((url) => url.includes('/cable-journal'))).toBe(role !== 'менеджер_crm');
+  expect(urls.some((url) => url.includes('/material-inspection'))).toBe(['зам_директора', 'стройконтроль'].includes(role));
+  expect(urls.some((url) => url.includes('/cable-journal'))).toBe(['зам_директора', 'стройконтроль'].includes(role));
   expect(urls.some((url) => url.includes('/materials'))).toBe(role === 'зам_директора');
+});
+
+test('customer startup and refresh keep work records without requesting internal quality journals', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, headers: snapshotHeaders, json: async () => [] }));
+  const { result } = renderHook(() => useCustomerHarness());
+  await act(async () => { await result.current.loadMobileInitial(); });
+  await act(async () => { await result.current.refreshData('client_view'); });
+  await act(async () => { await result.current.reloadQualityJournals(); });
+  const urls = global.fetch.mock.calls.map(([url]) => String(url));
+  expect(urls.some(url => url.includes('/work-journal'))).toBe(true);
+  expect(urls.some(url => url.endsWith('/hidden-works-acts/customer-visible'))).toBe(true);
+  expect(urls.filter(url => /material-inspection|cable-journal/.test(url))).toEqual([]);
+  expect(result.current.inspections).toEqual([]);
+  expect(result.current.cables).toEqual([]);
+});
+
+test('on switching to the customer cabinet previous project journal rows are cleared', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, headers: snapshotHeaders, json: async () => [journalRow] }));
+  const { result, rerender } = renderHook(role => useJournalHarness({
+    ...company(2), companies: [{ companyId: 2, role }],
+  }), { initialProps: 'директор' });
+  await waitFor(() => expect(result.current.qualityJournalLoadState.cables?.complete).toBe(true));
+  await waitFor(() => expect(result.current.cables).toEqual([journalRow]));
+  await waitFor(() => expect(result.current.inspections).toEqual([journalRow]));
+  global.fetch.mockClear();
+  rerender('заказчик');
+  await waitFor(() => expect(result.current.cables).toEqual([]));
+  expect(result.current.inspections).toEqual([]);
+  expect(global.fetch.mock.calls.filter(([url]) => /material-inspection|cable-journal/.test(url))).toEqual([]);
 });
 
 test('a brigadier without a staff id on the session still loads own acts', async () => {
