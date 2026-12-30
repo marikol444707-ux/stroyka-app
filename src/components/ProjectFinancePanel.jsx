@@ -12,6 +12,7 @@ import { confirmedCustomerPayment, customerPaymentBody } from '../features/payme
 import { createAccountablePaymentForm, createManualExpenseForm } from '../features/payments/paymentInitialForms';
 import { financeRowMatchesProject } from '../utils/projectEconomyUtils';
 import { accountableBalance, formatRub } from '../utils/formatMoney';
+import { formatRuDate } from '../utils/ruDate';
 import CustomerSettlementPanel, { settlementRemaining } from '../features/customer-settlement/CustomerSettlementPanel';
 
 export default function ProjectFinancePanel({
@@ -449,11 +450,11 @@ export default function ProjectFinancePanel({
                 <div style={{minWidth: 0}}>
                   <div style={{display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap'}}>
                     <b style={{fontSize: '13px', color: C.text, overflowWrap: 'anywhere'}}>{category}</b>
-                    {expense.source && <span style={{fontSize: '10px', color: C.textMuted, backgroundColor: C.bg, border: '1px solid ' + C.border, borderRadius: '999px', padding: '1px 6px'}}>{expense.source}</span>}
+                    {expense.source && <span style={{fontSize: '10px', color: C.textMuted, backgroundColor: C.bg, border: '1px solid ' + C.border, borderRadius: '999px', padding: '1px 6px'}}>{expense.source === 'manual' ? 'Введено вручную' : expense.source}</span>}
                   </div>
                   {(expense.note || expense.date || expense.addedBy) && (
                     <p style={{color: C.textSec, margin: '2px 0', fontSize: '12px', overflowWrap: 'anywhere'}}>
-                      {[expense.note, expense.date, expense.addedBy].filter(Boolean).join(' · ')}
+                      {[expense.note, formatRuDate(expense.date), expense.addedBy].filter(Boolean).join(' · ')}
                     </p>
                   )}
                   {urls.length > 0 && (
@@ -515,7 +516,7 @@ export default function ProjectFinancePanel({
                 <div>
                   <span style={{fontSize: '12px', color: C.text}}>{pay.note || 'Оплата'}</span>
                   {workPackageLabel(pay) && <span style={{fontSize: '11px', color: C.info, marginLeft: '8px'}}>📁 {workPackageLabel(pay)}</span>}
-                  <span style={{fontSize: '11px', color: C.textMuted, marginLeft: '8px'}}>{pay.date}</span>
+                  <span style={{fontSize: '11px', color: C.textMuted, marginLeft: '8px'}}>{formatRuDate(pay.date)}</span>
                 </div>
                 <b style={{fontSize: '12px', color: signed >= 0 ? C.success : C.danger}}>{formatSignedRub(signed)}</b>
               </div>

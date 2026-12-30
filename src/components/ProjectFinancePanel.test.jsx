@@ -6,7 +6,7 @@ import ProjectFinancePanel from './ProjectFinancePanel';
 
 const C = new Proxy({}, { get: () => '#111' });
 
-function renderPanel(documents=[],payments=[],projectFields={}) {
+function renderPanel(documents=[],payments=[],projectFields={},manualExpenses=[]) {
   return render(
     <ProjectFinancePanel
       project={{ id: 17, name: ' Школа ', companyId: 7, ...projectFields }}
@@ -18,7 +18,7 @@ function renderPanel(documents=[],payments=[],projectFields={}) {
       ]}
       accountablePayments={[]}
       ownExpenses={[]}
-      manualExpenses={[]}
+      manualExpenses={manualExpenses}
       expenseCategories={[]}
       expByCategory={() => ({})}
       projectPaymentInAmount={projectPaymentIncomingAmount}
@@ -211,4 +211,24 @@ test('warns about a matching receipt without blocking another, and explains a de
   expect(await screen.findByRole('alert')).toHaveTextContent('Сервер отклонил эту попытку');
   expect(amount).toHaveValue('12500.75');
   expect(global.fetch.mock.calls.filter(([url]) => String(url).includes('/project-payments'))).toHaveLength(1);
+});
+
+
+test('project finance displays calendar dates and a readable manual expense source', () => {
+  renderPanel([], [
+    {id: 31, companyId: 7, projectId: 17, amount: 1234.50, date: '2026-12-30', note: 'Оплата по договору'},
+    {id: 32, companyId: 7, projectId: 17, amount: 10, date: '2028-02-29', note: 'Аванс'},
+  ], {}, [
+    {id: 41, companyId: 7, projectId: 17, amount: 345.25, date: '2026-12-30', note: 'Доставка', source: 'manual'},
+    {id: 42, companyId: 7, projectId: 17, amount: 10, date: '', note: 'Без даты', source: 'other'},
+  ]);
+  expect(screen.getByText('Введено вручную')).toBeInTheDocument();
+  expect(screen.queryByText('manual')).not.toBeInTheDocument();
+  expect(screen.getByText('Доставка · 30.12.2026')).toBeInTheDocument();
+  expect(screen.getByText('30.12.2026')).toBeInTheDocument();
+  expect(screen.getByText('29.02.2028')).toBeInTheDocument();
+  expect(screen.queryByText(/2026-12-30/)).not.toBeInTheDocument();
+  expect(screen.getByText('Без даты')).toBeInTheDocument();
+  expect(screen.getByText('other')).toBeInTheDocument();
+  expect(screen.getByText('345,25 ₽')).toBeInTheDocument();
 });
