@@ -2,7 +2,17 @@ import React from 'react';
 import { Printer } from 'lucide-react';
 import { formatMoney } from '../utils/formatMoney';
 
-export default function MaterialReconciliationPanel({
+export default function MaterialReconciliationPanel(props) {
+  const { project, card, materialControlSummaryForProject } = props;
+  const summary = materialControlSummaryForProject(project);
+  if (summary.unavailable) return <section style={card}><p role="alert">Сверка материалов недоступна: {summary.error}</p></section>;
+  const scope = JSON.stringify([project?.companyId ?? project?.company_id ?? null,
+    project?.projectId ?? project?.project_id ?? project?.id ?? null,
+    project?.projectName || project?.name || '']);
+  return <MaterialReconciliationContent key={scope} {...props} summary={summary}/>;
+}
+
+function MaterialReconciliationContent({
   project,
   options = {},
   C,
@@ -13,7 +23,7 @@ export default function MaterialReconciliationPanel({
   tblC,
   badge,
   fmtMeasure,
-  materialControlSummaryForProject,
+  summary,
   materialControlStatus,
   renderMaterialAliasControls,
   renderMaterialSupplyAction,
@@ -24,10 +34,24 @@ export default function MaterialReconciliationPanel({
   user,
 }) {
   const projectName = project?.projectName || project?.name || '';
-  const limit = options.limit || 25;
+  const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : 25;
   const title = options.title || '📊 Материалы: смета ↔ поставки ↔ склад';
-  const summary = materialControlSummaryForProject(project);
-  if (summary.unavailable) return <section style={card}><p role="alert">Сверка материалов недоступна: {summary.error}</p></section>;
+  const [query, setQuery] = React.useState('');
+  const [page, setPage] = React.useState(1);
+  const searchRef = React.useRef(null);
+  const queryKey = query.trim().toLocaleLowerCase('ru-RU');
+  const matchedRows = queryKey ? summary.rows.filter(row => [
+    row.name, row.unit, ...(row.sections || []), ...(row.workRefs || []), ...(row.aliases || []),
+  ].some(value => String(value || '').toLocaleLowerCase('ru-RU').includes(queryKey))) : summary.rows;
+  const pageCount = Math.max(1, Math.ceil(matchedRows.length / limit));
+  const currentPage = Math.min(page, pageCount);
+  React.useEffect(() => setPage(previous => Math.min(previous, pageCount)), [pageCount]);
+  const start = (currentPage - 1) * limit;
+  const visibleRows = matchedRows.slice(start, start + limit);
+  const changeQuery = value => {
+    setQuery(value);
+    setPage(1);
+  };
   const currentUser = user || {};
   const isFinanceUser = typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole);
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
@@ -38,7 +62,7 @@ export default function MaterialReconciliationPanel({
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'8px',flexWrap:'wrap',marginBottom:'12px'}}>
         <div>
           <b style={{color:C.text,fontSize:'14px'}}>{title}</b>
-          <p style={{color:C.textSec,fontSize:'11px',margin:'2px 0 0'}}>План из активных смет; факт из заявок, поставок, накладных, перемещений, выдач и списаний.</p>
+          <p style={{color:C.textSec,fontSize:'11px',margin:'2px 0 0'}}>План из активных смет; факт из заявок, поставок, накладных, перемещений, выдач и списаний. Сводка по всему объекту.</p>
         </div>
         <button onClick={()=>showPreview(buildMaterialRequirementContent(projectName),'Потребность материалов — '+projectName)} style={{...btnB,fontSize:'12px',padding:'6px 12px'}}><Printer size={13}/>Печать</button>
       </div>
@@ -56,9 +80,30 @@ export default function MaterialReconciliationPanel({
         <div style={{padding:'10px',backgroundColor:summary.stockMismatchRows.length?C.dangerLight:C.bg,borderRadius:'8px',border:'1px solid '+(summary.stockMismatchRows.length?C.dangerBorder:C.border)}}><p style={{color:summary.stockMismatchRows.length?C.danger:C.textSec,fontSize:'10px',margin:'0 0 3px'}}>Расхождения</p><b style={{color:summary.stockMismatchRows.length?C.danger:C.text,fontSize:'15px'}}>{summary.stockMismatchRows.length}</b></div>
         {showMoney&&<div style={{padding:'10px',backgroundColor:C.infoLight,borderRadius:'8px',border:'1px solid '+C.infoBorder}}><p style={{color:C.info,fontSize:'10px',margin:'0 0 3px'}}>План ₽</p><b style={{color:C.info,fontSize:'15px'}}>{formatMoney(Math.round(summary.planSum))}</b></div>}
       </div>
-      {summary.rows.length===0?<p style={{color:C.textMuted,fontSize:'12px',textAlign:'center',padding:'14px'}}>Нет сметных материалов и движений по объекту.</p>:<div style={{overflowX:'auto'}}>
+      {summary.rows.length>0&&<div style={{display:'grid',gap:'8px',marginBottom:'10px',minWidth:0}}>
+        <div style={{display:'flex',gap:'8px',alignItems:'flex-end',flexWrap:'wrap'}}>
+          <label style={{flex:'1 1 200px',minWidth:0,display:'grid',gap:'4px',color:C.textSec,fontSize:'12px'}}>
+            Поиск материала, раздела или работы
+            <input ref={searchRef} type="search" value={query} onChange={event=>changeQuery(event.target.value)}
+              placeholder="Название, ед. изм., синоним" style={{width:'100%',boxSizing:'border-box',minHeight:44,padding:'8px 10px',border:'1px solid '+C.border,borderRadius:'8px',backgroundColor:C.bgWhite,color:C.text,fontSize:'16px'}}/>
+          </label>
+          {query&&<button type="button" onClick={()=>{changeQuery('');searchRef.current?.focus();}} style={{...btnB,minHeight:44}}>Очистить поиск</button>}
+        </div>
+        <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:'8px'}}>
+          <p role="status" style={{margin:0,color:C.textSec,fontSize:'12px'}}>
+            {queryKey&&('Найдено '+matchedRows.length+' из '+summary.rows.length+'. ')}
+            {matchedRows.length>0&&('Показано '+(start+1)+'–'+(start+visibleRows.length)+' из '+matchedRows.length+'.')}
+          </p>
+          {pageCount>1&&<nav aria-label="Страницы контроля материалов" style={{display:'flex',alignItems:'center',gap:'6px',flexWrap:'wrap'}}>
+            <button type="button" disabled={currentPage===1} onClick={()=>setPage(currentPage-1)} style={{...btnB,minHeight:44}}>Назад</button>
+            <span style={{fontSize:'12px',color:C.textSec}}>Стр. {currentPage} из {pageCount}</span>
+            <button type="button" disabled={currentPage===pageCount} onClick={()=>setPage(currentPage+1)} style={{...btnB,minHeight:44}}>Далее</button>
+          </nav>}
+        </div>
+      </div>}
+      {summary.rows.length===0?<p style={{color:C.textMuted,fontSize:'12px',textAlign:'center',padding:'14px'}}>Нет сметных материалов и движений по объекту.</p>:matchedRows.length===0?<p style={{color:C.textMuted,fontSize:'12px',textAlign:'center',padding:'14px'}}>По поиску ничего не найдено. Измените запрос или очистите поиск.</p>:<div role="region" aria-label="Таблица контроля материалов" tabIndex={0} style={{overflowX:'auto',maxWidth:'100%'}}>
         <table style={{...tbl,fontSize:'11px',minWidth:'1420px'}}><thead><tr><th style={tblH}>Материал</th><th style={tblH}>План</th><th style={tblH}>В заявках</th><th style={tblH}>В пути</th><th style={tblH}>Накладные</th><th style={tblH}>Поставки</th><th style={tblH}>Перемещено</th><th style={tblH}>Всего получено</th><th style={tblH}>Выдано</th><th style={tblH}>Списано</th><th style={tblH}>У мастеров</th><th style={tblH}>Остаток</th><th style={tblH}>Расчёт</th><th style={tblH}>Расх.</th><th style={tblH}>Докупить</th><th style={tblH}>Статус</th></tr></thead><tbody>
-          {summary.rows.slice(0,limit).map(row=>{const status=materialControlStatus(row);return(<tr key={row.key}>
+          {visibleRows.map(row=>{const status=materialControlStatus(row);return(<tr key={row.key}>
             <td style={tblC}><b style={{fontSize:'12px'}}>{row.name}</b>{row.planSourceCount>1&&<p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>Сгруппировано из {row.planSourceCount} строк сметы</p>}{row.sections.length>0&&<p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>{row.sections.slice(0,2).join(', ')}{row.sections.length>2?'…':''}</p>}{row.workRefs?.length>0&&<p style={{color:C.accent,fontSize:'10px',margin:'2px 0 0'}}>Работы: {row.workRefs.slice(0,2).join('; ')}{row.workRefs.length>2?'…':''}</p>}{row.aliases?.length>0&&<p style={{color:C.info,fontSize:'10px',margin:'2px 0 0'}}>Синонимы: {row.aliases.slice(0,2).join(', ')}{row.aliases.length>2?'…':''}</p>}{row.unitMismatch&&<p style={{color:C.warning,fontSize:'10px',margin:'2px 0 0'}}>⚠️ Разные единицы измерения</p>}{renderMaterialAliasControls(project,row)}</td>
             <td style={tblC}>{row.planQty>0?fmtMeasure(row.planQty,row.unit):'—'}</td>
             <td style={{...tblC,color:row.requested>0?C.info:C.textMuted}}>{fmtMeasure(row.requested,row.unit)}</td>
@@ -77,7 +122,6 @@ export default function MaterialReconciliationPanel({
             <td style={tblC}><span style={badge(status.color,status.bg,status.border)}>{status.label}{row.stockMismatch?' · '+fmtMeasure(row.stockDiff,row.unit):row.toBuy>0?' · '+fmtMeasure(row.toBuy,row.unit):row.shortage>0?' · '+fmtMeasure(row.shortage,row.unit):row.masterBalance>0?' · '+fmtMeasure(row.masterBalance,row.unit):''}</span>{renderMaterialSupplyAction(project,row)}</td>
           </tr>);})}
         </tbody></table>
-        {summary.rows.length>limit&&<p style={{color:C.textMuted,fontSize:'11px',margin:'8px 0 0'}}>Показаны первые {limit} строк. Полный список — в печатной ведомости.</p>}
       </div>}
     </div>
   );
