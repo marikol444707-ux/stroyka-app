@@ -128,9 +128,9 @@ test.each(['account_owner','account_admin'])('сеансы поддержки п
   const data = supportData('А',0,0);
   const expiresAt = '2026-12-31T18:15:00';
   data.supportSessions = [
-    {id:1,reason:'Проверка',status:'closed',closedAt:'2026-12-27T09:05:00',expiresAt},
+    {id:1,reason:'Проверка',status:'closed',closedAt:'2026-12-28T22:16:07.123456',expiresAt},
     {id:2,reason:'Помощь',status:'active',expiresAt},
-    {id:3,reason:'Настройка',status:'expired',expiresAt:'2026-12-20T13:45:00'},
+    {id:3,reason:'Настройка',status:'expired',expiresAt:'2026-12-20T13:45:00+03:00'},
     {id:4,reason:'Без статуса',expiresAt},
     {id:5,reason:'Новый статус',status:'pending',expiresAt},
     {id:6,reason:'Без даты',status:'closed',expiresAt},
@@ -140,10 +140,10 @@ test.each(['account_owner','account_admin'])('сеансы поддержки п
   const sessions = within(await screen.findByRole('list',{name:'Сеансы поддержки'}));
   const rows = sessions.getAllByRole('listitem');
   expect(rows).toHaveLength(4);
-  expect(rows[0]).toHaveTextContent(/Закрыт.*Дата закрытия · 27\.12\.2026.*09:05/);
+  expect(rows[0]).toHaveTextContent(/Закрыт.*Дата закрытия · 29\.12\.2026 01:16:07 МСК/);
   expect(rows[0]).not.toHaveTextContent('31.12.2026');
-  expect(rows[1]).toHaveTextContent(/Действует.*Срок действия · 31\.12\.2026.*18:15/);
-  expect(rows[2]).toHaveTextContent(/Срок истёк.*Срок действия · 20\.12\.2026.*13:45/);
+  expect(rows[1]).toHaveTextContent(/Действует.*Срок действия · 31\.12\.2026 21:15:00 МСК/);
+  expect(rows[2]).toHaveTextContent(/Срок истёк.*Срок действия · 20\.12\.2026 13:45:00 МСК/);
   expect(rows[3]).toHaveTextContent('Статус не указан');
   expect(rows[3]).not.toHaveTextContent('Срок действия');
   const count = global.fetch.mock.calls.length;

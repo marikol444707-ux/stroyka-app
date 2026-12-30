@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import ClientContractsReadOnlyPanel from './ClientContractsReadOnlyPanel';
 import SubscriptionDocuments from './SubscriptionDocuments';
+import { moscowTime } from '../../utils/moscowTime';
 import { formatRub } from '../../utils/formatMoney';
 import { AccountAccessButton } from '../account/AccountProfileModal';
 
@@ -33,10 +34,8 @@ function supportSessionInfo({ status, closedAt, expiresAt }) {
   if (!closed && !active && !expired) return { label: 'Статус не указан', tone: 'info' };
 
   const value = closed ? closedAt : expiresAt;
-  const date = typeof value === 'string' && value ? new Date(value) : null;
-  const when = date && Number.isFinite(date.getTime())
-    ? date.toLocaleString('ru-RU', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' })
-    : 'нет данных';
+  const stamp = moscowTime(value, true);
+  const when = /^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2}$/.test(stamp) ? stamp + ' МСК' : 'нет данных';
   return {
     label: closed ? 'Закрыт' : active ? 'Действует' : 'Срок истёк',
     tone: active ? 'success' : expired ? 'warning' : 'info',
