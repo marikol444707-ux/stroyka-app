@@ -67,6 +67,14 @@ class MainWarehouseApprovalTests(unittest.TestCase):
             "status": "Утверждён", "approvedBy": "Бухгалтер", "approvedAt": "2026-12-30"
         }, {"role": "прораб"}))
 
+    def test_manual_invoice_without_warehouse_can_be_approved(self):
+        invoice = {**self.invoice, "warehouse_invoice_id": None}
+        self.assertTrue(main_warehouse_approval_allowed(
+            invoice, None,
+            {"status": "Утверждён", "approvedBy": "Бухгалтер", "approvedAt": "2026-12-30"},
+            self.actor,
+        ))
+
 
 if __name__ == "__main__":
     unittest.main()

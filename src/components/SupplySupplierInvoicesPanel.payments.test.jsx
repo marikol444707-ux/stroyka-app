@@ -15,6 +15,21 @@ it('uses the transaction dialog rather than the two-request payment action',()=>
  fireEvent.click(screen.getByRole('button',{name:'Оплата и история'}));
  expect(screen.getByRole('dialog')).toHaveTextContent('Счёт 4');
 });
+it('opens payment history for an approved invoice without an object',()=>{
+ process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED='true';
+ render(<SupplySupplierInvoicesPanel {...base} expandedProject="sup-Без объекта"
+  supplierInvoices={[{id:7,companyId:2,projectName:'',supplierName:'Склад',invoiceNumber:'7',
+   amount:1000,paidAmount:0,status:'Утверждён'}]}/>);
+ expect(screen.getByText('🏗 Без объекта')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Оплата и история'}));
+ expect(screen.getByRole('dialog')).toHaveTextContent('Счёт 7');
+});
+it('keeps the manual invoice form for a bill without an object',()=>{
+ render(<SupplySupplierInvoicesPanel {...base} newSupplierInvoice={{
+  supplierId:'',supplierName:'',invoiceNumber:'',invoiceDate:'2026-12-30',amount:'',vatAmount:'',description:''
+ }} setNewSupplierInvoice={jest.fn()}/>);
+ expect(screen.getByText('Ручной счёт без привязки к объекту')).toBeInTheDocument();
+});
 it('keeps reversal/history accessible for a fully paid invoice',()=>{
  process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED='true';
  render(<SupplySupplierInvoicesPanel {...base} supplierInvoices={[{...base.supplierInvoices[0],status:'Оплачен',paidAmount:100}]}/>);

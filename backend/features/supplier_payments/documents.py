@@ -13,6 +13,7 @@ from psycopg2.errors import CheckViolation
 from .commands import positive_id
 from .contract_context import load_invoice_contract
 from ..supplier_deal_parties.payment_schedule import schedule_paid_amount
+from ..supplier_finance_scope import main_warehouse_pair
 
 
 TABLES = {'invoice': ('supplier_invoices', 'warehouse_invoice_id'),
@@ -106,8 +107,11 @@ def _discover(cur, kind, document_id):
 
 def _snapshot(kind, row, payer, *, cur=None, validated_package=None):
     if kind == 'invoice':
-        project, package = row['project_name'], row['work_package'] or ''
+        project, package = row['project_name'] or '', row['work_package'] or ''
         amount = row['amount']
+        # Manual and Main Warehouse invoices keep an empty object. That is a
+        # company-level debt, not a missing identity.
+        _require(isinstance(project, str) and isinstance(package, str))
     else:
         project = row['project'] or row['location'] or ''
         # Only the internal bound-mixed adapter supplies a package after
@@ -115,7 +119,7 @@ def _snapshot(kind, row, payer, *, cur=None, validated_package=None):
         package = validated_package if validated_package is not None else (
             _warehouse_package(row['items']) if cur is None else warehouse_payment_package(cur, row['items']))
         amount = row['total_with_vat'] or row['total_base']
-    _require(isinstance(project, str) and bool(project.strip()) and isinstance(package, str))
+        _require(isinstance(project, str) and bool(project.strip()) and isinstance(package, str))
     _require(type(row['supplier_id']) is int and row['supplier_id'] > 0)
     try:
         amount = schedule_paid_amount(amount)
@@ -157,7 +161,9 @@ def build_document_resolver(authorize):
         # or document row locks, including engine replay callbacks. Only raw root
         # scope is needed here; exact warehouse package auth follows SQL validation.
         # Do not parse malformed items or infer a payer before this check.
-        project = root['project_name'] if kind == 'invoice' else root['project'] or root['location'] or ''
+        # Access uses the stored object, not the warehouse display label.
+        # Main Warehouse receipts keep project empty and location «Основной склад».
+        project = (root['project_name'] if kind == 'invoice' else root['project']) or ''
         package = (root['work_package'] or '') if kind == 'invoice' else ''
         authorize(cur, actor_id, company_id, project, package, payer_company_id=company_id)
         discovered = _discover(cur, kind, document_id)
@@ -186,10 +192,18 @@ def build_document_resolver(authorize):
                     raise HTTPException(409, 'Чтобы оплатить счёт, выберите и подтвердите договор в разделе «Договор» ниже.')
         documents = [_snapshot(current, row, payer, cur=cur)
                      for current, rows in locked.items() for row in rows]
-        _require(len({tuple(d[key] for key in ('supplierId', 'projectName', 'workPackage',
-                                              'amount', 'paidAmount')) for d in documents}) == 1)
+        warehouse_pair = bool(invoice and warehouse and main_warehouse_pair(invoice, warehouse))
+        identity_keys = ('supplierId', 'workPackage', 'amount', 'paidAmount')
+        if not warehouse_pair:
+            identity_keys = ('supplierId', 'projectName', 'workPackage', 'amount', 'paidAmount')
+        _require(len({tuple(d[key] for key in identity_keys) for d in documents}) == 1)
+        if warehouse_pair:
+            _require(invoice['project_name'] in (None, '') and not str(invoice['project_name'] or '').strip())
         first = documents[0]
-        actor = authorize(cur, actor_id, company_id, first['projectName'], first['workPackage'],
+        access_project = '' if warehouse_pair or not str(first['projectName'] or '').strip() else first['projectName']
+        if first['kind'] == 'warehouse' and not warehouse_pair:
+            access_project = (warehouse or {}).get('project') or ''
+        actor = authorize(cur, actor_id, company_id, access_project, first['workPackage'],
                           payer_company_id=payer)
         _require(isinstance(actor, dict) and isinstance(actor.get('name'), str) and bool(actor['name'].strip()))
         if kind == 'warehouse':
@@ -204,6 +218,14 @@ def build_document_resolver(authorize):
                 cur.execute('SELECT delivery_id FROM supplier_receipt_exceptions WHERE warehouse_invoice_id=%s', (document_id,))
                 if cur.fetchone():
                     raise HTTPException(409, 'Непринятая поставка не создаёт отдельного долга. Расчёты ведутся по счёту поставщика')
-        return dict(actorName=actor['name'], documents=documents, contract=contract)
+        ledger_documents = documents
+        if warehouse_pair:
+            # Invoice and Main Warehouse receipt cannot share a ledger project:
+            # the invoice baseline is '' and the receipt baseline is the location.
+            # Keep one debt on the invoice and update the receipt physically.
+            ledger_documents = [doc for doc in documents if doc['kind'] == 'invoice']
+            _require(len(ledger_documents) == 1)
+        return dict(actorName=actor['name'], documents=documents, contract=contract,
+                    ledgerDocuments=ledger_documents, mainWarehousePair=warehouse_pair)
 
     return resolve

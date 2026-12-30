@@ -8,6 +8,10 @@ import psycopg2.extras
 from ..input_validation import number
 from ..supply_runtime_schema import schema_ready
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from ..supplier_finance_scope import (
+    company_invoice_approval_allowed,
+    company_invoice_mutation_allowed,
+)
 
 
 # A single supplier invoice may cover several independently received shipments.
@@ -57,46 +61,35 @@ def _ensure_delivery_link_fields(cur):
 
 
 
-_MAIN_WAREHOUSE_APPROVAL_KEYS = frozenset({"status", "approvedBy", "approvedAt"})
-
-
 def main_warehouse_approval_allowed(invoice, warehouse, payload, actor):
-    """Allow only finance approval of an exact, linked Main Warehouse invoice."""
-    def value(row, key, default=None):
-        if isinstance(row, dict):
-            return row.get(key, default)
-        return default
+    """Allow finance approval of a Main Warehouse or unlinked no-object invoice."""
+    return company_invoice_approval_allowed(invoice, warehouse, payload, actor)
 
-    if (actor or {}).get("role") not in {"директор", "зам_директора", "бухгалтер"}:
-        return False
-    if not isinstance(invoice, dict) or not isinstance(warehouse, dict) or not isinstance(payload, dict):
-        return False
-    if (set(payload) - _MAIN_WAREHOUSE_APPROVAL_KEYS
-            or payload.get("status") not in {"Утверждён", "Утвержден"}
-            or not str(payload.get("approvedBy") or "").strip()
-            or not str(payload.get("approvedAt") or "").strip()):
-        return False
-    if str(value(invoice, "project_name", "") or "").strip():
-        return False
-    if value(invoice, "company_id") != value(warehouse, "company_id"):
-        return False
-    invoice_supplier = value(invoice, "supplier_id")
-    warehouse_supplier = value(warehouse, "supplier_id")
-    if invoice_supplier and warehouse_supplier and invoice_supplier != warehouse_supplier:
-        return False
-    if value(warehouse, "supplier_invoice_id") not in (None, value(invoice, "id")):
-        return False
-    if str(value(warehouse, "project", "") or "").strip():
-        return False
-    if str(value(warehouse, "location", "") or "").strip() != "Основной склад":
-        return False
-    if str(value(warehouse, "warehouse_target", "") or "").strip() not in ("", "main"):
-        return False
-    if str(value(warehouse, "status", "") or "").strip() == "Аннулирована":
-        return False
-    if str(value(warehouse, "selected_action", "") or "").strip() == "supply_receipt_partial":
-        return False
-    return True
+
+def _load_invoice_warehouse_guard(cur, warehouse_invoice_id):
+    if not warehouse_invoice_id:
+        return None
+    cur.execute("""SELECT id, company_id, supplier_id, supplier_invoice_id,
+                          project, location, status,
+                          to_jsonb(warehouse_invoices)->>'warehouse_target' AS warehouse_target,
+                          to_jsonb(warehouse_invoices)->>'selected_action' AS selected_action
+                   FROM warehouse_invoices
+                   WHERE id=%s FOR SHARE""", (warehouse_invoice_id,))
+    row = cur.fetchone()
+    if not row:
+        return None
+    if isinstance(row, dict):
+        return {
+            "id": row["id"], "company_id": row["company_id"], "supplier_id": row["supplier_id"],
+            "supplier_invoice_id": row["supplier_invoice_id"], "project": row["project"],
+            "location": row["location"], "status": row["status"],
+            "warehouse_target": row["warehouse_target"], "selected_action": row["selected_action"],
+        }
+    return {
+        "id": row[0], "company_id": row[1], "supplier_id": row[2],
+        "supplier_invoice_id": row[3], "project": row[4], "location": row[5],
+        "status": row[6], "warehouse_target": row[7], "selected_action": row[8],
+    }
 
 
 def register_supplier_invoices_module(app, deps):
@@ -825,38 +818,19 @@ def register_supplier_invoices_module(app, deps):
                 client_account_roles=CLIENT_ACCOUNT_ROLES,
             )
             _current_user = actor
-            allow_main_warehouse_approval = False
-            if not (invoice_guard[8] or "").strip() and invoice_guard[7]:
-                cur.execute("""SELECT id, company_id, supplier_id, supplier_invoice_id,
-                                      project, location, status,
-                                      to_jsonb(warehouse_invoices)->>'warehouse_target' AS warehouse_target,
-                                      to_jsonb(warehouse_invoices)->>'selected_action' AS selected_action
-                               FROM warehouse_invoices
-                               WHERE id=%s FOR SHARE""", (invoice_guard[7],))
-                warehouse_guard_row = cur.fetchone()
-                warehouse_guard = None
-                if warehouse_guard_row:
-                    warehouse_guard = {
-                        "id": warehouse_guard_row[0],
-                        "company_id": warehouse_guard_row[1],
-                        "supplier_id": warehouse_guard_row[2],
-                        "supplier_invoice_id": warehouse_guard_row[3],
-                        "project": warehouse_guard_row[4],
-                        "location": warehouse_guard_row[5],
-                        "status": warehouse_guard_row[6],
-                        "warehouse_target": warehouse_guard_row[7],
-                        "selected_action": warehouse_guard_row[8],
-                    }
+            allow_company_invoice_approval = False
+            if not (invoice_guard[8] or "").strip():
+                warehouse_guard = _load_invoice_warehouse_guard(cur, invoice_guard[7])
                 invoice_guard_dict = {
                     "id": id, "company_id": invoice_guard[10],
                     "supplier_id": invoice_guard[11],
                     "warehouse_invoice_id": invoice_guard[7],
                     "project_name": invoice_guard[8],
                 }
-                allow_main_warehouse_approval = main_warehouse_approval_allowed(
+                allow_company_invoice_approval = main_warehouse_approval_allowed(
                     invoice_guard_dict, warehouse_guard, data, _current_user,
                 )
-            if not allow_main_warehouse_approval:
+            if not allow_company_invoice_approval:
                 require_row_project_access(cur, "supplier_invoices", id, _current_user, "project_name")
             if ledger_present:
                 proposed_link = data.get('warehouseInvoiceId')
@@ -1123,7 +1097,8 @@ def register_supplier_invoices_module(app, deps):
             else:
                 _ensure_invoice_document_link_columns(cur)
                 conn.commit()
-            cur.execute("SELECT company_id, warehouse_invoice_id, work_package FROM supplier_invoices WHERE id=%s FOR UPDATE", (id,))
+            cur.execute("""SELECT company_id, warehouse_invoice_id, work_package, project_name, supplier_id
+                           FROM supplier_invoices WHERE id=%s FOR UPDATE""", (id,))
             invoice = cur.fetchone()
             if not invoice:
                 raise HTTPException(404, "Счёт не найден")
@@ -1132,7 +1107,17 @@ def register_supplier_invoices_module(app, deps):
                 cur, _current_user, company_id, "delete", x_company_id=x_company_id, x_company_mode=x_company_mode,
                 allowed_roles=FINANCE_ROLES, platform_staff_roles=PLATFORM_STAFF_ROLES,
                 client_account_roles=CLIENT_ACCOUNT_ROLES)
-            require_row_project_access(cur, "supplier_invoices", id, actor, "project_name")
+            warehouse_invoice_id = _row_get(invoice, "warehouse_invoice_id", 1)
+            invoice_scope = {
+                "id": id,
+                "company_id": company_id,
+                "supplier_id": _row_get(invoice, "supplier_id", 4),
+                "warehouse_invoice_id": warehouse_invoice_id,
+                "project_name": _row_get(invoice, "project_name", 3),
+            }
+            warehouse_guard = _load_invoice_warehouse_guard(cur, warehouse_invoice_id)
+            if not company_invoice_mutation_allowed(invoice_scope, warehouse_guard, actor):
+                require_row_project_access(cur, "supplier_invoices", id, actor, "project_name")
             if not has_package_access(actor, _row_get(invoice, "work_package", 2) or "Основная"):
                 raise HTTPException(403, "Нет доступа к пакету счёта")
             if ledger_present:
@@ -1143,7 +1128,6 @@ def register_supplier_invoices_module(app, deps):
                 from features.supplier_payments.obligation_registry import invoice_obligation, require_voidable
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as obligation_cur:
                 require_voidable(invoice_obligation(obligation_cur, company_id, id))
-            warehouse_invoice_id = _row_get(invoice, "warehouse_invoice_id", 1)
             cur.execute("UPDATE supplier_invoices SET status='Аннулирован' WHERE id=%s AND company_id=%s", (id, company_id))
             if warehouse_invoice_id:
                 cur.execute("""UPDATE warehouse_invoices SET supplier_invoice_id=NULL
