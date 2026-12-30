@@ -3,6 +3,7 @@ import {fireEvent, render, screen, within} from '@testing-library/react';
 import {Archive, Plus} from 'lucide-react';
 import ProjectCardHeader from '../../components/ProjectCardHeader';
 import ProjectsPage from './ProjectsPage';
+import {RecordFocus} from '../navigation/RecordFocus';
 
 const company = id => ({mode:'company',selectedCompanyId:id,selectedCompany:{companyId:id,role:'директор'}});
 const projects = [
@@ -122,4 +123,41 @@ test('сумма сметы в списке не получает подпись
   expect(screen.queryByText('Бюджет')).toBeNull();
   rerender(page({projects:[{...row,budget:18750000}]}));
   expect(screen.getByText('Бюджет')).toHaveTextContent('18 750 000,00');
+});
+
+const reportIntent = {recordType:'master_report', id:'master-report:71', companyId:4, userId:6, projectId:1};
+function withIntent(intent) {
+  return <RecordFocus.Provider value={[intent, jest.fn()]}>{page({expandedProject:1})}</RecordFocus.Provider>;
+}
+
+test('a report link reveals the same expanded project behind search and status without remounting its draft',()=>{
+  const {rerender}=render(withIntent(null));
+  const draft=screen.getByLabelText('Черновик');
+  fireEvent.change(draft,{target:{value:'Замер'}});
+  search('Маяк');
+  fireEvent.change(screen.getByLabelText('Статус объекта'),{target:{value:'Планирование'}});
+  expect(draft).not.toBeVisible();
+  rerender(withIntent(reportIntent));
+  rerender(withIntent(null));
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+  expect(screen.getByLabelText('Статус объекта')).toHaveValue('');
+  expect(screen.getByLabelText('Черновик')).toBe(draft);
+  expect(draft).toBeVisible();
+  expect(draft).toHaveValue('Замер');
+  search('Маяк');
+  expect(draft).not.toBeVisible();
+});
+
+test('report navigation preserves matching filters and ignores unrelated intents',()=>{
+  const {rerender}=render(withIntent(null));
+  search('Север');
+  rerender(withIntent(reportIntent));
+  expect(screen.getByRole('searchbox')).toHaveValue('Север');
+  rerender(withIntent(null));
+  search('Маяк');
+  for (const change of [{companyId:8},{userId:9},{projectId:2},{recordType:'master_report_return'}]) {
+    rerender(withIntent({...reportIntent,...change}));
+    expect(screen.getByRole('searchbox')).toHaveValue('Маяк');
+    expect(screen.getByLabelText('Черновик')).not.toBeVisible();
+  }
 });
