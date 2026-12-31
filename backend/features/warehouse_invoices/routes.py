@@ -298,10 +298,12 @@ def register_warehouse_invoices_accounting_module(app, deps):
             if row.get("status") == "Аннулирована":
                 raise HTTPException(status_code=409, detail="Аннулированную накладную нельзя отправить в оплату")
 
+            warehouse_target = str(row.get("warehouse_target") or "").strip().lower()
             is_main_warehouse = (
-                str(row.get("warehouse_target") or "").strip().lower() == "main"
+                warehouse_target == "main"
                 or (
-                    str(row.get("location") or "").strip() == "Основной склад"
+                    not warehouse_target
+                    and str(row.get("location") or "").strip() == "Основной склад"
                     and str(row.get("project") or "").strip() == "Основной склад"
                 )
             )
@@ -706,7 +708,7 @@ def register_warehouse_invoices_delete_module(app, deps):
             cur.execute("""SELECT id, COALESCE(project,'') AS project, COALESCE(location,'') AS location,
                                   COALESCE(status,'') AS status, items, COALESCE(accepted_by,'') AS accepted_by,
                                   COALESCE(added_by,'') AS added_by, date, supply_delivery_id, supplier_invoice_id,
-                                  company_id
+                                  company_id, COALESCE(warehouse_target,'') AS warehouse_target
                            FROM warehouse_invoices WHERE id=%s FOR UPDATE""", (id,))
             row = cur.fetchone()
             if not row:
@@ -724,10 +726,12 @@ def register_warehouse_invoices_delete_module(app, deps):
                 client_account_roles=CLIENT_ACCOUNT_ROLES,
             )
             _current_user = actor
+            warehouse_target = str(row.get("warehouse_target") or "").strip().lower()
             is_main_warehouse = (
-                str(row.get("warehouse_target") or "").strip().lower() == "main"
+                warehouse_target == "main"
                 or (
-                    str(row.get("location") or "").strip() == "Основной склад"
+                    not warehouse_target
+                    and str(row.get("location") or "").strip() == "Основной склад"
                     and str(row.get("project") or "").strip() == "Основной склад"
                 )
             )
@@ -746,10 +750,12 @@ def register_warehouse_invoices_delete_module(app, deps):
             except ModuleNotFoundError:
                 from features.material_traceability.guards import close_receipt_lots_for_cancellation
             close_receipt_lots_for_cancellation(cur, row.get('company_id'), id)
+            warehouse_target = str(row.get("warehouse_target") or "").strip().lower()
             is_main_warehouse = (
-                str(row.get("warehouse_target") or "").strip().lower() == "main"
+                warehouse_target == "main"
                 or (
-                    str(row.get("location") or "").strip() == "Основной склад"
+                    not warehouse_target
+                    and str(row.get("location") or "").strip() == "Основной склад"
                     and str(row.get("project") or "").strip() == "Основной склад"
                 )
             )
