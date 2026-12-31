@@ -21,7 +21,7 @@ it('offers remaining quantity on the same KP and prevents a double click',async(
  expect(screen.queryByRole('button',{name:/Выставить счёт/})).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:/Отгрузить остаток/}));
  expect(screen.getAllByText(/Кисловодск, ул. Школьная, 4/)).toHaveLength(2);
- expect(screen.getByText(/ООО Заказчик · Тест/)).toBeInTheDocument();
+ expect(screen.getByText(/ООО Заказчик · Склад объекта «Тест»/)).toBeInTheDocument();
  expect(screen.getByLabelText('Отгрузить: Кабель')).toHaveValue(1);
  const submit=screen.getByRole('button',{name:'Отгрузить'});
  fireEvent.click(submit);fireEvent.click(submit);
