@@ -140,18 +140,19 @@ describe('active estimate project ownership', () => {
     expect(runtime.customerActiveEstimateCount(project)).toBe(2);
   });
 
-  test('includes packages stored on estimate rows when the header has another package', () => {
+  test('resolves works from a row package even when the estimate header has another package', () => {
     const project = { id: 11, companyId: 1, name: 'Школа' };
     const runtime = createOwnershipRuntime([{
       ...activeEstimate({ id: 101, companyId: 1, projectId: 11 }),
       workPackage: 'Пакет-1',
-      sections: [{
-        name: 'Материалы',
-        items: [{name: 'Гипсокартон', workPackage: 'Пакет-3'}],
-      }],
+      sections: [{ name: 'Работы', items: [{
+        itemType: 'work', name: 'Монтаж кабеля', workPackage: 'Пакет-3', quantity: 1,
+      }] }],
     }], [project]);
 
-    expect(runtime.getProjectWorkPackageOptions('Школа')).toEqual(['Пакет-1', 'Пакет-3']);
+    expect(runtime.getProjectEstimateWorkOptions('Школа', 'Пакет-3')).toEqual([
+      expect.objectContaining({ parentWorkName: 'Монтаж кабеля', workPackage: 'Пакет-3' }),
+    ]);
   });
 });
 
