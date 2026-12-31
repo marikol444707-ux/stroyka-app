@@ -1113,7 +1113,7 @@ def _apply_work_material_delta(cur, work_row: dict, old_items, new_items, curren
             _restore_material_work_writeoff(cur, project, material, work_row, date_value, current_user.get("name") or "")
 
 
-def _work_journal_duplicate(cur, project, room_id=None, room_name="", estimate_item_key="", description="", work_package="", exclude_id=None, company_id=None, on_date=None):
+def _work_journal_duplicate(cur, project, room_id=None, room_name="", estimate_item_key="", description="", work_package="", exclude_id=None, company_id=None, on_date=None, allow_confirmed_same_day=False):
     project = (project or "").strip()
     room_name = (room_name or "").strip()
     estimate_item_key = (estimate_item_key or "").strip()
@@ -1134,8 +1134,11 @@ def _work_journal_duplicate(cur, project, room_id=None, room_name="", estimate_i
     open_sql = " AND COALESCE(status,'') NOT IN ('Отклонено','Аннулировано')"
     open_params = []
     if on_date:
-        open_sql += " AND NOT (COALESCE(status,'')='Подтверждено' AND LEFT(COALESCE(date,''),10)<>%s)"
-        open_params.append(on_date)
+        if allow_confirmed_same_day:
+            open_sql += " AND COALESCE(status,'') <> 'Подтверждено'"
+        else:
+            open_sql += " AND NOT (COALESCE(status,'')='Подтверждено' AND LEFT(COALESCE(date,''),10)<>%s)"
+            open_params.append(on_date)
 
     target_sql = "COALESCE(estimate_item_key,'')=%s" if estimate_item_key else "LOWER(TRIM(description))=LOWER(TRIM(%s))"
     target_value = estimate_item_key if estimate_item_key else description
