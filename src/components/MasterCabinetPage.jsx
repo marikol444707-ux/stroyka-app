@@ -271,7 +271,7 @@ export default function MasterCabinetPage(props) {
     inp,
     interimActs,
     isMobile,
-    isPersonalMaterialRole,
+    isPersonalMaterialRole = () => false,
     listSearch,
     loadAll,
     loadPricelistItems,
