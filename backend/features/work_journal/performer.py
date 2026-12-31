@@ -14,7 +14,7 @@ def journal_staff_id_sql(table="work_journal"):
                AND assigned.staff_id={table}.master_id
                AND COALESCE(assigned.active, TRUE) IS TRUE
         ) THEN {table}.master_id
-        WHEN COUNT(*)=1 AND COUNT(link.staff_id)=0 AND (
+        WHEN COUNT(*)>0 AND COUNT(link.staff_id)=0 AND (
             SELECT COUNT(*) FROM staff candidate
             JOIN users performer ON performer.id={table}.master_id
             WHERE candidate.company_id={table}.company_id
