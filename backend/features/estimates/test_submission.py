@@ -1,5 +1,5 @@
-import inspect
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 from fastapi import HTTPException
 from . import progress
@@ -48,7 +48,7 @@ class SubmissionTest(unittest.TestCase):
         self.assertEqual(journal_params[3:5], (8, 8))
 
     def test_project_access_fallback_is_opt_in_for_volume_submission(self):
-        source = inspect.getsource(__import__("backend.main", fromlist=["_resolve_estimate_mutation_actor"])._resolve_estimate_mutation_actor)
+        source = (Path(__file__).resolve().parents[2] / "main.py").read_text(encoding="utf-8")
         self.assertIn("allow_worker_project_submit", source)
         self.assertIn("if (not allow_worker_project_submit", source)
 

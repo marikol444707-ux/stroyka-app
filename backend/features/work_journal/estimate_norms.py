@@ -75,7 +75,7 @@ def load_position_norms(cur, *, company_id, project_id, estimate_id, estimate_it
             continue
         items = section.get("items") or []
         for ti, t in enumerate(items):
-            if not isinstance(t, dict) or t.get("itemType") != "work":
+            if not isinstance(t, dict) or str(t.get("itemType") or t.get("type") or "").casefold() not in ("work", "работа"):
                 continue
             keys[t.get("workKey")] += 1
             if str(estimate_item_key) in item_keys(t, estimate_id, si, ti):
