@@ -707,7 +707,7 @@ export default function SupplierCabinetPage({
                       <b style={{color:C.text,fontSize:'12px',display:'block',marginBottom:'8px'}}>🚚 Отгрузка по выигранному КП</b>
                       <div style={{padding:'10px 12px',marginBottom:'10px',border:'1px solid '+C.border,borderRadius:'8px',backgroundColor:C.bgCard||C.bg}}>
                         <b style={{color:C.text,fontSize:'11px'}}>Куда везём</b>
-                        <p style={{color:C.text,margin:'4px 0',fontSize:'12px'}}>{req.companyName || o.partySnapshot?.buyer?.fullName || 'Заказчик'} · {req.project || 'Объект не указан'}</p>
+                        <p style={{color:C.text,margin:'4px 0',fontSize:'12px'}}>{req.companyName || o.partySnapshot?.buyer?.fullName || 'Заказчик'} · {destinationLabel(req.project, req.deliveryWarehouseTarget)}</p>
                         <p style={{color:req.deliveryAddress?C.textSec:C.warning,margin:'3px 0',fontSize:'11px'}}>Адрес: {req.deliveryAddress || req.supplierDelivery?.deliveryAddress || 'не указан — уточните у заказчика до отправки'}</p>
                         {req.supplierDelivery && <SupplierDeliveryFacts delivery={req.supplierDelivery} C={C} />}
                         {(req.contactName || req.contactEmail || req.contactPhone) && <p style={{color:C.textSec,margin:'3px 0',fontSize:'11px'}}>Контакт: {[req.contactName,req.contactEmail,req.contactPhone].filter(Boolean).join(' · ')}</p>}
