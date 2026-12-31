@@ -113,6 +113,7 @@ class ReceiptScopeTest(unittest.TestCase):
         from backend.features.work_acceptance import service
         cur = Mock()
         cur.fetchone.return_value = {'id': 42}
+        cur.fetchall.return_value = []
         work = {
             'id': 317, 'status': 'На проверке', 'quantity': 1,
             'room_id': None, 'room_name': 'Без помещения', 'hidden_work': False,
@@ -120,13 +121,15 @@ class ReceiptScopeTest(unittest.TestCase):
         project = {'companyId': 56, 'id': 9}
         actor = {'id': 7, 'name': 'Прораб'}
         deps = {}
-        with patch.object(service, 'require_unacted_work'), patch.object(service, 'review_quantities', return_value=(0, 0)), patch.object(service, 'evidence', return_value=[]), patch.object(service.sync, 'require_capacity'), patch.object(service.sync, 'related') as related:
+        with patch.object(service, 'require_unacted_work'), patch.object(service, 'review_quantities', return_value=(0, 1)), patch.object(service, 'evidence', return_value=[]), patch.object(service, 'scaled_totals', return_value={'total': 0, 'execution_total': 0, 'customer_total': 0}), patch.object(service, 'create_rework', return_value=318), patch.object(service.sync, 'require_capacity'), patch.object(service.sync, 'related') as related, patch.object(service.sync, 'room') as room:
             service.review(
                 cur, work, project, actor, 'op-317',
                 {'decision': 'Отклонить'}, deps,
             )
         related.assert_called_once()
         self.assertTrue(related.call_args.kwargs['allow_confirmed_same_day'])
+        room.assert_called_once()
+        self.assertTrue(room.call_args.kwargs['allow_confirmed_same_day'])
 
     @patch("backend.features.warehouse_history.movements.has_project_column", return_value=False)
     def test_legacy_schema_preserves_the_project_name(self, _):
