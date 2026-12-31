@@ -107,8 +107,7 @@ def review(cur, work, project, actor, operation_id, data, deps):
         deps,
         accepted=bool(accepted),
         allow_confirmed_same_day=(
-            bool(accepted)
-            and not work.get('room_id')
+            not work.get('room_id')
             and str(work.get('room_name') or '').strip() == 'Без помещения'
         ),
     )
