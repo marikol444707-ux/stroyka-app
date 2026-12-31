@@ -58,7 +58,9 @@ class SubmissionTest(unittest.TestCase):
                  **progress.material_source({"workPackage": "Пакет-3"}, 1, v2=False)}
         cur = Mock()
         issued = [("ГКЛ", 1, "лист", "Иван", 8)]
-        cur.fetchall.side_effect = [issued, [], [], issued, [([sheet], 1, "Подтверждено", "Пакет-1")], []]
+        # The balance is intentionally loaded across packages after a local issue
+        # is found, so both calls consume local+global issue rows before reading usage.
+        cur.fetchall.side_effect = [issued, issued, [], [], issued, issued, [([sheet], 1, "Подтверждено", "Пакет-1")], []]
         with patch.multiple(helpers, WORKER_EXECUTION_ROLES={"мастер"}, _float_or_zero=lambda x: float(x or 0),
                             _positive_int_or_none=int, _norm_base_unit=str, _sql_norm_unit=str,
                             _material_control_key_resolved=lambda cur, project, name, unit, **kw: (name, unit),
