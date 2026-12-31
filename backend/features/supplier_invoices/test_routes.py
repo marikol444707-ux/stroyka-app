@@ -12,7 +12,7 @@ class SupplierInvoiceDestinationQueryTests(unittest.TestCase):
         self.assertIn("shipment_destination.target", ROUTES_SOURCE)
         self.assertRegex(
             ROUTES_SOURCE,
-            r"bool_and.*?WHERE d\.id = ANY\(shipments\.ids\)",
+            r"(?s)bool_and.*?WHERE d\.id = ANY\(shipments\.ids\)",
         )
         self.assertIn("bool_and(lower(trim(COALESCE(to_jsonb(d)->>'delivery_warehouse_target'", ROUTES_SOURCE)
         self.assertIn("IN ('main', 'основной склад')", ROUTES_SOURCE)
