@@ -215,6 +215,10 @@ class MainWarehousePaymentTests(unittest.TestCase):
 
     def test_accountant_can_attach_main_warehouse_photo_without_project_scope(self):
         _, warehouse = self.seed_pair()
+        # The production regression is the legacy row with both project/location
+        # set to "Основной склад"; it must still be treated as the explicit main
+        # warehouse, not as an object with that name.
+        self.sql("UPDATE warehouse_invoices SET project='Основной склад' WHERE id=%s", (warehouse,))
         token = self.main.create_auth_token(self.fixture['users']['accountant'], two_factor_passed=True)
         upload = self.client.post(
             '/upload-photo', files={'file': ('upd.jpg', b'photo', 'image/jpeg')},
@@ -230,3 +234,6 @@ class MainWarehousePaymentTests(unittest.TestCase):
         if isinstance(stored_photos, str):
             stored_photos = json.loads(stored_photos)
         self.assertEqual(stored_photos, [upload.json()['url']])
+        self.api('accountant', 'PUT', f'/warehouse-invoices/{warehouse}/accounting', {
+            'accountingStatus': 'На проверке',
+        }, expected=403, **self.pay_headers(company=5))
