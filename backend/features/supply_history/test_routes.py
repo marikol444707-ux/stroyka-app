@@ -1,4 +1,5 @@
 import inspect
+import os
 import unittest
 
 from fastapi import HTTPException
@@ -299,6 +300,80 @@ class ReadOnlySessionLookupTests(unittest.TestCase):
         self.assertTrue(connection.committed)
         update = [call for call in cursor.calls if call[0].startswith("UPDATE user_sessions")]
         self.assertEqual(update, [("UPDATE user_sessions SET last_seen_at=NOW() WHERE id=%s", (15,))])
+
+
+@unittest.skipUnless(os.getenv("SUPPLY_CHAIN_RUN_POSTGRES") == "1", "isolated PostgreSQL opt-in")
+class SupplyHistoryDeliveryTargetPostgresTests(unittest.TestCase):
+    """Execute the delivery-target lookup against PostgreSQL, not a SQL string mock."""
+
+    @classmethod
+    def setUpClass(cls):
+        import psycopg2
+        from ..supplier_access.test_postgres_chain_support import connection_settings, _assert_empty_database
+
+        cls.settings = connection_settings(os.environ)
+        cls.db = psycopg2.connect(**cls.settings)
+        cls.addClassCleanup(cls.db.close)
+        _assert_empty_database(cls.db, cls.settings)
+        cls.db.autocommit = True
+        with cls.db.cursor() as cur:
+            cur.execute("""
+                CREATE TABLE supply_history (
+                    id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL, supplier_id INTEGER NOT NULL,
+                    material_name TEXT NOT NULL, unit TEXT NOT NULL, work_package TEXT,
+                    delivery_id INTEGER, request_id INTEGER, project TEXT
+                );
+                CREATE TABLE supply_deliveries (
+                    id INTEGER PRIMARY KEY, request_id INTEGER NOT NULL, company_id INTEGER NOT NULL,
+                    supplier_id INTEGER NOT NULL, project TEXT, material_name TEXT NOT NULL,
+                    unit TEXT NOT NULL, work_package TEXT, delivery_warehouse_target TEXT
+                );
+            """)
+
+    def sql(self, query, params=()):
+        with self.db.cursor() as cur:
+            cur.execute(query, params)
+            return cur.fetchall() if cur.description else []
+
+    def setUp(self):
+        self.sql("TRUNCATE supply_history, supply_deliveries")
+        self.sql("""
+            INSERT INTO supply_history
+                (id,company_id,supplier_id,material_name,unit,work_package,delivery_id,request_id,project)
+            VALUES
+                (1,2,7,'Гипсокартон','лист','Основная',101,501,'Старое имя объекта'),
+                (2,2,7,'Краска','л','Основная',102,502,'Объект-2'),
+                (3,2,7,'Цемент','кг','Основная',103,503,'Объект-3');
+            INSERT INTO supply_deliveries
+                (id,request_id,company_id,supplier_id,project,material_name,unit,work_package,delivery_warehouse_target)
+            VALUES
+                (101,501,2,7,'Объект-до-переименования','Гипсокартон','лист','Основная','main'),
+                (102,502,2,7,'Другой объект','Краска','л','Основная','object'),
+                (103,503,99,7,'Чужая компания','Цемент','кг','Основная','main');
+        """)
+
+    def test_delivery_target_keeps_explicit_main_but_not_object_or_foreign_rows(self):
+        rows = self.sql("""
+            SELECT h.id,
+                (SELECT CASE
+                    WHEN to_jsonb(d)->>'delivery_warehouse_target'='main' THEN 'main'
+                    WHEN to_jsonb(d)->>'delivery_warehouse_target'='object'
+                         AND d.project<>'Основной склад' THEN 'object'
+                    WHEN to_jsonb(d)->>'delivery_warehouse_target' IS NULL THEN
+                         CASE WHEN d.project='Основной склад' THEN 'main' ELSE 'object' END
+                 END
+                 FROM supply_deliveries d
+                 WHERE d.id=NULLIF(to_jsonb(h)->>'delivery_id','')::int
+                   AND d.request_id=NULLIF(to_jsonb(h)->>'request_id','')::int
+                   AND d.company_id=h.company_id
+                   AND d.supplier_id=h.supplier_id
+                   AND (d.project=h.project OR to_jsonb(d)->>'delivery_warehouse_target'='main')
+                   AND COALESCE(d.work_package,'')=COALESCE(h.work_package,'')
+                   AND d.material_name=h.material_name
+                   AND d.unit=h.unit) AS target
+            FROM supply_history h ORDER BY h.id
+        """)
+        self.assertEqual(rows, [(1, 'main'), (2, None), (3, None)])
 
 
 if __name__ == "__main__":
