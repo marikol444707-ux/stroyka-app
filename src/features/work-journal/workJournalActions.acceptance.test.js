@@ -38,3 +38,20 @@ test.each([
     });
   } finally {global.fetch=originalFetch;}
 });
+
+test('confirmation sends edited proposed material consumption', async () => {
+  const originalFetch = global.fetch;
+  global.fetch = jest.fn(async () => ({ok:true}));
+  const actions = createWorkJournalActions({API:'/api', user:{name:'Мастер'}, isFinanceRole:()=>false,
+    toNum:Number, refreshData:jest.fn(),
+    setConfirmingEntry:jest.fn(),setConfirmAcceptedQty:jest.fn(),setConfirmComment:jest.fn(),
+    notify:jest.fn(),addActivity:jest.fn()});
+  try {
+    await actions.confirmJ({id:9,quantity:3,executionPricePerUnit:50,workPackage:'Основная'},3,'',[
+      {name:'ГКЛ',quantity:'2.25',unit:'лист',autoNorm:true},
+    ]);
+    expect(JSON.parse(fetch.mock.calls[0][1].body).materialsUsed).toEqual([
+      {name:'ГКЛ',quantity:2.25,unit:'лист',workPackage:'Основная',autoNorm:true},
+    ]);
+  } finally {global.fetch=originalFetch;}
+});
