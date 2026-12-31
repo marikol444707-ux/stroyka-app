@@ -89,15 +89,15 @@ class WorkMaterialAccountingPostgresTests(unittest.TestCase):
 
     def test_personal_material_from_another_assigned_package_can_be_consumed(self):
         source_package = "Пакет-3"
-        payload = self.consumption_payload(personal=1, warehouse=0)
+        payload = self.consumption_payload(personal=2, warehouse=0)
         payload["materialsUsed"][0]["workPackage"] = source_package
         response = self.request("POST", "/work-journal", payload, actor="worker")
         self.assertEqual(response.status_code, 200, response.text)
         entries = self.sql(
             "SELECT source,work_package,quantity FROM work_material_entries ORDER BY id"
         )
-        self.assertEqual(entries, [("personal", source_package, 1)])
-        self.assertEqual(self.source_balance(source_package), dict(issued=2, used=1, returned=0, available=1))
+        self.assertEqual(entries, [("personal", source_package, 2)])
+        self.assertEqual(self.source_balance(source_package), dict(issued=2, used=2, returned=0, available=0))
 
         repeat = self.consumption_payload(personal=1, warehouse=0)
         repeat["materialsUsed"][0]["workPackage"] = source_package
