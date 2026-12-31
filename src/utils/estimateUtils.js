@@ -65,7 +65,15 @@ export const normalizeEstimateItemType = (it={}, sectionName='') => {
   const importedWorkMoneyOnly = Boolean(it.isImported) && explicitKnown === 'work' && totalWorkLike > 0 && totalMaterialLike <= 0 && lineTotalLike >= 0;
   const materialPriceSignal = toNum(it.priceMaterial) > 0 || toNum(it.totalMaterial ?? it.materialTotal ?? it.materialSum) > 0;
   const weakExplicitMaterial = explicitKnown === 'material' && (codeLooksWork || (nameLooksStrongWork && !materialPriceSignal));
-  const weakExplicitWork = explicitKnown === 'work' && !nameLooksStrongWork && (codeLooksResource || nameMaterialShouldWin || nameEquipmentShouldWin || nameTransportShouldWin || toNum(it.quantity) < 0 || lineTotalLike < 0);
+  const reconciliationMaterialSignal = Boolean(it._materialReconciliationView)
+    && materialPriceSignal
+    && !toNum(it.priceWork)
+    && !totalWorkLike
+    && !codeLooksWork;
+  const weakExplicitWork = explicitKnown === 'work' && (
+    reconciliationMaterialSignal
+    || (!nameLooksStrongWork && (codeLooksResource || nameMaterialShouldWin || nameEquipmentShouldWin || nameTransportShouldWin || toNum(it.quantity) < 0 || lineTotalLike < 0))
+  );
   // Negative summary charges change cost, never the amount of stock to order.
   if (it.isImported && explicitKnown === 'overhead' && it.lineTotalSource?.startsWith('workbook_')) return 'overhead';
   if (estimateItemLooksResourceAdjustment(it, sectionName)) return 'adjustment';
