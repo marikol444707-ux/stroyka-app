@@ -65,7 +65,19 @@ def register_supply_history_module(app, deps):
             select_sql = ("SELECT id,company_id as \"companyId\",supplier_id as \"supplierId\",material_name as \"materialName\",quantity,unit,"
                           f"{amount_column('h','price_per_unit',cur)} as \"pricePerUnit\","
                           f"{amount_column('h','total_price',cur)} as \"totalPrice\",project,date,status,"
-                          "confirmed_by as \"confirmedBy\",COALESCE(work_package,'') as \"workPackage\" "
+                          "confirmed_by as \"confirmedBy\",COALESCE(work_package,'') as \"workPackage\", "
+                          # History stores the procurement object, not the physical warehouse.
+                          # Only a precise linked delivery in the same scope supplies evidence.
+                          "(SELECT CASE WHEN to_jsonb(d)->>'delivery_warehouse_target'='main' THEN 'main' "
+                          "WHEN to_jsonb(d)->>'delivery_warehouse_target'='object' AND d.project<>'Основной склад' THEN 'object' "
+                          "WHEN to_jsonb(d)->>'delivery_warehouse_target' IS NULL THEN "
+                          "CASE WHEN d.project='Основной склад' THEN 'main' ELSE 'object' END END "
+                          "FROM supply_deliveries d "
+                          "WHERE d.id=NULLIF(to_jsonb(h)->>'delivery_id','')::int "
+                          "AND d.request_id=NULLIF(to_jsonb(h)->>'request_id','')::int "
+                          "AND d.company_id=h.company_id AND d.supplier_id=h.supplier_id AND d.project=h.project "
+                          "AND COALESCE(d.work_package,'')=COALESCE(h.work_package,'') "
+                          "AND d.material_name=h.material_name AND d.unit=h.unit) AS \"deliveryWarehouseTarget\" "
                           "FROM supply_history h")
             if role == "поставщик":
                 supplier_ids = current_supplier_ids(cur, current_user)

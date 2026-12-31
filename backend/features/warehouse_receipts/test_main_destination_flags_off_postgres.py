@@ -166,6 +166,13 @@ class MainDestinationFlagsOffPostgresTests(unittest.TestCase):
         self.assertTrue(replay['alreadyReceived'])
         second = self.ship(offer_path, 1)
         self.receive_echo('кладовщик', second, 1, 'main')
+        history_ids = {row[0] for row in self.sql(
+            'SELECT id FROM supply_history WHERE company_id=2 AND delivery_id IN (%s,%s)', (first, second))}
+        self.assertEqual(len(history_ids), 2)
+        for actor in ('accountant', 'supplier', 'кладовщик'):
+            history = [row for row in self.api(actor, 'GET', '/supply-history') if row['id'] in history_ids]
+            self.assertEqual(len(history), 2)
+            self.assertTrue(all(row['deliveryWarehouseTarget'] == 'main' for row in history))
         self.assertEqual(float(self.sql('SELECT quantity FROM warehouse_main WHERE company_id=2 AND name=%s',
                                         (material,))[0][0]), 2)
         self.assertEqual(self.sql('SELECT status FROM supply_requests WHERE id=%s', (request_id,)), [('Поставлено',)])
@@ -218,10 +225,42 @@ class MainDestinationFlagsOffPostgresTests(unittest.TestCase):
         self.assertEqual(listed['deliveryWarehouseTarget'], 'object')
         received = self.receive_echo('кладовщик', delivery_id, 2, 'object')
         self.assertTrue(received.get('warehouseInvoiceIds') or received.get('ok'))
+        history_id = self.sql('SELECT id FROM supply_history WHERE company_id=2 AND delivery_id=%s', (delivery_id,))[0][0]
+        history = next(row for row in self.api('accountant', 'GET', '/supply-history') if row['id'] == history_id)
+        self.assertEqual(history['deliveryWarehouseTarget'], 'object')
         self.assertEqual(float(self.sql('SELECT quantity FROM materials WHERE project=%s AND name=%s',
                                         (self.fixture['project'], material))[0][0]), 2)
         self.assertEqual(self.sql('SELECT delivery_warehouse_target FROM supply_requests WHERE id=%s', (request_id,)),
                          [(None,)])
+
+    def test_history_destination_requires_exact_delivery_identity(self):
+        f = self.fixture
+        request_id = 876543
+        material = 'Synthetic history identity ' + uuid4().hex[:6]
+        def delivery(company, destination):
+            return self.sql("""INSERT INTO supply_deliveries(company_id,request_id,supplier_id,project,
+                work_package,material_name,unit,delivery_warehouse_target) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)
+                RETURNING id""", (company, request_id, f['supplierId'], f['project'], f['workPackage'],
+                material, f['unit'], destination))[0][0]
+        own_main = delivery(2, 'main')
+        own_default = delivery(2, None)
+        foreign = delivery(3, 'main')
+        def history(link, *, request=request_id, supplier=f['supplierId'], name=material, company=2):
+            return self.sql("""INSERT INTO supply_history(company_id,request_id,delivery_id,supplier_id,project,
+                work_package,material_name,unit,status,quantity) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,'Принято',1)
+                RETURNING id""", (company, request, link, supplier, f['project'], f['workPackage'],
+                name, f['unit']))[0][0]
+        expected = {
+            history(own_main): 'main', history(own_default): 'object',
+            history(None): None, history(foreign): None,
+            history(own_main, request=request_id+1): None,
+            history(own_main, supplier=f['supplierId']+123): None,
+            history(own_main, name=material+' other'): None,
+        }
+        hidden = history(own_main, company=3)
+        rows = {row['id']: row for row in self.api('accountant', 'GET', '/supply-history')}
+        self.assertNotIn(hidden, rows)
+        self.assertEqual({key: rows[key]['deliveryWarehouseTarget'] for key in expected}, expected)
 
     def test_multiline_waybill_echo_does_not_freeze_the_second_line(self):
         first = 'Линия один ' + uuid4().hex[:6]
