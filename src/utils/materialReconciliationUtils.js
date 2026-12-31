@@ -184,6 +184,33 @@ export const buildMaterialReconciliationRows = ({
   const siteInvoices = (invoices || []).filter(inv => sameOwner(inv)
     && (inv.project || inv.location) === projectName
     && (projectName === 'Основной склад' || !mainInvoice(inv)));
+  const invoiceById = new Map((invoices || [])
+    .filter(inv => sameOwner(inv) && inv?.id != null)
+    .map(inv => [String(inv.id), inv]));
+  const sourceTransferValue = (transfer) => {
+    const invoice = invoiceById.get(String(transfer?.invoiceId ?? transfer?.invoice_id ?? ''));
+    if (!invoice) return 0;
+    const items = typeof warehouseInvoiceItems === 'function'
+      ? warehouseInvoiceItems(invoice).items
+      : (Array.isArray(invoice.items) ? invoice.items : []);
+    if (!Array.isArray(items) || !items.length) return 0;
+    const lineIndex = Number(transfer?.invoiceLineIndex ?? transfer?.invoice_line_index);
+    const exact = Number.isInteger(lineIndex) && lineIndex >= 0 ? items[lineIndex] : null;
+    const item = exact && keyOf(exact.name || exact.materialName || '') === keyOf(transfer.materialName || '')
+      ? exact
+      : items.find(candidate => (
+        keyOf(candidate?.name || candidate?.materialName || '') === keyOf(transfer.materialName || '')
+        && (!transfer.unit || !candidate.unit || materialUnit(candidate.unit) === materialUnit(transfer.unit))
+        && (!transfer.workPackage || !candidate.workPackage || sourcePackageOf(candidate, invoice) === sourcePackageOf({}, transfer))
+      ));
+    if (!item) return 0;
+    const quantity = nonNegativeNumber(item.quantity);
+    const total = nonNegativeNumber(item.total);
+    const unitPrice = nonNegativeNumber(item.price ?? item.pricePerUnit ?? item.price_per_unit);
+    const price = quantity > 0 && total !== null ? total / quantity : unitPrice;
+    const transferQuantity = nonNegativeNumber(transfer.quantity);
+    return price !== null && transferQuantity !== null ? roundKopecks(price * transferQuantity) : 0;
+  };
   const rows = {};
   const rowsByMaterialKey = {};
   const holderUserId = value => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
@@ -276,6 +303,7 @@ export const buildMaterialReconciliationRows = ({
         stockPrice: 0,
         movementValueIn: 0,
         movementValueOut: 0,
+        transferValue: 0,
         requested: 0,
         inTransit: 0,
         unitMismatch: false,
@@ -569,6 +597,7 @@ export const buildMaterialReconciliationRows = ({
     const r = ensure(t.materialName, t.unit, transferPackage);
     if ((t.fromLocation || '') === 'Основной склад') addQty(r, 'issuedFromMain', t.quantity, t.unit);
     addQty(r, 'issued', t.quantity, t.unit);
+    if (r) r.transferValue += sourceTransferValue(t);
     if (t.signed) addQty(r, 'issuedSigned', t.quantity, t.unit);
     else addQty(r, 'issuedPending', t.quantity, t.unit);
     addHolderQty(r, t.toPerson || t.to_person, t.toPersonRole, t.signed ? 'issued' : 'pending', t.quantity, t.unit, t.toUserId ?? t.to_user_id, t);
@@ -781,12 +810,12 @@ export const buildMaterialReconciliationRows = ({
     // Write-off must not reduce «Материалы факт».
     let receivedSum = Number(r.receivedSum || 0);
     if (!r.invoiceDetails.length && !r.supplyDetails.length &&
-        (Number(r.stockPrice || 0) > 0 || Number(r.movementValueIn || 0) > 0 || Number(r.movementValueOut || 0) > 0)) {
+        (Number(r.stockPrice || 0) > 0 || Number(r.movementValueIn || 0) > 0 || Number(r.movementValueOut || 0) > 0 || Number(r.transferValue || 0) > 0)) {
       const retainedQty = (r.stock || 0) + (r.used || 0) + masterBalance + pendingAtMasters;
       const transferredQty = Math.max(0, movedNet);
       const stockValue = Math.max(transferredQty, retainedQty) * Number(r.stockPrice);
       const movedValueNet = Math.max(0, Number(r.movementValueIn || 0) - Number(r.movementValueOut || 0));
-      receivedSum = roundKopecks(Math.max(stockValue, movedValueNet));
+      receivedSum = roundKopecks(Math.max(stockValue, movedValueNet, Number(r.transferValue || 0)));
     }
     return {
       ...r,
