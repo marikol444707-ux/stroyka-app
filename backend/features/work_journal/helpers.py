@@ -259,8 +259,9 @@ def _personal_material_balance(
     # package cannot be consumed twice by switching the journal package.
     all_rows = _issued_rows("", [], apply_unit_filter=False)
     all_matching = _matching_issued(all_rows)
-    matching_issued = all_matching
-    balance_scope_all_packages = bool(all_matching)
+    if all_matching:
+        matching_issued = all_matching
+        balance_scope_all_packages = True
     for row in matching_issued:
         row_name = _row_value(row, 0, "material_name", "")
         row_unit = _row_value(row, 2, "unit", unit)
