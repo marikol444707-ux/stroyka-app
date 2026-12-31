@@ -215,19 +215,30 @@ export function createMaterialRuntime({
   const materialNormControlSummaryForProject = (projectName, workPackage = '') =>
     buildMaterialNormControlSummary(materialNormDeviationRows(projectName, workPackage));
 
-  const personalMaterialRowsForProject = (projectName, personName = user?.name, personId = user?.id, workPackage = '') =>
-    aliasUnavailable ? [] : buildPersonalMaterialRowsForProject({
+  const personalMaterialRowsForProject = (projectName, personName = user?.name, personId = user?.id, workPackage = '') => {
+    if (aliasUnavailable) return [];
+    const companyId = Number(companyContext?.selectedCompanyId);
+    const owner = materialControlProjectForName(projectName, companyId);
+    // Keep a same-named project from changing either side of the balance.
+    const inScope = row => {
+      const company = row.companyId ?? row.company_id;
+      const project = row.projectId ?? row.project_id;
+      return (!companyId || company == null || Number(company) === companyId)
+        && (project == null || Number(project) === owner?.projectId);
+    };
+    return buildPersonalMaterialRowsForProject({
       projectName,
       personName,
       personId,
       workPackage,
-      materialTransfers,
-      workJournal,
-      history,
+      materialTransfers: (materialTransfers || []).filter(inScope),
+      workJournal: (workJournal || []).filter(inScope),
+      history: (history || []).filter(inScope),
       canonicalMaterialMeta,
       parseJournalMaterials,
       materialNameKey,
     });
+  };
 
   const materialRowsAvailableForWork = (projectName, workPackage = '') => {
     if (workMaterialAccountingEnabled()) return Object.values(materialAvailabilityMapForWork(projectName, workPackage));

@@ -92,12 +92,12 @@ export const createAppPrintBuilders = ({
   }),
   buildSupplementaryAgreementContent: (unx, project) => buildSupplementaryAgreementDocContent(unx, project, printDocContext()),
   buildExecPackageContent: (project, profile) => buildExecPackageDocContent(project, printDocContext(profile)),
-  buildM29Content: (project, periodFrom, periodTo, workJournal, profile) => buildM29ReportContent({
+  buildM29Content: (project, periodFrom, periodTo, workJournal, profile, transfers) => buildM29ReportContent({
     project,
     periodFrom,
     periodTo,
     projects,
-    materialTransfers,
+    materialTransfers: transfers ?? materialTransfers,
     workJournal,
     activeEstimatesForProject,
     printDocContext: {...printDocContext(), ...(profile ? {companyRequisites:profile} : {})},

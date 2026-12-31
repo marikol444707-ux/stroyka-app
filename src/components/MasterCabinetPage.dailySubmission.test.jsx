@@ -6,6 +6,8 @@ import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {ESTIMATE_CONFLICT_MESSAGE} from '../features/estimates/estimateSaveClient';
 import MasterCabinetPage from './MasterCabinetPage';
 import {createMaterialWriteoffActions} from '../features/material-writeoff/materialWriteoffActions';
+import {createMaterialRuntime} from '../features/material-control/materialRuntime';
+import {buildM29Rows} from '../utils/materialDocumentUtils';
 import {normalizeEstimateList} from '../utils/estimateUtils';
 
 const API = '/api';
@@ -113,6 +115,60 @@ describe.each([['legacy', '0'], ['material accounting v2', '1']])('daily submiss
     expect(screen.queryByText(/Расход материалов не указан/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Отправить на проверку'})).toBeEnabled();
     expect(putCalls()).toHaveLength(0);
+  });
+
+  test.each([
+    ['Гипсокартон', 'лист', 'Раздел 2. Отделочные работы и материалы'],
+    ['Клей', 'мешок', 'Раздел 3. Материалы'],
+  ])('подтверждённая выдача раздела при сдаче наряда «Основная» — %s', async (materialName, unit, workPackage) => {
+    const user = {id: 9, name: 'Мастер', role: 'мастер', assignedPackages: ['Основная']};
+    const project = {id: 11, companyId: 3, name: estimate.projectName};
+    const companyContext = {mode: 'company', selectedCompanyId: 3,
+      selectedCompany: {companyId: 3, role: 'мастер', assignedPackages: ['Основная', workPackage]}};
+    const issued = {id: 7, companyId: 3, projectId: 11, projectName: project.name, toUserId: 9,
+      signed: true, materialName, unit, quantity: 6, workPackage, transferDate: '2026-12-31'};
+    const materialTransfers = [issued, {...issued, id: 8, signed: false, materialName: 'Не подписан'},
+      {...issued, id: 9, toUserId: 10, materialName: 'Другой мастер'},
+      {...issued, id: 10, status: 'Аннулирована', materialName: 'Отменён'},
+      {...issued, id: 11, companyId: 4, materialName: 'Другая компания'},
+      {...issued, id: 12, projectId: 12, materialName: 'Другой объект'}];
+    const args = {user, companyContext, materialTransfers, projects: [project], materialAliasesError: '',
+      materials: [{id: 19, project: project.name, workPackage, name: 'Чужой склад', unit, quantity: 11}]};
+    const runtime = createMaterialRuntime(args);
+    const actions = createMaterialWriteoffActions({...runtime, fmtMeasure: String});
+    global.fetch.mockImplementation(async (url, options) => options?.method === 'PUT'
+      ? response({...freshEstimate, revision: 18, ok: true}) : response(freshEstimate));
+    const {notify} = renderCabinet([estimate], [contractItem], {
+      user, companyContext, materialTransfers, projects: [project],
+      isPersonalMaterialRole: runtime.isPersonalMaterialRole, materialNameKey: runtime.materialNameKey,
+      materialRowsAvailableForWork: runtime.materialRowsAvailableForWork,
+      personalMaterialRowsForProject: runtime.personalMaterialRowsForProject,
+      materialAvailabilityMapForWork: runtime.materialAvailabilityMapForWork,
+      materialWriteoffBlockMessage: actions.materialWriteoffBlockMessage,
+      prepareWorkMaterialGroups: actions.prepareWorkMaterialGroups,
+      materialHintForProject: () => null, materialNormForWork: () => null, materialNormStatus: () => null,
+    });
+    fireEvent.click(screen.getByRole('button', {name: 'Материалы'}));
+    const choice = screen.getByLabelText(materialName + ' · ' + workPackage);
+    expect(screen.queryByLabelText(/Не подписан|Другой мастер|Отменён|Другая компания|Другой объект|Чужой склад/)).toBeNull();
+    fireEvent.click(choice);
+    fireEvent.change(screen.getByPlaceholderText('кол-во'), {target: {value: '2'}});
+    await prepareDay();
+    fireEvent.click(screen.getByRole('button', {name: 'Отправить на проверку'}));
+    await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+    const payload = JSON.parse(putCalls()[0][1].body);
+    const materialsUsed = payload._workJournalMaterials['paint-51'];
+    expect(payload._workJournalParams['paint-51'].workPackage).toBe('Основная');
+    expect(materialsUsed).toMatchObject([{name: materialName, quantity: 2, workPackage, sourcePreference: 'personal'}]);
+    expect(materialsUsed[0]).toMatchObject(flag === '1'
+      ? {personalQuantity: 2, warehouseQuantity: 0, warehouseMaterialId: null}
+      : {quantity: 2, sourcePreference: 'personal'});
+    const workJournal = [{...issued, id: 314, project: project.name, masterId: 9, date: '2026-12-31',
+      status: 'Принято', workPackage: 'Основная', materialAccountingVersion: flag === '1' ? 2 : 1, materialsUsed}];
+    expect(createMaterialRuntime({...args, workJournal}).personalMaterialRowsForProject(project.name)
+      .find(row => row.name === materialName)).toMatchObject({used: 2, quantity: 4});
+    expect(buildM29Rows({project, projects: [project], materialTransfers, workJournal})
+      .find(row => row.name === materialName)).toMatchObject({issued: 6, accepted: 6, fact: 2});
   });
 
   test('выбор из двух одноимённых выдач сохраняет пакет источника до PUT', async () => {
