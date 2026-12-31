@@ -1,5 +1,6 @@
 import {companyStamp} from '../../utils/moscowTime';
 import { requestAttention, responseDeadlineLabel } from './supplierDeadlines';
+import { destinationLabel } from '../../utils/deliveryWarehouse';
 export const registryStatusLabels = {'Ожидает ответа':'Новая', 'Получено':'Ждём решения заказчика', 'Утверждено':'КП выбрано', 'Отклонено':'Отклонено', 'Отозвано':'Отозвано'};
 export const registryDate = (value,zone) => value ? companyStamp(value,zone) : 'Не указано';
 const normalize = value => String(value || '').normalize('NFKC').toLocaleLowerCase('ru-RU').replace(/ё/g,'е').trim();
@@ -25,7 +26,8 @@ export function registryRows(requests, offers, invoices=[], deliveries=[], now=D
     const dueDates=(waiting.length?waiting:quotes).map(q=>q.responseDueAt).filter(v=>v && Number.isFinite(Date.parse(v))).sort((a,b)=>Date.parse(a)-Date.parse(b));
     const company=String(request.companyId || '');
     const companyName=request.companyName || (request.companyId ? 'Компания №'+request.companyId : 'Заказчик не указан');
-    return [{attention:requestAttention(quotes,invoices,deliveries,now,request), responseDueAt:dueDates[0], id:request.id, company, companyName, customerLabel:company && !String(companyName).includes('№'+company) ? companyName+' · №'+company : companyName, material, project:request.project || 'Объект не указан', requestedAt:dates[0], statuses, statusLabel:statuses.map(status=>registryStatusLabels[status] || status).join(' · ')}];
+    const project = request.project || 'Объект не указан';
+    return [{attention:requestAttention(quotes,invoices,deliveries,now,request), responseDueAt:dueDates[0], id:request.id, company, companyName, customerLabel:company && !String(companyName).includes('№'+company) ? companyName+' · №'+company : companyName, material, project, deliveryDestination:destinationLabel(request.project, request.deliveryWarehouseTarget), requestedAt:dates[0], statuses, statusLabel:statuses.map(status=>registryStatusLabels[status] || status).join(' · ')}];
   });
   return rows;
 }
