@@ -141,6 +141,18 @@ export const buildPersonalMaterialRowsForProject = ({
   const transferBelongsToPerson = t => materialPersonMatches(
     t.toUserId ?? t.to_user_id, t.toPerson || t.to_person, personId, personName,
   );
+  const journalHasPersonalPackage = (journal) => {
+    if (!workPackage) return true;
+    const journalPackage = journal.workPackage || journal.work_package;
+    const isV2 = Number(journal.materialAccountingVersion ?? journal.material_accounting_version) === 2;
+    if (!isV2) return personalPackageMatches(journalPackage);
+    return parseJournalMaterials(journal.materialsUsed !== undefined ? journal.materialsUsed : journal.materials_used)
+      .some(material => {
+        const personalQuantity = toNum(material.personalQuantity ?? material.personal_quantity ?? material.quantity);
+        if (personalQuantity <= 0) return false;
+        return personalPackageMatches(material.workPackage || material.work_package || journalPackage);
+      });
+  };
   (materialTransfers || [])
     .filter(t => t.projectName === projectName && transferBelongsToPerson(t) && t.signed && (t.status || 'Активна') !== 'Аннулирована' && personalPackageMatches(t.workPackage || t.work_package))
     .forEach(t => {
@@ -161,7 +173,7 @@ export const buildPersonalMaterialRowsForProject = ({
       row.pendingTransfers.push(t);
     });
   (workJournal || [])
-    .filter(w => w.project === projectName && (Number(w.materialAccountingVersion ?? w.material_accounting_version) === 2 || !['Отклонено', 'Аннулировано'].includes(w.status)) && personalPackageMatches(w.workPackage || w.work_package) && materialPersonMatches(w.masterId ?? w.master_id, w.masterName || w.master_name, personId, personName))
+    .filter(w => w.project === projectName && (Number(w.materialAccountingVersion ?? w.material_accounting_version) === 2 || !['Отклонено', 'Аннулировано'].includes(w.status)) && journalHasPersonalPackage(w) && materialPersonMatches(w.masterId ?? w.master_id, w.masterName || w.master_name, personId, personName))
     .forEach(w => parseJournalMaterials(w.materialsUsed !== undefined ? w.materialsUsed : w.materials_used).forEach(m => {
       const key = materialTransferKey(m.name, m.workPackage || w.workPackage || w.work_package, m.unit);
       const cur = byName[key] || byName[materialTransferKey(m.name, '', m.unit)];
