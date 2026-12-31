@@ -5,6 +5,7 @@ import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 
 import {ESTIMATE_CONFLICT_MESSAGE} from '../features/estimates/estimateSaveClient';
 import MasterCabinetPage from './MasterCabinetPage';
+import {createMaterialWriteoffActions} from '../features/material-writeoff/materialWriteoffActions';
 import {normalizeEstimateList} from '../utils/estimateUtils';
 
 const API = '/api';
@@ -38,6 +39,7 @@ function renderCabinet(estimatesList = [estimate], brigadeContractItems = [contr
     const [estimateDoneDrafts, setEstimateDoneDrafts] = React.useState({});
     const [estimateWorkParams, setEstimateWorkParams] = React.useState({});
     const [estimateWorkMaterials, setEstimateWorkMaterials] = React.useState({});
+    const actions = createMaterialWriteoffActions({setEstimateWorkMaterials, materialNameKey: String});
     return <MasterCabinetPage
       API={API} activePage="works" C={{}} ROLE_LABELS={{}} SURFACES={['Стены']}
       user={{id: 9, name: 'Мастер', role: 'мастер'}} companyContext={{selectedCompanyId: 3}}
@@ -50,6 +52,9 @@ function renderCabinet(estimatesList = [estimate], brigadeContractItems = [contr
       estimateDoneDrafts={estimateDoneDrafts} setEstimateDoneDrafts={setEstimateDoneDrafts}
       estimateWorkParams={estimateWorkParams} setEstimateWorkParams={setEstimateWorkParams}
       estimateWorkMaterials={estimateWorkMaterials} setEstimateWorkMaterials={setEstimateWorkMaterials}
+      upsertEstimateWorkMaterial={actions.upsertEstimateWorkMaterial}
+      updateEstimateWorkMaterialQty={actions.updateEstimateWorkMaterialQty}
+      removeEstimateWorkMaterial={actions.removeEstimateWorkMaterial}
       prepareWorkMaterialGroups={(_project, groups) => groups}
       renderMaterialWriteoffStatus={() => null}
       appendPhotos={appendPhotos} fileSrc={value => value}
@@ -108,6 +113,37 @@ describe.each([['legacy', '0'], ['material accounting v2', '1']])('daily submiss
     expect(screen.queryByText(/Расход материалов не указан/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Отправить на проверку'})).toBeEnabled();
     expect(putCalls()).toHaveLength(0);
+  });
+
+  test('выбор из двух одноимённых выдач сохраняет пакет источника до PUT', async () => {
+    global.fetch.mockImplementation(async (url, options) => options?.method === 'PUT'
+      ? response({...freshEstimate, revision: 18, ok: true}) : response(freshEstimate));
+    const {notify} = renderCabinet([estimate], [contractItem], {
+      user: {id: 9, name: 'Мастер', role: 'мастер', assignedPackages: ['Основная', 'Пакет-3']},
+      isPersonalMaterialRole: () => true, materialNameKey: String,
+      materialHintForProject: () => null, materialNormForWork: () => null, materialNormStatus: () => null,
+      materialRowsAvailableForWork: (_project, workPackage) => [{
+        id: workPackage, name: 'ГКЛ', workPackage, unit: 'лист',
+        quantity: workPackage === 'Основная' ? 1 : 5,
+      }],
+    });
+    fireEvent.click(screen.getByRole('button', {name: 'Материалы'}));
+    const first = screen.getByLabelText('ГКЛ · Основная');
+    const second = screen.getByLabelText('ГКЛ · Пакет-3');
+    fireEvent.click(first);
+    expect(second).not.toBeChecked();
+    fireEvent.click(second);
+    expect(first).not.toBeChecked();
+    expect(second).toBeChecked();
+    fireEvent.change(screen.getByPlaceholderText('кол-во'), {target: {value: '2'}});
+    await prepareDay();
+    fireEvent.click(screen.getByRole('button', {name: 'Отправить на проверку'}));
+    await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+    const payload = JSON.parse(putCalls()[0][1].body);
+    expect(payload._workJournalParams['paint-51'].workPackage).toBe('Основная');
+    expect(payload._workJournalMaterials['paint-51']).toMatchObject([
+      {name: 'ГКЛ', quantity: 2, workPackage: 'Пакет-3', sourcePreference: 'personal'},
+    ]);
   });
 
   test('sends the exact fresh revision and adds the daily quantity to fresh progress', async () => {

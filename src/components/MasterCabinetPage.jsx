@@ -13,7 +13,7 @@ import ManualWorkAssignmentsPanel from '../features/work-assignment/ManualWorkAs
 import { isManualOffEstimateWork, manualWorkerAssignments } from '../features/work-assignment/manualWorkerAssignments';
 import WorkSubmitButton from '../features/work-journal/WorkSubmitButton';
 import { clearSubmittedDrafts } from '../features/work-material-accounting/workDrafts';
-import { workMaterialAccountingEnabled } from '../features/work-material-accounting/materialSources';
+import { workMaterialAccountingEnabled, workMaterialChoices } from '../features/work-material-accounting/materialSources';
 import { sendWorkBatch, clearWorkBatch, pendingWorkBatch, workBatchScope } from '../features/work-material-accounting/workCommands';
 import WorkSubmissionRecovery from '../features/work-material-accounting/WorkSubmissionRecovery';
 import { WORK_SUBMIT_NOTICE } from '../features/work-journal/workJournalActions';
@@ -478,6 +478,10 @@ export default function MasterCabinetPage(props) {
       ? user.assignedPackages.filter(Boolean)
       : (Array.isArray(user?.assigned_packages) ? user.assigned_packages.filter(Boolean) : [])
   ), [user?.assignedPackages, user?.assigned_packages]);
+  const getMaterialChoices = (projectName, target) => workMaterialChoices(
+    target, isPersonalMaterialRole() ? userAssignedPackages : [],
+    source => getWorkMaterialRows(projectName, source),
+  );
   const visibleEstimatesList = React.useMemo(() => (
     typeof visibleEstimatesForCurrentUser === 'function'
       ? visibleEstimatesForCurrentUser(estimatesList || [])
@@ -890,6 +894,7 @@ export default function MasterCabinetPage(props) {
           const materialQuantity = safeToNum(material.quantity);
           return {
             sourcePreference: material.sourcePreference,
+            personalOnly: !!material.personalOnly,
             name: material.name,
             quantity: materialQuantity,
             unit: material.unit || 'шт',
@@ -1473,14 +1478,11 @@ export default function MasterCabinetPage(props) {
 	                        : (estimateDraftValueRef.current[workKey] !== undefined ? estimateDraftValueRef.current[workKey] : '');
 	                      const delta = Math.max(0, safeDenormalizeMeasure(draft, item.unit));
 	                      const project = currentProject;
-                      // A master may receive materials under one package and consume them
-                      // in another assigned work package. Keep warehouse stock scoped,
-                      // but let personal issued rows use all assigned packages.
-                      const materialWorkPackage = isPersonalMaterialRole() && userAssignedPackages.length > 1 ? '' : item.workPackage;
-	                      const roomCheck = project && params.roomId && !/труб/i.test(item.name) ? roomMeasurementCheck(project.name, params.roomId, params.surface || 'Стены', delta, item.unit, item.name) : null;
+                      const materialWorkPackage = item.workPackage || 'Основная';
+                      const roomCheck = project && params.roomId && !/труб/i.test(item.name) ? roomMeasurementCheck(project.name, params.roomId, params.surface || 'Стены', delta, item.unit, item.name) : null;
                       const usedMaterials = estimateWorkMaterials[workKey] || [];
                       const materialPanelOpen = activeEstimateMaterialKey === workKey;
-                      const projectMaterials = materialPanelOpen && project ? getWorkMaterialRows(project.name, materialWorkPackage) : [];
+                      const projectMaterials = materialPanelOpen && project ? getMaterialChoices(project.name, materialWorkPackage) : [];
                       const availableMap = materialPanelOpen && project ? getWorkMaterialAvailability(project.name, materialWorkPackage) : {};
                       const usedMap = {};
                       if (materialPanelOpen) {
@@ -1660,19 +1662,19 @@ export default function MasterCabinetPage(props) {
                                 <div style={{ maxHeight: '155px', overflowY: 'auto', display: 'grid', gap: '5px' }}>
                                   {projectMaterials.map(material => {
                                     const key = materialNameKey(material.name);
-                                    const checked = !!usedMap[key];
+                                    const checked = !!usedMap[key] && (usedMap[key].workPackage || materialWorkPackage) === (material.workPackage || materialWorkPackage);
                                     const differentDiameter = !matchingPipeDiameter(item.name, material.name);
                                     const selected = usedMap[key] || {};
-                                    const hint = materialHintForProject(project, material.name, materialWorkPackage);
+                                    const hint = materialHintForProject(project, material.name, material.workPackage || materialWorkPackage);
                                     const stock = safeToNum(material.quantity);
                                     const norm = materialNormForWork(project.name, item.name, item.section, delta, item.unit, material, {...params, estimateId: item.estId, workPackage: item.workPackage});
                                     const normStatus = checked ? materialNormStatus(selected) : null;
                                     const over = checked && safeToNum(selected.quantity) > stock;
                                     return (
                                       <div key={material.id} style={{ display: 'grid', gridTemplateColumns: '18px minmax(0,1fr) auto', gap: '6px', alignItems: 'center', fontSize: '11px', padding: '5px 6px', border: '1px solid ' + (over ? C.dangerBorder : checked ? C.accentBorder : C.border), borderRadius: '7px' }}>
-                                        <input type="checkbox" disabled={!checked && differentDiameter} checked={checked} onChange={e => e.target.checked ? upsertEstimateWorkMaterial(workKey, { name: material.name, unit: material.unit || 'шт', workPackage: material.workPackage || materialWorkPackage || '', autoNorm: !!norm, normQuantity: norm?.normQuantity || '', normSource: norm?.normSource || '', normRuleId: norm?.ruleId || '', normThicknessMm: estimateWorkParams[workKey]?.thicknessMm || '' }, norm ? capMaterialWriteoffQty(project.name, material.name, norm.quantity, materialWorkPackage) : '') : removeEstimateWorkMaterial(workKey, material.name)} style={{ width: '14px', height: '14px', accentColor: C.accent }} />
+                                        <input type="checkbox" aria-label={material.name + ' · ' + (material.workPackage || materialWorkPackage)} disabled={!checked && differentDiameter} checked={checked} onChange={e => e.target.checked ? upsertEstimateWorkMaterial(workKey, { name: material.name, unit: material.unit || 'шт', workPackage: material.workPackage || materialWorkPackage, sourcePreference: material.sourcePreference, personalOnly: material.personalOnly, autoNorm: !!norm, normQuantity: norm?.normQuantity || '', normSource: norm?.normSource || '', normRuleId: norm?.ruleId || '', normThicknessMm: estimateWorkParams[workKey]?.thicknessMm || '' }, norm ? capMaterialWriteoffQty(project.name, material.name, norm.quantity, material.workPackage || materialWorkPackage) : '') : removeEstimateWorkMaterial(workKey, material.name)} style={{ width: '14px', height: '14px', accentColor: C.accent }} />
                                         <span style={{ color: C.text, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                          {material.name}
+                                          {material.name}{material.personalOnly && ' · ' + material.workPackage}
                                           {differentDiameter && <strong> · другой диаметр</strong>}
                                           <span style={{ color: over ? C.danger : C.textSec }}>
                                             {' · доступно ' + safeFmtMeasure(stock, material.unit)}
@@ -1855,9 +1857,8 @@ export default function MasterCabinetPage(props) {
                                   onBusyChange={onWorkPhotoBusy}
                                 />
                                 {(() => {
-                                  const scopedPackage = userAssignedPackages.length === 1 ? userAssignedPackages[0] : '';
-                                   const materialWorkPackage = isPersonalMaterialRole() && userAssignedPackages.length > 1 ? '' : scopedPackage;
-                                  const projectMaterials = project ? getWorkMaterialRows(project.name, materialWorkPackage) : [];
+                                  const materialWorkPackage = 'Прайс';
+                                  const projectMaterials = project ? getMaterialChoices(project.name, materialWorkPackage) : [];
                                   const availableMap = project ? getWorkMaterialAvailability(project.name, materialWorkPackage) : {};
                                   const usedMaterials = selectedWorks[item.id]?.materials || [];
                                   const usedMap = {};
@@ -1907,9 +1908,9 @@ export default function MasterCabinetPage(props) {
                                         <div style={{ maxHeight: '190px', overflowY: 'auto', display: 'grid', gap: '6px' }}>
                                           {projectMaterials.map(material => {
                                             const key = materialNameKey(material.name);
-                                            const checked = !!usedMap[key];
+                                            const checked = !!usedMap[key] && (usedMap[key].workPackage || materialWorkPackage) === (material.workPackage || materialWorkPackage);
                                             const selected = usedMap[key] || {};
-                                            const hint = materialHintForProject(project, material.name, materialWorkPackage);
+                                            const hint = materialHintForProject(project, material.name, material.workPackage || materialWorkPackage);
                                             const stock = safeToNum(material.quantity);
                                             const norm = materialNormForWork(project.name, item.name, category, safeToNum(selectedWorks[item.id]?.quantity), item.unit, material, selectedWorks[item.id] || {});
                                             const normStatus = checked ? materialNormStatus(selected) : null;
@@ -1917,10 +1918,10 @@ export default function MasterCabinetPage(props) {
                                             const status = hint ? materialControlStatus(hint) : null;
                                             return (
                                               <div key={material.id} style={{ display: 'grid', gridTemplateColumns: '18px minmax(0,1fr) auto', alignItems: 'center', gap: '8px', padding: '7px 8px', backgroundColor: checked ? C.bgWhite : 'transparent', border: '1px solid ' + (over ? C.dangerBorder : checked ? C.accentBorder : C.border), borderRadius: '8px', fontSize: '11px' }}>
-                                                <input type="checkbox" checked={checked} onChange={e => e.target.checked ? upsertSelectedWorkMaterial(item.id, { name: material.name, unit: material.unit || 'шт', workPackage: material.workPackage || materialWorkPackage || '', autoNorm: !!norm, normQuantity: norm?.normQuantity || '', normSource: norm?.normSource || '', normRuleId: norm?.ruleId || '', normThicknessMm: selectedWorks[item.id]?.thicknessMm || '' }, norm ? capMaterialWriteoffQty(project.name, material.name, norm.quantity, materialWorkPackage) : '') : removeSelectedWorkMaterial(item.id, material.name)} style={{ width: '14px', height: '14px', cursor: 'pointer', accentColor: C.accent }} />
+                                                <input type="checkbox" aria-label={material.name + ' · ' + (material.workPackage || materialWorkPackage)} checked={checked} onChange={e => e.target.checked ? upsertSelectedWorkMaterial(item.id, { name: material.name, unit: material.unit || 'шт', workPackage: material.workPackage || materialWorkPackage, sourcePreference: material.sourcePreference, personalOnly: material.personalOnly, autoNorm: !!norm, normQuantity: norm?.normQuantity || '', normSource: norm?.normSource || '', normRuleId: norm?.ruleId || '', normThicknessMm: selectedWorks[item.id]?.thicknessMm || '' }, norm ? capMaterialWriteoffQty(project.name, material.name, norm.quantity, material.workPackage || materialWorkPackage) : '') : removeSelectedWorkMaterial(item.id, material.name)} style={{ width: '14px', height: '14px', cursor: 'pointer', accentColor: C.accent }} />
                                                 <div style={{ minWidth: 0 }}>
                                                   <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-                                                    <b style={{ color: C.text, overflow: 'hidden', textOverflow: 'ellipsis' }}>{material.name}</b>
+                                                    <b style={{ color: C.text, overflow: 'hidden', textOverflow: 'ellipsis' }}>{material.name}{material.personalOnly && ' · ' + material.workPackage}</b>
                                                     {status && <span style={{ padding: '1px 6px', borderRadius: '8px', fontSize: '9px', fontWeight: '700', backgroundColor: status.bg, color: status.color, border: '1px solid ' + status.border }}>{status.label}</span>}
                                                     {normStatus && <span style={{ padding: '1px 6px', borderRadius: '8px', fontSize: '9px', fontWeight: '700', backgroundColor: normStatus.bg, color: normStatus.color, border: '1px solid ' + normStatus.border }}>{normStatus.label}</span>}
                                                   </div>

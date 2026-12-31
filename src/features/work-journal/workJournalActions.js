@@ -116,7 +116,7 @@ export const createWorkJournalActions = ({
     setEstimateWorkMaterials(prev => ({ ...prev, [workKey]: currentWorkMaterials }));
     let usedMats = currentWorkMaterials
       .filter(m=>m.name)
-      .map(m=>({sourcePreference:m.sourcePreference, name:m.name, quantity:toNum(m.quantity), unit:m.unit||'шт', workPackage:m.workPackage||estimatePackage(est), normQuantity:toNum(m.normQuantity), normSource:m.normSource||'', normRuleId:m.normRuleId||m.ruleId||'', normThicknessMm:m.normThicknessMm||m.thicknessMm||'', autoNorm:!!m.autoNorm, overNorm:toNum(m.normQuantity)>0 && toNum(m.quantity)>toNum(m.normQuantity)*1.1}));
+      .map(m=>({sourcePreference:m.sourcePreference, personalOnly:m.personalOnly, name:m.name, quantity:toNum(m.quantity), unit:m.unit||'шт', workPackage:m.workPackage||estimatePackage(est), normQuantity:toNum(m.normQuantity), normSource:m.normSource||'', normRuleId:m.normRuleId||m.ruleId||'', normThicknessMm:m.normThicknessMm||m.thicknessMm||'', autoNorm:!!m.autoNorm, overNorm:toNum(m.normQuantity)>0 && toNum(m.quantity)>toNum(m.normQuantity)*1.1}));
     for (const m of usedMats) {
       if (toNum(m.quantity)<=0) { alert('Укажите количество материала «'+m.name+'» или снимите галочку.'); return; }
     }
@@ -238,8 +238,9 @@ export const createWorkJournalActions = ({
       for (const m of (workData.materials||[]).filter(mm=>mm.name)) {
         const qty = toNum(m.quantity);
         if (qty<=0) { alert('Укажите количество материала «'+m.name+'» для работы «'+item.name+'» или снимите галочку.'); return; }
-        const key = materialNameKey(m.name);
-        if (!plannedUsage[key]) plannedUsage[key] = {name:m.name, unit:m.unit||'шт', quantity:0};
+        const workPackage = m.workPackage || 'Прайс';
+        const key = JSON.stringify([materialNameKey(m.name), workPackage, m.unit || 'шт']);
+        if (!plannedUsage[key]) plannedUsage[key] = {name:m.name, unit:m.unit||'шт', workPackage, quantity:0};
         plannedUsage[key].quantity += qty;
       }
     }
@@ -276,6 +277,11 @@ export const createWorkJournalActions = ({
       const total = workQty*ppu;
       const reason = overrunReasons[itemId] || '';
       const usedMats=(preparedGroups ? preparedGroups[groupIndex++] : workData.materials||[]).filter(m=>m.name&&toNum(m.quantity)>0).map(m=>{const over=toNum(m.normQuantity)>0&&toNum(m.quantity)>toNum(m.normQuantity)*1.1;return {...m,name:m.name,quantity:toNum(m.quantity),unit:m.unit||'шт',workPackage:m.workPackage||'Прайс',normQuantity:toNum(m.normQuantity),normSource:m.normSource||'',normRuleId:m.normRuleId||m.ruleId||'',normThicknessMm:m.normThicknessMm||m.thicknessMm||'',autoNorm:!!m.autoNorm,overNorm:over,overNormReason:over?reason:''};});
+      if (!preparedGroups) {
+        for (const material of usedMats) {
+          if (material.personalOnly) material.personalQuantity = material.quantity;
+        }
+      }
       const workPayload = {contractItemId:contractLine?.id || null,masterId:user.id,masterName:user.name,project:project.name,projectId:Number(project.id)>0?Number(project.id):null,description:item.name,unit:item.unit,quantity:workQty,pricePerUnit:ppu,total,customerPricePerUnit:ppu,customerTotal:total,executionPricePerUnit:ppu,executionTotal:total,executionPriceMode:'pricelist',date:businessDate(now, companyContext?.selectedCompany?.timeZone),comment:workData.comment||'',photoUrl:workData.photoUrl||'',materialsUsed:usedMats,workPackage:'Прайс',roomId:workData.roomId?Number(workData.roomId):null,roomName:workData.roomName||'',surface:workData.surface||'Стены',estimateItemName:item.name};
       if (workMaterialAccountingEnabled()) { commands.push({ path: '/work-journal', method: 'POST', payload: workPayload, drafts:[{kind:'pricelist',key:itemId,selection:selectedWorks[itemId]}] }); continue; }
       const wjRes = await fetch(API+'/work-journal', {method:'POST', headers:selectedCompanyHeaders(), body:JSON.stringify(workPayload)});
