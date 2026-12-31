@@ -206,7 +206,6 @@ export const buildMaterialReconciliationRows = ({
       || (transfer.workPackage && item.workPackage && sourcePackageOf(item, invoice) !== sourcePackageOf({}, transfer))) {
       return { value: 0, invoiceId: invoice.id, lineIndex, quantity: 0 };
     }
-    const quantity = nonNegativeNumber(item.quantity);
     const total = nonNegativeNumber(item.total);
     const unitPrice = nonNegativeNumber(item.price ?? item.pricePerUnit ?? item.price_per_unit);
     const documentQuantity = nonNegativeNumber(item.documentQuantity ?? item.document_quantity ?? item.quantity);
