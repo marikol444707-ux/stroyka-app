@@ -2,10 +2,46 @@ import unittest
 from unittest.mock import Mock, patch
 from fastapi import HTTPException
 from . import progress
+from . import calculations
 from ..work_journal import helpers
 
 
 class SubmissionTest(unittest.TestCase):
+    def test_worker_assignment_accepts_active_same_company_legacy_staff_link(self):
+        actor = {"id": 8, "role": "мастер", "companyId": 2}
+        cur = Mock()
+        cur.fetchall.return_value = []
+        with patch.multiple(
+            calculations,
+            WORKER_EXECUTION_ROLES={"мастер"},
+            _positive_int_or_none=lambda value: int(value) if value else None,
+        ):
+            calculations._worker_allowed_estimate_items_for_scopes(
+                cur, actor, [("Школа №14 — капремонт крыла А", "Основная")]
+            )
+        sql, params = cur.execute.call_args.args
+        self.assertIn("legacy_link.staff_id=bc.contractor_id", sql)
+        self.assertIn("COALESCE(legacy_link.active, TRUE) IS TRUE", sql)
+        self.assertEqual(params[0:3], (2, 8, 8))
+
+        journal_cur = Mock()
+        journal_cur.fetchone.return_value = None
+        with patch.multiple(
+            helpers,
+            WORKER_EXECUTION_ROLES={"мастер"},
+            _positive_int_or_none=lambda value: int(value) if value else None,
+        ):
+            with self.assertRaises(HTTPException) as raised:
+                helpers._worker_contract_item_for_work(
+                    journal_cur, actor, "Школа №14 — капремонт крыла А", "Гипсокартон",
+                    contract_item_id=17, work_package="Основная",
+                )
+        self.assertEqual(raised.exception.status_code, 403)
+        journal_sql, journal_params = journal_cur.execute.call_args.args
+        self.assertIn("legacy_link.staff_id=bc.contractor_id", journal_sql)
+        self.assertIn("COALESCE(legacy_link.active, TRUE) IS TRUE", journal_sql)
+        self.assertEqual(journal_params[3:5], (8, 8))
+
     def test_signed_sheet_is_spent_once_across_work_packages(self):
         actor = {"id": 8, "role": "мастер", "name": "Иван", "companyId": 2}
         sheet = {"name": "ГКЛ", "unit": "лист", "quantity": 1,
