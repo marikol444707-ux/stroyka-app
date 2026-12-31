@@ -37,7 +37,7 @@ def require_capacity(cur, work, project, accepted, deps):
         raise HTTPException(409, 'Принятый объём превысит объём сметы')
 
 
-def room(cur, journal_id, project, deps):
+def room(cur, journal_id, project, deps, allow_confirmed_same_day=False):
     # All ancestors/descendants are immutable links; only this family may share a room/work key.
     cur.execute('''WITH RECURSIVE ancestors(id) AS (
         SELECT %s::int UNION ALL SELECT l.parent_journal_id FROM work_rework_links l JOIN ancestors a
@@ -47,12 +47,12 @@ def room(cur, journal_id, project, deps):
         SELECT id FROM family''', (journal_id, project['companyId'], project['companyId']))
     family = [row['id'] for row in cur.fetchall()]
     work = records.load(cur, journal_id, project['companyId'])
-    deps['sync_room'](cur, work, family_journal_ids=family)
+    deps['sync_room'](cur, work, family_journal_ids=family, allow_confirmed_same_day=allow_confirmed_same_day)
     return work
 
 
-def related(cur, journal_id, project, deps, accepted=False):
-    work = room(cur, journal_id, project, deps)
+def related(cur, journal_id, project, deps, accepted=False, allow_confirmed_same_day=False):
+    work = room(cur, journal_id, project, deps, allow_confirmed_same_day=allow_confirmed_same_day)
     deps['recalculate_contract'](cur, work['contract_item_id'])
     deps['recalculate_estimate'](cur, work, strict_key=True)
     if work['status'] != 'Отклонено':
