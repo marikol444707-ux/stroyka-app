@@ -44,7 +44,7 @@ test.each([null, [], '[]', ' [ ] '].map(value => [value]))(
   async materialsUsed => {
     const props = show({ materialsUsed }, '2');
     expect(screen.getByRole('dialog', { name: /Принять работу мастера/ })).toHaveTextContent(/расход материалов не указан/i);
-    expect(screen.getByText(/проверьте оприходование и остаток/i)).toBeVisible();
+    expect(screen.getByText(/выберите складскую единицу перед приёмкой/i)).toBeVisible();
     expect(screen.queryByText(/не оприходован|списаны|не хватает/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Принять и подтвердить' }));
     await waitFor(() => expect(props.confirmJ).toHaveBeenCalledWith(props.confirmingEntry, 2, 'Проверено'));
@@ -81,3 +81,14 @@ test.each([['1','176,40 ₽'], ['0.5','88,20 ₽'], ['0.25','44,10 ₽']])(
     expect(screen.getByText('К оплате мастеру:')).toHaveTextContent(amount);
   }
 );
+
+test('предлагает расход по норме и передаёт отредактированную единицу и количество', async () => {
+  const props = show({_proposedMaterials:[{name:'ГКЛ',unit:'лист',quantity:2.259}]});
+  fireEvent.change(screen.getByRole('spinbutton', {name:'Количество ГКЛ'}), {target:{value:'2'}});
+  fireEvent.change(screen.getByRole('textbox', {name:'Единица ГКЛ'}), {target:{value:'м2'}});
+  fireEvent.click(screen.getByRole('button', {name:'Принять и подтвердить'}));
+  await waitFor(() => expect(props.confirmJ).toHaveBeenCalledWith(
+    props.confirmingEntry, 3, 'Проверено',
+    [{name:'ГКЛ',unit:'м2',quantity:2}],
+  ));
+});
