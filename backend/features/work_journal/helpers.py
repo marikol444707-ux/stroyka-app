@@ -1207,7 +1207,7 @@ def _raise_work_journal_duplicate(duplicate):
     raise HTTPException(status_code=409, detail=detail)
 
 
-def _room_work_duplicate(cur, project, room_id=None, room_name="", estimate_item_key="", description="", work_package="", exclude_work_journal_id=None, family_journal_ids=None, *, company_id, on_date=None):
+def _room_work_duplicate(cur, project, room_id=None, room_name="", estimate_item_key="", description="", work_package="", exclude_work_journal_id=None, family_journal_ids=None, *, company_id, on_date=None, allow_confirmed_same_day=False):
     project = (project or "").strip()
     room_name = (room_name or "").strip()
     estimate_item_key = (estimate_item_key or "").strip()
@@ -1226,8 +1226,11 @@ def _room_work_duplicate(cur, project, room_id=None, room_name="", estimate_item
     open_sql = " AND COALESCE(status,'') NOT IN ('Отклонено','Аннулировано')"
     open_params = []
     if on_date:
-        open_sql += " AND NOT (COALESCE(status,'')='Подтверждено' AND LEFT(COALESCE(date,''),10)<>%s)"
-        open_params.append(on_date)
+        if allow_confirmed_same_day:
+            open_sql += " AND COALESCE(status,'') <> 'Подтверждено'"
+        else:
+            open_sql += " AND NOT (COALESCE(status,'')='Подтверждено' AND LEFT(COALESCE(date,''),10)<>%s)"
+            open_params.append(on_date)
 
     if family_journal_ids:
         exclude_sql += " AND COALESCE(work_journal_id,0)<>ALL(%s)"
@@ -1257,7 +1260,7 @@ def _room_work_duplicate(cur, project, room_id=None, room_name="", estimate_item
     return None
 
 
-def _sync_room_work_from_journal(cur, work_row: dict, *, family_journal_ids=None):
+def _sync_room_work_from_journal(cur, work_row: dict, *, family_journal_ids=None, allow_confirmed_same_day=False):
     if not work_row:
         return
     work_journal_id = work_row.get("id")
@@ -1292,6 +1295,7 @@ def _sync_room_work_from_journal(cur, work_row: dict, *, family_journal_ids=None
         family_journal_ids=family_journal_ids,
         company_id=owner["companyId"],
         on_date=str(work_row.get("date") or "")[:10],
+        allow_confirmed_same_day=allow_confirmed_same_day,
     )
     if duplicate:
         _raise_work_journal_duplicate(duplicate)
