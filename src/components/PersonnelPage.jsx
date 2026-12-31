@@ -15,6 +15,7 @@ import { daysInMonthFor, payrollMonthNow } from '../utils/appRuntimeUtils';
 import { useCompanyPdContext } from '../features/pd-consent/useCompanyPdContext';
 import { ruCount } from '../utils/ruPlural';
 import { formatRub } from '../utils/formatMoney';
+import { estimatePackageNames } from '../utils/estimatePackageOptions';
 import {
   profileForDocument,
   profileNeedsReveal,
@@ -350,14 +351,8 @@ export default function PersonnelPage({
     setStaffExpandedSections(prev => ({...prev, access: true}));
     setShowForm(true);
   };
-  const estimatePackage = (est) => est?.workPackage || est?.work_package || 'Основная';
   const packageOptionsForProjects = (projectNames=[]) => {
-    const names = Array.isArray(projectNames) ? projectNames.filter(Boolean) : [];
-    const packages = (estimatesList||[])
-      .filter(est => names.length===0 || names.includes(est.projectName||est.project_name||est.project||''))
-      .map(estimatePackage)
-      .filter(Boolean);
-    return [...new Set(packages)].sort((a,b)=>a.localeCompare(b,'ru'));
+    return estimatePackageNames(estimatesList, { projectNames: Array.isArray(projectNames) ? projectNames : [] });
   };
   const accessProjectRoles = ['прораб','технадзор','стройконтроль','мастер','субподрядчик','бригадир','снабженец','кладовщик'];
   const packageAccessRoles = ['мастер','субподрядчик','бригадир','прораб','главный_инженер'];

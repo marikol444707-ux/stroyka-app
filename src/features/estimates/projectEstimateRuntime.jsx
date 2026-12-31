@@ -116,7 +116,14 @@ export function createProjectEstimateRuntime({
   const getProjectWorkPackageOptions = (projectName = '') => {
     const project = (projects || []).find(p => p.name === projectName);
     const activePackages = project
-      ? activeEstimatesForProject(project, 'Заказчик').map(estimatePackage).filter(Boolean)
+      ? activeEstimatesForProject(project, 'Заказчик').flatMap(estimate => {
+        const headerPackage = estimatePackage(estimate);
+        const rowPackages = estimateSectionsOf(estimate).flatMap(section => [
+          section?.workPackage,
+          ...(section?.items || []).map(item => item?.workPackage || item?.work_package),
+        ]).map(value => String(value || '').trim()).filter(Boolean);
+        return [headerPackage, ...rowPackages];
+      }).filter(Boolean)
       : [];
     const fallback = ESTIMATE_PACKAGES.filter(Boolean);
     return [...new Set((activePackages.length ? activePackages : fallback).filter(Boolean))];
@@ -129,13 +136,15 @@ export function createProjectEstimateRuntime({
     const seen = new Set();
     const out = [];
     activeEstimatesForProject(project, 'Заказчик')
-      .filter(est => !packageFilter || estimatePackage(est) === packageFilter)
       .forEach(est => {
-        const pkg = estimatePackage(est);
+        const headerPackage = estimatePackage(est);
         estimateSectionsOf(est).forEach((section, sectionIdx) => {
           const sectionName = section?.name || '';
+          const sectionPackage = String(section?.workPackage || section?.work_package || headerPackage || '').trim() || headerPackage;
           (section?.items || []).forEach((item, itemIdx) => {
             if (normalizeEstimateItemType(item, sectionName) !== 'work') return;
+            const pkg = String(item?.workPackage || item?.work_package || sectionPackage || headerPackage || '').trim() || headerPackage;
+            if (packageFilter && pkg !== packageFilter) return;
             const key = item.workKey || estimateWorkKeyForItem(item, sectionName, itemIdx);
             const value = [est.id, sectionIdx, itemIdx, key].join(':');
             if (seen.has(value)) return;
