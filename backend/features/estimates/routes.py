@@ -778,6 +778,7 @@ def register_estimate_write_module(app, deps):
             x_company_id=x_company_id,
             x_company_mode=x_company_mode,
             lock_stock=True,
+            allow_worker_project_submit=True,
         )
         cur = conn.cursor()
         use_material_v2 = data.get("materialAccountingVersion") == 2
