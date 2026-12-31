@@ -4,6 +4,24 @@ export const workMaterialAccountingEnabled = () => process.env.REACT_APP_WORK_MA
 const packageName = value => String(value || '').trim() || 'Основная';
 const round = value => Math.round(value * 1e6) / 1e6;
 
+// A work may use its own warehouse stock and signed personal issues from
+// other assigned packages. Never expose a second package's warehouse balance.
+export function workMaterialChoices(target, assigned, rowsForPackage) {
+  const current = packageName(target);
+  const choices = [...rowsForPackage(current)];
+  for (const source of new Set(assigned.map(packageName))) {
+    if (source === current) continue;
+    for (const row of rowsForPackage(source)) {
+      if (packageName(row.workPackage || row.work_package) !== source) continue;
+      const personal = toNum(row.personalAvailable ?? (row.materialAccountingVersion === 2 ? 0 : row.quantity));
+      if (personal <= 0) continue;
+      choices.push({ ...row, workPackage: source, quantity: personal, warehouseAvailable: 0,
+        warehouseMaterialId: null, personalOnly: true, sourcePreference: 'personal' });
+    }
+  }
+  return choices;
+}
+
 export function buildWorkMaterialAvailability({ personalRows = [], warehouseRows = [], projectName,
   workPackage = '', canonicalMaterialMeta, materialNameKey }) {
   const result = {};
@@ -18,8 +36,10 @@ export function buildWorkMaterialAvailability({ personalRows = [], warehouseRows
     if (!Number.isFinite(amount) || amount <= 0) return;
     if (source === 'warehouse' && (!Number.isSafeInteger(item.id) || item.id <= 0)) return;
     const meta = canonicalMaterialMeta(projectName, item.name, item.unit);
-    const key = materialNameKey(meta.name);
-    if (!key) return;
+    const nameKey = materialNameKey(meta.name);
+    if (!nameKey) return;
+    const key = result[nameKey] && result[nameKey].workPackage !== itemPackage
+      ? nameKey + '\u0000' + itemPackage : nameKey;
     const unit = _normalizeUnit(item.unit || 'шт');
     const row = result[key] || (result[key] = { id: 'work-material:' + key + ':' + itemPackage, name: meta.name, unit, workPackage: itemPackage,
       quantity: 0, personalAvailable: 0, warehouseAvailable: 0, warehouseMaterialId: null,
@@ -35,8 +55,9 @@ export function buildWorkMaterialAvailability({ personalRows = [], warehouseRows
     }
     if (item.name !== row.name && !row.aliases.includes(item.name)) row.aliases.push(item.name);
   };
-  personalRows.forEach(row => add(row, 'personal'));
+  // Keep the unqualified lookup tied to the requested warehouse package.
   warehouseRows.forEach(row => add(row, 'warehouse'));
+  personalRows.forEach(row => add(row, 'personal'));
   Object.values(result).forEach(row => {
     if (row.sourceConflict) { row.warehouseAvailable = 0; row.warehouseMaterialId = null; }
     row.quantity = round(row.personalAvailable + row.warehouseAvailable);
@@ -46,7 +67,7 @@ export function buildWorkMaterialAvailability({ personalRows = [], warehouseRows
 
 export function allocateWorkMaterialSources(item, stock) {
   const total = toNum(item.quantity);
-  const personal = item.sourcePreference === 'warehouse' ? 0
+  const personal = item.personalOnly ? total : item.sourcePreference === 'warehouse' ? 0
     : item.sourcePreference === 'personal' ? total : Math.min(total, Math.max(0, toNum(stock?.personalAvailable)));
   const warehouse = round(total - personal);
   return { ...item, personalQuantity: personal, warehouseQuantity: warehouse,

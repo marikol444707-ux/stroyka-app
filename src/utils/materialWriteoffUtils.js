@@ -15,7 +15,10 @@ export const buildMaterialWriteoffRows = ({
       const stockByName = materialAvailabilityMapForWork(projectName, workPackage);
       const meta = canonicalMaterialMeta(projectName, m.name, m.unit);
       const key = materialNameKey(meta.name);
-      const stock = stockByName[key] || null;
+      const source = stockByName[key] || null;
+      const stock = m.personalOnly && source && workMaterialAccountingEnabled()
+        ? { ...source, quantity: source.personalAvailable, warehouseAvailable: 0, warehouseMaterialId: null }
+        : source;
       const qty = toNum(m.quantity);
       const normQty = toNum(m.normQuantity);
       const unit = meta.unit || m.unit || stock?.unit || 'шт';

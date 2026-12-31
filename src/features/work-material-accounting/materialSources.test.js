@@ -1,4 +1,4 @@
-import { buildWorkMaterialAvailability, allocateWorkMaterialSources } from './materialSources';
+import { buildWorkMaterialAvailability, allocateWorkMaterialSources, workMaterialChoices } from './materialSources';
 import { materialLookupText } from '../../utils/materialMatchUtils';
 
 describe('work material source availability', () => {
@@ -44,17 +44,31 @@ describe('work material source availability', () => {
       .toMatchObject({ quantity: 3, warehouseAvailable: 3, warehouseMaterialId: 32, sourceConflict: false });
   });
 
-  test('blank package includes personally issued stock from another assigned package', () => {
-    const row = glue(availability({
+  test('blank lookup never combines a personal issue with warehouse stock from another package', () => {
+    const result = availability({
       workPackage: '',
       personalRows: [personal({ workPackage: 'Пакет-3', quantity: 1 })],
       warehouseRows: [warehouse()],
-    }));
-    expect(row).toMatchObject({
-      quantity: 4, personalAvailable: 1, warehouseAvailable: 3,
-      warehouseMaterialId: 31, workPackage: 'Пакет-3',
-      sourcePackages: ['Пакет-3'],
     });
+    expect(glue(result)).toMatchObject({quantity: 3, personalAvailable: 0, warehouseMaterialId: 31});
+    expect(Object.values(result)).toHaveLength(2);
+    expect(Object.values(result)).toContainEqual(expect.objectContaining({
+      quantity: 1, personalAvailable: 1, warehouseAvailable: 0, warehouseMaterialId: null,
+      workPackage: 'Пакет-3', sourcePackages: ['Пакет-3'],
+    }));
+  });
+
+  test('only includes personal stock from another assigned package, even when it also has warehouse stock', () => {
+    const rowsForPackage = jest.fn(workPackage => Object.values(availability({workPackage,
+      personalRows: [personal({quantity: 1}), personal({workPackage: 'B', quantity: 5})],
+      warehouseRows: [warehouse({workPackage: 'B', quantity: 20}), warehouse({workPackage: 'C'})],
+    })));
+    const choices = workMaterialChoices('Основная', ['Основная', 'B', 'B', 'C'], rowsForPackage);
+    expect(rowsForPackage).toHaveBeenCalledTimes(3);
+    expect(choices.map(row => [row.workPackage, row.quantity])).toEqual([['Основная', 1], ['B', 5]]);
+    expect(choices[1]).toMatchObject({warehouseMaterialId: null, warehouseAvailable: 0, personalOnly: true});
+    expect(allocateWorkMaterialSources({...choices[1], quantity: 2}, choices[1]))
+      .toMatchObject({workPackage: 'B', personalQuantity: 2, warehouseQuantity: 0});
   });
   test('blank package includes personally issued stock from another assigned package but not foreign warehouse stock', () => {
     const result = availability({

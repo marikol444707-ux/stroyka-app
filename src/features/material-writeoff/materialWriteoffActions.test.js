@@ -21,6 +21,14 @@ describe('preparing factual material usage for a group of works', () => {
     confirmFn: jest.fn(), promptFn: jest.fn(), ...extra,
   });
 
+  test('another package cannot supply warehouse units after reloading the same named stock', () => {
+    const actions = actionsFor();
+    const selected = item(2, {workPackage: 'Пакет-3', personalOnly: true});
+    const [row] = actions.materialWriteoffRows('Объект', [selected]);
+    expect(row).toMatchObject({available: 2, warehouseQuantity: 0, personalQuantity: 2});
+    expect(() => actions.prepareWorkMaterialGroups('Объект', [[selected], [selected]])).toThrow(/Недостаточно/);
+  });
+
   beforeEach(() => {
     previousFlag = process.env.REACT_APP_WORK_MATERIAL_ACCOUNTING_ENABLED;
     process.env.REACT_APP_WORK_MATERIAL_ACCOUNTING_ENABLED = '1';

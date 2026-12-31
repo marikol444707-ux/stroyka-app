@@ -30,7 +30,7 @@ export default function MaterialWriteoffStatus({
             {row.materialAccountingVersion === 2 && <div style={{gridColumn:'1 / -1',display:'flex',flexWrap:'wrap',gap:'8px',color:C.text}}>
               <span>С остатка мастера: <b>{fmtMeasure(row.personalQuantity,row.unit)}</b></span>
               <span>Со склада: <b>{fmtMeasure(row.warehouseQuantity,row.unit)}</b></span>
-              {onSourceChange && <label>Источник:{' '}
+              {onSourceChange && !row.personalOnly && <label>Источник:{' '}
                 <select aria-label={'Источник материала «'+row.name+'»'} value={row.sourcePreference || 'auto'}
                   onChange={event => onSourceChange(row.name,event.target.value)}>
                   <option value="auto">Сначала остаток мастера, затем склад</option>

@@ -25,6 +25,36 @@ describe('createWorkJournalActions hidden-work photo rule', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  it('keeps separate signed issues for two price-list jobs with the same material', async () => {
+    const previous = process.env.REACT_APP_WORK_MATERIAL_ACCOUNTING_ENABLED;
+    process.env.REACT_APP_WORK_MATERIAL_ACCOUNTING_ENABLED = '0';
+    try {
+      const job = workPackage => ({quantity: 1, materials: [
+        {name: 'Клей', unit: 'кг', quantity: 2, workPackage, personalOnly: true},
+      ]});
+      const validate = jest.fn(() => '');
+      global.fetch.mockResolvedValue({ok: true});
+      const actions = createWorkJournalActions({
+        API: '/api', masterProjectId: 3, projects: [{id: 3, name: 'Школа'}],
+        pricelistItems: [1, 2].map(id => ({id, name: 'Работа ' + id, unit: 'м', price: 10})),
+        pricelists: [], selectedWorks: {1: job('A'), 2: job('B')}, rooms: [],
+        user: {id: 1, name: 'Мастер'}, materialNameKey: String, toNum: Number,
+        materialWriteoffBlockMessage: validate, materialNormOverrunReason: () => '',
+        notify: jest.fn(), refreshData: jest.fn(), setSelectedWorks: jest.fn(),
+        setMasterProjectId: jest.fn(), setPricelistItems: jest.fn(),
+      });
+      await actions.addMasterWorks();
+      expect(validate.mock.calls[0][1].map(m => [m.workPackage, m.quantity])).toEqual([['A', 2], ['B', 2]]);
+      const payloads = global.fetch.mock.calls.map(([, options]) => JSON.parse(options.body));
+      expect(payloads).toMatchObject(['A', 'B'].map(workPackage => ({
+        workPackage: 'Прайс', materialsUsed: [{workPackage, personalQuantity: 2}],
+      })));
+    } finally {
+      if (previous === undefined) delete process.env.REACT_APP_WORK_MATERIAL_ACCOUNTING_ENABLED;
+      else process.env.REACT_APP_WORK_MATERIAL_ACCOUNTING_ENABLED = previous;
+    }
+  });
+
   it('stops a hidden estimate work before sending when its photo is missing', async () => {
     const actions = createWorkJournalActions({
       API: 'https://api.test',
