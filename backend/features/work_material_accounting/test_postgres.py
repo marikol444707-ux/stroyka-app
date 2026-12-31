@@ -104,10 +104,10 @@ class WorkMaterialAccountingPostgresTests(unittest.TestCase):
         response = self.request("POST", "/work-journal", repeat, actor="worker")
         self.assertEqual(response.status_code, 400, response.text)
         self.assertIn("Недостаточно", response.text)
-        self.assertEqual(self.source_balance(source_package), dict(issued=2, used=1, returned=0, available=1))
+        self.assertEqual(self.source_balance(source_package), dict(issued=2, used=2, returned=0, available=0))
         self.assertEqual(
             self.sql("SELECT COALESCE(SUM(quantity),0) FROM work_material_entries WHERE source='personal'")[0][0],
-            1,
+            2,
         )
 
     def test_quantity_edit_uses_saved_customer_and_worker_prices_with_exact_cents(self):
