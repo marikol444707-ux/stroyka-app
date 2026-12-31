@@ -1,5 +1,6 @@
 import { createMaterialRuntime } from '../features/material-control/materialRuntime';
 import { projectMaterialCost } from './projectEconomyUtils';
+import { buildM29Rows } from './materialDocumentUtils';
 
 const project = { id: 11, companyId: 7, name: 'Тестовый корпус' };
 const delivery = (overrides = {}) => ({
@@ -165,6 +166,26 @@ test('object transfer cost stays after write-off and movements count as supplied
   });
   expect(afterWriteoff.materialControlSummaryForProject(project).suppliedSum).toBe(2830);
   expect(projectMaterialCost(project, afterWriteoff.materialControlSummaryForProject)).toBe(2830);
+});
+
+test('приёмка работы из другого пакета отражает лист в М-29 без повторного расхода по М-11', () => {
+  const source = {workPackage: 'Пакет-3', unit: 'лист', quantity: 1};
+  const materialName = 'Гипсокартон';
+  const issue = {...source, companyId: 7, projectId: 11, projectName: project.name,
+    materialName, signed: true, transferDate: '2026-12-30'};
+  const movement = {...source, companyId: 7, fromLocation: 'Основной склад', toLocation: project.name,
+    materialName, pricePerUnit: 320, total: 320};
+  for (const status of ['На проверке', 'Подтверждено']) {
+    const journal = {id: 42, companyId: 7, projectId: 11, project: project.name, status,
+      description: 'Покраска', workPackage: 'Пакет-1', date: '2026-12-31', quantity: 1, unit: 'м²',
+      materialsUsed: JSON.stringify([{...source, name: materialName, personalQuantity: 1}])};
+    const rows = {workJournal: [journal], materialTransfers: [issue]};
+    const report = buildM29Rows({...rows, project, projects: [project], periodFrom: '2026-12-01', periodTo: '2026-12-31'});
+    expect(report).toHaveLength(1);
+    expect(report[0]).toMatchObject({issued: 1, fact: status === 'Подтверждено' ? 1 : null});
+    const app = runtime({...rows, supplyDeliveries: [], warehouseMovements: [movement]});
+    expect(projectMaterialCost(project, app.materialControlSummaryForProject)).toBe(320);
+  }
 });
 
 test('stored movement valuation feeds object fact once without double counting stock price', () => {

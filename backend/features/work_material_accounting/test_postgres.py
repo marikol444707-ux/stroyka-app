@@ -88,7 +88,8 @@ class WorkMaterialAccountingPostgresTests(unittest.TestCase):
             conn.close()
 
     def test_personal_material_from_another_assigned_package_can_be_consumed(self):
-        source_package = "Пакет-3"
+        source_package = support.issue_second_package(self)
+        self.assertEqual(self.source_balance(source_package)["available"], 2)
         payload = self.consumption_payload(personal=2, warehouse=0)
         payload["materialsUsed"][0]["workPackage"] = source_package
         response = self.request("POST", "/work-journal", payload, actor="worker")
@@ -99,7 +100,8 @@ class WorkMaterialAccountingPostgresTests(unittest.TestCase):
         self.assertEqual(entries, [("personal", source_package, 2)])
         self.assertEqual(self.source_balance(source_package), dict(issued=2, used=2, returned=0, available=0))
 
-        repeat = self.consumption_payload(personal=1, warehouse=0)
+        self.assertEqual(self.balance()["available"], 2)
+        repeat = self.consumption_payload(personal=1, warehouse=0, roomName="Second room")
         repeat["materialsUsed"][0]["workPackage"] = source_package
         response = self.request("POST", "/work-journal", repeat, actor="worker")
         self.assertEqual(response.status_code, 400, response.text)

@@ -852,9 +852,9 @@ def register_estimate_write_module(app, deps):
             return True
 
         try:
-            from backend.features.estimates.progress import PROGRESS_ROLES, progress_sections, save_history, submissions
+            from backend.features.estimates.progress import PROGRESS_ROLES, material_source, progress_sections, save_history, submissions
         except ModuleNotFoundError:
-            from features.estimates.progress import PROGRESS_ROLES, progress_sections, save_history, submissions
+            from features.estimates.progress import PROGRESS_ROLES, material_source, progress_sections, save_history, submissions
 
         old_sections = j.loads(prev[0] or "[]")
         submitted = None
@@ -1119,12 +1119,7 @@ def register_estimate_write_module(app, deps):
                 name = (m.get("name") or "").strip()
                 if name and qty > 0:
                     row = {"name": name, "quantity": qty, "unit": m.get("unit") or "шт"}
-                    if use_material_v2:
-                        row.update({field: m.get(field) for field in
-                                    ("personalQuantity", "warehouseQuantity", "warehouseMaterialId")})
-                        source_package = m.get("workPackage") or m.get("work_package")
-                        if source_package:
-                            row["workPackage"] = source_package
+                    row.update(material_source(m, qty, v2=use_material_v2))
                     try:
                         norm_qty = float(m.get("normQuantity") or 0)
                     except Exception:
@@ -1239,6 +1234,10 @@ def register_estimate_write_module(app, deps):
                     if duplicate_work:
                         _raise_work_journal_duplicate(duplicate_work)
                     used_materials = _force_work_material_package(used_materials, work_package_for_journal)
+                    for material in used_materials:
+                        source = material["workPackage"]
+                        if source != normalize_work_package(work_package_for_journal) and not has_package_access(_current_user, source):
+                            raise HTTPException(403, "Нет доступа к пакету выдачи материала")
                     material_project = {"id": estimate_scope["projectId"], "companyId": estimate_scope["companyId"], "name": project_name}
                     if use_material_v2:
                         used_materials = work_material_service.prepare(cur, material_project, _current_user, used_materials,
@@ -1260,7 +1259,8 @@ def register_estimate_write_module(app, deps):
                     )
                     if not use_material_v2:
                         for m in _work_material_map(used_materials, cur, project_name, company_id=estimate_scope["companyId"]).values():
-                            _apply_material_work_writeoff(cur, project_name, m, _current_user, journal_date, brigade)
+                            _apply_material_work_writeoff(cur, project_name, m, _current_user, journal_date, brigade,
+                                                           project_id=estimate_scope["projectId"])
                     materials_json = j.dumps(work_material_service.public_items(used_materials) if use_material_v2 else used_materials, ensure_ascii=False) if used_materials else None
                     cur.execute("""INSERT INTO work_journal
                                    (company_id, master_id, master_name, project, description, unit, quantity, price_per_unit, total, date, status, comment,

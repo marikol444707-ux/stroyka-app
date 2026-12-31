@@ -141,6 +141,21 @@ describe('personal material balance identity', () => {
     }]})).toMatchObject({quantity: 8, used: 2});
   });
 
+  test.each([1, 2])('v%s counts each line against its own signed issue only', version => {
+    const journal = {project: 'Объект', masterId: 41, status: 'Подтверждено',
+      workPackage: 'Пакет-1', materialAccountingVersion: version,
+      materialsUsed: [
+        {name: 'Кабель', unit: 'м', quantity: 1, personalQuantity: 1, work_package: 'Пакет-3'},
+        {name: 'Кабель', unit: 'м', quantity: 2, personalQuantity: 2, workPackage: 'Основная'},
+      ]};
+    const options = {workJournal: [journal], materialTransfers: [
+      ...base.materialTransfers, {...base.materialTransfers[0], work_package: 'Пакет-3', quantity: 1},
+    ]};
+    expect(row({...options, workPackage: 'Пакет-3'})).toMatchObject({received: 1, used: 1, quantity: 0});
+    expect(row({...options, workPackage: 'Основная'})).toMatchObject({received: 10, used: 2, quantity: 8});
+    expect(row({workJournal: [journal]})).toMatchObject({used: 2, quantity: 8});
+  });
+
   test('v2 consumption uses the material source package, not the journal work package', () => {
     expect(row({
       workPackage: 'Пакет-3',
