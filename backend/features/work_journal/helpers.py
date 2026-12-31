@@ -565,7 +565,7 @@ def _server_work_material_norm(cur, material: dict, *, company_id=None, project:
 def _validate_work_material_norm_reasons(items, cur=None, *, company_id=None, project: str = "", estimate_id=None,
                                          work_name: str = "", section_name: str = "",
                                          work_qty=0, work_unit: str = "", actor_role: str = "",
-                                         project_id=None, estimate_item_key=""):
+                                         project_id=None, estimate_item_key="", allow_acceptance_estimate_norm=False):
     position_norms = None
     groups = {}
     for material in items or []:
@@ -576,7 +576,8 @@ def _validate_work_material_norm_reasons(items, cur=None, *, company_id=None, pr
         # block and must be validated against that same source.  Do not
         # replace them with a generic server rule for the same material.
         acceptance_estimate_norm = (
-            material.get("autoNorm") is True
+            allow_acceptance_estimate_norm
+            and material.get("autoNorm") is True
             and (
                 material.get("autoNormSource") == "acceptance_estimate"
                 or material.get("normSource") == "Ресурс позиции активной сметы"
