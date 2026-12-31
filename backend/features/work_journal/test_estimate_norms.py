@@ -121,6 +121,38 @@ class PositionNormTests(unittest.TestCase):
             alias_values = load_position_norms(self.cur, **alias_options)
         self.assertEqual(alias_values, {("лист", "шт"): 5.0})
 
+    def test_personal_sheet_alias_is_limited_to_gkl(self):
+        with patch.object(journal, "_norm_base_unit", side_effect=norm):
+            self.assertTrue(journal._personal_material_keys_match(
+                ("гкл перегородочный", "лист"), ("гкл перегородочный", "л")
+            ))
+            self.assertFalse(journal._personal_material_keys_match(
+                ("краска", "лист"), ("краска", "л")
+            ))
+
+    def test_cross_package_personal_issue_and_use_share_one_balance(self):
+        cur = Mock()
+        cur.fetchall.side_effect = [
+            [],  # requested package has no issue
+            [("ГКЛ", 5, "лист", "Мастер", 8)],  # signed issue in package A
+            [{"materials_used": '[{"name":"ГКЛ","quantity":2,"unit":"лист","workPackage":"B"}]',
+              "material_accounting_version": 1, "status": "Принято", "work_package": "B"}],
+            [],  # no returns
+        ]
+        with patch.multiple(
+            journal,
+            _material_control_key_resolved=lambda *_args, **_kw: ("гкл", "лист"),
+            _norm_base_unit=norm,
+            _sql_norm_unit=lambda column: column,
+            _positive_int_or_none=lambda value: int(value) if value else None,
+        ):
+            balance = journal._personal_material_balance(
+                cur, "Объект", 8, "Мастер", "ГКЛ", "B", "лист", company_id=2,
+            )
+        self.assertEqual(balance["issued"], 5)
+        self.assertEqual(balance["used"], 2)
+        self.assertEqual(balance["available"], 3)
+
     def test_strict_stock_lookup_prefers_exact_canonical_key_over_newer_fuzzy_row(self):
         cur = Mock()
         cur.fetchall.return_value = [
