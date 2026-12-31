@@ -8,6 +8,19 @@ def journal_staff_id_sql(table="work_journal"):
     # assignment by display name or fall back to an unrelated numeric user id.
     # Older, staff-only entries predate company memberships.
     return f"""(SELECT CASE
+        WHEN COUNT(link.staff_id)=0 AND (
+            SELECT COUNT(DISTINCT historical.staff_id)
+            FROM user_company_roles historical
+            WHERE historical.company_id={table}.company_id
+              AND historical.user_id={table}.master_id
+              AND historical.staff_id IS NOT NULL
+        )=1 THEN (
+            SELECT MIN(historical.staff_id)
+            FROM user_company_roles historical
+            WHERE historical.company_id={table}.company_id
+              AND historical.user_id={table}.master_id
+              AND historical.staff_id IS NOT NULL
+        )
         WHEN COUNT(*)=0 AND NOT EXISTS (
             SELECT 1 FROM user_company_roles assigned
              WHERE assigned.company_id={table}.company_id
