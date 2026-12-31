@@ -1476,8 +1476,8 @@ export default function MasterCabinetPage(props) {
 	                      const roomCheck = project && params.roomId && !/труб/i.test(item.name) ? roomMeasurementCheck(project.name, params.roomId, params.surface || 'Стены', delta, item.unit, item.name) : null;
                       const usedMaterials = estimateWorkMaterials[workKey] || [];
                       const materialPanelOpen = activeEstimateMaterialKey === workKey;
-                      const projectMaterials = materialPanelOpen && project ? getWorkMaterialRows(project.name, item.workPackage) : [];
-                      const availableMap = materialPanelOpen && project ? getWorkMaterialAvailability(project.name, item.workPackage) : {};
+                      const projectMaterials = materialPanelOpen && project ? getWorkMaterialRows(project.name, materialWorkPackage) : [];
+                      const availableMap = materialPanelOpen && project ? getWorkMaterialAvailability(project.name, materialWorkPackage) : {};
                       const usedMap = {};
                       if (materialPanelOpen) {
                         usedMaterials.forEach(material => { usedMap[materialNameKey(material.name)] = material; });
@@ -1485,7 +1485,7 @@ export default function MasterCabinetPage(props) {
                       const pipeDiameter = materialPanelOpen && /труб/i.test(item.name) && normExtractDiameters(item.name)[0];
                       const hasPipe = pipeDiameter && projectMaterials.some(m => /труб/i.test(m.name)
                         && normExtractDiameters(m.name).includes(pipeDiameter) && safeToNum(m.quantity) > 0);
-                      const suggestions = materialPanelOpen && project ? getWorkMaterialSuggestions(project, item.name, item.section, item.workPackage) : [];
+                      const suggestions = materialPanelOpen && project ? getWorkMaterialSuggestions(project, item.name, item.section, materialWorkPackage) : [];
                       const executionUnitPrice = Number(item.executionPricePerUnit || item.internalPricePerUnit || item.masterPricePerUnit || item.contractorPricePerUnit || item.executorPricePerUnit || 0);
                       const deltaEarning = Math.round(delta * executionUnitPrice * 100) / 100;
                       const missingExecutionPrice = executionUnitPrice <= 0;
@@ -1636,13 +1636,13 @@ export default function MasterCabinetPage(props) {
                                     const hasStock = safeToNum(available?.quantity) > 0;
                                     const status = materialControlStatus(suggestion);
                                     const norm = materialNormForWork(project.name, item.name, item.section, delta, item.unit, { name: suggestion.name, unit }, {...params, estimateId: item.estId, workPackage: item.workPackage});
-                                    const writeQty = norm ? capMaterialWriteoffQty(project.name, suggestion.name, norm.quantity, item.workPackage) : '';
+                                    const writeQty = norm ? capMaterialWriteoffQty(project.name, suggestion.name, norm.quantity, materialWorkPackage) : '';
                                     return (
                                       <button
                                         type="button"
                                         key={key}
                                         disabled={!hasStock}
-                                        onClick={() => checked ? removeEstimateWorkMaterial(workKey, suggestion.name) : upsertEstimateWorkMaterial(workKey, { name: suggestion.name, unit, workPackage: item.workPackage || '', autoNorm: !!norm, normQuantity: norm?.normQuantity || '', normSource: norm?.normSource || '', normRuleId: norm?.ruleId || '', normThicknessMm: estimateWorkParams[workKey]?.thicknessMm || '' }, writeQty)}
+                                        onClick={() => checked ? removeEstimateWorkMaterial(workKey, suggestion.name) : upsertEstimateWorkMaterial(workKey, { name: suggestion.name, unit, workPackage: available?.workPackage || materialWorkPackage || '', autoNorm: !!norm, normQuantity: norm?.normQuantity || '', normSource: norm?.normSource || '', normRuleId: norm?.ruleId || '', normThicknessMm: estimateWorkParams[workKey]?.thicknessMm || '' }, writeQty)}
                                         style={{ padding: '4px 7px', borderRadius: '7px', border: '1px solid ' + (checked ? C.accentBorder : status.border), backgroundColor: checked ? C.accentLight : status.bg, color: hasStock ? (checked ? C.accent : status.color) : C.textMuted, cursor: hasStock ? 'pointer' : 'not-allowed', fontSize: '10px', fontWeight: '600' }}
                                       >
                                         {(checked ? '✓ ' : '') + suggestion.name + (norm ? ' · норма ' + safeFmtMeasure(norm.quantity, unit) + (writeQty && safeToNum(writeQty) < safeToNum(norm.quantity) ? ' · доступно ' + safeFmtMeasure(writeQty, unit) : '') : (hasStock ? ' · ' + safeFmtMeasure(available.quantity, available.unit) : ''))}
@@ -1659,14 +1659,14 @@ export default function MasterCabinetPage(props) {
                                     const checked = !!usedMap[key];
                                     const differentDiameter = !matchingPipeDiameter(item.name, material.name);
                                     const selected = usedMap[key] || {};
-                                    const hint = materialHintForProject(project, material.name, item.workPackage);
+                                    const hint = materialHintForProject(project, material.name, materialWorkPackage);
                                     const stock = safeToNum(material.quantity);
                                     const norm = materialNormForWork(project.name, item.name, item.section, delta, item.unit, material, {...params, estimateId: item.estId, workPackage: item.workPackage});
                                     const normStatus = checked ? materialNormStatus(selected) : null;
                                     const over = checked && safeToNum(selected.quantity) > stock;
                                     return (
                                       <div key={material.id} style={{ display: 'grid', gridTemplateColumns: '18px minmax(0,1fr) auto', gap: '6px', alignItems: 'center', fontSize: '11px', padding: '5px 6px', border: '1px solid ' + (over ? C.dangerBorder : checked ? C.accentBorder : C.border), borderRadius: '7px' }}>
-                                        <input type="checkbox" disabled={!checked && differentDiameter} checked={checked} onChange={e => e.target.checked ? upsertEstimateWorkMaterial(workKey, { name: material.name, unit: material.unit || 'шт', workPackage: item.workPackage || '', autoNorm: !!norm, normQuantity: norm?.normQuantity || '', normSource: norm?.normSource || '', normRuleId: norm?.ruleId || '', normThicknessMm: estimateWorkParams[workKey]?.thicknessMm || '' }, norm ? capMaterialWriteoffQty(project.name, material.name, norm.quantity, item.workPackage) : '') : removeEstimateWorkMaterial(workKey, material.name)} style={{ width: '14px', height: '14px', accentColor: C.accent }} />
+                                        <input type="checkbox" disabled={!checked && differentDiameter} checked={checked} onChange={e => e.target.checked ? upsertEstimateWorkMaterial(workKey, { name: material.name, unit: material.unit || 'шт', workPackage: material.workPackage || materialWorkPackage || '', autoNorm: !!norm, normQuantity: norm?.normQuantity || '', normSource: norm?.normSource || '', normRuleId: norm?.ruleId || '', normThicknessMm: estimateWorkParams[workKey]?.thicknessMm || '' }, norm ? capMaterialWriteoffQty(project.name, material.name, norm.quantity, materialWorkPackage) : '') : removeEstimateWorkMaterial(workKey, material.name)} style={{ width: '14px', height: '14px', accentColor: C.accent }} />
                                         <span style={{ color: C.text, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                           {material.name}
                                           {differentDiameter && <strong> · другой диаметр</strong>}
@@ -1858,7 +1858,7 @@ export default function MasterCabinetPage(props) {
                                   const usedMap = {};
                                   usedMaterials.forEach(material => { usedMap[materialNameKey(material.name)] = material; });
                                   if (!project) return null;
-                                  const suggestions = getWorkMaterialSuggestions(project, item.name, category, scopedPackage);
+                                  const suggestions = getWorkMaterialSuggestions(project, item.name, category, materialWorkPackage);
                                   if (!projectMaterials.length && !suggestions.length) {
                                     return (
                                       <div style={{ marginTop: '8px', padding: '10px', backgroundColor: C.warningLight, borderRadius: '8px', border: '1px solid ' + C.warningBorder, fontSize: '11px', color: C.warning }}>
@@ -1882,13 +1882,13 @@ export default function MasterCabinetPage(props) {
                                             const status = materialControlStatus(suggestion);
                                             const unit = available?.unit || suggestion.unit || 'шт';
                                             const norm = materialNormForWork(project.name, item.name, category, safeToNum(selectedWorks[item.id]?.quantity), item.unit, { name: suggestion.name, unit }, selectedWorks[item.id] || {});
-                                            const writeQty = norm ? capMaterialWriteoffQty(project.name, suggestion.name, norm.quantity, scopedPackage) : '';
+                                            const writeQty = norm ? capMaterialWriteoffQty(project.name, suggestion.name, norm.quantity, materialWorkPackage) : '';
                                             return (
                                               <button
                                                 type="button"
                                                 key={'sug-' + key}
                                                 disabled={!hasStock}
-                                                onClick={() => checked ? removeSelectedWorkMaterial(item.id, suggestion.name) : upsertSelectedWorkMaterial(item.id, { name: suggestion.name, unit, workPackage: scopedPackage || '', autoNorm: !!norm, normQuantity: norm?.normQuantity || '', normSource: norm?.normSource || '', normRuleId: norm?.ruleId || '', normThicknessMm: selectedWorks[item.id]?.thicknessMm || '' }, writeQty)}
+                                                onClick={() => checked ? removeSelectedWorkMaterial(item.id, suggestion.name) : upsertSelectedWorkMaterial(item.id, { name: suggestion.name, unit, workPackage: available?.workPackage || materialWorkPackage || '', autoNorm: !!norm, normQuantity: norm?.normQuantity || '', normSource: norm?.normSource || '', normRuleId: norm?.ruleId || '', normThicknessMm: selectedWorks[item.id]?.thicknessMm || '' }, writeQty)}
                                                 style={{ padding: '5px 8px', borderRadius: '8px', border: '1px solid ' + (checked ? C.accentBorder : status.border), backgroundColor: checked ? C.accentLight : status.bg, color: hasStock ? (checked ? C.accent : status.color) : C.textMuted, cursor: hasStock ? 'pointer' : 'not-allowed', fontSize: '10px', fontWeight: '600' }}
                                               >
                                                 {(checked ? '✓ ' : '') + suggestion.name + ' · ' + (norm ? 'норма ' + safeFmtMeasure(norm.quantity, unit) + (writeQty && safeToNum(writeQty) < safeToNum(norm.quantity) ? ' · доступно ' + safeFmtMeasure(writeQty, unit) : '') : (hasStock ? 'доступно ' + safeFmtMeasure(available.quantity, available.unit) : isPersonalMaterialRole() ? 'не выдано мне' : 'нет на объекте'))}
@@ -1904,7 +1904,7 @@ export default function MasterCabinetPage(props) {
                                             const key = materialNameKey(material.name);
                                             const checked = !!usedMap[key];
                                             const selected = usedMap[key] || {};
-                                            const hint = materialHintForProject(project, material.name, scopedPackage);
+                                            const hint = materialHintForProject(project, material.name, materialWorkPackage);
                                             const stock = safeToNum(material.quantity);
                                             const norm = materialNormForWork(project.name, item.name, category, safeToNum(selectedWorks[item.id]?.quantity), item.unit, material, selectedWorks[item.id] || {});
                                             const normStatus = checked ? materialNormStatus(selected) : null;
@@ -1912,7 +1912,7 @@ export default function MasterCabinetPage(props) {
                                             const status = hint ? materialControlStatus(hint) : null;
                                             return (
                                               <div key={material.id} style={{ display: 'grid', gridTemplateColumns: '18px minmax(0,1fr) auto', alignItems: 'center', gap: '8px', padding: '7px 8px', backgroundColor: checked ? C.bgWhite : 'transparent', border: '1px solid ' + (over ? C.dangerBorder : checked ? C.accentBorder : C.border), borderRadius: '8px', fontSize: '11px' }}>
-                                                <input type="checkbox" checked={checked} onChange={e => e.target.checked ? upsertSelectedWorkMaterial(item.id, { name: material.name, unit: material.unit || 'шт', workPackage: scopedPackage || '', autoNorm: !!norm, normQuantity: norm?.normQuantity || '', normSource: norm?.normSource || '', normRuleId: norm?.ruleId || '', normThicknessMm: selectedWorks[item.id]?.thicknessMm || '' }, norm ? capMaterialWriteoffQty(project.name, material.name, norm.quantity, scopedPackage) : '') : removeSelectedWorkMaterial(item.id, material.name)} style={{ width: '14px', height: '14px', cursor: 'pointer', accentColor: C.accent }} />
+                                                <input type="checkbox" checked={checked} onChange={e => e.target.checked ? upsertSelectedWorkMaterial(item.id, { name: material.name, unit: material.unit || 'шт', workPackage: material.workPackage || materialWorkPackage || '', autoNorm: !!norm, normQuantity: norm?.normQuantity || '', normSource: norm?.normSource || '', normRuleId: norm?.ruleId || '', normThicknessMm: selectedWorks[item.id]?.thicknessMm || '' }, norm ? capMaterialWriteoffQty(project.name, material.name, norm.quantity, materialWorkPackage) : '') : removeSelectedWorkMaterial(item.id, material.name)} style={{ width: '14px', height: '14px', cursor: 'pointer', accentColor: C.accent }} />
                                                 <div style={{ minWidth: 0 }}>
                                                   <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
                                                     <b style={{ color: C.text, overflow: 'hidden', textOverflow: 'ellipsis' }}>{material.name}</b>
