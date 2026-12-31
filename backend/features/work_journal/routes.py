@@ -700,6 +700,7 @@ def register_work_journal_write_module(app, deps):
                 raise HTTPException(409, detail="Пакет работы с фактическим расходом нельзя менять")
         new_materials = None
         auto_norm_materials = False
+        material_warnings = []
         old_qty = _float_or_zero(project_row.get("quantity") if project_row else 0)
         new_qty = _float_or_zero(data.get("quantity")) if "quantity" in data else old_qty
         contract_item_id = project_row.get("contract_item_id") if project_row else None
@@ -743,9 +744,8 @@ def register_work_journal_write_module(app, deps):
             new_materials = _estimate_norm_materials_for_acceptance(cur, project_row, new_qty)
             auto_norm_materials = bool(new_materials)
             if project_row.get("estimate_id") and not new_materials:
-                raise HTTPException(
-                    status_code=409,
-                    detail="Для позиции сметы не определены материалы и нормы расхода. Уточните ресурс сметы или укажите материал со склада перед приёмкой.",
+                material_warnings.append(
+                    "Для позиции сметы не определена материальная норма; работа принята без списания."
                 )
         if reactivating_materials and new_materials is None:
             new_materials = list(old_materials)
@@ -858,11 +858,19 @@ def register_work_journal_write_module(app, deps):
                             )
                             if split:
                                 material.update(split)
+                                if split.get("stockWarning"):
+                                    material_warnings.append(split["stockWarning"])
                         new_materials = list(material_map.values())
                     else:
                         _apply_work_material_delta(cur, project_row, old_materials, new_materials, _current_user, project_row.get("date") or "")
                 sets.append("materials_used=%s")
                 vals.append(_json.dumps(new_materials, ensure_ascii=False) if new_materials else None)
+            if material_warnings:
+                warning_text = "Материалы: " + " ".join(dict.fromkeys(material_warnings))
+                existing_comment = data.get("comment") if "comment" in data else project_row.get("comment")
+                combined_comment = ((existing_comment or "").strip() + " " + warning_text).strip()
+                sets.append("comment=%s")
+                vals.append(combined_comment)
             if not sets:
                 conn.rollback()
                 return {"ok": True}
