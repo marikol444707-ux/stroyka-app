@@ -211,3 +211,20 @@ class MainWarehousePaymentTests(unittest.TestCase):
                   'approvedAt': '2026-12-30'}, expected=403)
         self.assertEqual(self.sql('SELECT amount,status FROM supplier_invoices WHERE id=%s', (invoice,)),
                          before)
+
+
+    def test_accountant_can_attach_main_warehouse_photo_without_project_scope(self):
+        _, warehouse = self.seed_pair()
+        token = self.main.create_auth_token(self.fixture['users']['accountant'], two_factor_passed=True)
+        upload = self.client.post(
+            '/upload-photo', files={'file': ('upd.jpg', b'photo', 'image/jpeg')},
+            data={'context': 'warehouse-invoices'},
+            headers={'Authorization': 'Bearer ' + token, **self.pay_headers()})
+        self.assertEqual(upload.status_code, 200, upload.text)
+        result = self.api('accountant', 'PUT', f'/warehouse-invoices/{warehouse}/accounting', {
+            'accountingStatus': 'На проверке',
+            'photos': [upload.json()['url']],
+        }, **self.pay_headers())
+        self.assertEqual(result.get('ok'), True)
+        self.assertEqual(self.sql('SELECT photo_urls FROM warehouse_invoices WHERE id=%s', (warehouse,))[0][0],
+                         [upload.json()['url']])
