@@ -25,3 +25,9 @@ class SupplierInvoiceDestinationQueryTests(unittest.TestCase):
         )
         self.assertIn("to_jsonb(sd)->>'delivery_warehouse_target'", ROUTES_SOURCE)
 
+    def test_internal_projection_does_not_reference_supplier_only_join(self):
+        self.assertIn(
+            'delivery_target_sql = "shipment_destination.target" if is_supplier else "NULL"',
+            ROUTES_SOURCE,
+        )
+
