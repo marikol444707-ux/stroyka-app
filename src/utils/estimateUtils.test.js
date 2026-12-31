@@ -254,6 +254,22 @@ describe('accounting material reconciliation projection', () => {
     expect(item.unit).toBe('м2');
   });
 
+  test('uses material price signal for an action-like row in reconciliation view', () => {
+    const item = normalizeEstimateWorkingItem({
+      isImported: true,
+      _materialReconciliationView: true,
+      itemType: 'work',
+      name: 'Укладка керамогранита на пол',
+      unit: 'м2',
+      quantity: 107,
+      priceMaterial: 1500,
+      priceWork: 0,
+      totalMaterial: 160500,
+      totalWork: 0,
+    }, 'Фасад');
+    expect(item.itemType).toBe('material');
+  });
+
   test('preserves API quantity and unit instead of stale imported raw metadata', () => {
     const item = normalizeEstimateWorkingItem({
       isImported: true,
