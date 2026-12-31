@@ -602,7 +602,7 @@ def _apply_warehouse_movement(cur, m, company_id, _current_user):
     cur.execute("""INSERT INTO warehouse_movements
                       (material_name,from_location,to_location,quantity,unit,work_package,date,created_by,notes,company_id,
                        source_invoice_id,source_invoice_line_index,estimate_control_status,estimate_control,price_per_unit,total)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING
                       id,company_id as "companyId",material_name as "materialName",from_location as "fromLocation",
                       to_location as "toLocation",quantity,unit,work_package as "workPackage",
                       date,created_by as "createdBy",notes,source_invoice_id as "sourceInvoiceId",
