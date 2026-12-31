@@ -396,6 +396,10 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         strict_work_package=allow_object_fallback,
         all_rows=True,
     )
+    # Keep compatibility with isolated callers/tests that still return one
+    # row from the stock resolver while production asks for all matching rows.
+    if isinstance(stock_rows, (tuple, dict)):
+        stock_rows = [stock_rows]
     if not stock_rows:
         if allow_object_fallback:
             # Acceptance is not blocked by a missing or incompatible stock row.
