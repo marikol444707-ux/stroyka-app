@@ -16,6 +16,39 @@ def _positive(value):
         return 0
 
 
+def _flat_position_norms(items, work_index, work_qty, unit_key):
+    """Derive norms for ordinary, non-GRAND estimates.
+
+    Flat estimates store a work row followed by its material rows without the
+    imported GRAND lineage fields.  Keep the fallback deliberately local to
+    the contiguous block after the selected work so another work line cannot
+    donate its materials.
+    """
+    work = items[work_index]
+    plan = _positive(work.get("quantity"))
+    if not plan or not _positive(work_qty):
+        return {}
+    values = {}
+    for item in items[work_index + 1:]:
+        if not isinstance(item, dict):
+            continue
+        item_type = str(item.get("itemType") or item.get("type") or "").casefold()
+        if item_type in ("work", "работа"):
+            break
+        if item_type not in ("material", "материал", "resource", "ресурс"):
+            continue
+        if item.get("resourceRole") not in (None, "", "material", "материал"):
+            continue
+        name = str(item.get("name") or item.get("description") or "").strip()
+        unit = str(item.get("unit") or "").strip()
+        item_qty = _positive(item.get("quantity"))
+        if not name or not unit or not item_qty:
+            continue
+        key = _key(name), unit_key(unit)
+        values[key] = values.get(key, 0) + item_qty * float(work_qty) / plan
+    return {key: round(value, 6) for key, value in values.items() if math.isfinite(value) and value > 0}
+
+
 def load_position_norms(cur, *, company_id, project_id, estimate_id, estimate_item_key,
                         work_name, section_name, work_qty, work_unit, item_keys, unit_key):
     from ..estimates.calculations import _work_no_material_norm_reason
@@ -42,7 +75,7 @@ def load_position_norms(cur, *, company_id, project_id, estimate_id, estimate_it
             continue
         items = section.get("items") or []
         for ti, t in enumerate(items):
-            if not isinstance(t, dict) or t.get("itemType") != "work":
+            if not isinstance(t, dict) or str(t.get("itemType") or t.get("type") or "").casefold() not in ("work", "работа"):
                 continue
             keys[t.get("workKey")] += 1
             if str(estimate_item_key) in item_keys(t, estimate_id, si, ti):
@@ -57,7 +90,14 @@ def load_position_norms(cur, *, company_id, project_id, estimate_id, estimate_it
             or work.get("sourceNumbered") is not True or not _positive(work.get("sourceRow"))
             or _key(section) != _key(section_name) or _key(work.get("name")) != _key(work_name)
             or unit_key(work.get("unit")) != unit_key(work_unit)):
-        return {}
+        # A regular flat estimate has no GRAND lineage metadata.  For that
+        # format, derive only the material rows immediately following the
+        # uniquely matched work and stop at the next work row.
+        if (work.get("isImported") or _key(section) != _key(section_name)
+                or _key(work.get("name")) != _key(work_name)
+                or unit_key(work.get("unit")) != unit_key(work_unit)):
+            return {}
+        return _flat_position_norms(items, ti, work_qty, unit_key)
 
     # Numbered items can refer to a different activity. A deduction or a
     # substitution makes the affected resource unsuitable as an automatic limit.
