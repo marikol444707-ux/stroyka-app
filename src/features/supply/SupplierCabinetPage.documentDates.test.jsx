@@ -13,7 +13,7 @@ function documents(fields, deliveries = []) {
 it('formats both business dates without shifting days or hiding an existing waybill', () => {
   documents({invoiceDate:'2028-02-29',warehouse_invoice_date:'2028-03-01',warehouseInvoiceNumber:'СК-77',
     deliveryStatus:'В пути'});
-  expect(screen.getByText(/^29\.02\.2028 · .*Объект$/)).toBeVisible();
+  expect(screen.getByText(/^29\.02\.2028 · .*Склад объекта «Объект»$/)).toBeVisible();
   expect(screen.getByText('Дата: 01.03.2028')).toBeVisible();
   expect(screen.getByText('СК-77')).toBeVisible();
   expect(screen.queryByText('Ожидается приёмка')).not.toBeInTheDocument();

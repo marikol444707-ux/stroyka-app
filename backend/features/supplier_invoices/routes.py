@@ -38,6 +38,18 @@ _SUPPLIER_RECEIPTS = """
     ) shipments ON TRUE
     LEFT JOIN supply_deliveries sd ON cardinality(shipments.ids) = 1 AND sd.id = shipments.ids[1]
     LEFT JOIN LATERAL (
+        SELECT CASE
+                 WHEN count(*) = 0 THEN NULL
+                 WHEN bool_and(lower(trim(COALESCE(to_jsonb(d)->>'delivery_warehouse_target',''))) IN ('main', 'основной склад'))
+                   THEN 'main'
+                 WHEN bool_and(lower(trim(COALESCE(to_jsonb(d)->>'delivery_warehouse_target',''))) IN ('object', 'склад объекта'))
+                   THEN 'object'
+                 ELSE NULL
+               END AS target
+          FROM supply_deliveries d
+         WHERE d.id = ANY(shipments.ids)
+    ) shipment_destination ON TRUE
+    LEFT JOIN LATERAL (
         SELECT w.*, count(*) OVER () AS match_count FROM warehouse_invoices w
          WHERE w.company_id = si.company_id AND COALESCE(w.status,'Принята') <> 'Аннулирована'
            AND COALESCE(to_jsonb(w)->>'selected_action','') <> 'supply_receipt_partial'
@@ -186,6 +198,10 @@ def register_supplier_invoices_module(app, deps):
             ", NULL::bigint AS contract_version_id, NULL::jsonb AS contract_snapshot_json, "
             "NULL::text AS contract_snapshot_hash"
         )
+        # ``shipment_destination`` exists only in the supplier receipt join.
+        # Keep the shared projection valid for internal users, whose join only
+        # provides ``sd`` and ``wi``.
+        delivery_target_sql = "shipment_destination.target" if is_supplier else "NULL"
         cols = """
             si.id, si.company_id, si.supplier_id, si.supplier_name, si.project_name, si.invoice_number,
             si.invoice_date, si.amount, si.vat_amount, si.description, si.file_url,
@@ -216,7 +232,14 @@ def register_supplier_invoices_module(app, deps):
             sd.waybill_number AS delivery_waybill_number,
             sd.waybill_date AS delivery_waybill_date,
             sd.document_url AS delivery_document_url,
-            sd.photo_url AS delivery_photo_url
+            sd.photo_url AS delivery_photo_url,
+            COALESCE(
+                """ + delivery_target_sql + """,
+                to_jsonb(sd)->>'delivery_warehouse_target',
+                NULLIF(wi.warehouse_target, ''),
+                CASE WHEN COALESCE(sd.project, si.project_name) = 'Основной склад'
+                     THEN 'main' ELSE 'object' END
+            ) AS delivery_warehouse_target
         """ + contract_cols
         where, params = [], []
         if internal_scope_sql:
@@ -334,7 +357,8 @@ def register_supplier_invoices_module(app, deps):
             obligation = listed_fields(projected[(r.get("company_id"), r.get("id"))])
             result.append({
                 "id": r.get("id"), "companyId": r.get("company_id"), "supplierId": r.get("supplier_id"), "supplierName": r.get("supplier_name") or "",
-                "projectName": r.get("project_name") or "", "invoiceNumber": r.get("invoice_number") or "",
+                "projectName": r.get("project_name") or "", "deliveryWarehouseTarget": r.get("delivery_warehouse_target") or "",
+                "invoiceNumber": r.get("invoice_number") or "",
                 "invoiceDate": str(r.get("invoice_date")) if r.get("invoice_date") else "",
                 "amount": float(r.get("amount") or 0), "totalAmount": float(r.get("amount") or 0),
                 **obligation,
