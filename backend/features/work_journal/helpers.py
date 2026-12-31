@@ -96,20 +96,23 @@ def _stock_row_by_material_key(
     work_package: str = "",
     main_warehouse: bool = False,
     company_id=None,
+    strict_work_package=False,
 ):
     target_key = _material_control_key_resolved(cur, project, material_name, unit, company_id=company_id)
     unit_key = _norm_base_unit(unit or "").strip().lower()
     unit_filter = f" AND {_sql_norm_unit('unit')}=%s" if unit_key else ""
     normalized_company_id = _positive_int_or_none(company_id)
     company_filter = " AND company_id=%s" if normalized_company_id else ""
+    exact_only = bool(strict_work_package)
     def _row_matches(row):
         row_name = _row_value(row, 1, "name", "")
         row_unit = _row_value(row, 3, "unit", unit)
         if _material_control_key_resolved(cur, project, row_name, row_unit, company_id=company_id) == target_key:
             return True
-        return _material_units_compatible(unit, row_unit) and _material_name_match_score(material_name, row_name) >= 0.55
+        return (not exact_only and _material_units_compatible(unit, row_unit)
+                and _material_name_match_score(material_name, row_name) >= 0.55)
     if main_warehouse:
-        cur.execute(f"""SELECT id, name, quantity, unit
+        cur.execute(f"""SELECT id, name, quantity, unit, price
                         FROM warehouse_main
                         WHERE TRUE {company_filter} {unit_filter}
                         ORDER BY id DESC
@@ -119,7 +122,7 @@ def _stock_row_by_material_key(
                 return row
     else:
         package_name = (work_package or "Основная").strip() or "Основная"
-        cur.execute(f"""SELECT id, name, quantity, unit
+        cur.execute(f"""SELECT id, name, quantity, unit, price
                         FROM materials
                         WHERE project=%s
                           AND COALESCE(NULLIF(work_package,''),'Основная')=%s
@@ -130,8 +133,8 @@ def _stock_row_by_material_key(
         for row in cur.fetchall() or []:
             if _row_matches(row):
                 return row
-        if package_name != "Основная":
-            cur.execute(f"""SELECT id, name, quantity, unit
+        if package_name != "Основная" and not strict_work_package:
+            cur.execute(f"""SELECT id, name, quantity, unit, price
                             FROM materials
                             WHERE project=%s
                               {company_filter}
@@ -189,39 +192,65 @@ def _personal_material_balance(
     unit_filter = f" AND {_sql_norm_unit('unit')}=%s" if unit_key else ""
     normalized_company_id = _positive_int_or_none(company_id)
     company_filter = " AND company_id=%s" if normalized_company_id else ""
-    if person_id:
-        cur.execute("""SELECT material_name, quantity, unit, to_person, to_user_id
-                       FROM material_transfers
-                       WHERE project_name=%s
-                         """ + company_filter + """
-                         AND (to_user_id=%s OR (to_user_id IS NULL AND LOWER(TRIM(to_person))=LOWER(TRIM(%s))))
-                         AND signed=TRUE
-                         AND COALESCE(status,'Активна') <> 'Аннулирована'
-                         """ + package_filter + unit_filter,
-                    tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_id, person_name or "", package_name] + ([unit_key] if unit_key else [])))
-    else:
-        cur.execute("""SELECT material_name, quantity, unit, to_person, to_user_id
-                       FROM material_transfers
-                       WHERE project_name=%s
-                         """ + company_filter + """
-                         AND LOWER(TRIM(to_person))=LOWER(TRIM(%s))
-                         AND signed=TRUE
-                         AND COALESCE(status,'Активна') <> 'Аннулирована'
-                         """ + package_filter + unit_filter,
-                    tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_name or "", package_name] + ([unit_key] if unit_key else [])))
+    def _issued_rows(extra_package_filter, extra_package_params):
+        if person_id:
+            cur.execute("""SELECT material_name, quantity, unit, to_person, to_user_id
+                           FROM material_transfers
+                           WHERE project_name=%s
+                             """ + company_filter + """
+                             AND (to_user_id=%s OR (to_user_id IS NULL AND LOWER(TRIM(to_person))=LOWER(TRIM(%s))))
+                             AND signed=TRUE
+                             AND COALESCE(status,'Активна') <> 'Аннулирована'
+                             """ + extra_package_filter + unit_filter,
+                        tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_id, person_name or ""] + extra_package_params + ([unit_key] if unit_key else [])))
+        else:
+            cur.execute("""SELECT material_name, quantity, unit, to_person, to_user_id
+                           FROM material_transfers
+                           WHERE project_name=%s
+                             """ + company_filter + """
+                             AND LOWER(TRIM(to_person))=LOWER(TRIM(%s))
+                             AND signed=TRUE
+                             AND COALESCE(status,'Активна') <> 'Аннулирована'
+                             """ + extra_package_filter + unit_filter,
+                        tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_name or ""] + extra_package_params + ([unit_key] if unit_key else [])))
+        return cur.fetchall() or []
+
+    issued_rows = _issued_rows(package_filter, [package_name])
+    balance_scope_all_packages = False
     issued = 0
     identity_sources = []
     legacy_names = {person_name or ""}
-    for row in cur.fetchall() or []:
+    def _matching_issued(rows):
+        matched = []
+        for row in rows:
+            row_name = _row_value(row, 0, "material_name", "")
+            row_unit = _row_value(row, 2, "unit", unit)
+            if _material_control_key_resolved(cur, project, row_name, row_unit, company_id=company_id) == target_key:
+                matched.append(row)
+        return matched
+
+    matching_issued = _matching_issued(issued_rows)
+    # A material can be issued to a master under a different work package than
+    # the current work row (for example a transfer package covering several
+    # estimate sections).  If the current package has no matching issue, use
+    # the master's matching issue across packages and keep the same scope for
+    # used/returned movements below.  This prevents the same personal stock
+    # from being spent twice while still accepting cross-package transfers.
+    if not matching_issued and package_name:
+        all_rows = _issued_rows("", [])
+        all_matching = _matching_issued(all_rows)
+        if all_matching:
+            matching_issued = all_matching
+            balance_scope_all_packages = True
+    for row in matching_issued:
         row_name = _row_value(row, 0, "material_name", "")
         row_unit = _row_value(row, 2, "unit", unit)
-        if _material_control_key_resolved(cur, project, row_name, row_unit, company_id=company_id) == target_key:
-            transfer_name = _row_value(row, 3, "to_person", person_name) or person_name or ""
-            legacy_names.add(transfer_name)
-            if not _row_value(row, 4, "to_user_id"):
-                _require_unambiguous_legacy_material_person(cur, normalized_company_id, person_id, transfer_name)
-            issued += _personal_material_quantity(_row_value(row, 1, "quantity", 0))
-            identity_sources.append({"name": row_name, "unit": row_unit})
+        transfer_name = _row_value(row, 3, "to_person", person_name) or person_name or ""
+        legacy_names.add(transfer_name)
+        if not _row_value(row, 4, "to_user_id"):
+            _require_unambiguous_legacy_material_person(cur, normalized_company_id, person_id, transfer_name)
+        issued += _personal_material_quantity(_row_value(row, 1, "quantity", 0))
+        identity_sources.append({"name": row_name, "unit": row_unit})
     # A work journal entry belongs to the package of the work, but a v2
     # material line may keep the package where the material was issued. Read
     # all of this master's rows and scope each material line below; filtering
@@ -248,7 +277,7 @@ def _personal_material_balance(
         journal_package = _row_value(row, 3, "work_package", "") or ""
         for m in _parse_materials_used(raw):
             material_package = (m.get("workPackage") or m.get("work_package") or journal_package or "Основная").strip() or "Основная"
-            if material_package != package_name:
+            if not balance_scope_all_packages and material_package != package_name:
                 continue
             material_unit = _norm_base_unit(m.get("unit") or "").strip().lower()
             if version == 2:
@@ -264,6 +293,8 @@ def _personal_material_balance(
                 material_name_key = _material_control_key_resolved(cur, project, m.get("name") or "", material_unit or unit, company_id=company_id)
             if material_name_key == target_key and (not unit_key or material_unit == unit_key):
                 used += _personal_material_quantity(m.get("personalQuantity") if version == 2 else m.get("quantity"))
+    return_package_filter = "" if balance_scope_all_packages else package_filter
+    return_package_params = [] if balance_scope_all_packages else [package_name]
     cur.execute("""SELECT material, quantity, unit, source_type, source_id, issued_by
                    FROM warehouse_history
                    WHERE project=%s
@@ -271,8 +302,8 @@ def _personal_material_balance(
                      AND ((source_type='material_return_user' AND source_id=%s)
                           OR (COALESCE(source_type,'')<>'material_return_user' AND issued_by=ANY(%s)))
                      AND type=%s
-                     """ + package_filter + unit_filter,
-                tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_id, sorted(legacy_names), "возврат от мастера", package_name] + ([unit_key] if unit_key else [])))
+                   """ + return_package_filter + unit_filter,
+                tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_id, sorted(legacy_names), "возврат от мастера"] + return_package_params + ([unit_key] if unit_key else [])))
     returned = 0
     for row in cur.fetchall() or []:
         row_name = _row_value(row, 0, "material", "")
@@ -290,7 +321,7 @@ def _personal_material_balance(
     return result
 
 
-def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict, date_value: str, fallback_master_name: str = "", *, project_id=None):
+def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict, date_value: str, fallback_master_name: str = "", *, project_id=None, allow_object_fallback=False):
     name = material.get("name") or ""
     qty = float(material.get("quantity") or 0)
     unit = _norm_base_unit(material.get("unit") or "шт") or "шт"
@@ -309,14 +340,95 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         cur, project, actor_id, actor_name, name, work_package, unit, company_id=company_id
     )
     package_part = (" по пакету «" + work_package + "»") if work_package else ""
-    if balance["issued"] <= 0:
-        raise HTTPException(status_code=400, detail="Материал «"+name+"» не выдан мастеру «"+actor_name+"»"+package_part+" или получение не подтверждено")
-    if balance["available"] < qty:
-        raise HTTPException(status_code=400, detail="У мастера «"+actor_name+"»"+package_part+" доступно "+str(round(balance["available"], 3))+" "+unit+" «"+name+"», запрошено "+str(qty)+". Лишний материал нужно выдать или вернуть/уточнить списание")
+    to_float = _float_or_zero or (lambda value: float(value or 0))
+    if not allow_object_fallback:
+        if balance["issued"] <= 0:
+            raise HTTPException(status_code=400, detail="Материал «"+name+"» не выдан мастеру «"+actor_name+"»"+package_part+" или получение не подтверждено")
+        if balance["available"] < qty:
+            raise HTTPException(status_code=400, detail="У мастера «"+actor_name+"»"+package_part+" доступно "+str(round(balance["available"], 3))+" "+unit+" «"+name+"», запрошено "+str(qty)+". Лишний материал нужно выдать или вернуть/уточнить списание")
+    original_qty = qty
+    personal_qty = min(qty, max(0.0, to_float(balance.get("available"))))
+    if personal_qty:
+        insert_movement(cur,
+            company_id=company_id, project_id=project_id, material=name, movement_type="расход (работа мастера)",
+            quantity=personal_qty, unit=unit, date=date_value or None, project=project, issued_to=actor_name,
+            issued_by=actor_name, work_package=work_package, date_time=movement_timestamp())
+        qty = round(qty - personal_qty, 6)
+    if qty <= 0:
+        return {
+            "personalQuantity": round(personal_qty, 6),
+            "warehouseQuantity": 0,
+            "warehouseUnitPrice": 0,
+            "sourcePrice": 0,
+            "quantity": round(original_qty, 6),
+        }
+    # Acceptance may consume directly from the object warehouse when no
+    # personal issue exists (or when the issue is smaller than the norm).
+    stock = _stock_row_by_material_key(
+        cur, project=project, material_name=name, unit=unit,
+        work_package=work_package, company_id=company_id,
+        strict_work_package=allow_object_fallback,
+    )
+    stock_id = _row_value(stock, 0, "id") if stock else None
+    source_price = to_float(_row_value(stock, 4, "price", 0)) if stock else 0.0
+    if allow_object_fallback and not stock:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Складская позиция «" + name + "» в единице «" + unit
+                + "» не найдена. Выберите материал и единицу со склада объекта;"
+                " расход с нулевой стоимостью не записан."
+            ),
+        )
+    if stock_id:
+        cur.execute("UPDATE materials SET quantity=COALESCE(quantity,0)-%s WHERE id=%s", (qty, stock_id))
+    elif not allow_object_fallback:
+        cur.execute("""INSERT INTO materials
+                       (company_id,name,unit,quantity,price,min_quantity,project,category,work_package)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    (company_id, name, unit, -qty, source_price, 0, project, "Норма приёмки", work_package))
     insert_movement(cur,
-        company_id=company_id, project_id=project_id, material=name, movement_type="расход (работа мастера)",
-        quantity=qty, unit=unit, date=date_value or None, project=project, issued_to=actor_name,
+        company_id=company_id, project_id=project_id, material=name,
+        movement_type="расход (норма приёмки)", quantity=qty, unit=unit,
+        date=date_value or None, project=project, issued_to=actor_name,
         issued_by=actor_name, work_package=work_package, date_time=movement_timestamp())
+    return {
+        "personalQuantity": round(personal_qty, 6),
+        "warehouseQuantity": round(qty, 6),
+        "warehouseUnitPrice": round(source_price, 6),
+        "sourcePrice": round(source_price, 6),
+        "quantity": round(original_qty, 6),
+    }
+
+
+def _estimate_norm_materials_for_acceptance(cur, work_row: dict, quantity):
+    """Build material lines from imported resources nested under the estimate work."""
+    estimate_id = work_row.get("estimate_id")
+    estimate_item_key = work_row.get("estimate_item_key")
+    project_id = work_row.get("project_id")
+    if not estimate_id or not estimate_item_key or not project_id:
+        return []
+    norms = load_position_norms(
+        cur,
+        company_id=work_row.get("company_id"),
+        project_id=project_id,
+        estimate_id=estimate_id,
+        estimate_item_key=estimate_item_key,
+        work_name=work_row.get("description") or "",
+        section_name=work_row.get("section_name") or "",
+        work_qty=quantity,
+        work_unit=work_row.get("unit") or "",
+        item_keys=_estimate_item_key_candidates,
+        unit_key=_norm_base_unit,
+    )
+    package = (work_row.get("work_package") or "Основная").strip() or "Основная"
+    return [
+        {"name": name, "unit": unit, "quantity": norm_qty,
+         "normQuantity": norm_qty, "normSource": "Ресурс позиции активной сметы",
+         "autoNorm": True, "autoNormSource": "acceptance_estimate",
+         "workPackage": package}
+        for (name, unit), norm_qty in norms.items() if _float_or_zero(norm_qty) > 0
+    ]
 
 
 def _validate_requested_work_material_quantities(raw):
@@ -439,7 +551,17 @@ def _validate_work_material_norm_reasons(items, cur=None, *, company_id=None, pr
         name = (material.get("name") or "").strip()
         qty = _float_or_zero(material.get("quantity"))
         server_norm = None
-        if cur is not None:
+        # Acceptance norms are derived from the active estimate resource
+        # block and must be validated against that same source.  Do not
+        # replace them with a generic server rule for the same material.
+        acceptance_estimate_norm = (
+            material.get("autoNorm") is True
+            and (
+                material.get("autoNormSource") == "acceptance_estimate"
+                or material.get("normSource") == "Ресурс позиции активной сметы"
+            )
+        )
+        if cur is not None and not acceptance_estimate_norm:
             server_norm = _server_work_material_norm(
                 cur,
                 material,
@@ -621,8 +743,22 @@ def _worker_contract_item_for_work(
                     AND bc.project_name=%s
                     AND COALESCE(NULLIF(bci.work_package,''),'Основная')=%s
                     AND COALESCE(bc.status,'') NOT IN ('Аннулирован','Удалён','Удален')
-                    AND bc.contractor_id=%s"""
-    params = [company_id, project, work_package, user_id]
+                    AND (bc.contractor_id=%s OR EXISTS (
+                        SELECT 1 FROM user_company_roles legacy_link
+                         WHERE legacy_link.company_id=bc.company_id
+                           AND legacy_link.user_id=%s
+                           AND legacy_link.staff_id=bc.contractor_id
+                           AND COALESCE(legacy_link.active, TRUE) IS TRUE
+                           -- Never reinterpret a canonical user id as a staff
+                           -- id when the numeric identifiers happen to collide.
+                           AND NOT EXISTS (
+                               SELECT 1 FROM users canonical_user
+                                WHERE canonical_user.id=bc.contractor_id
+                           )
+                    ))"""
+    # Keep the canonical user-id match and add a same-company active staff
+    # bridge for contracts created before contractor_id was normalized.
+    params = [company_id, project, work_package, user_id, user_id]
     if contract_item_id:
         base_sql += " AND bci.id=%s"
         params.append(contract_item_id)
@@ -822,6 +958,40 @@ def _restore_material_work_writeoff(cur, project: str, material: dict, work_row:
         raise HTTPException(status_code=409, detail="Компания ЖПР не определена")
     if not name or qty <= 0:
         return
+    split_personal = _float_or_zero(material.get("personalQuantity"))
+    split_warehouse = _float_or_zero(material.get("warehouseQuantity"))
+    has_split = "personalQuantity" in material or "warehouseQuantity" in material
+    if has_split:
+        if split_personal > 0:
+            insert_movement(cur,
+                company_id=company_id, project_id=work_row.get("project_id"), material=name,
+                movement_type="корректировка списания мастера", quantity=split_personal, unit=unit, date=date_value or None,
+                project=project, issued_to=master_name, issued_by=actor_name or master_name,
+                work_package=work_package, date_time=movement_timestamp())
+        if split_warehouse > 0:
+            mat = _stock_row_by_material_key(
+                cur,
+                project=project,
+                material_name=name,
+                unit=unit,
+                work_package=work_package,
+                company_id=company_id,
+            )
+            if mat:
+                mat_id = mat.get("id") if isinstance(mat, dict) else mat[0]
+                cur.execute("UPDATE materials SET quantity=COALESCE(quantity,0)+%s, unit=COALESCE(NULLIF(unit,''),%s) WHERE id=%s", (split_warehouse, unit, mat_id))
+            else:
+                cur.execute("INSERT INTO materials (company_id,name,unit,quantity,price,min_quantity,project,category,work_package) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                            (company_id, name, unit, split_warehouse, _float_or_zero(material.get("warehouseUnitPrice") or material.get("sourcePrice")), 0, project, "Возврат", work_package))
+            insert_movement(cur,
+                company_id=company_id, project_id=work_row.get("project_id"), material=name,
+                movement_type="возврат (корректировка работы)", quantity=split_warehouse, unit=unit, date=date_value or None,
+                project=project, issued_by=actor_name or master_name, work_package=work_package,
+                date_time=movement_timestamp())
+        return
+
+    # Legacy rows did not persist the split. Preserve their historical
+    # behaviour, but use the scoped balance only as a fallback for those rows.
     personal_balance = _personal_material_balance(
         cur, project, master_id, master_name, name, work_package, unit, company_id=company_id
     )
