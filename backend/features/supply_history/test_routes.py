@@ -215,6 +215,26 @@ class ContractsAndSupplyHistoryTest(unittest.TestCase):
             for token in ("INSERT", "UPDATE", "DELETE", "ALTER")
         ))
 
+    def test_history_destination_uses_only_exact_linked_delivery_scope(self):
+        rows = [{"id": 4, "companyId": 3, "deliveryWarehouseTarget": "main"},
+                {"id": 5, "companyId": 3, "deliveryWarehouseTarget": None}]
+        cursor = FakeCursor(rows=rows)
+        app, connection = history_build(cursor, all_data=True)
+        result = app.routes[("GET", "/supply-history")](limit=None, offset=0,
+            current_user={"role": "директор"})
+        self.assertEqual(result, rows)
+        sql = next(sql for sql, _ in cursor.calls if 'FROM supply_history h' in sql)
+        self.assertIn('FROM supply_deliveries d', sql)
+        self.assertIn("d.id=NULLIF(to_jsonb(h)->>'delivery_id','')::int", sql)
+        self.assertIn("d.request_id=NULLIF(to_jsonb(h)->>'request_id','')::int", sql)
+        for predicate in ('d.company_id=h.company_id', 'd.supplier_id=h.supplier_id',
+                          'd.project=h.project', "COALESCE(d.work_package,'')=COALESCE(h.work_package,'')",
+                          'd.material_name=h.material_name', 'd.unit=h.unit'):
+            self.assertIn(predicate, sql)
+        self.assertIn('AS "deliveryWarehouseTarget"', sql)
+        self.assertTrue(connection.rolled_back)
+        self.assertFalse(connection.committed)
+
     def test_history_create_blocks_foreign_package(self):
         cursor = FakeCursor()
         app, _conn = history_build(cursor)
