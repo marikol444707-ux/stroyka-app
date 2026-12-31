@@ -81,6 +81,42 @@ it('checks the latest remaining quantities by material when a shipment is alread
  expect(shipmentLimits([cable,pipe],{...order,documents:[]}).blocked).toBe(true);
 });
 
+it('shows the main warehouse for a supplier invoice linked to a main-warehouse delivery',()=> {
+  render(<SupplierCabinetPage
+    API="/api"
+    C={{}}
+    badge={() => ({})}
+    user={{id:7,role:'поставщик',name:'Поставщик'}}
+    supplierTab="documents"
+    suppliers={[]}
+    supplierRequisites={{}}
+    supplierInvoices={[{
+      id:316,
+      companyId:1,
+      supplierId:158,
+      supplierName:'Поставщик',
+      projectName:'[ТС-01] Школа №1 — Капремонт',
+      deliveryWarehouseTarget:'main',
+      invoiceNumber:'УПД-316',
+      invoiceDate:'2026-12-31',
+      amount:10,
+      status:'На утверждении',
+    }]}
+    supplierOffers={[]}
+    supplyRequests={[]}
+    supplyDeliveries={[]}
+    invoices={[]}
+    loadAll={jest.fn()}
+    setNewSupplierInvoice={jest.fn()}
+    newSupplierInvoice={{}}
+    listSearch=""
+    setListSearch={jest.fn()}
+    matchSearch={(value,...fields)=>!value || fields.some(field=>String(field||'').includes(value))}
+  />);
+  expect(screen.getByText(/Основной склад/)).toBeInTheDocument();
+  expect(screen.queryByText(/Склад объекта «\[ТС-01\] Школа №1/)).not.toBeInTheDocument();
+});
+
 it('uses server precision per stored line and preserves the exact remaining shipment',()=>{
  const request={id:1,companyId:2,materialName:'Кабель',unit:'м'};
  const offer={id:4,requestId:1,companyId:2,status:'Утверждено'};
@@ -115,41 +151,4 @@ it('groups the status, invoice action and disabled shipment with its explanation
  } finally {
   window.history.replaceState({},'',previous);
  }
-});
-
-
-it('shows the main warehouse for a supplier invoice linked to a main-warehouse delivery',()=> {
-  render(<SupplierCabinetPage
-    API="/api"
-    C={{}}
-    badge={() => ({})}
-    user={{id:7,role:'поставщик',name:'Поставщик'}}
-    supplierTab="invoices"
-    suppliers={[]}
-    supplierRequisites={{}}
-    supplierInvoices={[{
-      id:316,
-      companyId:1,
-      supplierId:158,
-      supplierName:'Поставщик',
-      projectName:'[ТС-01] Школа №1 — Капремонт',
-      deliveryWarehouseTarget:'main',
-      invoiceNumber:'УПД-316',
-      invoiceDate:'2026-12-31',
-      amount:10,
-      status:'На утверждении',
-    }]}
-    supplierOffers={[]}
-    supplyRequests={[]}
-    supplyDeliveries={[]}
-    invoices={[]}
-    loadAll={jest.fn()}
-    setNewSupplierInvoice={jest.fn()}
-    newSupplierInvoice={{}}
-    listSearch=""
-    setListSearch={jest.fn()}
-    matchSearch={(value,...fields)=>!value || fields.some(field=>String(field||'').includes(value))}
-  />);
-  expect(screen.getByText(/Основной склад/)).toBeInTheDocument();
-  expect(screen.queryByText(/Склад объекта «\[ТС-01\] Школа №1/)).not.toBeInTheDocument();
 });
