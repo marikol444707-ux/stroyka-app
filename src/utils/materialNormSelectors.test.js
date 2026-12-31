@@ -134,11 +134,13 @@ describe('personal material balance identity', () => {
 
   test('v2 database field names preserve personal consumption after annulment', () => {
     expect(row({workJournal: [{
-      project: 'Объект', master_id: 41, master_name: 'Иван Петров',
+      project: 'Объект', master_id: 41, master_name: 'Прежняя фамилия',
       status: 'Аннулировано', material_accounting_version: 2,
       materials_used: [{name: 'Кабель', unit: 'м', quantity: 7,
         personalQuantity: 2, warehouseQuantity: 5, warehouseMaterialId: 31}],
     }]})).toMatchObject({quantity: 8, used: 2});
+  });
+
   test('v2 consumption uses the material source package, not the journal work package', () => {
     expect(row({
       workPackage: 'Пакет-3',
@@ -149,6 +151,5 @@ describe('personal material balance identity', () => {
         materialsUsed: [{name: 'Кабель', unit: 'м', personalQuantity: 2,
           warehouseQuantity: 0, workPackage: 'Пакет-3'}]}],
     })).toMatchObject({workPackage: 'Пакет-3', received: 2, used: 2, quantity: 0});
-  });
   });
 });
