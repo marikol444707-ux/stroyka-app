@@ -87,3 +87,68 @@ class PositionNormTests(unittest.TestCase):
             self.cur.fetchone.return_value = None
             with self.assertRaises(HTTPException):
                 journal._validate_work_material_norm_reasons([material], self.cur, actor_role="мастер", **opt)
+
+    def test_flat_estimate_derives_materials_until_next_work(self):
+        flat = [{"name": "Монтаж перегородок", "type": "work", "estimateItemKey": "flat-1",
+                 "quantity": 85, "unit": "м2"},
+                {"name": "Гипсокартон влагостойкий Knauf", "type": "material",
+                 "quantity": 64, "unit": "л"},
+                {"name": "Следующая работа", "type": "work", "quantity": 10,
+                 "unit": "м2"},
+                {"name": "Чужой материал", "type": "material", "quantity": 99,
+                 "unit": "шт"}]
+        self.cur.fetchone.return_value = {"sections_json": [{"name": "Общие работы", "items": flat}]}
+        options = dict(self.options, section_name="Общие работы",
+                       work_name="Монтаж перегородок", work_qty=8.5, estimate_item_key="flat-1",
+                       item_keys=lambda t, *a: [str(t.get("estimateItemKey") or t.get("id") or "")])
+        with patch("backend.features.estimates.calculations._work_no_material_norm_reason", return_value=""):
+            values = load_position_norms(self.cur, **options)
+        self.assertEqual(values, {("гипсокартон влагостойкий knauf", "л"): 6.4})
+        alias_sections = [{"name": "Общие работы", "items": [
+            {"name": "Укладка листов", "type": "work", "estimateItemKey": "flat-2", "quantity": 2, "unit": "м2"},
+            {"name": "Лист", "type": "material", "quantity": 10, "unit": "штука"},
+        ]}]
+        self.cur.fetchone.return_value = {"sections_json": alias_sections}
+        alias_options = dict(options, work_name="Укладка листов", work_qty=1, work_unit="м2",
+                             estimate_item_key="flat-2",
+                             unit_key=lambda value: {"штука": "шт"}.get(norm(value), norm(value)))
+        with patch("backend.features.estimates.calculations._work_no_material_norm_reason", return_value=""):
+            alias_values = load_position_norms(self.cur, **alias_options)
+        self.assertEqual(alias_values, {("лист", "шт"): 5.0})
+
+    def test_strict_stock_lookup_prefers_exact_canonical_key_over_newer_fuzzy_row(self):
+        cur = Mock()
+        cur.fetchall.return_value = [
+            (9, "Кабель ВВГ 3х1.5", 20, "м", 12),
+            (8, "Кабель ВВГ 3х2.5", 5, "м", 18),
+        ]
+        with patch.multiple(
+            journal,
+            _material_control_key_resolved=lambda _cur, _project, name, unit, **_kw: (name, unit),
+            _norm_base_unit=lambda value: value,
+            _positive_int_or_none=lambda value: int(value) if value else None,
+            _sql_norm_unit=lambda column: column,
+            _material_units_compatible=lambda *_args: True,
+            _material_name_match_score=lambda *_args: 0.9,
+        ):
+            row = journal._stock_row_by_material_key(
+                cur, project="Объект", material_name="Кабель ВВГ 3х2.5", unit="м",
+                work_package="Пакет-А", company_id=2, strict_work_package=True,
+            )
+        self.assertEqual(row[0], 8)
+
+    def test_acceptance_estimate_norm_is_not_replaced_by_generic_server_rule(self):
+        material = {
+            "name": "Грунт", "quantity": 2, "unit": "кг",
+            "normQuantity": 2, "normSource": "Ресурс позиции активной сметы",
+            "autoNorm": True,
+        }
+        opt = {k: v for k, v in self.options.items() if k not in ("item_keys", "unit_key")}
+        with patch.object(journal, "_server_work_material_norm",
+                          return_value={"normQuantity": 1.2, "normSource": "primer"}), \
+             patch.object(journal, "load_position_norms", return_value={("грунт", "кг"): 2}):
+            journal._validate_work_material_norm_reasons(
+                [material], self.cur, actor_role="директор", project="Дом", **opt
+            )
+        self.assertEqual(material["normQuantity"], 2)
+        self.assertEqual(material["normSource"], "Ресурс позиции активной сметы")
