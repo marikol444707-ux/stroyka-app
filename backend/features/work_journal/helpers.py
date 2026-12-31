@@ -510,7 +510,16 @@ def _force_work_material_package(items, work_package: str):
     target_package = (work_package or "Основная").strip() or "Основная"
     for material in items or []:
         current_package = (material.get("workPackage") or material.get("work_package") or "").strip()
+        personal_quantity = _float_or_zero(material.get("personalQuantity"))
+        warehouse_quantity = _float_or_zero(material.get("warehouseQuantity"))
+        # Personal stock is issued to a master under the package where it was
+        # received. The master may consume it while closing another assigned
+        # work package; object stock remains strictly tied to the work package.
         if current_package and current_package != target_package:
+            if personal_quantity > 0 and warehouse_quantity <= 0:
+                material["workPackage"] = current_package
+                material.pop("work_package", None)
+                continue
             raise HTTPException(
                 status_code=400,
                 detail=(
