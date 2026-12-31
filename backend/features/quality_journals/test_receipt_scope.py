@@ -5,6 +5,7 @@ from fastapi import HTTPException
 
 from backend.features.quality_journals import delivery_sources
 from backend.features.work_journal import helpers
+from backend.features.work_acceptance import sync
 
 
 class ReceiptScopeTest(unittest.TestCase):
@@ -53,6 +54,82 @@ class ReceiptScopeTest(unittest.TestCase):
             helpers._apply_material_work_writeoff(cur, 'А', dict(name='Грунт', quantity=1),
                 dict(id=3, role='мастер', companyId=4), '2026-12-16', project_id=6)
         self.assertEqual(cur.execute.call_args.args[1][:2], (4, 6))
+
+
+    def test_worker_unassigned_same_day_duplicate_scope_keeps_pending_guard(self):
+        cur = Mock()
+        cur.fetchone.return_value = None
+        with patch.object(helpers, '_positive_int_or_none', side_effect=int):
+            helpers._work_journal_duplicate(
+                cur, "Дом", room_name="Без помещения", estimate_item_key="183:0:1",
+                description="Гипсокартон", work_package="Основная", company_id=55,
+                on_date="2026-12-31", allow_confirmed_same_day=True,
+            )
+        sql = cur.execute.call_args.args[0]
+        self.assertIn("COALESCE(status,'') <> 'Подтверждено'", sql)
+        self.assertNotIn("LEFT(COALESCE(date,''),10)<>%s", sql)
+
+    def test_room_work_scope_matches_same_day_worker_volume(self):
+        cur = Mock()
+        cur.fetchone.return_value = None
+        with patch.object(helpers, '_positive_int_or_none', side_effect=int):
+            helpers._room_work_duplicate(
+                cur, "Дом", room_name="Без помещения", estimate_item_key="183:0:1",
+                description="Гипсокартон", work_package="Основная", company_id=55,
+                on_date="2026-12-31", allow_confirmed_same_day=True,
+            )
+        sql = cur.execute.call_args.args[0]
+        self.assertIn("COALESCE(status,'') <> 'Подтверждено'", sql)
+        self.assertNotIn("LEFT(COALESCE(date,''),10)<>%s", sql)
+
+    def test_same_day_exception_requires_unassigned_row(self):
+        cur = Mock()
+        cur.fetchone.return_value = None
+        with patch.object(helpers, '_positive_int_or_none', side_effect=int):
+            helpers._work_journal_duplicate(
+                cur, "Дом", room_id=7, room_name="Без помещения", estimate_item_key="183:0:1",
+                description="Гипсокартон", work_package="Основная", company_id=55,
+                on_date="2026-12-31", allow_confirmed_same_day=True,
+            )
+        sql = cur.execute.call_args.args[0]
+        self.assertIn("LEFT(COALESCE(date,''),10)<>%s", sql)
+        self.assertNotIn("COALESCE(status,'') <> 'Подтверждено'", sql)
+
+    def test_room_sync_propagates_same_day_scope(self):
+        cur = Mock()
+        cur.fetchall.return_value = [{'id': 12}]
+        sync_room = Mock()
+        work = {'id': 12, 'companyId': 55, 'room_name': 'Без помещения', 'contract_item_id': 1}
+        with patch.object(sync.records, 'load', return_value=work):
+            sync.room(
+                cur, 12, {'companyId': 55, 'id': 9}, {'sync_room': sync_room}
+                , allow_confirmed_same_day=True
+            )
+        sync_room.assert_called_once_with(
+            cur, work, family_journal_ids=[12], allow_confirmed_same_day=True
+        )
+
+    def test_reject_keeps_no_room_same_day_scope(self):
+        from backend.features.work_acceptance import service
+        cur = Mock()
+        cur.fetchone.return_value = {'id': 42}
+        cur.fetchall.return_value = []
+        work = {
+            'id': 317, 'status': 'На проверке', 'quantity': 1,
+            'room_id': None, 'room_name': 'Без помещения', 'hidden_work': False,
+        }
+        project = {'companyId': 56, 'id': 9}
+        actor = {'id': 7, 'name': 'Прораб'}
+        deps = {}
+        with patch.object(service, 'require_unacted_work'), patch.object(service, 'review_quantities', return_value=(0, 1)), patch.object(service, 'evidence', return_value=[]), patch.object(service, 'scaled_totals', return_value={'total': 0, 'execution_total': 0, 'customer_total': 0}), patch.object(service, 'create_rework', return_value=318), patch.object(service.sync, 'require_capacity'), patch.object(service.sync, 'related') as related, patch.object(service.sync, 'room') as room:
+            service.review(
+                cur, work, project, actor, 'op-317',
+                {'decision': 'Отклонить'}, deps,
+            )
+        related.assert_called_once()
+        self.assertTrue(related.call_args.kwargs['allow_confirmed_same_day'])
+        room.assert_called_once()
+        self.assertTrue(room.call_args.kwargs['allow_confirmed_same_day'])
 
     @patch("backend.features.warehouse_history.movements.has_project_column", return_value=False)
     def test_legacy_schema_preserves_the_project_name(self, _):

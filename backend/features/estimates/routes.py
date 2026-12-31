@@ -1019,6 +1019,9 @@ def register_estimate_write_module(app, deps):
         if _current_user.get("role") in PACKAGE_LIMIT_ROLES and (
             not has_package_access(_current_user, current_work_package)
             or not has_package_access(_current_user, new_work_package)
+        ) and not (
+            allow_worker_project_submit
+            and _current_user.get("role") in WORKER_EXECUTION_ROLES
         ):
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Нет доступа к пакету сметы")
@@ -1231,6 +1234,11 @@ def register_estimate_write_module(app, deps):
                         work_package=work_package_for_journal,
                         company_id=estimate_scope["companyId"],
                         on_date=journal_date,
+                        allow_confirmed_same_day=(
+                            _current_user.get("role") in WORKER_EXECUTION_ROLES
+                            and not room_id
+                            and str(room_name or "").strip() == "Без помещения"
+                        ),
                     )
                     if duplicate_work:
                         _raise_work_journal_duplicate(duplicate_work)
@@ -1293,7 +1301,15 @@ def register_estimate_write_module(app, deps):
                     if auto_journal_status == "Подтверждено":
                         _recalculate_estimate_item_done_from_work_journal(cur, work_row)
                         _sync_daily_interim_act_from_work_journal(cur, work_row)
-                    _sync_room_work_from_journal(cur, work_row)
+                    _sync_room_work_from_journal(
+                        cur,
+                        work_row,
+                        allow_confirmed_same_day=(
+                            _current_user.get("role") in WORKER_EXECUTION_ROLES
+                            and not room_id
+                            and str(room_name or "").strip() == "Без помещения"
+                        ),
+                    )
                     acts_added += _sync_hidden_work_act_from_journal(cur, work_row)
                     journal_added += 1
                 except HTTPException:
