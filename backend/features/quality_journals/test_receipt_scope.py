@@ -54,6 +54,35 @@ class ReceiptScopeTest(unittest.TestCase):
                 dict(id=3, role='мастер', companyId=4), '2026-12-16', project_id=6)
         self.assertEqual(cur.execute.call_args.args[1][:2], (4, 6))
 
+
+    def test_writeoff_records_exact_warehouse_sources_and_prices(self):
+        cur = Mock()
+        stocks = [
+            {"id": 101, "name": "Грунт", "quantity": 1.5, "unit": "кг", "price": 120.0},
+            {"id": 102, "name": "Грунт", "quantity": 2.0, "unit": "кг", "price": 135.0},
+        ]
+        with patch.multiple(
+            helpers,
+            _positive_int_or_none=int,
+            _norm_base_unit=str,
+            WORKER_EXECUTION_ROLES=("мастер",),
+            _personal_material_balance=Mock(return_value={"issued": 0, "available": 0}),
+            _stock_row_by_material_key=Mock(return_value=stocks),
+            insert_movement=Mock(),
+        ):
+            result = helpers._apply_material_work_writeoff(
+                cur, "А", {"name": "Грунт", "quantity": 3, "unit": "кг"},
+                {"id": 3, "role": "мастер", "companyId": 4}, "2026-12-16", project_id=6,
+                allow_object_fallback=True,
+            )
+        self.assertEqual(result["warehouseQuantity"], 3)
+        self.assertEqual(
+            result["warehouseSources"],
+            [
+                {"id": 101, "quantity": 1.5, "unit": "кг", "price": 120.0},
+                {"id": 102, "quantity": 1.5, "unit": "кг", "price": 135.0},
+            ],
+        )
     @patch("backend.features.warehouse_history.movements.has_project_column", return_value=False)
     def test_legacy_schema_preserves_the_project_name(self, _):
         from backend.features.warehouse_history.movements import insert_movement
