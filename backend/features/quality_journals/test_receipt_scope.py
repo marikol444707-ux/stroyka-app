@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 from fastapi import HTTPException
 
 from backend.features.quality_journals import delivery_sources
-from backend.features.work_journal import helpers
+from backend.features.work_journal import helpers, sync
 
 
 class ReceiptScopeTest(unittest.TestCase):
