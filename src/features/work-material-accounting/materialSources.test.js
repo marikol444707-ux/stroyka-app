@@ -70,6 +70,21 @@ describe('work material source availability', () => {
     expect(allocateWorkMaterialSources({...choices[1], quantity: 2}, choices[1]))
       .toMatchObject({workPackage: 'B', personalQuantity: 2, warehouseQuantity: 0});
   });
+  test('foreign package choices ignore duplicate warehouse rows', () => {
+    const rowsForPackage = workPackage => Object.values(availability({
+      workPackage,
+      personalRows: [personal({workPackage: 'B', quantity: 5})],
+      warehouseRows: [
+        warehouse({workPackage: 'B', id: 32, quantity: 20}),
+        warehouse({workPackage: 'B', id: 33, quantity: 10}),
+      ],
+    }));
+    const [choice] = workMaterialChoices('Основная', ['B'], rowsForPackage);
+    expect(choice).toMatchObject({
+      personalOnly: true, personalAvailable: 5, warehouseAvailable: 0,
+      warehouseMaterialId: null, sourceConflict: false,
+    });
+  });
   test('blank package includes personally issued stock from another assigned package but not foreign warehouse stock', () => {
     const result = availability({
       workPackage: '',
