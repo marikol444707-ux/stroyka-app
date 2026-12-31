@@ -152,4 +152,15 @@ describe('personal material balance identity', () => {
           warehouseQuantity: 0, workPackage: 'Пакет-3'}]}],
     })).toMatchObject({workPackage: 'Пакет-3', received: 2, used: 2, quantity: 0});
   });
+
+  test('legacy price-list consumption uses the material source package for balance', () => {
+    expect(row({
+      workPackage: 'Пакет-3',
+      materialTransfers: [{projectName: 'Объект', toPerson: 'Иван Петров', toUserId: 41,
+        materialName: 'Кабель', unit: 'м', quantity: 5, signed: true, workPackage: 'Пакет-3'}],
+      workJournal: [{project: 'Объект', masterId: 41, masterName: 'Иван Петров',
+        workPackage: 'Прайс',
+        materialsUsed: [{name: 'Кабель', unit: 'м', quantity: 2, workPackage: 'Пакет-3'}]}],
+    })).toMatchObject({workPackage: 'Пакет-3', received: 5, used: 2, quantity: 3});
+  });
 });
