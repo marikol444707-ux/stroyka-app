@@ -895,7 +895,14 @@ def register_work_journal_write_module(app, deps):
             if contract_item_id:
                 _recalculate_contract_item_done_from_work_journal(cur, contract_item_id)
             _recalculate_estimate_item_done_from_work_journal(cur, updated_row)
-            _sync_room_work_from_journal(cur, updated_row)
+            _sync_room_work_from_journal(
+                cur,
+                updated_row,
+                allow_confirmed_same_day=(
+                    str(updated_row.get("room_name") or "").strip() == "Без помещения"
+                    and str(updated_row.get("status") or "").strip() == "Подтверждено"
+                ),
+            )
             _sync_hidden_work_act_from_journal(cur, updated_row)
             daily_act_id = _sync_daily_interim_act_from_work_journal(cur, updated_row)
             conn.commit()
