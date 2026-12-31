@@ -248,20 +248,17 @@ def _personal_material_balance(
         return matched
 
     matching_issued = _matching_issued(issued_rows)
-    # A material can be issued to a master under a different work package than
-    # the current work row (for example a transfer package covering several
-    # estimate sections).  If the current package has no matching issue, use
-    # the master's matching issue across packages and keep the same scope for
-    # used/returned movements below.  This prevents the same personal stock
-    # from being spent twice while still accepting cross-package transfers.
-    # Personal material is a single balance for the project/material/person.
-    # Always inspect all signed issues, so a transfer recorded under another
-    # package cannot be consumed twice by switching the journal package.
-    all_rows = _issued_rows("", [], apply_unit_filter=False)
-    all_matching = _matching_issued(all_rows)
-    if all_matching:
-        matching_issued = all_matching
-        balance_scope_all_packages = True
+    # Once any signed issue for this material/person exists, consumption and
+    # returns use one shared project balance across packages. This keeps a
+    # cross-package consumption from being spent again through the source
+    # package while avoiding an extra query for the common local-package case.
+    balance_scope_all_packages = bool(matching_issued)
+    if not matching_issued and package_name:
+        all_rows = _issued_rows("", [], apply_unit_filter=False)
+        all_matching = _matching_issued(all_rows)
+        if all_matching:
+            matching_issued = all_matching
+            balance_scope_all_packages = True
     for row in matching_issued:
         row_name = _row_value(row, 0, "material_name", "")
         row_unit = _row_value(row, 2, "unit", unit)
