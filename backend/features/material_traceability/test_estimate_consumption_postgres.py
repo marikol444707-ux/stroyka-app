@@ -85,6 +85,29 @@ class EstimateConsumptionPostgresTests(unittest.TestCase):
                          before)
         self.assertEqual(self.balance(), dict(issued=2, used=0, returned=0, available=2))
 
+    def test_legacy_estimate_spends_only_the_assigned_issue_and_cannot_reuse_it(self):
+        source = support.issue_second_package(self)
+
+        def submission(package, qty=2, **kwargs):
+            payload = self.estimate_payload(qty, **kwargs)
+            payload["_workJournalMaterials"][self.work_key][0]["workPackage"] = package
+            return payload
+
+        self.api("worker", "PUT", self.path, submission("Unassigned"), expected=403)
+        self.assert_rejected_without_writes(submission(source, 3))
+        result = self.api("worker", "PUT", self.path, submission(source))
+        self.assertEqual(result["journalEntries"], 1)
+        journal_id, package, raw = self.sql("SELECT id,work_package,materials_used FROM work_journal")[0]
+        self.assertEqual(package, self.f["workPackage"])
+        self.assertEqual(json.loads(raw)[0]["workPackage"], source)
+        self.api("foreman", "PUT", f"/work-journal/{journal_id}", {
+            "status": "Подтверждено", "confirmedBy": self.f["users"]["foreman"]["name"],
+        })
+        self.assert_rejected_without_writes(submission(source, 1, done=2, day="2026-09-19"))
+        self.assertEqual(self.sql("""SELECT work_package,quantity FROM warehouse_history
+                                   WHERE type='расход (работа мастера)'"""), [(source, 2)])
+        self.assertEqual(self.sql("SELECT status FROM work_journal"), [("Подтверждено",)])
+
     def test_valid_estimate_work_consumes_signed_personal_stock_once(self):
         response = self.api("worker", "PUT", self.path, self.estimate_payload())
         self.assertEqual(response["journalEntries"], 1)

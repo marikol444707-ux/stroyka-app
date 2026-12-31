@@ -12,6 +12,31 @@ import unittest
 from backend.features.material_traceability import test_transfer_workflow_postgres as support
 
 
+def issue_second_package(case, package="Пакет-3"):
+    """Keep the original signed issue too, so spending the wrong lot is detectable."""
+    from psycopg2.extras import Json
+    f = case.f
+    worker = f["users"]["worker"]["id"]
+    for table, where in (("users", "id=%s"), ("user_company_roles", "user_id=%s AND company_id=2")):
+        original = case.sql(f"SELECT assigned_packages FROM {table} WHERE {where}", (worker,))[0][0]
+        update = f"UPDATE {table} SET assigned_packages=%s WHERE {where}"
+        case.addCleanup(case.sql, update, (Json(original), worker))
+        case.sql(update, (Json([f["workPackage"], package]), worker))
+    case.sql("""INSERT INTO materials(company_id,name,unit,quantity,project,work_package)
+                VALUES(2,%s,%s,2,%s,%s)""", (f["materialName"], f["unit"], f["project"], package))
+    plan = [{"name": package, "items": [{"id": "second-material", "name": f["materialName"],
+             "type": "material", "itemType": "material", "unit": f["unit"],
+             "quantity": 20, "price": 100, "workPackage": package}]}]
+    estimate_id = case.sql("""INSERT INTO estimates(company_id,project_id,project_name,name,version,
+        sections_json,status,is_template,smeta_type,work_package)
+        VALUES(2,%s,%s,'Second material allowance','1',%s,'Активная',FALSE,'Заказчик',%s)
+        RETURNING id""", (f["projectId"], f["project"], json.dumps(plan), package))[0][0]
+    case.addCleanup(case.sql, "DELETE FROM estimates WHERE id=%s", (estimate_id,))
+    transfer = case.api("foreman", "POST", "/material-transfers", case.payload(2, workPackage=package))
+    case.api("worker", "PUT", f"/material-transfers/{transfer['id']}/sign")
+    return package
+
+
 @unittest.skipUnless(os.environ.get('SUPPLY_CHAIN_RUN_POSTGRES') == '1',
                      'Requires fresh explicitly provisioned PostgreSQL database')
 class WorkConsumptionPostgresTests(unittest.TestCase):

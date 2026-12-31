@@ -10,6 +10,22 @@ PROGRESS_ROLES = {"прораб", "главный_инженер"}
 PLAN_DENIED = "Можно менять только выполненный объём и комментарии"
 
 
+def material_source(material, quantity, *, v2):
+    """V1 spends only signed personal stock. Never infer a warehouse allocation."""
+    source = material.get("workPackage") or material.get("work_package") or ""
+    if not isinstance(source, str):
+        raise HTTPException(400, "Проверьте пакет материала")
+    fields = {}
+    if v2:
+        fields = {key: material.get(key) for key in
+                  ("personalQuantity", "warehouseQuantity", "warehouseMaterialId")}
+    if source.strip():
+        fields["workPackage"] = source.strip()
+        if not v2:
+            fields["personalQuantity"] = quantity
+    return fields
+
+
 def submissions(estimate_id, sections, requested, can_edit):
     """Resolve only explicitly submitted increments against the locked full estimate."""
     if not isinstance(requested, dict) or not requested:
