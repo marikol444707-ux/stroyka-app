@@ -121,7 +121,16 @@ def load_position_norms(cur, *, company_id, project_id, estimate_id, estimate_it
 
 
 def position_norm(norms, material, unit_key):
-    value = norms.get((_key(material.get("name")), unit_key(material.get("unit"))))
+    name_key = _key(material.get("name"))
+    unit = unit_key(material.get("unit"))
+    value = norms.get((name_key, unit))
+    # One imported estimate family uses the known GKL unit typo `л` while
+    # warehouse/edited rows use `лист`. Keep the alias narrow: ordinary
+    # litre/material units must still require an exact unit match.
+    if value is None and {unit, "л", "лист"} == {"л", "лист"} and (
+        "гкл" in name_key or "гипсокарт" in name_key
+    ):
+        value = norms.get((name_key, "л")) or norms.get((name_key, "лист"))
     if value:
         return {"normQuantity": value, "normSource": "Ресурс позиции активной сметы",
                 "normRuleId": None, "normThicknessMm": "", "autoNorm": True}
