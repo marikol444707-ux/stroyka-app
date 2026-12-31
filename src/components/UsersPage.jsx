@@ -5,6 +5,7 @@ import React from 'react';
 import { COMPANY_USER_ROLES, PROJECT_OBJECT_ROLES } from '../constants/roles';
 import { Check, ChevronDown, ChevronUp, Copy, Edit2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { createUserForm } from '../features/personnel/personnelInitialForms';
+import { estimatePackageNames } from '../utils/estimatePackageOptions';
 import {
   lifecycleCompanyLabel,
   lifecycleProjectLabel,
@@ -320,19 +321,12 @@ function UsersPage({
     ? projects.filter(project => inviteProjectIds.includes(project.id))
     : projects.filter(project => String(project.id) === String(inviteProjectId));
   const selectedInviteNames = new Set(selectedInviteProjects.map(project => project.name));
-  const invitePackageOptions = Array.from(new Set(estimatesList
-    .filter(e => selectedInviteNames.has(e.projectName || e.project_name || e.project || ''))
-    .map(e => (e.workPackage || e.work_package || 'Основная').trim() || 'Основная')));
+  const invitePackageOptions = estimatePackageNames(estimatesList, { projectNames: [...selectedInviteNames] });
   const companyRoles = COMPANY_USER_ROLES.filter(r => user?.role !== 'зам_директора' || !['директор','зам_директора'].includes(r));
   const packageScopedRoles = ['прораб','мастер','субподрядчик','бригадир'];
   const performerRoles = ['мастер','субподрядчик','бригадир'];
   const canCreateStaffCard = ['директор','зам_директора'].includes(user?.role);
-  const projectPackageOptions = Array.from(new Set(
-    (estimatesList || [])
-      .filter(e => (e.projectName || e.project_name || e.project || '') === (newUser.projectName || ''))
-      .map(e => (e.workPackage || e.work_package || 'Основная').trim() || 'Основная')
-      .filter(Boolean)
-  )).sort((a, b) => a.localeCompare(b, 'ru'));
+  const projectPackageOptions = estimatePackageNames(estimatesList, { projectName: newUser.projectName || '' });
   const toggleAssignedPackage = (pkg) => {
     const current = Array.isArray(newUser.assignedPackages) ? newUser.assignedPackages : [];
     const next = current.includes(pkg) ? current.filter(x => x !== pkg) : [...current, pkg];
