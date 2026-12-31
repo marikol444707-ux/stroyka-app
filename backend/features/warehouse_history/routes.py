@@ -61,7 +61,7 @@ def register_warehouse_history_module(app, deps):
         except Exception:
             cur.close(); conn.close()
             raise
-        select_sql = f"SELECT wh.id,wh.company_id AS \"companyId\",{site_column} AS \"projectId\",wh.material,wh.type,wh.quantity,wh.unit,wh.date,wh.project,wh.issued_to as \"issuedTo\",wh.issued_by as \"issuedBy\",wh.work_package as \"workPackage\",wh.date_time as \"dateTime\",wh.source_type as \"sourceType\",wh.source_id as \"sourceId\",wh.source_invoice_id as \"sourceInvoiceId\",wh.source_invoice_line_index as \"sourceInvoiceLineIndex\" FROM warehouse_history wh WHERE TRUE"
+        select_sql = f"SELECT wh.id,wh.company_id AS \"companyId\",{site_column} AS \"projectId\",wh.material,wh.type,wh.quantity,wh.unit,wh.date,wh.project,wh.issued_to as \"issuedTo\",wh.issued_by as \"issuedBy\",wh.work_package as \"workPackage\",wh.date_time as \"dateTime\",wh.price_per_unit as \"pricePerUnit\",wh.total,wh.source_type as \"sourceType\",wh.source_id as \"sourceId\",wh.source_invoice_id as \"sourceInvoiceId\",wh.source_invoice_line_index as \"sourceInvoiceLineIndex\" FROM warehouse_history wh WHERE TRUE"
         role = current_user.get("role")
         if role == "прораб":
             projects = user_project_names(current_user)
