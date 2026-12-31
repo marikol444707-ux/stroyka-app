@@ -43,8 +43,8 @@ test.each([null, [], '[]', ' [ ] '].map(value => [value]))(
   'пустой расход по смете (%j) не блокирует приёмку и не доказывает дефицит',
   async materialsUsed => {
     const props = show({ materialsUsed }, '2');
-    expect(screen.getByRole('dialog', { name: /Принять работу мастера/ })).toHaveTextContent(/расход материалов не указан/i);
-    expect(screen.getByText(/проверьте оприходование и остаток/i)).toBeVisible();
+    expect(screen.getByRole('dialog', { name: /Принять работу мастера/ })).toHaveTextContent(/Норма расхода материалов не найдена/i);
+    expect(screen.getByText(/выберите складскую единицу перед приёмкой/i)).toBeVisible();
     expect(screen.queryByText(/не оприходован|списаны|не хватает/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Принять и подтвердить' }));
     await waitFor(() => expect(props.confirmJ).toHaveBeenCalledWith(props.confirmingEntry, 2, 'Проверено'));
@@ -61,7 +61,7 @@ test.each([
   {},
 ])('не выдаёт другие случаи за пустой расход (%j)', entry => {
   show(entry);
-  expect(screen.queryByText(/расход материалов не указан/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Норма расхода материалов не найдена/i)).not.toBeInTheDocument();
 });
 
 test.each(['0', '4'])('подсказка сохраняет ограничения объёма (%s)', quantity => {
@@ -81,3 +81,11 @@ test.each([['1','176,40 ₽'], ['0.5','88,20 ₽'], ['0.25','44,10 ₽']])(
     expect(screen.getByText('К оплате мастеру:')).toHaveTextContent(amount);
   }
 );
+
+test('приёмка не показывает и не принимает расход материалов от прораба', async () => {
+  const props = show({quantity:4, _proposedMaterials:[{name:'ГКЛ',unit:'лист',quantity:4}]}, '4');
+  expect(screen.queryByRole('spinbutton', {name:'Количество ГКЛ'})).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox', {name:'Единица ГКЛ'})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', {name:'Принять и подтвердить'}));
+  await waitFor(() => expect(props.confirmJ).toHaveBeenCalledWith(props.confirmingEntry, 4, 'Проверено'));
+});

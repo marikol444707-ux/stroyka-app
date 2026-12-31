@@ -305,12 +305,14 @@ export const createWorkJournalActions = ({
 
   const openConfirmModal = (e) => {
     const fallbackPpu = (Number(e.executionPricePerUnit||0)===0 && Number(e.quantity||0)>0) ? (Number(e.executionTotal||0)/Number(e.quantity||0)) : Number(e.executionPricePerUnit||0);
+    // Material norms are derived and posted by the server during reviewer acceptance.
+    // The foreman only confirms quantity and comment; no material edit surface is exposed.
     setConfirmingEntry({...e, _ppu: fallbackPpu});
     setConfirmAcceptedQty(String(acceptanceQuantity(toNum(e.quantity)) || ''));
     setConfirmComment('');
   };
 
-  const confirmJ = async (e, acceptedQty, comment) => {
+  const confirmJ = async (e, acceptedQty, comment, materialsUsed) => {
     if (e.hiddenWork && !String(e.photoUrl || '').trim()) {
       alert('Скрытую работу нельзя подтвердить без фотоотчёта. Сначала исполнитель должен приложить фото.');
       return;
@@ -340,6 +342,7 @@ export const createWorkJournalActions = ({
       body.customerTotal = newCustomerTotal;
     }
     if(comment) body.comment = comment;
+
     const res = await fetch(API+'/work-journal/'+e.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     if (!res.ok) {
       const er = await res.json().catch(()=>({}));

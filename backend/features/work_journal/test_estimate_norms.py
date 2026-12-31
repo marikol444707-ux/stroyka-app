@@ -42,6 +42,11 @@ class PositionNormTests(unittest.TestCase):
             self.assertIn(part, sql)
         self.assertEqual(position_norm(values, self.child, norm)["normQuantity"], 1)
         self.assertIsNone(position_norm(values, {**self.child, "unit": "л"}, norm))
+        gkl = {"name": "ГКЛ перегородочный", "unit": "л"}
+        self.assertEqual(
+            position_norm({("гкл перегородочный", "лист"): 2}, gkl, norm)["normQuantity"],
+            2,
+        )
         for other in ({"work_unit": "м3"}, {"section_name": "Потолки"}, {"estimate_item_key": "88"},
                       {"work_name": "Штукатурка"}, {"project_id": None}, {"work_qty": 0}):
             self.assertEqual(self.load(**other), {})
@@ -87,3 +92,153 @@ class PositionNormTests(unittest.TestCase):
             self.cur.fetchone.return_value = None
             with self.assertRaises(HTTPException):
                 journal._validate_work_material_norm_reasons([material], self.cur, actor_role="мастер", **opt)
+
+    def test_flat_estimate_derives_materials_until_next_work(self):
+        flat = [{"name": "Монтаж перегородок", "type": "work", "estimateItemKey": "flat-1",
+                 "quantity": 85, "unit": "м2"},
+                {"name": "Гипсокартон влагостойкий Knauf", "type": "material",
+                 "quantity": 64, "unit": "л"},
+                {"name": "Следующая работа", "type": "work", "quantity": 10,
+                 "unit": "м2"},
+                {"name": "Чужой материал", "type": "material", "quantity": 99,
+                 "unit": "шт"}]
+        self.cur.fetchone.return_value = {"sections_json": [{"name": "Общие работы", "items": flat}]}
+        options = dict(self.options, section_name="Общие работы",
+                       work_name="Монтаж перегородок", work_qty=8.5, estimate_item_key="flat-1",
+                       item_keys=lambda t, *a: [str(t.get("estimateItemKey") or t.get("id") or "")])
+        with patch("backend.features.estimates.calculations._work_no_material_norm_reason", return_value=""):
+            values = load_position_norms(self.cur, **options)
+        self.assertEqual(values, {("гипсокартон влагостойкий knauf", "л"): 6.4})
+        alias_sections = [{"name": "Общие работы", "items": [
+            {"name": "Укладка листов", "type": "work", "estimateItemKey": "flat-2", "quantity": 2, "unit": "м2"},
+            {"name": "Лист", "type": "material", "quantity": 10, "unit": "штука"},
+        ]}]
+        self.cur.fetchone.return_value = {"sections_json": alias_sections}
+        alias_options = dict(options, work_name="Укладка листов", work_qty=1, work_unit="м2",
+                             estimate_item_key="flat-2",
+                             unit_key=lambda value: {"штука": "шт"}.get(norm(value), norm(value)))
+        with patch("backend.features.estimates.calculations._work_no_material_norm_reason", return_value=""):
+            alias_values = load_position_norms(self.cur, **alias_options)
+        self.assertEqual(alias_values, {("лист", "шт"): 5.0})
+
+    def test_personal_sheet_alias_is_limited_to_gkl(self):
+        with patch.object(journal, "_norm_base_unit", side_effect=norm):
+            self.assertTrue(journal._personal_material_keys_match(
+                ("гкл перегородочный", "лист"), ("гкл перегородочный", "л")
+            ))
+            self.assertFalse(journal._personal_material_keys_match(
+                ("краска", "лист"), ("краска", "л")
+            ))
+
+    def test_cross_package_personal_issue_and_use_share_one_balance(self):
+        cur = Mock()
+        cur.fetchall.side_effect = [
+            [],  # requested package has no issue
+            [("ГКЛ", 5, "лист", "Мастер", 8)],  # signed issue in package A
+            [{"materials_used": '[{"name":"ГКЛ","quantity":2,"unit":"лист","workPackage":"B"}]',
+              "material_accounting_version": 1, "status": "Принято", "work_package": "B"}],
+            [],  # no returns
+        ]
+        with patch.multiple(
+            journal,
+            _material_control_key_resolved=lambda *_args, **_kw: ("гкл", "лист"),
+            _norm_base_unit=norm,
+            _sql_norm_unit=lambda column: column,
+            _positive_int_or_none=lambda value: int(value) if value else None,
+        ):
+            balance = journal._personal_material_balance(
+                cur, "Объект", 8, "Мастер", "ГКЛ", "B", "лист", company_id=2,
+            )
+        self.assertEqual(balance["issued"], 5)
+        self.assertEqual(balance["used"], 2)
+        self.assertEqual(balance["available"], 3)
+
+    def test_acceptance_shortage_records_warning_and_only_writes_available_stock(self):
+        cur = Mock()
+        cur.execute = Mock()
+        with patch.multiple(
+            journal,
+            WORKER_EXECUTION_ROLES={"мастер"},
+            _positive_int_or_none=lambda value: int(value) if value else None,
+            _norm_base_unit=norm,
+            _personal_material_balance=lambda *args, **kwargs: {"issued": 0, "available": 0},
+            _stock_row_by_material_key=lambda *args, **kwargs: (7, "Песок", 2, "кг", 15),
+            insert_movement=Mock(),
+        ) as deps:
+            result = journal._apply_material_work_writeoff(
+                cur, "Объект", {"name": "Песок", "quantity": 5, "unit": "кг", "workPackage": "Основная"},
+                {"id": 8, "name": "Мастер", "role": "мастер", "companyId": 2},
+                "2026-12-31", project_id=12, allow_object_fallback=True,
+            )
+        self.assertEqual(result["warehouseQuantity"], 2)
+        self.assertIn("Недостача материала", result["stockWarning"])
+        self.assertEqual(cur.execute.call_args.args[1], (2, 7))
+
+    def test_acceptance_missing_unit_does_not_block_or_create_zero_cost_movement(self):
+        cur = Mock()
+        with patch.multiple(
+            journal,
+            WORKER_EXECUTION_ROLES={"мастер"},
+            _positive_int_or_none=lambda value: int(value) if value else None,
+            _norm_base_unit=norm,
+            _personal_material_balance=lambda *args, **kwargs: {"issued": 0, "available": 0},
+            _stock_row_by_material_key=lambda *args, **kwargs: None,
+        ):
+            result = journal._apply_material_work_writeoff(
+                cur, "Объект", {"name": "Краска", "quantity": 2, "unit": "лист", "workPackage": "Основная"},
+                {"id": 8, "name": "Мастер", "role": "мастер", "companyId": 2},
+                "2026-12-31", project_id=12, allow_object_fallback=True,
+            )
+        self.assertEqual(result["warehouseQuantity"], 0)
+        self.assertIn("не найден на складе", result["stockWarning"])
+
+    def test_strict_stock_lookup_prefers_exact_canonical_key_over_newer_fuzzy_row(self):
+        cur = Mock()
+        cur.fetchall.return_value = [
+            (9, "Кабель ВВГ 3х1.5", 20, "м", 12),
+            (8, "Кабель ВВГ 3х2.5", 5, "м", 18),
+        ]
+        with patch.multiple(
+            journal,
+            _material_control_key_resolved=lambda _cur, _project, name, unit, **_kw: (name, unit),
+            _norm_base_unit=lambda value: value,
+            _positive_int_or_none=lambda value: int(value) if value else None,
+            _sql_norm_unit=lambda column: column,
+            _material_units_compatible=lambda *_args: True,
+            _material_name_match_score=lambda *_args: 0.9,
+        ):
+            row = journal._stock_row_by_material_key(
+                cur, project="Объект", material_name="Кабель ВВГ 3х2.5", unit="м",
+                work_package="Пакет-А", company_id=2, strict_work_package=True,
+            )
+        self.assertEqual(row[0], 8)
+
+    def test_acceptance_estimate_norm_is_not_replaced_by_generic_server_rule(self):
+        material = {
+            "name": "Грунт", "quantity": 2, "unit": "кг",
+            "normQuantity": 2, "normSource": "Ресурс позиции активной сметы",
+            "autoNorm": True,
+        }
+        opt = {k: v for k, v in self.options.items() if k not in ("item_keys", "unit_key")}
+        with patch.object(journal, "_server_work_material_norm",
+                          return_value={"normQuantity": 1.2, "normSource": "primer"}), \
+             patch.object(journal, "load_position_norms", return_value={("грунт", "кг"): 2}):
+            journal._validate_work_material_norm_reasons(
+                [material], self.cur, actor_role="директор", project="Дом",
+                allow_acceptance_estimate_norm=True, **opt
+            )
+        self.assertEqual(material["normQuantity"], 2)
+        self.assertEqual(material["normSource"], "Ресурс позиции активной сметы")
+
+    def test_client_auto_norm_metadata_cannot_bypass_server_validation(self):
+        material = {
+            "name": "Грунт", "quantity": 5, "unit": "кг",
+            "normQuantity": 1, "autoNorm": True,
+            "autoNormSource": "acceptance_estimate",
+        }
+        opt = {k: v for k, v in self.options.items() if k not in ("item_keys", "unit_key")}
+        with patch.object(journal, "_server_work_material_norm", return_value=None),                 patch.object(journal, "load_position_norms", return_value={}):
+            with self.assertRaises(HTTPException):
+                journal._validate_work_material_norm_reasons(
+                    [material], self.cur, actor_role="мастер", project="Дом", **opt
+                )

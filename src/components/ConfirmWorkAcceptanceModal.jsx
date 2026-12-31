@@ -62,8 +62,8 @@ export default function ConfirmWorkAcceptanceModal({
         {emptyUsage && (
           <div style={{padding:'10px 12px', marginBottom:'12px', borderRadius:'8px', backgroundColor:C.warningLight,
             border:'1px solid '+C.warningBorder, color:C.text, fontSize:'13px', lineHeight:1.45}}>
-            <strong>Расход материалов не указан.</strong>{' '}
-            Если материалы использовали, проверьте оприходование и остаток на объекте. Работу можно принять.
+            <strong>Норма расхода материалов не найдена.</strong>{' '}
+            Проверьте ресурс позиции сметы и выберите складскую единицу перед приёмкой. Сервер не запишет расход с нулевой стоимостью.
           </div>
         )}
         <label htmlFor="work-accept-quantity" style={{display:'block',color:C.textSec,fontSize:'12px',marginBottom:'4px'}}>Фактически принято ({unitNorm||'шт'})</label>

@@ -39,6 +39,15 @@ const buildRows = (items, canonicalMaterialMeta = (_projectName, name, unit) => 
 });
 
 describe('material reconciliation holder identity', () => {
+  test('counts automatic acceptance norm writeoffs for warehouse roles', () => {
+    const [row] = buildRows([], undefined, {
+      useWarehouseWriteoffs: true,
+      history: [{project: 'Тестовый объект', projectId: 1, companyId: 1,
+        type: 'расход (норма приёмки)', material: 'Кабель', unit: 'м', quantity: 3}],
+    });
+    expect(row).toMatchObject({used: 3});
+  });
+
   const transfer = (id, quantity, name = 'Иван Петров') => ({
     id, projectName: 'Тестовый объект', toUserId: id, toPerson: name,
     materialName: 'Кабель', unit: 'м', quantity, signed: true,

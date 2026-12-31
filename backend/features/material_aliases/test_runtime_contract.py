@@ -81,7 +81,7 @@ class AliasRuntimeContractTests(unittest.TestCase):
             and call.func.id == '_validate_work_material_norm_reasons' for call in ast.walk(n)))
         # Execute the actual transaction block, injecting only the validation fault.
         fn = ast.FunctionDef(name='run', args=ast.arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]),
-                             body=[guarded], decorator_list=[])
+                             body=[ast.parse("new_materials = [{'name': 'A'}]").body[0], guarded], decorator_list=[])
         for failure in (HTTPException(409, 'Owner missing'), RuntimeError('Missing schema')):
             conn, cur = Mock(), Mock()
             from backend.features.input_validation import internal_error
