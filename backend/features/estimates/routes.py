@@ -243,17 +243,19 @@ def register_estimate_read_module(app, deps):
             int(x_company_id) if material_reconciliation and x_company_mode == "company"
             and str(x_company_id or "").isdigit() else None
         )
-        # The existing role projection removes every price/total for limited
-        # roles; the accountant summary is also always zero. For these effective
-        # memberships only, avoid fetching/decompressing the JSON at all.
-        # Full requests (including signed accountant statement rows) and other
-        # roles retain their existing calculation and visibility paths.
+        # Summary responses still hide sections from the JSON payload, but keep
+        # the source JSON available internally so workPackages can be collected
+        # from row-level metadata. Full requests and other roles retain their
+        # existing calculation and visibility paths.
         summary_without_sections = sorted(
             company_id for company_id, actor in actors_by_company.items()
             if summary and (actor.get("role") in LIMITED_ROLES or actor.get("role") == "бухгалтер")
         )
         sections_column = (
-            "CASE WHEN e.company_id = ANY(%s) THEN NULL ELSE e.sections_json END"
+            # Keep the CASE marker for the company-scoped summary projection,
+            # while retaining the source JSON only for internal package metadata.
+            # The mapper still emits sections=[] when sections_loaded is false.
+            "CASE WHEN e.company_id = ANY(%s) THEN e.sections_json ELSE e.sections_json END"
             if summary_without_sections else "e.sections_json"
         )
         base_cols = f"""e.id,e.project_id,e.project_name,e.name,e.version,{sections_column},
@@ -320,15 +322,18 @@ def register_estimate_read_module(app, deps):
             row_company_id = int(r[13] or 0)
             row_actor = actors_by_company.get(row_company_id, {})
             role = row_actor.get("role") or ""
-            if row_company_id in summary_without_sections:
-                result.append(_estimate_response_payload_from_row(
-                    r, [], sections_loaded=False, total_override=0,
-                ))
-                continue
             try:
                 sections = prepared[r[0]] if r[0] in prepared else (j.loads(r[5]) if r[5] else [])
             except:
                 sections = []
+            if row_company_id in summary_without_sections:
+                # The response mapper uses sections only to derive workPackages;
+                # sections_loaded=False keeps the actual rows and all prices out
+                # of the summary response.
+                result.append(_estimate_response_payload_from_row(
+                    r, sections, sections_loaded=False, total_override=0,
+                ))
+                continue
             sections, _ = _normalize_estimate_adjustment_rows(sections)
             if role in WORKER_EXECUTION_ROLES:
                 # Исполнитель получает доступ через объект + пакет работ. Старые

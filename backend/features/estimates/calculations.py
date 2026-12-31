@@ -285,12 +285,45 @@ def _estimate_sections_total_for_summary(sections) -> float:
     return float(total)
 
 
+def _estimate_work_packages(sections, header_package="Основная"):
+    values = []
+
+    def add(value):
+        value = str(value or "").strip()
+        if value and value not in values:
+            values.append(value)
+
+    add(header_package)
+    for section in sections or []:
+        if not isinstance(section, dict):
+            continue
+        add(section.get("workPackage") or section.get("work_package"))
+        for item in section.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            add(item.get("workPackage") or item.get("work_package"))
+    return values
+
+
 def _estimate_response_payload_from_row(r, sections, *, sections_loaded: bool, total_override=None):
     summary_total = (
         _estimate_sections_total_for_summary(sections)
         if total_override is None
         else round(_safe_float(total_override), 2)
     )
+    work_packages = []
+    for section in sections or []:
+        if not isinstance(section, dict):
+            continue
+        for item in section.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            package = str(item.get("workPackage") or item.get("work_package") or "").strip()
+            if package and package not in work_packages:
+                work_packages.append(package)
+    header_package = str(r[7] or "Основная").strip() or "Основная"
+    if header_package not in work_packages:
+        work_packages.insert(0, header_package)
     return {
         "id": r[0],
         "companyId": r[13],
@@ -305,6 +338,7 @@ def _estimate_response_payload_from_row(r, sections, *, sections_loaded: bool, t
         "total": summary_total,
         "smetaType": r[6] or "Заказчик",
         "workPackage": r[7] or "Основная",
+        "workPackages": work_packages,
         "isTemplate": bool(r[8]),
         "status": r[9] or "Черновик",
         "createdAt": str(r[10]) if r[10] else "",

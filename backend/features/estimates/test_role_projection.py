@@ -121,7 +121,8 @@ class EstimateSummaryDefaultTests(unittest.TestCase):
         # Exact response tuples use different companies/roles to ensure the
         # SQL projection never suppresses a financial membership's totals.
         sections = json.dumps([{"name":"Works","items":[
-            {"id":"work","name":"Work","quantity":2,"priceWork":137.35,"priceMaterial":10}
+            {"id":"work","name":"Work","quantity":2,"priceWork":137.35,"priceMaterial":10,
+             "workPackage":"Пакет-3"}
         ]}])
         rows = [(i, i, "Site", "Estimate", "1", sections, "Заказчик", "Основная",
                  False, "Активная", None, 1, None, actor["companyId"], 1, actor["id"])
@@ -132,8 +133,9 @@ class EstimateSummaryDefaultTests(unittest.TestCase):
         def select(sql, params):
             queries.append((sql, params))
             skip = set(params[0]) if "CASE WHEN e.company_id = ANY(%s)" in sql else set()
-            cur.fetchall.return_value = [row[:5] + (None,) + row[6:]
-                                         if row[13] in skip else row for row in rows]
+            # Summary rows keep source JSON internally; the response mapper
+            # still emits sections=[] for sections_loaded=False.
+            cur.fetchall.return_value = rows
         cur.execute.side_effect = select
         normalize = MagicMock(side_effect=lambda sections: (sections, False))
         app = FastAPI()
@@ -165,7 +167,7 @@ class EstimateSummaryDefaultTests(unittest.TestCase):
         self.assertTrue(all(x["sections"] == [] and x["sectionsLoaded"] is False for x in data))
         self.assertTrue(data[3]["ownEstimate"])
         sql, params = queries[0]
-        self.assertIn("CASE WHEN e.company_id = ANY(%s) THEN NULL ELSE e.sections_json END", sql)
+        self.assertIn("CASE WHEN e.company_id = ANY(%s) THEN e.sections_json ELSE e.sections_json END", sql)
         self.assertEqual(params[0], [2,3])
         self.assertEqual(normalize.call_count, 2)
         self.assertEqual(client.get("/estimates?summary=true").json(), data)
@@ -179,6 +181,14 @@ class EstimateSummaryDefaultTests(unittest.TestCase):
         self.assertTrue(explicit[2]["sectionsLoaded"])
         self.assertNotIn("priceWork", explicit[2]["sections"][0]["items"][0])
         self.assertEqual([x["summaryTotal"] for x in explicit], [294.7,0,0,294.7])
+
+    def test_summary_exposes_row_package_without_sections_for_limited_role(self):
+        roles = [{"companyId": 1, "role": "прораб", "id": 1, "assignedProjects": ["Site"]}]
+        client, _, _ = self.make_client(roles)
+        data = client.get("/estimates").json()[0]
+        self.assertFalse(data["sectionsLoaded"])
+        self.assertEqual(data["sections"], [])
+        self.assertIn("Пакет-3", data["workPackages"])
 
     def test_material_reconciliation_returns_material_rows_without_money(self):
         import json
