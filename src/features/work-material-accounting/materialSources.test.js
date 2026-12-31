@@ -56,6 +56,19 @@ describe('work material source availability', () => {
       sourcePackages: ['Пакет-3'],
     });
   });
+  test('blank package includes personally issued stock from another assigned package but not foreign warehouse stock', () => {
+    const result = availability({
+      workPackage: '',
+      personalRows: [personal({ workPackage: 'Пакет-3', quantity: 1 })],
+      warehouseRows: [warehouse({ quantity: 3, workPackage: 'Пакет-3' }), warehouse({ id: 32, quantity: 99, workPackage: 'Пакет-4' })],
+    });
+    expect(glue(result)).toMatchObject({
+      quantity: 1, personalAvailable: 1, warehouseAvailable: 0,
+      warehouseMaterialId: null, workPackage: 'Пакет-3',
+      sourcePackages: ['Пакет-3'],
+    });
+  });
+
 
   test.each([undefined, null, 0, -1, 1.5, '31', true, Number.MAX_SAFE_INTEGER + 1])(
     'warehouse identifier %p cannot create available stock', id => {
