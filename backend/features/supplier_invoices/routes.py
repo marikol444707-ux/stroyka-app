@@ -216,7 +216,13 @@ def register_supplier_invoices_module(app, deps):
             sd.waybill_number AS delivery_waybill_number,
             sd.waybill_date AS delivery_waybill_date,
             sd.document_url AS delivery_document_url,
-            sd.photo_url AS delivery_photo_url
+            sd.photo_url AS delivery_photo_url,
+            COALESCE(
+                to_jsonb(sd)->>'delivery_warehouse_target',
+                NULLIF(wi.warehouse_target, ''),
+                CASE WHEN COALESCE(sd.project, si.project_name) = 'Основной склад'
+                     THEN 'main' ELSE 'object' END
+            ) AS delivery_warehouse_target
         """ + contract_cols
         where, params = [], []
         if internal_scope_sql:
@@ -334,7 +340,8 @@ def register_supplier_invoices_module(app, deps):
             obligation = listed_fields(projected[(r.get("company_id"), r.get("id"))])
             result.append({
                 "id": r.get("id"), "companyId": r.get("company_id"), "supplierId": r.get("supplier_id"), "supplierName": r.get("supplier_name") or "",
-                "projectName": r.get("project_name") or "", "invoiceNumber": r.get("invoice_number") or "",
+                "projectName": r.get("project_name") or "", "deliveryWarehouseTarget": r.get("delivery_warehouse_target") or "",
+                "invoiceNumber": r.get("invoice_number") or "",
                 "invoiceDate": str(r.get("invoice_date")) if r.get("invoice_date") else "",
                 "amount": float(r.get("amount") or 0), "totalAmount": float(r.get("amount") or 0),
                 **obligation,
