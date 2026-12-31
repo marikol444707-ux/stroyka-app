@@ -374,7 +374,8 @@ def _estimate_norm_materials_for_acceptance(cur, work_row: dict, quantity):
     return [
         {"name": name, "unit": unit, "quantity": norm_qty,
          "normQuantity": norm_qty, "normSource": "Ресурс позиции активной сметы",
-         "autoNorm": True, "workPackage": package}
+         "autoNorm": True, "autoNormSource": "acceptance_estimate",
+         "workPackage": package}
         for (name, unit), norm_qty in norms.items() if _float_or_zero(norm_qty) > 0
     ]
 
@@ -499,7 +500,17 @@ def _validate_work_material_norm_reasons(items, cur=None, *, company_id=None, pr
         name = (material.get("name") or "").strip()
         qty = _float_or_zero(material.get("quantity"))
         server_norm = None
-        if cur is not None:
+        # Acceptance norms are derived from the active estimate resource
+        # block and must be validated against that same source.  Do not
+        # replace them with a generic server rule for the same material.
+        acceptance_estimate_norm = (
+            material.get("autoNorm") is True
+            and (
+                material.get("autoNormSource") == "acceptance_estimate"
+                or material.get("normSource") == "Ресурс позиции активной сметы"
+            )
+        )
+        if cur is not None and not acceptance_estimate_norm:
             server_norm = _server_work_material_norm(
                 cur,
                 material,

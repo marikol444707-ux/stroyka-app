@@ -136,3 +136,19 @@ class PositionNormTests(unittest.TestCase):
                 work_package="Пакет-А", company_id=2, strict_work_package=True,
             )
         self.assertEqual(row[0], 8)
+
+    def test_acceptance_estimate_norm_is_not_replaced_by_generic_server_rule(self):
+        material = {
+            "name": "Грунт", "quantity": 2, "unit": "кг",
+            "normQuantity": 2, "normSource": "Ресурс позиции активной сметы",
+            "autoNorm": True,
+        }
+        opt = {k: v for k, v in self.options.items() if k not in ("item_keys", "unit_key")}
+        with patch.object(journal, "_server_work_material_norm",
+                          return_value={"normQuantity": 1.2, "normSource": "primer"}), \
+             patch.object(journal, "load_position_norms", return_value={}):
+            journal._validate_work_material_norm_reasons(
+                [material], self.cur, actor_role="директор", project="Дом", **opt
+            )
+        self.assertEqual(material["normQuantity"], 2)
+        self.assertEqual(material["normSource"], "Ресурс позиции активной сметы")

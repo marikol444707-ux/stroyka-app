@@ -737,6 +737,13 @@ def register_work_journal_write_module(app, deps):
             auto_norm_materials = bool(new_materials)
         if reactivating_materials and new_materials is None:
             new_materials = list(old_materials)
+            auto_norm_materials = bool(old_materials) and all(
+                material.get("autoNorm") is True and (
+                    material.get("autoNormSource") == "acceptance_estimate"
+                    or material.get("normSource") == "Ресурс позиции активной сметы"
+                )
+                for material in old_materials
+            )
         if new_materials is not None:
             target_material_package = data.get("workPackage", project_row.get("work_package") if project_row else "")
             new_materials = _force_work_material_package(new_materials, target_material_package or "")
