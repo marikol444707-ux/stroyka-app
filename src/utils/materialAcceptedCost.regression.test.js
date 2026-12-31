@@ -200,6 +200,25 @@ test('stored movement valuation feeds object fact once without double counting s
   expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(1000);
 });
 
+test('linked main-warehouse invoice values a package-specific personal transfer', () => {
+  const app = runtime({
+    invoices: [{
+      id: 316, companyId: 7, project: 'Основной склад', location: 'Основной склад',
+      warehouseTarget: 'main', status: 'Принята',
+      items: [{name: 'Гипсокартон', quantity: 2, unit: 'лист', price: 500, total: 1000, workPackage: 'Пакет-3'}],
+    }],
+    materials: [{project: project.name, name: 'Гипсокартон', unit: 'лист', quantity: 0, price: 0, workPackage: 'Пакет-3'}],
+    materialTransfers: [{
+      id: 3, companyId: 7, projectId: project.id, projectName: project.name,
+      fromLocation: project.name, toPerson: 'Мастер', workPackage: 'Пакет-3',
+      materialName: 'Гипсокартон', quantity: 2, unit: 'лист', signed: true,
+      invoiceId: 316, invoiceLineIndex: 0,
+    }],
+  });
+  expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(1000);
+  expect(projectMaterialCost(project, app.materialControlSummaryForProject)).toBe(1000);
+});
+
 test('warehouse control and project card add rounded active estimate lines only once',()=>{
   const {buildProjectEconomy}=require('./projectEconomyUtils');
   const activeEstimatesForProject=(_owner,kind)=>kind==='Заказчик'?[{
