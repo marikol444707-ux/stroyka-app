@@ -139,5 +139,16 @@ describe('personal material balance identity', () => {
       materials_used: [{name: 'Кабель', unit: 'м', quantity: 7,
         personalQuantity: 2, warehouseQuantity: 5, warehouseMaterialId: 31}],
     }]})).toMatchObject({quantity: 8, used: 2});
+  test('v2 consumption uses the material source package, not the journal work package', () => {
+    expect(row({
+      workPackage: 'Пакет-3',
+      materialTransfers: [{projectName: 'Объект', toPerson: 'Иван Петров', toUserId: 41,
+        materialName: 'Кабель', unit: 'м', quantity: 2, signed: true, workPackage: 'Пакет-3'}],
+      workJournal: [{project: 'Объект', masterId: 41, masterName: 'Иван Петров',
+        workPackage: 'Пакет-1', materialAccountingVersion: 2,
+        materialsUsed: [{name: 'Кабель', unit: 'м', personalQuantity: 2,
+          warehouseQuantity: 0, workPackage: 'Пакет-3'}]}],
+    })).toMatchObject({workPackage: 'Пакет-3', received: 2, used: 2, quantity: 0});
+  });
   });
 });
