@@ -298,7 +298,14 @@ def register_warehouse_invoices_accounting_module(app, deps):
             if row.get("status") == "Аннулирована":
                 raise HTTPException(status_code=409, detail="Аннулированную накладную нельзя отправить в оплату")
 
-            target_project = row.get("project") or (row.get("location") if row.get("location") != "Основной склад" else "")
+            is_main_warehouse = (
+                str(row.get("warehouse_target") or "").strip().lower() == "main"
+                or (
+                    str(row.get("location") or "").strip() == "Основной склад"
+                    and str(row.get("project") or "").strip() == "Основной склад"
+                )
+            )
+            target_project = "" if is_main_warehouse else (row.get("project") or (row.get("location") if row.get("location") != "Основной склад" else ""))
             if target_project:
                 require_project_access(_current_user, target_project)
 
@@ -717,7 +724,14 @@ def register_warehouse_invoices_delete_module(app, deps):
                 client_account_roles=CLIENT_ACCOUNT_ROLES,
             )
             _current_user = actor
-            target_project = row.get("project") or (row.get("location") if row.get("location") != "Основной склад" else "")
+            is_main_warehouse = (
+                str(row.get("warehouse_target") or "").strip().lower() == "main"
+                or (
+                    str(row.get("location") or "").strip() == "Основной склад"
+                    and str(row.get("project") or "").strip() == "Основной склад"
+                )
+            )
+            target_project = "" if is_main_warehouse else (row.get("project") or (row.get("location") if row.get("location") != "Основной склад" else ""))
             if target_project:
                 require_project_or_warehouse_access(_current_user, target_project)
             if ledger_present:
@@ -732,7 +746,14 @@ def register_warehouse_invoices_delete_module(app, deps):
             except ModuleNotFoundError:
                 from features.material_traceability.guards import close_receipt_lots_for_cancellation
             close_receipt_lots_for_cancellation(cur, row.get('company_id'), id)
-            target_project = row.get("project") or (row.get("location") if row.get("location") != "Основной склад" else "")
+            is_main_warehouse = (
+                str(row.get("warehouse_target") or "").strip().lower() == "main"
+                or (
+                    str(row.get("location") or "").strip() == "Основной склад"
+                    and str(row.get("project") or "").strip() == "Основной склад"
+                )
+            )
+            target_project = "" if is_main_warehouse else (row.get("project") or (row.get("location") if row.get("location") != "Основной склад" else ""))
             if target_project:
                 require_project_or_warehouse_access(_current_user, target_project)
             if row.get("supplier_invoice_id"):
