@@ -27,6 +27,14 @@ def register_warehouse_history_module(app, deps):
     user_project_names = deps['user_project_names']
     router = APIRouter()
 
+    def redact_warehouse_valuation(rows, current_user):
+        if current_user.get("role") in FINANCE_ROLES or current_user.get("role") == "снабженец":
+            return rows
+        for row in rows:
+            row["pricePerUnit"] = None
+            row["total"] = None
+        return rows
+
     class WarehouseHistoryModel(BaseModel):
         material: str
         type: str
@@ -92,7 +100,7 @@ def register_warehouse_history_module(app, deps):
             return []
         rows = cur.fetchall()
         conn.close()
-        return [dict(r) for r in rows]
+        return redact_warehouse_valuation([dict(r) for r in rows], current_user)
 
     @router.post("/warehouse-history")
     def create_warehouse_history(
