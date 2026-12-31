@@ -120,11 +120,7 @@ class ReceiptScopeTest(unittest.TestCase):
         project = {'companyId': 56, 'id': 9}
         actor = {'id': 7, 'name': 'Прораб'}
         deps = {}
-        with patch.object(service, 'require_unacted_work'), \\
-             patch.object(service, 'review_quantities', return_value=(0, 0)), \\
-             patch.object(service, 'evidence', return_value=[]), \\
-             patch.object(service.sync, 'require_capacity'), \\
-             patch.object(service.sync, 'related') as related:
+        with patch.object(service, 'require_unacted_work'), patch.object(service, 'review_quantities', return_value=(0, 0)), patch.object(service, 'evidence', return_value=[]), patch.object(service.sync, 'require_capacity'), patch.object(service.sync, 'related') as related:
             service.review(
                 cur, work, project, actor, 'op-317',
                 {'decision': 'Отклонить'}, deps,
