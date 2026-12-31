@@ -43,18 +43,15 @@ _PROJECTION_KINDS = {
 
 def _worker_estimate_item_kind_for_sanitize(item):
     item = item or {}
-    # Keep the limited-role projection in lockstep with the canonical backend
-    # classifier.  The old short marker list dropped imported resource rows
-    # such as gypsum board and primer when their price fields were redacted.
-    # The canonical classifier already handles itemType/type, source codes,
-    # categories and the full material vocabulary.
+    # Keep restricted-role projection aligned with the canonical backend
+    # classifier so imported resource rows survive price redaction.
     try:
         canonical_kind = _estimate_item_type_backend(item)
     except (NameError, TypeError, ValueError):
         canonical_kind = None
     if canonical_kind:
         return canonical_kind
-    # Imports may put a trade label in one or both type fields.
+    # Fallback for isolated imports where the canonical dependency is not bound.
     for key in ("itemType", "type"):
         kind = _PROJECTION_KINDS.get(str(item.get(key) or "").strip().lower())
         if kind:
@@ -69,29 +66,11 @@ def _worker_estimate_item_kind_for_sanitize(item):
         return "work"
     if price_material > 0 and price_work <= 0:
         return "material"
-
-    # Imported estimate rows may carry only a material category. Treat that
-    # category as the source of truth for worker/accountant projections, while
-    # guarding against rows explicitly labelled as work.
-    category = str(
-        item.get("category")
-        or item.get("materialCategory")
-        or item.get("material_category")
-        or ""
-    ).strip().lower()
+    category = str(item.get("category") or item.get("materialCategory") or item.get("material_category") or "").strip().lower()
     if category or item.get("itemType") or item.get("type"):
-        text = " ".join(
-            str(item.get(key) or "").strip().lower()
-            for key in ("name", "category", "materialCategory", "material_category", "itemType", "type")
-        )
-        work_markers = (
-            "работ", "монтаж", "устрой", "установ", "демонтаж", "разбор",
-            "ремонт", "кладк", "стяж", "окраск", "грунтов", "штукатур",
-            "шпаклев", "облицов", "погруз", "доставк", "вывоз",
-        )
-        material_marker = any(marker in text for marker in (
-            "материал", "цемент", "щебень", "кирпич", "кабель", "саморез", "песок", "плитка",
-        ))
+        text = " ".join(str(item.get(key) or "").strip().lower() for key in ("name", "category", "materialCategory", "material_category", "itemType", "type"))
+        work_markers = ("работ", "монтаж", "устрой", "установ", "демонтаж", "разбор", "ремонт", "кладк", "стяж", "окраск", "грунтов", "штукатур", "шпаклев", "облицов", "погруз", "доставк", "вывоз")
+        material_marker = any(marker in text for marker in ("материал", "цемент", "щебень", "кирпич", "кабель", "саморез", "песок", "плитка", "гипсокартон", "грунтовка"))
         if (category or material_marker) and not any(marker in text for marker in work_markers):
             return "material"
     return "work"
@@ -671,7 +650,7 @@ def _estimate_item_type_backend(item: dict, section_name: str = "") -> str:
     raw = str(item.get("itemType") or item.get("type") or item.get("kind") or "").lower()
     text = _norm_key_text((item.get("name") or "") + " " + section_name)
     source_code = str(item.get("sourceCode") or item.get("obosn") or item.get("code") or "").strip()
-    material_markers = ("смесь", "ротбанд", "кнауф", "штукатурка", "штукатурк", "шпатлевка", "шпатлевк", "шпаклевка", "шпаклевк", "пескобетон", "наливн", "ровнител", "затир", "клей", "краска", "акрил", "грунтовка", "грунтовк", "кабель", "провод", "гофра", "лист гкл", "гклв", "гипрок", "гвлв", "гипсовол", "аквапан", "профиль", "саморез", "шуруп", "самонар", "анкер", "болт", "гайк", "шайб", "прессшайб", "дюб", "кирпич", "бетон", "плитка", "плитк", "керамическ", "керамогранит", "гранит", "livorno", "ливорно", "axima", "аксима", "пвх", "уголок", "подвес", "маяк", "рейк", "лента", "серпян", "панель", "плинтус", "наличник", "металлочереп", "черепиц", "монтеррей", "кровл", "кроншт", "направл", "фитинг", "муфт", "тройник", "отвод", "нипп", "переход", "заглуш", "коллект", "клапан", "американ", "воздухоотвод", "радиатор", "бимет", "светиль", "светодиод", "прожектор", "ламп", "розет", "выключ", "автомат", "узо", "щит", "ппр", "ppr", "полипроп", "канализ", "доска", "брус", "фанер", "осп", "osb", "гвозд", "шпил", "перфолента")
+    material_markers = ("смесь", "ротбанд", "кнауф", "цемент", "цементн", "штукатурка", "штукатурк", "шпатлевка", "шпатлевк", "шпаклевка", "шпаклевк", "пескобетон", "наливн", "ровнител", "затир", "клей", "краска", "акрил", "грунтовка", "грунтовк", "кабель", "провод", "гофра", "лист гкл", "гклв", "гипрок", "гвлв", "гипсовол", "аквапан", "профиль", "саморез", "шуруп", "самонар", "анкер", "болт", "гайк", "шайб", "прессшайб", "дюб", "кирпич", "бетон", "плитка", "плитк", "керамическ", "керамогранит", "гранит", "livorno", "ливорно", "axima", "аксима", "пвх", "уголок", "подвес", "маяк", "рейк", "лента", "серпян", "панель", "плинтус", "наличник", "металлочереп", "черепиц", "монтеррей", "кровл", "кроншт", "направл", "фитинг", "муфт", "тройник", "отвод", "нипп", "переход", "заглуш", "коллект", "клапан", "американ", "воздухоотвод", "радиатор", "бимет", "светиль", "светодиод", "прожектор", "ламп", "розет", "выключ", "автомат", "узо", "щит", "ппр", "ppr", "полипроп", "канализ", "доска", "брус", "фанер", "осп", "osb", "гвозд", "шпил", "перфолента")
     strong_work_markers = ("монтаж", "установка", "устройство", "демонтаж", "разбор", "разборка", "прокладка", "замена", "подключение", "снятие", "очистка", "ремонт", "облицовка", "окраска", "кладка", "стяжка", "отбивка", "отбивк", "грунтование")
     source_looks_work = bool(re.match(r"^(ГЭСН|ФЕР|ТЕР)", source_code, re.I))
     source_looks_resource = bool(re.match(r"^\d{2,}[-/]\d+", source_code) or re.match(r"^\d{3,}$", source_code) or re.match(r"^(ТЦ_|ФСБЦ|ФССЦ)", source_code, re.I))
