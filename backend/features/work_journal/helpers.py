@@ -97,6 +97,7 @@ def _stock_row_by_material_key(
     main_warehouse: bool = False,
     company_id=None,
     strict_work_package=False,
+    all_rows=False,
 ):
     target_key = _material_control_key_resolved(cur, project, material_name, unit, company_id=company_id)
     unit_key = _norm_base_unit(unit or "").strip().lower()
@@ -111,41 +112,43 @@ def _stock_row_by_material_key(
             return True
         return (not exact_only and _material_units_compatible(unit, row_unit)
                 and _material_name_match_score(material_name, row_name) >= 0.55)
+
+    def _select(sql, params):
+        cur.execute(sql, tuple(params))
+        matches = [row for row in (cur.fetchall() or []) if _row_matches(row)]
+        if all_rows:
+            return matches
+        return matches[0] if matches else None
+
     if main_warehouse:
-        cur.execute(f"""SELECT id, name, quantity, unit, price
+        return _select(f"""SELECT id, name, quantity, unit, price
                         FROM warehouse_main
                         WHERE TRUE {company_filter} {unit_filter}
                         ORDER BY id DESC
-                        FOR UPDATE""", tuple(([normalized_company_id] if normalized_company_id else []) + ([unit_key] if unit_key else [])))
-        for row in cur.fetchall() or []:
-            if _row_matches(row):
-                return row
-    else:
-        package_name = (work_package or "Основная").strip() or "Основная"
-        cur.execute(f"""SELECT id, name, quantity, unit, price
+                        FOR UPDATE""",
+                       ([normalized_company_id] if normalized_company_id else []) + ([unit_key] if unit_key else []))
+    package_name = (work_package or "Основная").strip() or "Основная"
+    matches = _select(f"""SELECT id, name, quantity, unit, price
                         FROM materials
                         WHERE project=%s
                           AND COALESCE(NULLIF(work_package,''),'Основная')=%s
                           {company_filter}
                           {unit_filter}
                         ORDER BY id DESC
-                        FOR UPDATE""", tuple([project, package_name] + ([normalized_company_id] if normalized_company_id else []) + ([unit_key] if unit_key else [])))
-        for row in cur.fetchall() or []:
-            if _row_matches(row):
-                return row
-        if package_name != "Основная" and not strict_work_package:
-            cur.execute(f"""SELECT id, name, quantity, unit, price
+                        FOR UPDATE""",
+                     [project, package_name] + ([normalized_company_id] if normalized_company_id else []) + ([unit_key] if unit_key else []))
+    if matches or strict_work_package or all_rows:
+        return matches
+    if package_name != "Основная" and not strict_work_package:
+        return _select(f"""SELECT id, name, quantity, unit, price
                             FROM materials
                             WHERE project=%s
                               {company_filter}
                               {unit_filter}
                             ORDER BY CASE WHEN COALESCE(NULLIF(work_package,''),'Основная')='Основная' THEN 0 ELSE 1 END, id DESC
-                            FOR UPDATE""", tuple([project] + ([normalized_company_id] if normalized_company_id else []) + ([unit_key] if unit_key else [])))
-            for row in cur.fetchall() or []:
-                if _row_matches(row):
-                    return row
+                            FOR UPDATE""",
+                       [project] + ([normalized_company_id] if normalized_company_id else []) + ([unit_key] if unit_key else []))
     return None
-
 
 def _require_unambiguous_legacy_material_person(cur, company_id, person_id, person_name):
     """Do not assign name-only historic material events to a namesake."""
@@ -248,12 +251,16 @@ def _personal_material_balance(
         return matched
 
     matching_issued = _matching_issued(issued_rows)
-    # Once any signed issue for this material/person exists, consumption and
-    # returns use one shared project balance across packages. This keeps a
-    # cross-package consumption from being spent again through the source
-    # package while avoiding an extra query for the common local-package case.
-    balance_scope_all_packages = bool(matching_issued)
-    if not matching_issued and package_name:
+    # Any signed issue for this material/person belongs to one shared project
+    # balance. Reload all packages even when the first match is local, so
+    # issued quantities from another package are included in the same scope.
+    if matching_issued and package_name:
+        all_rows = _issued_rows("", [], apply_unit_filter=False)
+        all_matching = _matching_issued(all_rows)
+        if all_matching:
+            matching_issued = all_matching
+        balance_scope_all_packages = True
+    elif not matching_issued and package_name:
         all_rows = _issued_rows("", [], apply_unit_filter=False)
         all_matching = _matching_issued(all_rows)
         if all_matching:
@@ -304,7 +311,7 @@ def _personal_material_balance(
                 material_name_key = tuple(identity["key"])
                 for source in identity["sources"]:
                     current_key = _material_control_key_resolved(cur, project, source["name"], source["unit"], company_id=company_id)
-                    if current_key != material_name_key:
+                    if not _personal_material_keys_match(current_key, material_name_key):
                         raise HTTPException(409, "Соответствия материалов изменились после расхода. Требуется сверка личного остатка")
             else:
                 material_name_key = _material_control_key_resolved(cur, project, m.get("name") or "", material_unit or unit, company_id=company_id)
@@ -383,38 +390,49 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         }
     # Acceptance may consume directly from the object warehouse when no
     # personal issue exists (or when the issue is smaller than the norm).
-    stock = _stock_row_by_material_key(
+    stock_rows = _stock_row_by_material_key(
         cur, project=project, material_name=name, unit=unit,
         work_package=work_package, company_id=company_id,
         strict_work_package=allow_object_fallback,
+        all_rows=True,
     )
-    stock_id = _row_value(stock, 0, "id") if stock else None
-    source_price = to_float(_row_value(stock, 4, "price", 0)) if stock else 0.0
-    if allow_object_fallback and not stock:
-        # Acceptance is not blocked by a missing or incompatible stock row.
-        # Keep the norm in the journal and report the non-posted quantity.
-        return {
-            "personalQuantity": round(personal_qty, 6),
-            "warehouseQuantity": 0,
-            "warehouseUnitPrice": 0,
-            "sourcePrice": 0,
-            "quantity": round(original_qty, 6),
-            "stockWarning": (
-                "Материал «" + name + "» в единице «" + unit
-                + "» не найден на складе объекта; физическое списание не выполнено."
-            ),
-        }
-    stock_quantity = max(0.0, to_float(_row_value(stock, 2, "quantity", 0))) if stock else 0.0
-    warehouse_qty = min(qty, stock_quantity)
-    if stock_id and warehouse_qty > 0:
-        cur.execute("UPDATE materials SET quantity=COALESCE(quantity,0)-%s WHERE id=%s", (warehouse_qty, stock_id))
-    if warehouse_qty > 0:
+    if not stock_rows:
+        if allow_object_fallback:
+            # Acceptance is not blocked by a missing or incompatible stock row.
+            return {
+                "personalQuantity": round(personal_qty, 6),
+                "warehouseQuantity": 0,
+                "warehouseUnitPrice": 0,
+                "sourcePrice": 0,
+                "quantity": round(original_qty, 6),
+                "stockWarning": (
+                    "Материал «" + name + "» в единице «" + unit
+                    + "» не найден на складе объекта; физическое списание не выполнено."
+                ),
+            }
+        stock_rows = [None]
+    remaining = qty
+    warehouse_qty = 0.0
+    source_price = 0.0
+    for stock in stock_rows:
+        if remaining <= 0:
+            break
+        stock_id = _row_value(stock, 0, "id") if stock else None
+        stock_quantity = max(0.0, to_float(_row_value(stock, 2, "quantity", 0))) if stock else 0.0
+        take = min(remaining, stock_quantity)
+        if not stock_id or take <= 0:
+            continue
+        if not source_price:
+            source_price = to_float(_row_value(stock, 4, "price", 0))
+        cur.execute("UPDATE materials SET quantity=COALESCE(quantity,0)-%s WHERE id=%s", (take, stock_id))
         insert_movement(cur,
             company_id=company_id, project_id=project_id, material=name,
-            movement_type="расход (норма приёмки)", quantity=warehouse_qty, unit=unit,
+            movement_type="расход (норма приёмки)", quantity=take, unit=unit,
             date=date_value or None, project=project, issued_to=actor_name,
             issued_by=actor_name, work_package=work_package, date_time=movement_timestamp())
-    shortage = max(0.0, qty - warehouse_qty)
+        warehouse_qty += take
+        remaining = round(remaining - take, 6)
+    shortage = max(0.0, remaining)
     warning = ""
     if shortage > 0:
         warning = (
