@@ -854,7 +854,12 @@ export const buildMaterialReconciliationRows = ({
         return sum + Number(source.value || 0) * netQuantity / quantity;
       }, 0);
       const unlinkedValue = Math.max(0, Number(r.transferValue || 0) - linkedGross);
-      const effectiveTransferValue = roundKopecks(unlinkedValue + linkedNet);
+      // A material can be issued to the object and later moved back to the
+      // main warehouse. That outgoing movement is real value already removed
+      // from the object, so it must lower the linked-transfer fallback instead
+      // of leaving the historical issue cost as a minimum.
+      const outgoingMovementValue = Math.max(0, Number(r.movementValueOut || 0));
+      const effectiveTransferValue = roundKopecks(Math.max(0, unlinkedValue + linkedNet - outgoingMovementValue));
       receivedSum = roundKopecks(Math.max(stockValue, movedValueNet, effectiveTransferValue));
     }
     return {
