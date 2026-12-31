@@ -205,7 +205,7 @@ test('linked main-warehouse invoice values a package-specific personal transfer'
     invoices: [{
       id: 316, companyId: 7, project: 'Основной склад', location: 'Основной склад',
       warehouseTarget: 'main', status: 'Принята',
-      items: [{name: 'Гипсокартон', quantity: 2, unit: 'лист', price: 500, total: 1000, workPackage: 'Пакет-3'}],
+      items: [{name: 'Гипсокартон', quantity: 2, unit: 'лист', price: 500, total: 1000, workPackage: 'Пакет-3', invoiceLineIndex: 0}],
     }],
     materials: [{project: project.name, name: 'Гипсокартон', unit: 'лист', quantity: 0, price: 0, workPackage: 'Пакет-3'}],
     materialTransfers: [{
@@ -217,6 +217,59 @@ test('linked main-warehouse invoice values a package-specific personal transfer'
   });
   expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(1000);
   expect(projectMaterialCost(project, app.materialControlSummaryForProject)).toBe(1000);
+});
+
+test('uses the saved invoice line identity after package filtering', () => {
+  const app = runtime({
+    invoices: [{
+      id: 317, companyId: 7, project: 'Основной склад', location: 'Основной склад', warehouseTarget: 'main',
+      items: [
+        { name: 'Скрытая строка', quantity: 1, unit: 'лист', price: 900, total: 900, workPackage: 'Пакет-1', invoiceLineIndex: 0 },
+        { name: 'Гипсокартон', quantity: 2, unit: 'лист', price: 500, total: 1000, workPackage: 'Пакет-3', invoiceLineIndex: 1 },
+      ],
+    }],
+    materials: [{ project: project.name, name: 'Гипсокартон', unit: 'лист', quantity: 0, price: 0, workPackage: 'Пакет-3' }],
+    materialTransfers: [{
+      id: 4, companyId: 7, projectId: project.id, projectName: project.name, fromLocation: project.name,
+      toPerson: 'Мастер', workPackage: 'Пакет-3', materialName: 'Гипсокартон', quantity: 2, unit: 'лист',
+      signed: true, invoiceId: 317, invoiceLineIndex: 1,
+    }],
+  });
+  expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(1000);
+});
+
+test('does not charge returned material twice when it is issued again', () => {
+  const app = runtime({
+    invoices: [{
+      id: 318, companyId: 7, project: 'Основной склад', location: 'Основной склад', warehouseTarget: 'main',
+      items: [{ name: 'Гипсокартон', quantity: 2, unit: 'лист', price: 500, total: 1000, workPackage: 'Пакет-3', invoiceLineIndex: 0 }],
+    }],
+    materials: [{ project: project.name, name: 'Гипсокартон', unit: 'лист', quantity: 0, price: 0, workPackage: 'Пакет-3' }],
+    materialTransfers: [
+      { id: 5, companyId: 7, projectId: project.id, projectName: project.name, fromLocation: project.name, toPerson: 'Мастер', workPackage: 'Пакет-3', materialName: 'Гипсокартон', quantity: 2, unit: 'лист', signed: true, invoiceId: 318, invoiceLineIndex: 0 },
+      { id: 6, companyId: 7, projectId: project.id, projectName: project.name, fromLocation: project.name, toPerson: 'Мастер', workPackage: 'Пакет-3', materialName: 'Гипсокартон', quantity: 2, unit: 'лист', signed: true, invoiceId: 318, invoiceLineIndex: 0 },
+    ],
+    history: [{
+      id: 7, companyId: 7, project: project.name, type: 'возврат от мастера', material: 'Гипсокартон',
+      quantity: 2, unit: 'лист', workPackage: 'Пакет-3', sourceInvoiceId: 318, sourceInvoiceLineIndex: 0,
+    }],
+  });
+  expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(1000);
+});
+
+test('uses the stored unit price after a shortage changes accepted quantity', () => {
+  const app = runtime({
+    invoices: [{
+      id: 319, companyId: 7, project: 'Основной склад', location: 'Основной склад', warehouseTarget: 'main',
+      items: [{ name: 'Кабель', quantity: 5, documentQuantity: 10, unit: 'м', price: 100, total: 1000, workPackage: 'Пакет-3', invoiceLineIndex: 0 }],
+    }],
+    materials: [{ project: project.name, name: 'Кабель', unit: 'м', quantity: 0, price: 0, workPackage: 'Пакет-3' }],
+    materialTransfers: [{
+      id: 8, companyId: 7, projectId: project.id, projectName: project.name, fromLocation: project.name,
+      toPerson: 'Мастер', workPackage: 'Пакет-3', materialName: 'Кабель', quantity: 2, unit: 'м', signed: true, invoiceId: 319, invoiceLineIndex: 0,
+    }],
+  });
+  expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(200);
 });
 
 test('warehouse control and project card add rounded active estimate lines only once',()=>{
