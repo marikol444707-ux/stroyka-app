@@ -1473,6 +1473,10 @@ export default function MasterCabinetPage(props) {
 	                        : (estimateDraftValueRef.current[workKey] !== undefined ? estimateDraftValueRef.current[workKey] : '');
 	                      const delta = Math.max(0, safeDenormalizeMeasure(draft, item.unit));
 	                      const project = currentProject;
+                      // A master may receive materials under one package and consume them
+                      // in another assigned work package. Keep warehouse stock scoped,
+                      // but let personal issued rows use all assigned packages.
+                      const materialWorkPackage = isPersonalMaterialRole() && userAssignedPackages.length > 1 ? '' : item.workPackage;
 	                      const roomCheck = project && params.roomId && !/труб/i.test(item.name) ? roomMeasurementCheck(project.name, params.roomId, params.surface || 'Стены', delta, item.unit, item.name) : null;
                       const usedMaterials = estimateWorkMaterials[workKey] || [];
                       const materialPanelOpen = activeEstimateMaterialKey === workKey;
@@ -1852,8 +1856,9 @@ export default function MasterCabinetPage(props) {
                                 />
                                 {(() => {
                                   const scopedPackage = userAssignedPackages.length === 1 ? userAssignedPackages[0] : '';
-                                  const projectMaterials = project ? getWorkMaterialRows(project.name, scopedPackage) : [];
-                                  const availableMap = project ? getWorkMaterialAvailability(project.name, scopedPackage) : {};
+                                   const materialWorkPackage = isPersonalMaterialRole() && userAssignedPackages.length > 1 ? '' : scopedPackage;
+                                  const projectMaterials = project ? getWorkMaterialRows(project.name, materialWorkPackage) : [];
+                                  const availableMap = project ? getWorkMaterialAvailability(project.name, materialWorkPackage) : {};
                                   const usedMaterials = selectedWorks[item.id]?.materials || [];
                                   const usedMap = {};
                                   usedMaterials.forEach(material => { usedMap[materialNameKey(material.name)] = material; });
