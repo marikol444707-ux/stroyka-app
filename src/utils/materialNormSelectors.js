@@ -145,10 +145,11 @@ export const buildPersonalMaterialRowsForProject = ({
     if (!workPackage) return true;
     const journalPackage = journal.workPackage || journal.work_package;
     const isV2 = Number(journal.materialAccountingVersion ?? journal.material_accounting_version) === 2;
-    if (!isV2) return personalPackageMatches(journalPackage);
     return parseJournalMaterials(journal.materialsUsed !== undefined ? journal.materialsUsed : journal.materials_used)
       .some(material => {
-        const personalQuantity = toNum(material.personalQuantity ?? material.personal_quantity ?? material.quantity);
+        const personalQuantity = isV2
+          ? toNum(material.personalQuantity ?? material.personal_quantity ?? material.quantity)
+          : toNum(material.quantity);
         if (personalQuantity <= 0) return false;
         return personalPackageMatches(material.workPackage || material.work_package || journalPackage);
       });
