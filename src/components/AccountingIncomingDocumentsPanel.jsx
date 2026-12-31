@@ -262,12 +262,20 @@ export default function AccountingIncomingDocumentsPanel({
     const files = Array.from(fileList || []);
     if (!files.length) return;
     const inv = row.invoice;
-    const projectName = inv.project || (inv.location === 'Основной склад' ? 'Основной склад' : inv.location) || '';
+    const isMainWarehouse = inv.warehouseTarget === 'main'
+      || (!inv.project && inv.location === 'Основной склад');
+    const projectName = isMainWarehouse
+      ? ''
+      : (inv.project || inv.location || '');
+    const projectId = inv.projectId ?? inv.project_id;
     const urls = [];
     setBusyId(inv.id);
     try {
       for (const file of files) {
-        const url = await uploadPhoto(file, { projectName, context: 'warehouse-invoices' });
+        const url = await uploadPhoto(file, {
+          ...(isMainWarehouse ? { projectScoped: false } : { projectName, projectId }),
+          context: 'warehouse-invoices',
+        });
         if (url) urls.push(url);
       }
     } finally {
