@@ -364,6 +364,13 @@ class WorkJournalProjectLinkTests(unittest.TestCase):
         source = Path(__file__).with_name("routes.py").read_text(encoding="utf-8")
         self.assertIn('wj.contract_item_id as "contractItemId"', source)
 
+    def test_get_projection_restores_only_estimate_assignment_lineage(self):
+        source = Path(__file__).with_name("routes.py").read_text(encoding="utf-8")
+        self.assertIn('COALESCE(wj.estimate_id, (', source)
+        self.assertIn("bci.source_type='estimate'", source)
+        self.assertIn("COALESCE(NULLIF(wj.estimate_item_key,''), (", source)
+        self.assertIn('bci.source_item_key', source)
+
     def test_rename_does_not_touch_rows_when_the_name_or_company_is_missing(self):
         class Cursor:
             def execute(self, *_args):
