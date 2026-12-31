@@ -100,7 +100,16 @@ def review(cur, work, project, actor, operation_id, data, deps):
                     (actor.get('name') or '', date.today().isoformat(), work['id']))
         cur.execute("UPDATE hidden_works_acts SET status='Аннулирован' WHERE company_id=%s AND work_journal_id=%s AND status<>'Подписан'",
                     (project['companyId'], work['id']))
-    sync.related(cur, work['id'], project, deps, accepted=bool(accepted))
+    sync.related(
+        cur,
+        work['id'],
+        project,
+        deps,
+        accepted=bool(accepted),
+        allow_confirmed_same_day=(
+            bool(accepted) and str(work.get('room_name') or '').strip() == 'Без помещения'
+        ),
+    )
     if child_id:
         sync.room(cur, child_id, project, deps)
     return {'ok': True, 'journalId': work['id'], 'reviewId': review_id, 'reworkJournalId': child_id}
@@ -134,7 +143,13 @@ def resubmit(cur, work, project, actor, operation_id, data, deps):
     materials.post(cur, project, actor, work['id'], operation_id, prepared, work_date)
     cur.execute('''INSERT INTO work_rework_submissions(journal_id,company_id,operation_id,actor_id,comment,photos)
         VALUES(%s,%s,%s,%s,%s,%s)''', (work['id'], project['companyId'], operation_id, actor['id'], comment, Json(photos)))
-    sync.related(cur, work['id'], project, deps)
+    sync.related(
+        cur,
+        work['id'],
+        project,
+        deps,
+        allow_confirmed_same_day=(str(work.get('room_name') or '').strip() == 'Без помещения'),
+    )
     return {'ok': True, 'journalId': work['id']}
 
 
