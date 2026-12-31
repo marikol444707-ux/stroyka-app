@@ -88,6 +88,38 @@ test('a missing supplier keeps the payment action enabled for automatic resoluti
   expect(screen.queryByText(/Перед оплатой прикрепите фото накладной/)).not.toBeInTheDocument();
 });
 
+test('main warehouse invoice photo stays company-scoped even when a same-named project is listed', async () => {
+  const uploadPhoto = jest.fn().mockResolvedValue('/tenant-files/41/content');
+  const {container} = renderPanel({
+    uploadPhoto,
+    projects: [{id: 77, companyId: 2, name: 'Основной склад'}],
+    invoices: [{
+      id: 337,
+      companyId: 2,
+      number: 'UPD-YUG-337',
+      date: '2026-12-30',
+      supplierId: 4,
+      supplierName: 'Поставщик',
+      warehouseTarget: 'main',
+      location: 'Основной склад',
+      accountingStatus: 'Нет фото',
+      photos: [],
+      totalWithVat: 100,
+      items: [{name: 'Материал', quantity: 1, unit: 'шт', price: 100}],
+    }],
+    supplierInvoices: [],
+  });
+
+  fireEvent.change(container.querySelector('input[type="file"]'), {
+    target: {files: [new File(['photo'], 'upd.jpg', {type: 'image/jpeg'})]},
+  });
+
+  await waitFor(() => expect(uploadPhoto).toHaveBeenCalledWith(
+    expect.any(File),
+    {context: 'warehouse-invoices', projectScoped: false},
+  ));
+});
+
 test('an uploaded invoice with a linked supplier bill hides recovery controls by default', async () => {
   renderPanel();
 
