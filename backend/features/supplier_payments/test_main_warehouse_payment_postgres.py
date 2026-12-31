@@ -226,5 +226,7 @@ class MainWarehousePaymentTests(unittest.TestCase):
             'photos': [upload.json()['url']],
         }, **self.pay_headers())
         self.assertEqual(result.get('ok'), True)
-        self.assertEqual(self.sql('SELECT photo_urls FROM warehouse_invoices WHERE id=%s', (warehouse,))[0][0],
-                         [upload.json()['url']])
+        stored_photos = self.sql('SELECT photo_urls FROM warehouse_invoices WHERE id=%s', (warehouse,))[0][0]
+        if isinstance(stored_photos, str):
+            stored_photos = json.loads(stored_photos)
+        self.assertEqual(stored_photos, [upload.json()['url']])
