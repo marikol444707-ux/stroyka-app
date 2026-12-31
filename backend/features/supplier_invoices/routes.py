@@ -38,6 +38,18 @@ _SUPPLIER_RECEIPTS = """
     ) shipments ON TRUE
     LEFT JOIN supply_deliveries sd ON cardinality(shipments.ids) = 1 AND sd.id = shipments.ids[1]
     LEFT JOIN LATERAL (
+        SELECT CASE
+                 WHEN count(*) = 0 THEN NULL
+                 WHEN bool_and(lower(trim(COALESCE(to_jsonb(d)->>'delivery_warehouse_target',''))) IN ('main', 'основной склад'))
+                   THEN 'main'
+                 WHEN bool_and(lower(trim(COALESCE(to_jsonb(d)->>'delivery_warehouse_target',''))) IN ('object', 'склад объекта'))
+                   THEN 'object'
+                 ELSE NULL
+               END AS target
+          FROM supply_deliveries d
+         WHERE d.id = ANY(shipments.ids)
+    ) shipment_destination ON TRUE
+    LEFT JOIN LATERAL (
         SELECT w.*, count(*) OVER () AS match_count FROM warehouse_invoices w
          WHERE w.company_id = si.company_id AND COALESCE(w.status,'Принята') <> 'Аннулирована'
            AND COALESCE(to_jsonb(w)->>'selected_action','') <> 'supply_receipt_partial'
@@ -218,6 +230,7 @@ def register_supplier_invoices_module(app, deps):
             sd.document_url AS delivery_document_url,
             sd.photo_url AS delivery_photo_url,
             COALESCE(
+                shipment_destination.target,
                 to_jsonb(sd)->>'delivery_warehouse_target',
                 NULLIF(wi.warehouse_target, ''),
                 CASE WHEN COALESCE(sd.project, si.project_name) = 'Основной склад'
