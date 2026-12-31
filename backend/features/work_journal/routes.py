@@ -794,7 +794,7 @@ def register_work_journal_write_module(app, deps):
                     work_unit=data.get("unit") or project_row.get("unit") or "",
                     actor_role=_current_user.get("role") or "",
                 )
-                if reactivating_materials:
+                if reactivating_materials and not auto_norm_materials:
                     # Excluded work contributes no consumption to the balance. On
                     # restoration validate the full target amount, not its delta.
                     old_map = _work_material_map(old_materials, cur, project_name, company_id=project_row.get("company_id"))

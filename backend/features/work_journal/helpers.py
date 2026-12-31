@@ -103,12 +103,14 @@ def _stock_row_by_material_key(
     unit_filter = f" AND {_sql_norm_unit('unit')}=%s" if unit_key else ""
     normalized_company_id = _positive_int_or_none(company_id)
     company_filter = " AND company_id=%s" if normalized_company_id else ""
+    exact_only = bool(strict_work_package)
     def _row_matches(row):
         row_name = _row_value(row, 1, "name", "")
         row_unit = _row_value(row, 3, "unit", unit)
         if _material_control_key_resolved(cur, project, row_name, row_unit, company_id=company_id) == target_key:
             return True
-        return _material_units_compatible(unit, row_unit) and _material_name_match_score(material_name, row_name) >= 0.55
+        return (not exact_only and _material_units_compatible(unit, row_unit)
+                and _material_name_match_score(material_name, row_name) >= 0.55)
     if main_warehouse:
         cur.execute(f"""SELECT id, name, quantity, unit, price
                         FROM warehouse_main

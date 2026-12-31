@@ -115,3 +115,24 @@ class PositionNormTests(unittest.TestCase):
         with patch("backend.features.estimates.calculations._work_no_material_norm_reason", return_value=""):
             alias_values = load_position_norms(self.cur, **alias_options)
         self.assertEqual(alias_values, {("лист", "шт"): 5.0})
+
+    def test_strict_stock_lookup_prefers_exact_canonical_key_over_newer_fuzzy_row(self):
+        cur = Mock()
+        cur.fetchall.return_value = [
+            (9, "Кабель ВВГ 3х1.5", 20, "м", 12),
+            (8, "Кабель ВВГ 3х2.5", 5, "м", 18),
+        ]
+        with patch.multiple(
+            journal,
+            _material_control_key_resolved=lambda _cur, _project, name, unit, **_kw: (name, unit),
+            _norm_base_unit=lambda value: value,
+            _positive_int_or_none=lambda value: int(value) if value else None,
+            _sql_norm_unit=lambda column: column,
+            _material_units_compatible=lambda *_args: True,
+            _material_name_match_score=lambda *_args: 0.9,
+        ):
+            row = journal._stock_row_by_material_key(
+                cur, project="Объект", material_name="Кабель ВВГ 3х2.5", unit="м",
+                work_package="Пакет-А", company_id=2, strict_work_package=True,
+            )
+        self.assertEqual(row[0], 8)
