@@ -112,7 +112,16 @@ def review(cur, work, project, actor, operation_id, data, deps):
         ),
     )
     if child_id:
-        sync.room(cur, child_id, project, deps)
+        sync.room(
+            cur,
+            child_id,
+            project,
+            deps,
+            allow_confirmed_same_day=(
+                not work.get('room_id')
+                and str(work.get('room_name') or '').strip() == 'Без помещения'
+            ),
+        )
     return {'ok': True, 'journalId': work['id'], 'reviewId': review_id, 'reworkJournalId': child_id}
 
 
