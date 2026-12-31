@@ -104,7 +104,17 @@ def register_work_journal_read_module(app, deps):
                                   {amount_column('wj', 'execution_price_per_unit', cur)} as "executionPricePerUnit",{amount_column('wj', 'execution_total', cur)} as "executionTotal",
                                   wj.execution_price_mode as "executionPriceMode",wj.photo_url as "photoUrl",
                                   wj.confirmed_by as "confirmedBy",wj.confirmed_at as "confirmedAt",
-                                  wj.materials_used as "materialsUsed",wj.material_accounting_version as "materialAccountingVersion",wj.estimate_id as "estimateId",
+                                  wj.materials_used as "materialsUsed",wj.material_accounting_version as "materialAccountingVersion",
+                                  COALESCE(wj.estimate_id, (
+                                    SELECT ev.estimate_id
+                                    FROM brigade_contract_items bci
+                                    JOIN estimate_versions ev ON ev.id=bci.source_estimate_version_id
+                                    JOIN estimates e ON e.id=ev.estimate_id
+                                    JOIN brigade_contracts bc ON bc.id=bci.contract_id
+                                    WHERE bci.id=wj.contract_item_id AND bci.source_type='estimate'
+                                      AND e.company_id=wj.company_id AND e.project_id=p.id
+                                      AND bc.company_id=wj.company_id AND bc.project_id=p.id
+                                  )) as "estimateId",
                                   (SELECT c.settlement_version FROM brigade_contract_items i JOIN brigade_contracts c ON c.id=i.contract_id WHERE i.id=wj.contract_item_id AND c.company_id=wj.company_id) AS "settlementVersion",
                                   (SELECT c.id FROM brigade_contract_items i JOIN brigade_contracts c ON c.id=i.contract_id WHERE i.id=wj.contract_item_id AND c.company_id=wj.company_id) AS "settlementContractId",
                                   wj.section_name as "sectionName",wj.responsible_itr as "responsibleItr",wj.weather,
@@ -113,7 +123,13 @@ def register_work_journal_read_module(app, deps):
                                   wj.ai_filled as "aiFilled",wj.unexpected_work_id as "unexpectedWorkId",
                                   wj.work_package as "workPackage",wj.room_id as "roomId",wj.room_name as "roomName",
                                   wj.surface,wj.estimate_item_name as "estimateItemName",
-                                  wj.estimate_item_key as "estimateItemKey",wj.contract_item_id as "contractItemId",wj.company_id as "_companyId",
+                                  COALESCE(NULLIF(wj.estimate_item_key,''), (
+                                    SELECT COALESCE(NULLIF(bci.source_item_key,''), NULLIF(bci.estimate_item_key,''))
+                                    FROM brigade_contract_items bci
+                                    JOIN brigade_contracts bc ON bc.id=bci.contract_id
+                                    WHERE bci.id=wj.contract_item_id AND bci.source_type='estimate'
+                                      AND bc.company_id=wj.company_id AND bc.project_id=p.id
+                                  )) as "estimateItemKey",wj.contract_item_id as "contractItemId",wj.company_id as "_companyId",
                                   (SELECT to_jsonb(i)->>'source_type' FROM brigade_contract_items i WHERE i.id=wj.contract_item_id) AS "issuedSource",
                                   p.id as "projectId"
                              FROM work_journal wj
