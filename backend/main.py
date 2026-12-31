@@ -2095,7 +2095,15 @@ def _resolve_estimate_mutation_actor(
             actor,
             estimate.get("workPackage") or "Основная",
         ):
-            raise HTTPException(status_code=403, detail="Нет доступа к пакету сметы")
+            # A worker's estimate PUT records only completed volume. The
+            # assigned contract item/package is checked below, so a stale
+            # package token from a legacy demo membership must not block the
+            # narrow submission path.
+            if not (
+                allow_worker_project_submit
+                and actor.get("role") in WORKER_EXECUTION_ROLES
+            ):
+                raise HTTPException(status_code=403, detail="Нет доступа к пакету сметы")
         return actor, estimate
     finally:
         access_cur.close()
