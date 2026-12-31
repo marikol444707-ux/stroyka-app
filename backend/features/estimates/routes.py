@@ -1122,6 +1122,9 @@ def register_estimate_write_module(app, deps):
                     if use_material_v2:
                         row.update({field: m.get(field) for field in
                                     ("personalQuantity", "warehouseQuantity", "warehouseMaterialId")})
+                        source_package = m.get("workPackage") or m.get("work_package")
+                        if source_package:
+                            row["workPackage"] = source_package
                     try:
                         norm_qty = float(m.get("normQuantity") or 0)
                     except Exception:

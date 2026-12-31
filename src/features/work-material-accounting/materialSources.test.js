@@ -44,6 +44,32 @@ describe('work material source availability', () => {
       .toMatchObject({ quantity: 3, warehouseAvailable: 3, warehouseMaterialId: 32, sourceConflict: false });
   });
 
+  test('blank package includes personally issued stock from another assigned package', () => {
+    const row = glue(availability({
+      workPackage: '',
+      personalRows: [personal({ workPackage: 'Пакет-3', quantity: 1 })],
+      warehouseRows: [warehouse()],
+    }));
+    expect(row).toMatchObject({
+      quantity: 4, personalAvailable: 1, warehouseAvailable: 3,
+      warehouseMaterialId: 31, workPackage: 'Пакет-3',
+      sourcePackages: ['Пакет-3'],
+    });
+  });
+  test('blank package includes personally issued stock from another assigned package but not foreign warehouse stock', () => {
+    const result = availability({
+      workPackage: '',
+      personalRows: [personal({ workPackage: 'Пакет-3', quantity: 1 })],
+      warehouseRows: [warehouse({ quantity: 3, workPackage: 'Пакет-3' }), warehouse({ id: 32, quantity: 99, workPackage: 'Пакет-4' })],
+    });
+    expect(glue(result)).toMatchObject({
+      quantity: 1, personalAvailable: 1, warehouseAvailable: 0,
+      warehouseMaterialId: null, workPackage: 'Пакет-3',
+      sourcePackages: ['Пакет-3'],
+    });
+  });
+
+
   test.each([undefined, null, 0, -1, 1.5, '31', true, Number.MAX_SAFE_INTEGER + 1])(
     'warehouse identifier %p cannot create available stock', id => {
       const row = glue(availability({ warehouseRows: [warehouse({ id })] }));
