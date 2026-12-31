@@ -867,7 +867,7 @@ export default function SupplierCabinetPage({
                   <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',flexWrap:'wrap'}}>
                     <div>
                       <b style={{fontSize:'12px',color:C.text}}>Счёт № {inv.invoiceNumber||'—'}</b>
-                      <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{(invoiceDate ? invoiceDate+' · ' : '')+(inv.amount == null ? 'Сумма недоступна' : formatRub(Number(inv.amount))) + ' · '+(inv.projectName||'—')}</p>
+                      <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{(invoiceDate ? invoiceDate+' · ' : '')+(inv.amount == null ? 'Сумма недоступна' : formatRub(Number(inv.amount))) + ' · '+destinationLabel(inv.projectName, inv.deliveryWarehouseTarget)}</p>
                       {buyerLabel(inv)}
                       {inv.materialName&&<p style={{color:C.textMuted,margin:'2px 0',fontSize:'11px'}}>Материал: {inv.materialName}</p>}
                       <SupplierBalance invoices={[inv]} compact />
