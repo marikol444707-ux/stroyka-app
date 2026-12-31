@@ -314,8 +314,8 @@ class SupplyHistoryDeliveryTargetPostgresTests(unittest.TestCase):
         cls.settings = connection_settings(os.environ)
         cls.db = psycopg2.connect(**cls.settings)
         cls.addClassCleanup(cls.db.close)
-        _assert_empty_database(cls.db, cls.settings)
         cls.db.autocommit = True
+        _assert_empty_database(cls.db, cls.settings)
         with cls.db.cursor() as cur:
             cur.execute("""
                 CREATE TABLE supply_history (
