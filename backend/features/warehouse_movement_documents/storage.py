@@ -80,6 +80,8 @@ def freeze_warehouse_movement(cur, movement_id, actor):
             "name": _text(row.get("material_name")),
             "quantity": _text(row.get("quantity")),
             "unit": _text(row.get("unit")),
+            "unitPrice": row.get("price_per_unit"),
+            "amountWithoutVat": row.get("total"),
         },
         "source": {
             "invoiceId": _positive(row.get("source_invoice_id")),
