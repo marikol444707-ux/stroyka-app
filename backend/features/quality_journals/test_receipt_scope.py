@@ -81,6 +81,20 @@ class ReceiptScopeTest(unittest.TestCase):
         self.assertIn("COALESCE(status,'') <> 'Подтверждено'", sql)
         self.assertNotIn("LEFT(COALESCE(date,''),10)<>%s", sql)
 
+    def test_room_sync_propagates_same_day_scope(self):
+        cur = Mock()
+        cur.fetchall.return_value = [{'id': 12}]
+        sync_room = Mock()
+        work = {'id': 12, 'companyId': 55, 'room_name': 'Без помещения', 'contract_item_id': 1}
+        with patch.object(sync.records, 'load', return_value=work):
+            sync.room(
+                cur, 12, {'companyId': 55, 'id': 9}, {'sync_room': sync_room}
+                , allow_confirmed_same_day=True
+            )
+        sync_room.assert_called_once_with(
+            cur, work, family_journal_ids=[12], allow_confirmed_same_day=True
+        )
+
     @patch("backend.features.warehouse_history.movements.has_project_column", return_value=False)
     def test_legacy_schema_preserves_the_project_name(self, _):
         from backend.features.warehouse_history.movements import insert_movement
