@@ -184,6 +184,43 @@ export const buildMaterialReconciliationRows = ({
   const siteInvoices = (invoices || []).filter(inv => sameOwner(inv)
     && (inv.project || inv.location) === projectName
     && (projectName === 'Основной склад' || !mainInvoice(inv)));
+  const invoiceById = new Map((invoices || [])
+    .filter(inv => sameOwner(inv) && inv?.id != null)
+    .map(inv => [String(inv.id), inv]));
+  const sourceTransferReference = (transfer) => {
+    const invoice = invoiceById.get(String(transfer?.invoiceId ?? transfer?.invoice_id ?? ''));
+    const rawLineIndex = transfer?.invoiceLineIndex ?? transfer?.invoice_line_index;
+    const lineIndex = Number(rawLineIndex);
+    const hasLineIndex = Number.isSafeInteger(lineIndex) && lineIndex >= 0;
+    if (!invoice || !hasLineIndex) return { value: 0, invoiceId: null, lineIndex: null, quantity: 0 };
+    const items = typeof warehouseInvoiceItems === 'function'
+      ? warehouseInvoiceItems(invoice).items
+      : (Array.isArray(invoice.items) ? invoice.items : []);
+    if (!Array.isArray(items) || !items.length) return { value: 0, invoiceId: invoice.id, lineIndex, quantity: 0 };
+    // The API may hide package-restricted lines, so array position is not the
+    // persisted identity. An explicit source line must match its saved index.
+    const item = items.find(candidate => Number(candidate?.invoiceLineIndex ?? candidate?.invoice_line_index) === lineIndex);
+    if (!item) return { value: 0, invoiceId: invoice.id, lineIndex, quantity: 0 };
+    if (keyOf(item.name || item.materialName || '') !== keyOf(transfer.materialName || '')
+      || (transfer.unit && item.unit && materialUnit(item.unit) !== materialUnit(transfer.unit))
+      || (transfer.workPackage && item.workPackage && sourcePackageOf(item, invoice) !== sourcePackageOf({}, transfer))) {
+      return { value: 0, invoiceId: invoice.id, lineIndex, quantity: 0 };
+    }
+    const total = nonNegativeNumber(item.total);
+    const unitPrice = nonNegativeNumber(item.price ?? item.pricePerUnit ?? item.price_per_unit);
+    const documentQuantity = nonNegativeNumber(item.documentQuantity ?? item.document_quantity ?? item.quantity);
+    // Discrepancy processing can lower quantity while keeping document total.
+    // Prefer the stored unit price; only derive it from the document quantity.
+    const price = unitPrice !== null ? unitPrice
+      : documentQuantity > 0 && total !== null ? total / documentQuantity : null;
+    const transferQuantity = nonNegativeNumber(transfer.quantity);
+    return {
+      value: price !== null && transferQuantity !== null ? roundKopecks(price * transferQuantity) : 0,
+      invoiceId: invoice.id,
+      lineIndex,
+      quantity: transferQuantity || 0,
+    };
+  };
   const rows = {};
   const rowsByMaterialKey = {};
   const holderUserId = value => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
@@ -209,6 +246,15 @@ export const buildMaterialReconciliationRows = ({
   const sourcePackageMatches = (value) => !requiredPackage || String(value || '').trim() === requiredPackage;
   const sourcePackageOf = (item = {}, parent = {}) => item.workPackage || item.work_package || parent.workPackage || parent.work_package || '';
   const materialUnit = (unit) => normalizeMeasure(1, unit).unit || unit || '';
+  const returnedByInvoiceLine = new Map();
+  siteHistory.filter(h => h.type === 'возврат от мастера').forEach(h => {
+    const invoiceId = h.sourceInvoiceId ?? h.source_invoice_id;
+    const lineIndex = Number(h.sourceInvoiceLineIndex ?? h.source_invoice_line_index);
+    if (invoiceId == null || !Number.isSafeInteger(lineIndex) || lineIndex < 0) return;
+    const key = `${invoiceId}:${lineIndex}`;
+    const qty = nonNegativeNumber(h.quantity);
+    if (qty !== null) returnedByInvoiceLine.set(key, (returnedByInvoiceLine.get(key) || 0) + qty);
+  });
   const materialQty = (qty, unit) => {
     const norm = normalizeMeasure(qty, unit);
     return { qty: norm.qty, unit: norm.unit || unit || '' };
@@ -276,6 +322,8 @@ export const buildMaterialReconciliationRows = ({
         stockPrice: 0,
         movementValueIn: 0,
         movementValueOut: 0,
+        transferValue: 0,
+        transferSources: {},
         requested: 0,
         inTransit: 0,
         unitMismatch: false,
@@ -569,6 +617,17 @@ export const buildMaterialReconciliationRows = ({
     const r = ensure(t.materialName, t.unit, transferPackage);
     if ((t.fromLocation || '') === 'Основной склад') addQty(r, 'issuedFromMain', t.quantity, t.unit);
     addQty(r, 'issued', t.quantity, t.unit);
+    if (r) {
+      const source = sourceTransferReference(t);
+      r.transferValue += source.value;
+      if (source.invoiceId != null && source.lineIndex != null && source.value > 0) {
+        const sourceKey = `${source.invoiceId}:${source.lineIndex}`;
+        const grouped = r.transferSources[sourceKey] || { quantity: 0, value: 0, returned: returnedByInvoiceLine.get(sourceKey) || 0 };
+        grouped.quantity += source.quantity;
+        grouped.value += source.value;
+        r.transferSources[sourceKey] = grouped;
+      }
+    }
     if (t.signed) addQty(r, 'issuedSigned', t.quantity, t.unit);
     else addQty(r, 'issuedPending', t.quantity, t.unit);
     addHolderQty(r, t.toPerson || t.to_person, t.toPersonRole, t.signed ? 'issued' : 'pending', t.quantity, t.unit, t.toUserId ?? t.to_user_id, t);
@@ -781,12 +840,26 @@ export const buildMaterialReconciliationRows = ({
     // Write-off must not reduce «Материалы факт».
     let receivedSum = Number(r.receivedSum || 0);
     if (!r.invoiceDetails.length && !r.supplyDetails.length &&
-        (Number(r.stockPrice || 0) > 0 || Number(r.movementValueIn || 0) > 0 || Number(r.movementValueOut || 0) > 0)) {
+        (Number(r.stockPrice || 0) > 0 || Number(r.movementValueIn || 0) > 0 || Number(r.movementValueOut || 0) > 0 || Number(r.transferValue || 0) > 0)) {
       const retainedQty = (r.stock || 0) + (r.used || 0) + masterBalance + pendingAtMasters;
       const transferredQty = Math.max(0, movedNet);
       const stockValue = Math.max(transferredQty, retainedQty) * Number(r.stockPrice);
       const movedValueNet = Math.max(0, Number(r.movementValueIn || 0) - Number(r.movementValueOut || 0));
-      receivedSum = roundKopecks(Math.max(stockValue, movedValueNet));
+      const linkedGross = Object.values(r.transferSources || {}).reduce((sum, source) => sum + Number(source.value || 0), 0);
+      const linkedNet = Object.values(r.transferSources || {}).reduce((sum, source) => {
+        const quantity = Number(source.quantity || 0);
+        if (quantity <= 0) return sum;
+        const netQuantity = Math.max(0, quantity - Number(source.returned || 0));
+        return sum + Number(source.value || 0) * netQuantity / quantity;
+      }, 0);
+      const unlinkedValue = Math.max(0, Number(r.transferValue || 0) - linkedGross);
+      // A material can be issued to the object and later moved back to the
+      // main warehouse. That outgoing movement is real value already removed
+      // from the object, so it must lower the linked-transfer fallback instead
+      // of leaving the historical issue cost as a minimum.
+      const outgoingMovementValue = Math.max(0, Number(r.movementValueOut || 0));
+      const effectiveTransferValue = roundKopecks(Math.max(0, unlinkedValue + linkedNet - outgoingMovementValue));
+      receivedSum = roundKopecks(Math.max(stockValue, movedValueNet, effectiveTransferValue));
     }
     return {
       ...r,
