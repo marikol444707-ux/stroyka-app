@@ -257,6 +257,25 @@ test('does not charge returned material twice when it is issued again', () => {
   expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(1000);
 });
 
+test('outgoing movement back to main warehouse removes linked transfer fallback cost', () => {
+  const app = runtime({
+    invoices: [{
+      id: 320, companyId: 7, project: 'Основной склад', location: 'Основной склад', warehouseTarget: 'main',
+      items: [{ name: 'Гипсокартон', quantity: 2, unit: 'лист', price: 500, total: 1000, workPackage: 'Пакет-3', invoiceLineIndex: 0 }],
+    }],
+    materials: [{ project: project.name, name: 'Гипсокартон', unit: 'лист', quantity: 0, price: 0, workPackage: 'Пакет-3' }],
+    materialTransfers: [{
+      id: 9, companyId: 7, projectId: project.id, projectName: project.name, fromLocation: project.name,
+      toPerson: 'Мастер', workPackage: 'Пакет-3', materialName: 'Гипсокартон', quantity: 2, unit: 'лист', signed: true, invoiceId: 320, invoiceLineIndex: 0,
+    }],
+    warehouseMovements: [{
+      id: 10, companyId: 7, fromLocation: project.name, toLocation: 'Основной склад',
+      materialName: 'Гипсокартон', unit: 'лист', quantity: 2, total: 1000, pricePerUnit: 500,
+    }],
+  });
+  expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(0);
+});
+
 test('uses the stored unit price after a shortage changes accepted quantity', () => {
   const app = runtime({
     invoices: [{
