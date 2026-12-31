@@ -1,3 +1,4 @@
+import inspect
 import unittest
 from unittest.mock import Mock, patch
 from fastapi import HTTPException
@@ -45,6 +46,11 @@ class SubmissionTest(unittest.TestCase):
         self.assertIn("NOT EXISTS", journal_sql)
         self.assertIn("FROM users canonical_user", journal_sql)
         self.assertEqual(journal_params[3:5], (8, 8))
+
+    def test_project_access_fallback_is_opt_in_for_volume_submission(self):
+        source = inspect.getsource(__import__("backend.main", fromlist=["_resolve_estimate_mutation_actor"])._resolve_estimate_mutation_actor)
+        self.assertIn("allow_worker_project_submit", source)
+        self.assertIn("if (not allow_worker_project_submit", source)
 
     def test_signed_sheet_is_spent_once_across_work_packages(self):
         actor = {"id": 8, "role": "мастер", "name": "Иван", "companyId": 2}

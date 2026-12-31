@@ -2034,6 +2034,7 @@ def _resolve_estimate_mutation_actor(
     x_company_id=None,
     x_company_mode=None,
     lock_stock=False,
+    allow_worker_project_submit=False,
 ):
     try:
         from backend.features.estimate_access.service import resolve_estimate_parent
@@ -2081,7 +2082,8 @@ def _resolve_estimate_mutation_actor(
                 # the selected company.  The estimate parent was already
                 # resolved inside that company, so permit this narrow path
                 # while keeping all row/contract checks below in force.
-                if actor.get("role") not in WORKER_EXECUTION_ROLES:
+                if (not allow_worker_project_submit
+                        or actor.get("role") not in WORKER_EXECUTION_ROLES):
                     raise
                 access_cur.execute(
                     "SELECT 1 FROM projects WHERE company_id=%s AND name=%s",

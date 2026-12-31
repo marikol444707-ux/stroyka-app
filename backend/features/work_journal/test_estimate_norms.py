@@ -87,3 +87,20 @@ class PositionNormTests(unittest.TestCase):
             self.cur.fetchone.return_value = None
             with self.assertRaises(HTTPException):
                 journal._validate_work_material_norm_reasons([material], self.cur, actor_role="мастер", **opt)
+
+    def test_flat_estimate_derives_materials_until_next_work(self):
+        flat = [{"name": "Монтаж перегородок", "type": "work", "estimateItemKey": "flat-1",
+                 "quantity": 85, "unit": "м2"},
+                {"name": "Гипсокартон влагостойкий Knauf", "type": "material",
+                 "quantity": 64, "unit": "л"},
+                {"name": "Следующая работа", "type": "work", "quantity": 10,
+                 "unit": "м2"},
+                {"name": "Чужой материал", "type": "material", "quantity": 99,
+                 "unit": "шт"}]
+        self.cur.fetchone.return_value = {"sections_json": [{"name": "Общие работы", "items": flat}]}
+        options = dict(self.options, section_name="Общие работы",
+                       work_name="Монтаж перегородок", work_qty=8.5, estimate_item_key="flat-1",
+                       item_keys=lambda t, *a: [str(t.get("estimateItemKey") or t.get("id") or "")])
+        with patch("backend.features.estimates.calculations._work_no_material_norm_reason", return_value=""):
+            values = load_position_norms(self.cur, **options)
+        self.assertEqual(values, {("гипсокартон влагостойкий knauf", "л"): 6.4})
