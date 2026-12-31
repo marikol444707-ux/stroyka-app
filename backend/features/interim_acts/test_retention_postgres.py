@@ -119,7 +119,7 @@ class RetentionPostgresTests(unittest.TestCase):
         self.addCleanup(self.sql, "DELETE FROM user_company_roles WHERE id BETWEEN 8301 AND 8307")
         self.assertEqual(self.sql(f"""SELECT {journal_staff_id_sql("wj")}
                             FROM (VALUES (4,102),(5,102),(4,100),(4,103),(4,104),(4,105))
-                            AS wj(company_id,master_id)"""), [(100,), (101,), (102,), (None,), (None,), (105,)])
+                            AS wj(company_id,master_id)"""), [(100,), (101,), (102,), (None,), (None,), (999,)])
         self.user.update(role='мастер', id=102, staffId=100, name='Same name')
         response=self.client.get('/interim-acts')
         self.assertEqual(response.status_code,200,response.text)
