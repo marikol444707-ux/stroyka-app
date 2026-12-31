@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from pathlib import Path
 
 
+from backend.features.work_journal.performer import journal_staff_id_sql
 from backend.features.work_journal.service import (
     mask_journal_submission,
     mask_work_journal_money,
@@ -159,6 +160,12 @@ class WorkJournalCreateScopeTests(unittest.TestCase):
         self.assertIn("p.name = ANY(%s)", sql)
         self.assertIn("wj.status='Подтверждено'", sql)
         self.assertEqual(params, [4, 4, ["Лицей"]])
+
+    def test_journal_staff_fallback_ignores_inactive_historical_link(self):
+        sql = journal_staff_id_sql("wj")
+        self.assertIn("COALESCE(assigned.active, TRUE) IS TRUE", sql)
+        self.assertIn("assigned.staff_id=wj.master_id", sql)
+        self.assertIn("COALESCE(link.active, TRUE) IS TRUE", sql)
 
     def test_journal_submission_and_replay_hide_customer_prices_in_both_schemas(self):
         row = dict(id=19, customer_price_per_unit=150, customer_total=300, customerPricePerUnit=150,

@@ -12,7 +12,9 @@ def journal_staff_id_sql(table="work_journal"):
             SELECT 1 FROM user_company_roles assigned
              WHERE assigned.company_id={table}.company_id
                AND assigned.staff_id={table}.master_id
+               AND COALESCE(assigned.active, TRUE) IS TRUE
         ) THEN {table}.master_id
         WHEN COUNT(DISTINCT link.staff_id)=1 THEN MIN(link.staff_id)
         END FROM user_company_roles link
-        WHERE link.company_id={table}.company_id AND link.user_id={table}.master_id)"""
+        WHERE link.company_id={table}.company_id AND link.user_id={table}.master_id
+          AND COALESCE(link.active, TRUE) IS TRUE)"""
