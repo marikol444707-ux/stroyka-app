@@ -812,6 +812,9 @@ def register_work_journal_write_module(app, deps):
                     work_qty=new_qty,
                     work_unit=data.get("unit") or project_row.get("unit") or "",
                     actor_role=_current_user.get("role") or "",
+                    # Only this server-derived reviewer transition may trust
+                    # acceptance-estimate norm metadata.
+                    allow_acceptance_estimate_norm=auto_norm_materials,
                 )
                 if reactivating_materials and not auto_norm_materials:
                     # Excluded work contributes no consumption to the balance. On
