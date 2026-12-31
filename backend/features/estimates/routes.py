@@ -1236,6 +1236,7 @@ def register_estimate_write_module(app, deps):
                         on_date=journal_date,
                         allow_confirmed_same_day=(
                             _current_user.get("role") in WORKER_EXECUTION_ROLES
+                            and not room_id
                             and str(room_name or "").strip() == "Без помещения"
                         ),
                     )
