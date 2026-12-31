@@ -172,6 +172,21 @@ def _personal_material_quantity(value):
     return quantity
 
 
+def _personal_material_keys_match(left_key, right_key):
+    """Treat the known estimate typo ``л``/``лист`` as one sheet unit.
+
+    Do not broaden ordinary litre conversions: the alias is only accepted for
+    the same resolved material identity and is used by personal issue lookup.
+    """
+    if not isinstance(left_key, tuple) or not isinstance(right_key, tuple) or not left_key or not right_key:
+        return left_key == right_key
+    if left_key[0] != right_key[0]:
+        return False
+    left_unit = _norm_base_unit(left_key[1] or "").strip().lower()
+    right_unit = _norm_base_unit(right_key[1] or "").strip().lower()
+    return left_unit == right_unit or {left_unit, right_unit} == {"л", "лист"}
+
+
 def _personal_material_balance(
     cur,
     project: str,
@@ -192,7 +207,8 @@ def _personal_material_balance(
     unit_filter = f" AND {_sql_norm_unit('unit')}=%s" if unit_key else ""
     normalized_company_id = _positive_int_or_none(company_id)
     company_filter = " AND company_id=%s" if normalized_company_id else ""
-    def _issued_rows(extra_package_filter, extra_package_params):
+    def _issued_rows(extra_package_filter, extra_package_params, apply_unit_filter=True):
+        scoped_unit_filter = unit_filter if apply_unit_filter else ""
         if person_id:
             cur.execute("""SELECT material_name, quantity, unit, to_person, to_user_id
                            FROM material_transfers
@@ -201,7 +217,7 @@ def _personal_material_balance(
                              AND (to_user_id=%s OR (to_user_id IS NULL AND LOWER(TRIM(to_person))=LOWER(TRIM(%s))))
                              AND signed=TRUE
                              AND COALESCE(status,'Активна') <> 'Аннулирована'
-                             """ + extra_package_filter + unit_filter,
+                             """ + extra_package_filter + scoped_unit_filter,
                         tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_id, person_name or ""] + extra_package_params + ([unit_key] if unit_key else [])))
         else:
             cur.execute("""SELECT material_name, quantity, unit, to_person, to_user_id
@@ -211,7 +227,7 @@ def _personal_material_balance(
                              AND LOWER(TRIM(to_person))=LOWER(TRIM(%s))
                              AND signed=TRUE
                              AND COALESCE(status,'Активна') <> 'Аннулирована'
-                             """ + extra_package_filter + unit_filter,
+                             """ + extra_package_filter + scoped_unit_filter,
                         tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_name or ""] + extra_package_params + ([unit_key] if unit_key else [])))
         return cur.fetchall() or []
 
@@ -225,7 +241,8 @@ def _personal_material_balance(
         for row in rows:
             row_name = _row_value(row, 0, "material_name", "")
             row_unit = _row_value(row, 2, "unit", unit)
-            if _material_control_key_resolved(cur, project, row_name, row_unit, company_id=company_id) == target_key:
+            row_key = _material_control_key_resolved(cur, project, row_name, row_unit, company_id=company_id)
+            if _personal_material_keys_match(row_key, target_key):
                 matched.append(row)
         return matched
 
@@ -237,7 +254,7 @@ def _personal_material_balance(
     # used/returned movements below.  This prevents the same personal stock
     # from being spent twice while still accepting cross-package transfers.
     if not matching_issued and package_name:
-        all_rows = _issued_rows("", [])
+        all_rows = _issued_rows("", [], apply_unit_filter=False)
         all_matching = _matching_issued(all_rows)
         if all_matching:
             matching_issued = all_matching
@@ -291,10 +308,11 @@ def _personal_material_balance(
                         raise HTTPException(409, "Соответствия материалов изменились после расхода. Требуется сверка личного остатка")
             else:
                 material_name_key = _material_control_key_resolved(cur, project, m.get("name") or "", material_unit or unit, company_id=company_id)
-            if material_name_key == target_key and (not unit_key or material_unit == unit_key):
+            if _personal_material_keys_match(material_name_key, target_key):
                 used += _personal_material_quantity(m.get("personalQuantity") if version == 2 else m.get("quantity"))
     return_package_filter = "" if balance_scope_all_packages else package_filter
     return_package_params = [] if balance_scope_all_packages else [package_name]
+    history_unit_filter = "" if balance_scope_all_packages else unit_filter
     cur.execute("""SELECT material, quantity, unit, source_type, source_id, issued_by
                    FROM warehouse_history
                    WHERE project=%s
@@ -302,13 +320,14 @@ def _personal_material_balance(
                      AND ((source_type='material_return_user' AND source_id=%s)
                           OR (COALESCE(source_type,'')<>'material_return_user' AND issued_by=ANY(%s)))
                      AND type=%s
-                   """ + return_package_filter + unit_filter,
+                   """ + return_package_filter + history_unit_filter,
                 tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_id, sorted(legacy_names), "возврат от мастера"] + return_package_params + ([unit_key] if unit_key else [])))
     returned = 0
     for row in cur.fetchall() or []:
         row_name = _row_value(row, 0, "material", "")
         row_unit = _row_value(row, 2, "unit", unit)
-        if _material_control_key_resolved(cur, project, row_name, row_unit, company_id=company_id) == target_key:
+        row_key = _material_control_key_resolved(cur, project, row_name, row_unit, company_id=company_id)
+        if _personal_material_keys_match(row_key, target_key):
             if _row_value(row, 3, "source_type") != "material_return_user":
                 _require_unambiguous_legacy_material_person(
                     cur, normalized_company_id, person_id, _row_value(row, 5, "issued_by", person_name))
