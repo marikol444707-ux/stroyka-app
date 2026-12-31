@@ -75,9 +75,21 @@ class WorkMaterialAccountingPostgresTests(unittest.TestCase):
         payload.update(overrides)
         return payload
 
+    def source_balance(self, package):
+        conn = self.main.get_db()
+        try:
+            with conn.cursor() as cur:
+                return self.main._personal_material_balance(
+                    cur, self.f["project"], self.f["users"]["worker"]["id"],
+                    self.f["users"]["worker"]["name"], self.f["materialName"],
+                    package, self.f["unit"], company_id=2,
+                )
+        finally:
+            conn.close()
+
     def test_personal_material_from_another_assigned_package_can_be_consumed(self):
-        payload = self.consumption_payload(personal=1, warehouse=0)
         source_package = "Пакет-3"
+        payload = self.consumption_payload(personal=1, warehouse=0)
         payload["materialsUsed"][0]["workPackage"] = source_package
         response = self.request("POST", "/work-journal", payload, actor="worker")
         self.assertEqual(response.status_code, 200, response.text)
@@ -85,7 +97,18 @@ class WorkMaterialAccountingPostgresTests(unittest.TestCase):
             "SELECT source,work_package,quantity FROM work_material_entries ORDER BY id"
         )
         self.assertEqual(entries, [("personal", source_package, 1)])
-        self.assertEqual(self.balance(), dict(issued=2, used=1, returned=0, available=1))
+        self.assertEqual(self.source_balance(source_package), dict(issued=2, used=1, returned=0, available=1))
+
+        repeat = self.consumption_payload(personal=1, warehouse=0)
+        repeat["materialsUsed"][0]["workPackage"] = source_package
+        response = self.request("POST", "/work-journal", repeat, actor="worker")
+        self.assertEqual(response.status_code, 400, response.text)
+        self.assertIn("Недостаточно", response.text)
+        self.assertEqual(self.source_balance(source_package), dict(issued=2, used=1, returned=0, available=1))
+        self.assertEqual(
+            self.sql("SELECT COALESCE(SUM(quantity),0) FROM work_material_entries WHERE source='personal'")[0][0],
+            1,
+        )
 
     def test_quantity_edit_uses_saved_customer_and_worker_prices_with_exact_cents(self):
         self.sql("UPDATE brigade_contract_items SET price_smeta=31.03, price_brigade=10.01 WHERE id=%s",
