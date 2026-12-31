@@ -116,7 +116,14 @@ export function createProjectEstimateRuntime({
   const getProjectWorkPackageOptions = (projectName = '') => {
     const project = (projects || []).find(p => p.name === projectName);
     const activePackages = project
-      ? activeEstimatesForProject(project, 'Заказчик').map(estimatePackage).filter(Boolean)
+      ? activeEstimatesForProject(project, 'Заказчик').flatMap(estimate => {
+        const headerPackage = estimatePackage(estimate);
+        const rowPackages = estimateSectionsOf(estimate).flatMap(section => [
+          section?.workPackage,
+          ...(section?.items || []).map(item => item?.workPackage || item?.work_package),
+        ]).map(value => String(value || '').trim()).filter(Boolean);
+        return [headerPackage, ...rowPackages];
+      }).filter(Boolean)
       : [];
     const fallback = ESTIMATE_PACKAGES.filter(Boolean);
     return [...new Set((activePackages.length ? activePackages : fallback).filter(Boolean))];
