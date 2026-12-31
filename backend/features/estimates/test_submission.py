@@ -22,6 +22,8 @@ class SubmissionTest(unittest.TestCase):
         sql, params = cur.execute.call_args.args
         self.assertIn("legacy_link.staff_id=bc.contractor_id", sql)
         self.assertIn("COALESCE(legacy_link.active, TRUE) IS TRUE", sql)
+        self.assertIn("NOT EXISTS", sql)
+        self.assertIn("FROM users canonical_user", sql)
         self.assertEqual(params[0:3], (2, 8, 8))
 
         journal_cur = Mock()
@@ -40,6 +42,8 @@ class SubmissionTest(unittest.TestCase):
         journal_sql, journal_params = journal_cur.execute.call_args.args
         self.assertIn("legacy_link.staff_id=bc.contractor_id", journal_sql)
         self.assertIn("COALESCE(legacy_link.active, TRUE) IS TRUE", journal_sql)
+        self.assertIn("NOT EXISTS", journal_sql)
+        self.assertIn("FROM users canonical_user", journal_sql)
         self.assertEqual(journal_params[3:5], (8, 8))
 
     def test_signed_sheet_is_spent_once_across_work_packages(self):

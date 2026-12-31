@@ -677,6 +677,12 @@ def _worker_contract_item_for_work(
                            AND legacy_link.user_id=%s
                            AND legacy_link.staff_id=bc.contractor_id
                            AND COALESCE(legacy_link.active, TRUE) IS TRUE
+                           -- Never reinterpret a canonical user id as a staff
+                           -- id when the numeric identifiers happen to collide.
+                           AND NOT EXISTS (
+                               SELECT 1 FROM users canonical_user
+                                WHERE canonical_user.id=bc.contractor_id
+                           )
                     ))"""
     # Keep the canonical user-id match and add a same-company active staff
     # bridge for contracts created before contractor_id was normalized.

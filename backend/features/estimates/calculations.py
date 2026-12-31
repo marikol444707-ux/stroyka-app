@@ -244,6 +244,14 @@ def _worker_allowed_estimate_items_for_scopes(cur, user: dict, scopes: list[tupl
                              AND legacy_link.user_id=%s
                              AND legacy_link.staff_id=bc.contractor_id
                              AND COALESCE(legacy_link.active, TRUE) IS TRUE
+                             -- A legacy staff reference is only safe when the
+                             -- numeric id is not also a real user id.  If it
+                             -- collides, the canonical user-id path above is
+                             -- the only permitted interpretation.
+                             AND NOT EXISTS (
+                                 SELECT 1 FROM users canonical_user
+                                  WHERE canonical_user.id=bc.contractor_id
+                             )
                       ))
                       AND ({" OR ".join(conditions)})""", tuple(params))
     allowed = {}
