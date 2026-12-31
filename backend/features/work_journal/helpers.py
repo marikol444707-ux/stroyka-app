@@ -408,6 +408,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
                 "warehouseQuantity": 0,
                 "warehouseUnitPrice": 0,
                 "sourcePrice": 0,
+                "warehouseSources": [],
                 "quantity": round(original_qty, 6),
                 "stockWarning": (
                     "Материал «" + name + "» в единице «" + unit
@@ -418,6 +419,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
     remaining = qty
     warehouse_qty = 0.0
     source_price = 0.0
+    warehouse_sources = []
     for stock in stock_rows:
         if remaining <= 0:
             break
@@ -426,9 +428,11 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         take = min(remaining, stock_quantity)
         if not stock_id or take <= 0:
             continue
+        stock_price = to_float(_row_value(stock, 4, "price", 0))
         if not source_price:
-            source_price = to_float(_row_value(stock, 4, "price", 0))
+            source_price = stock_price
         cur.execute("UPDATE materials SET quantity=COALESCE(quantity,0)-%s WHERE id=%s", (take, stock_id))
+        warehouse_sources.append({"id": int(stock_id), "quantity": round(take, 6), "unit": unit, "price": round(stock_price, 6)})
         insert_movement(cur,
             company_id=company_id, project_id=project_id, material=name,
             movement_type="расход (норма приёмки)", quantity=take, unit=unit,
@@ -448,6 +452,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         "warehouseQuantity": round(warehouse_qty, 6),
         "warehouseUnitPrice": round(source_price, 6),
         "sourcePrice": round(source_price, 6),
+        "warehouseSources": warehouse_sources,
         "quantity": round(original_qty, 6),
         **({"stockWarning": warning} if warning else {}),
     }
