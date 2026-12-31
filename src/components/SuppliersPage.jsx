@@ -11,6 +11,7 @@ import { groupSuppliers } from '../utils/supplierUtils';
 import { offerPartyName } from '../utils/supplyUtils';
 import useAsyncSubmit from '../hooks/useAsyncSubmit';
 import { formatRub } from '../utils/formatMoney';
+import { deliveryWarehouse } from '../utils/deliveryWarehouse';
 
 function SuppliersPage({
   C,
@@ -400,7 +401,7 @@ function SuppliersPage({
               <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',flexWrap:'wrap'}}>
                 <div>
                   <b style={{fontSize:'13px',color:C.text}}>{d.materialName}</b>
-                  <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{(d.receivedQuantity||d.shippedQuantity||d.plannedQuantity)+' '+d.unit+' · '+d.project+' · накл. '+(d.waybillNumber||'—')}</p>
+                  <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{(d.receivedQuantity||d.shippedQuantity||d.plannedQuantity)+' '+d.unit+' · '+deliveryWarehouse(d.project || d.projectName || '', d.deliveryWarehouseTarget || d.warehouseTarget).label+' · накл. '+(d.waybillNumber||'—')}</p>
                   <p style={{color:C.textSec,margin:'0',fontSize:'11px'}}>{'Поставщик: '+(d.supplierName||suppliers.find(s=>s.id===d.supplierId)?.name||'—')+(d.receivedBy?' · принял '+d.receivedBy:'')}</p>
                 </div>
                 <div style={{display:'flex',gap:'6px',alignItems:'center'}}>
@@ -415,7 +416,7 @@ function SuppliersPage({
               <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
                 <div>
                   <b style={{fontSize:'13px',color:C.text}}>{d.materialName}</b>
-                  <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{d.quantity+' '+d.unit+' · '+d.project+' · '+d.date}</p>
+                <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{d.quantity+' '+d.unit+' · '+deliveryWarehouse(d.project || d.projectName || '', d.deliveryWarehouseTarget || d.warehouseTarget).label+' · '+d.date}</p>
                   <p style={{color:C.textSec,margin:'0',fontSize:'11px'}}>Старая запись истории. Новые поставки принимаются через «Снабжение → Поставки и приёмка».</p>
                 </div>
                 <span style={badge(C.textMuted,C.bg,C.border)}>{d.status}</span>
