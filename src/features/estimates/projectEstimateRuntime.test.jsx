@@ -8,10 +8,10 @@ import {
   uniqueStoredProjectForName,
 } from './projectEstimateOwnership';
 
-const createOwnershipRuntime = (estimatesList) => createProjectEstimateRuntime({
+const createOwnershipRuntime = (estimatesList, projects = []) => createProjectEstimateRuntime({
   ESTIMATE_PACKAGES: ['Основная'],
   estimatesList,
-  projects: [],
+  projects,
   rooms: [],
   roomDoors: [],
   roomWindows: [],
@@ -138,6 +138,20 @@ describe('active estimate project ownership', () => {
 
     expect(runtime.activeEstimatesForProject(project)).toEqual([]);
     expect(runtime.customerActiveEstimateCount(project)).toBe(2);
+  });
+
+  test('includes packages stored on estimate rows when the header has another package', () => {
+    const project = { id: 11, companyId: 1, name: 'Школа' };
+    const runtime = createOwnershipRuntime([{
+      ...activeEstimate({ id: 101, companyId: 1, projectId: 11 }),
+      workPackage: 'Пакет-1',
+      sections: [{
+        name: 'Материалы',
+        items: [{name: 'Гипсокартон', workPackage: 'Пакет-3'}],
+      }],
+    }], [project]);
+
+    expect(runtime.getProjectWorkPackageOptions('Школа')).toEqual(['Пакет-1', 'Пакет-3']);
   });
 });
 
