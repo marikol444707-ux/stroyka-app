@@ -390,9 +390,10 @@ class RetentionPostgresTests(unittest.TestCase):
 
     def test_active_user_without_staff_id_resolves_unique_same_company_staff_email(self):
         from ..work_journal.performer import journal_staff_id_sql
-        user_id = self.sql("""INSERT INTO users(name,email,password,role,active)
-                              VALUES('Андрей Волков','andrey-company56@example.test','unused','мастер',TRUE)
-                              RETURNING id""")[0][0]
+        user_id = 9103
+        self.sql("""INSERT INTO users(id,name,email,password,role,active)
+                    VALUES(%s,'Андрей Волков','andrey-company56@example.test','unused','мастер',TRUE)""",
+                 (user_id,))
         self.addCleanup(self.sql, "DELETE FROM user_company_roles WHERE user_id=%s", (user_id,))
         self.addCleanup(self.sql, "DELETE FROM staff WHERE id=9355")
         self.addCleanup(self.sql, "DELETE FROM users WHERE id=%s", (user_id,))
@@ -406,9 +407,10 @@ class RetentionPostgresTests(unittest.TestCase):
 
     def test_inactive_historical_staff_link_is_retained(self):
         from ..work_journal.performer import journal_staff_id_sql
-        user_id = self.sql("""INSERT INTO users(name,email,password,role,active)
-                              VALUES('Исторический мастер','historical-master@example.test','unused','мастер',TRUE)
-                              RETURNING id""")[0][0]
+        user_id = 9104
+        self.sql("""INSERT INTO users(id,name,email,password,role,active)
+                    VALUES(%s,'Исторический мастер','historical-master@example.test','unused','мастер',TRUE)""",
+                 (user_id,))
         self.addCleanup(self.sql, "DELETE FROM user_company_roles WHERE user_id=%s", (user_id,))
         self.addCleanup(self.sql, "DELETE FROM staff WHERE id=9356")
         self.addCleanup(self.sql, "DELETE FROM users WHERE id=%s", (user_id,))
