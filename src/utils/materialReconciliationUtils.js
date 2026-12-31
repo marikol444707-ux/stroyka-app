@@ -176,7 +176,14 @@ export const buildMaterialReconciliationRows = ({
         materialsUsed: [{ name: h.material, quantity: h.quantity, unit: h.unit }],
       }))
     : (workJournal || []).filter(sameProject);
-  const siteInvoices = (invoices || []).filter(inv => sameOwner(inv) && (inv.project || inv.location) === projectName);
+  // Procurement project is not proof of the physical receipt warehouse.
+  // Main warehouse stock reaches an object only through a movement/issue.
+  const receivedAtMain = row => (row.deliveryWarehouseTarget ?? row.delivery_warehouse_target) === 'main';
+  const mainInvoice = inv => (inv.warehouseTarget ?? inv.warehouse_target) === 'main'
+    || locationName(inv.location) === 'Основной склад';
+  const siteInvoices = (invoices || []).filter(inv => sameOwner(inv)
+    && (inv.project || inv.location) === projectName
+    && (projectName === 'Основной склад' || !mainInvoice(inv)));
   const rows = {};
   const rowsByMaterialKey = {};
   const holderUserId = value => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
@@ -481,6 +488,10 @@ export const buildMaterialReconciliationRows = ({
       const qty = nonNegativeNumber(d.receivedQuantity);
       const converted = materialQty(qty, d.unit || r.unit);
       trackBatch(d, r, converted.qty, 'accepted');
+      // A receipt at the main warehouse closes its request batch, but must
+      // not be counted again as a physical object receipt or legacy history.
+      acceptedDeliveryKeys.add(deliveryKey(r, deliveryPackage));
+      if (projectName !== 'Основной склад' && receivedAtMain(d)) return;
       addQty(r, 'supplyReceived', qty, d.unit);
       addQty(r, 'received', qty, d.unit);
       const total = acceptedDeliveryTotal(d, qty);
@@ -496,13 +507,12 @@ export const buildMaterialReconciliationRows = ({
         date: d.receivedAt || d.deliveryDate || d.plannedDate || '',
         workPackage: deliveryPackage,
       });
-      acceptedDeliveryKeys.add(deliveryKey(r, deliveryPackage));
     });
   (supplyHistory || [])
     .filter(h => sameProject(h) && sourcePackageMatches(sourcePackageOf({}, h)) && ['Доставлено', 'Поставлено', 'Принято'].includes(h.status || ''))
     .forEach(h => {
       const qty = nonNegativeNumber(h.quantity);
-      if (qty === null) return;
+      if (qty === null || (projectName !== 'Основной склад' && receivedAtMain(h))) return;
       const historyPackage = sourcePackageOf({}, h);
       const r = ensure(h.materialName, h.unit, historyPackage);
       if (!r || acceptedDeliveryKeys.has(deliveryKey(r, historyPackage))) return;

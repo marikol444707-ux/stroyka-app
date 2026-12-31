@@ -1,6 +1,7 @@
 import { buildMaterialRequirementReportContent } from './materialDocumentUtils';
 import { materialPlanProof } from './materialPlanProof';
 import { createDocumentActions } from '../features/documents/documentActions';
+import { createMaterialRuntime } from '../features/material-control/materialRuntime';
 
 const project={id:7,companyId:2,name:'Лицей'};
 const customer={id:11,companyId:2,projectId:7,projectName:'Лицей',status:'Активная',smetaType:'Заказчик',sectionsLoaded:true,sections:[{name:'Работы',items:[]}]};
@@ -10,7 +11,7 @@ const row={name:'Краска',unit:'кг',planQty:5,planSum:125,requested:0,inT
   supplied:2,issued:0,used:0,masterBalance:0,stock:2,expectedStock:2,stockDiff:0,toBuy:3,shortage:3,
   planDetails:[],sections:[]};
 function makeOptions(estimates=[materials],extra={}) {
-  const activeEstimatesForProject=jest.fn((p,kind)=>estimates.filter(e=>e.companyId===p.companyId&&e.projectId===p.id
+  const activeEstimatesForProject=jest.fn((p,kind)=>estimates.filter(e=>e.companyId===p.companyId&&e.projectId===(p.projectId ?? p.id)
     && e.status==='Активная'&&!e.isTemplate&&e.smetaType===kind));
   return {projectName:project.name,projects:[project],activeEstimatesForProject,
     materialReconciliationRows:jest.fn(()=>[row]),estimateWorkNormRequirementRows:()=>[],
@@ -92,4 +93,85 @@ test('document action supplies complete raw plan and selected-company evidence t
     estimateWorkNormRequirementRows:opts.estimateWorkNormRequirementRows,
     materialNormControlSummaryForProject:opts.materialNormControlSummaryForProject});
   expect(actions.buildMaterialRequirementContent(project.name)).toContain('докупить 3');
+});
+
+// The source selector deliberately retains package rows for stock operations.
+// A project-level requirement report must combine exact compatible identities.
+function reportTableRows(options) {
+  const doc = new DOMParser().parseFromString(buildMaterialRequirementReportContent(options), 'text/html');
+  return [...doc.querySelector('table').rows].slice(1,-1).map(tr => [...tr.cells].map(td => td.textContent));
+}
+
+test('project requirement includes exact material receipts and moves across packages once', () => {
+  const planned = {...row, materialKey:'краска', workPackage:'Пакет А', planQty:10, planSum:250,
+    invoiceReceived:0, supplied:0, stock:0, expectedStock:0, toBuy:10, shortage:10,
+    planDetails:[{packageName:'Пакет А', qty:10, unit:'кг', materialName:'Краска'}], sections:['Пакет А / Стены']};
+  const physical = {...row, materialKey:'краска', workPackage:'Пакет Б', planQty:0, planSum:0,
+    invoiceReceived:0, supplyReceived:2, movedNet:3, supplied:5, issued:1, used:1, stock:4, expectedStock:4,
+    toBuy:0, shortage:0, isOutsideEstimate:true, coveredWithPipeline:5};
+  const input = [planned,physical];
+  const snapshot = JSON.stringify(input);
+  const opts = makeOptions([materials], {materialReconciliationRows: () => input});
+  const [line,...rest] = reportTableRows(opts);
+  expect(rest).toHaveLength(0);
+  expect(line[1]).toContain('Краска');
+  expect(line.slice(5,6)).toEqual(['10']);
+  expect(line.slice(10,21)).toEqual(['0','2','3','5','1','1','0','4','4','0','5']);
+  expect(line[21]).toBe('докупить 5');
+  expect(buildMaterialRequirementReportContent(opts)).toContain('Пакет А');
+  expect(JSON.stringify(input)).toBe(snapshot);
+});
+
+test('different specifications or incompatible units never cover each other in the project report', () => {
+  const opts = makeOptions([materials], {materialReconciliationRows: () => [
+    {...row,materialKey:'краска',workPackage:'Пакет А'},
+    {...row,materialKey:'краска',unit:'л',workPackage:'Пакет Б'},
+    {...row,name:'Краска огнестойкая',materialKey:'краска огнестойкая',workPackage:'Пакет Б'},
+  ]});
+  expect(reportTableRows(opts)).toHaveLength(3);
+});
+
+test('an unresolved package review blocks consolidated purchase advice', () => {
+  const opts = makeOptions([materials], {materialReconciliationRows: () => [
+    {...row,materialKey:'краска',workPackage:'Пакет А'},
+    {...row,materialKey:'краска',workPackage:'Пакет Б',reviewRequired:true,reviewReasons:['Сверьте объём заявки']},
+  ]});
+  const [line,...rest] = reportTableRows(opts);
+  expect(rest).toHaveLength(0);
+  expect(line[20]).toBe('0');
+  expect(line[21]).toContain('Сверьте объём заявки');
+});
+
+
+test('real material selector to printed project report: main receipt, transfer to other package, foreign movement excluded', () => {
+  const estimate = {...materials,workPackage:'Пакет А',sections:[{name:'Материалы',items:[
+    {itemType:'material',name:'Лист гипсовый',quantity:10,unit:'лист',priceMaterial:100},
+  ]}]};
+  const options = makeOptions([estimate]);
+  const movement = {id:20,companyId:2,fromLocation:'Основной склад',toLocation:project.name,
+    toProjectId:project.id,materialName:'Лист гипсовый',unit:'лист',quantity:2,workPackage:'Пакет Б',total:200};
+  const app = createMaterialRuntime({
+    companyContext:context,projects:[project], user:{role:'бухгалтер'}, materialAliasesError:'',
+    materialAliases:[],activeEstimatesForProject:options.activeEstimatesForProject,
+    estimateWorkNormRequirementRows:()=>[],parseSupplyItems:req=>req.items || [],
+    supplyRequests:[],materialTransfers:[],history:[],workJournal:[],materialInspections:[],invoices:[],
+    supplyDeliveries:[{id:11,companyId:2,project:project.name,workPackage:'Пакет Б',
+      materialName:'Лист гипсовый',unit:'лист',status:'Принято',receivedQuantity:2,pricePerUnit:100,
+      deliveryWarehouseTarget:'main'}],
+    supplyHistory:[{id:12,companyId:2,project:project.name,workPackage:'Пакет Б',
+      materialName:'Лист гипсовый',unit:'лист',status:'Принято',quantity:2,totalPrice:200}],
+    materials:[{id:61,companyId:2,project:project.name,projectId:project.id,name:'Лист гипсовый',
+      unit:'лист',quantity:2,workPackage:'Пакет Б'}],warehouseMain:[],
+    warehouseMovements:[movement,{...movement,id:21,companyId:3,quantity:100},{...movement,id:22,toProjectId:9,quantity:100}],
+  });
+  const raw = app.materialReconciliationRows(project);
+  expect(raw).toHaveLength(2); // operational package split remains intentional
+  expect(raw.find(r=>r.workPackage==='Пакет А')).toMatchObject({planQty:10,supplied:0});
+  expect(raw.find(r=>r.workPackage==='Пакет Б')).toMatchObject({planQty:0,supplyReceived:0,movedNet:2,supplied:2,stockDiff:0});
+  const [line,...rest] = reportTableRows({...options,materialReconciliationRows:app.materialReconciliationRows});
+  expect(rest).toHaveLength(0);
+  expect(line[5]).toBe('10');
+  expect(line.slice(10,14)).toEqual(['0','0','2','2']);
+  expect(line.slice(17,21)).toEqual(['2','2','0','8']);
+  expect(line[21]).toBe('докупить 8');
 });
