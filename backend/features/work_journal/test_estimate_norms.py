@@ -185,7 +185,21 @@ class PositionNormTests(unittest.TestCase):
                           return_value={"normQuantity": 1.2, "normSource": "primer"}), \
              patch.object(journal, "load_position_norms", return_value={("грунт", "кг"): 2}):
             journal._validate_work_material_norm_reasons(
-                [material], self.cur, actor_role="директор", project="Дом", **opt
+                [material], self.cur, actor_role="директор", project="Дом",
+                allow_acceptance_estimate_norm=True, **opt
             )
         self.assertEqual(material["normQuantity"], 2)
         self.assertEqual(material["normSource"], "Ресурс позиции активной сметы")
+
+    def test_client_auto_norm_metadata_cannot_bypass_server_validation(self):
+        material = {
+            "name": "Грунт", "quantity": 5, "unit": "кг",
+            "normQuantity": 1, "autoNorm": True,
+            "autoNormSource": "acceptance_estimate",
+        }
+        opt = {k: v for k, v in self.options.items() if k not in ("item_keys", "unit_key")}
+        with patch.object(journal, "_server_work_material_norm", return_value=None),                 patch.object(journal, "load_position_norms", return_value={}):
+            with self.assertRaises(HTTPException):
+                journal._validate_work_material_norm_reasons(
+                    [material], self.cur, actor_role="мастер", project="Дом", **opt
+                )
