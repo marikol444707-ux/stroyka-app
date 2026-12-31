@@ -42,6 +42,11 @@ class PositionNormTests(unittest.TestCase):
             self.assertIn(part, sql)
         self.assertEqual(position_norm(values, self.child, norm)["normQuantity"], 1)
         self.assertIsNone(position_norm(values, {**self.child, "unit": "л"}, norm))
+        gkl = {"name": "ГКЛ перегородочный", "unit": "л"}
+        self.assertEqual(
+            position_norm({("гкл перегородочный", "лист"): 2}, gkl, norm)["normQuantity"],
+            2,
+        )
         for other in ({"work_unit": "м3"}, {"section_name": "Потолки"}, {"estimate_item_key": "88"},
                       {"work_name": "Штукатурка"}, {"project_id": None}, {"work_qty": 0}):
             self.assertEqual(self.load(**other), {})
