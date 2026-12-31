@@ -899,7 +899,8 @@ def register_work_journal_write_module(app, deps):
                 cur,
                 updated_row,
                 allow_confirmed_same_day=(
-                    str(updated_row.get("room_name") or "").strip() == "Без помещения"
+                    not updated_row.get("room_id")
+                    and str(updated_row.get("room_name") or "").strip() == "Без помещения"
                     and str(updated_row.get("status") or "").strip() == "Подтверждено"
                 ),
             )
