@@ -393,32 +393,43 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
     stock_id = _row_value(stock, 0, "id") if stock else None
     source_price = to_float(_row_value(stock, 4, "price", 0)) if stock else 0.0
     if allow_object_fallback and not stock:
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "Складская позиция «" + name + "» в единице «" + unit
-                + "» не найдена. Выберите материал и единицу со склада объекта;"
-                " расход с нулевой стоимостью не записан."
+        # Acceptance is not blocked by a missing or incompatible stock row.
+        # Keep the norm in the journal and report the non-posted quantity.
+        return {
+            "personalQuantity": round(personal_qty, 6),
+            "warehouseQuantity": 0,
+            "warehouseUnitPrice": 0,
+            "sourcePrice": 0,
+            "quantity": round(original_qty, 6),
+            "stockWarning": (
+                "Материал «" + name + "» в единице «" + unit
+                + "» не найден на складе объекта; физическое списание не выполнено."
             ),
+        }
+    stock_quantity = max(0.0, to_float(_row_value(stock, 2, "quantity", 0))) if stock else 0.0
+    warehouse_qty = min(qty, stock_quantity)
+    if stock_id and warehouse_qty > 0:
+        cur.execute("UPDATE materials SET quantity=COALESCE(quantity,0)-%s WHERE id=%s", (warehouse_qty, stock_id))
+    if warehouse_qty > 0:
+        insert_movement(cur,
+            company_id=company_id, project_id=project_id, material=name,
+            movement_type="расход (норма приёмки)", quantity=warehouse_qty, unit=unit,
+            date=date_value or None, project=project, issued_to=actor_name,
+            issued_by=actor_name, work_package=work_package, date_time=movement_timestamp())
+    shortage = max(0.0, qty - warehouse_qty)
+    warning = ""
+    if shortage > 0:
+        warning = (
+            "Недостача материала «" + name + "»: " + str(round(shortage, 3))
+            + " " + unit + " (списано со склада: " + str(round(warehouse_qty, 3)) + ")."
         )
-    if stock_id:
-        cur.execute("UPDATE materials SET quantity=COALESCE(quantity,0)-%s WHERE id=%s", (qty, stock_id))
-    elif not allow_object_fallback:
-        cur.execute("""INSERT INTO materials
-                       (company_id,name,unit,quantity,price,min_quantity,project,category,work_package)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                    (company_id, name, unit, -qty, source_price, 0, project, "Норма приёмки", work_package))
-    insert_movement(cur,
-        company_id=company_id, project_id=project_id, material=name,
-        movement_type="расход (норма приёмки)", quantity=qty, unit=unit,
-        date=date_value or None, project=project, issued_to=actor_name,
-        issued_by=actor_name, work_package=work_package, date_time=movement_timestamp())
     return {
         "personalQuantity": round(personal_qty, 6),
-        "warehouseQuantity": round(qty, 6),
+        "warehouseQuantity": round(warehouse_qty, 6),
         "warehouseUnitPrice": round(source_price, 6),
         "sourcePrice": round(source_price, 6),
         "quantity": round(original_qty, 6),
+        **({"stockWarning": warning} if warning else {}),
     }
 
 
