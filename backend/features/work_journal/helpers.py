@@ -209,6 +209,7 @@ def _personal_material_balance(
     company_filter = " AND company_id=%s" if normalized_company_id else ""
     def _issued_rows(extra_package_filter, extra_package_params, apply_unit_filter=True):
         scoped_unit_filter = unit_filter if apply_unit_filter else ""
+        scoped_unit_params = [unit_key] if apply_unit_filter and unit_key else []
         if person_id:
             cur.execute("""SELECT material_name, quantity, unit, to_person, to_user_id
                            FROM material_transfers
@@ -218,7 +219,7 @@ def _personal_material_balance(
                              AND signed=TRUE
                              AND COALESCE(status,'Активна') <> 'Аннулирована'
                              """ + extra_package_filter + scoped_unit_filter,
-                        tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_id, person_name or ""] + extra_package_params + ([unit_key] if unit_key else [])))
+                        tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_id, person_name or ""] + extra_package_params + scoped_unit_params))
         else:
             cur.execute("""SELECT material_name, quantity, unit, to_person, to_user_id
                            FROM material_transfers
@@ -228,7 +229,7 @@ def _personal_material_balance(
                              AND signed=TRUE
                              AND COALESCE(status,'Активна') <> 'Аннулирована'
                              """ + extra_package_filter + scoped_unit_filter,
-                        tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_name or ""] + extra_package_params + ([unit_key] if unit_key else [])))
+                        tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_name or ""] + extra_package_params + scoped_unit_params))
         return cur.fetchall() or []
 
     issued_rows = _issued_rows(package_filter, [package_name])
@@ -321,7 +322,7 @@ def _personal_material_balance(
                           OR (COALESCE(source_type,'')<>'material_return_user' AND issued_by=ANY(%s)))
                      AND type=%s
                    """ + return_package_filter + history_unit_filter,
-                tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_id, sorted(legacy_names), "возврат от мастера"] + return_package_params + ([unit_key] if unit_key else [])))
+                tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_id, sorted(legacy_names), "возврат от мастера"] + return_package_params + ([unit_key] if history_unit_filter and unit_key else [])))
     returned = 0
     for row in cur.fetchall() or []:
         row_name = _row_value(row, 0, "material", "")
