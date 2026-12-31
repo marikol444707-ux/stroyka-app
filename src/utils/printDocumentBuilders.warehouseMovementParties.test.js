@@ -9,7 +9,7 @@ test('M-11 prints frozen company route actor and materials', () => {
       document: {date: '2026-10-02'},
       route: {from: {name: 'Основной склад'}, to: {name: 'Лицей'}},
       actor: {name: 'Кладовщик'},
-      material: {name: 'Краска', unit: 'кг', quantity: '5'},
+      material: {name: 'Краска', unit: 'кг', quantity: '5', unitPrice: 120.5, amountWithoutVat: 602.5},
     },
   };
   const html = buildMovementDocContent(first, [first], {
@@ -20,6 +20,8 @@ test('M-11 prints frozen company route actor and materials', () => {
   expect(html).toContain('Лицей');
   expect(html).toContain('Кладовщик');
   expect(html).toContain('Краска');
+  expect(html).toContain('120,50');
+  expect(html).toContain('602,50');
   expect(html).not.toContain('Текущая компания');
   expect(html).not.toContain('Текущий пользователь');
   expect(html).not.toContain('Изменённый склад');
