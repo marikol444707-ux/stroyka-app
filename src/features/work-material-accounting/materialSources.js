@@ -15,8 +15,10 @@ export function workMaterialChoices(target, assigned, rowsForPackage) {
       if (packageName(row.workPackage || row.work_package) !== source) continue;
       const personal = toNum(row.personalAvailable ?? (row.materialAccountingVersion === 2 ? 0 : row.quantity));
       if (personal <= 0) continue;
-      choices.push({ ...row, workPackage: source, quantity: personal, warehouseAvailable: 0,
-        warehouseMaterialId: null, personalOnly: true, sourcePreference: 'personal' });
+      choices.push({ ...row, workPackage: source, quantity: personal, personalAvailable: personal,
+        warehouseAvailable: 0, warehouseMaterialId: null,
+        sourceConflict: Boolean(row.personalSourceConflict),
+        warehouseSourceConflict: false, personalOnly: true, sourcePreference: 'personal' });
     }
   }
   return choices;
@@ -43,13 +45,20 @@ export function buildWorkMaterialAvailability({ personalRows = [], warehouseRows
     const unit = _normalizeUnit(item.unit || 'шт');
     const row = result[key] || (result[key] = { id: 'work-material:' + key + ':' + itemPackage, name: meta.name, unit, workPackage: itemPackage,
       quantity: 0, personalAvailable: 0, warehouseAvailable: 0, warehouseMaterialId: null,
-      sourceConflict: false, aliases: [], sourcePackages: [], materialAccountingVersion: 2 });
-    if (row.unit !== unit || (meta.unit && _normalizeUnit(meta.unit) !== unit)) row.sourceConflict = true;
+      sourceConflict: false, personalSourceConflict: false, warehouseSourceConflict: false,
+      aliases: [], sourcePackages: [], materialAccountingVersion: 2 });
+    if (row.unit !== unit || (meta.unit && _normalizeUnit(meta.unit) !== unit)) {
+      row.personalSourceConflict = true;
+      row.sourceConflict = true;
+    }
     if (source === 'personal') {
       row.personalAvailable = round(row.personalAvailable + amount);
       if (itemPackage && !row.sourcePackages.includes(itemPackage)) row.sourcePackages.push(itemPackage);
     } else {
-      if (row.warehouseMaterialId !== null) row.sourceConflict = true;
+      if (row.warehouseMaterialId !== null) {
+        row.warehouseSourceConflict = true;
+        row.sourceConflict = true;
+      }
       row.warehouseMaterialId = item.id;
       row.warehouseAvailable = amount;
     }
@@ -59,7 +68,8 @@ export function buildWorkMaterialAvailability({ personalRows = [], warehouseRows
   warehouseRows.forEach(row => add(row, 'warehouse'));
   personalRows.forEach(row => add(row, 'personal'));
   Object.values(result).forEach(row => {
-    if (row.sourceConflict) { row.warehouseAvailable = 0; row.warehouseMaterialId = null; }
+    row.sourceConflict = Boolean(row.personalSourceConflict || row.warehouseSourceConflict);
+    if (row.warehouseSourceConflict) { row.warehouseAvailable = 0; row.warehouseMaterialId = null; }
     row.quantity = round(row.personalAvailable + row.warehouseAvailable);
   });
   return result;
