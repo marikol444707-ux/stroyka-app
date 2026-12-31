@@ -2034,6 +2034,7 @@ def _resolve_estimate_mutation_actor(
     x_company_id=None,
     x_company_mode=None,
     lock_stock=False,
+    allow_worker_project_submit=False,
 ):
     try:
         from backend.features.estimate_access.service import resolve_estimate_parent
@@ -2072,7 +2073,24 @@ def _resolve_estimate_mutation_actor(
             allow_unbound=True,
         )
         if estimate.get("projectName"):
-            require_project_access(actor, estimate["projectName"])
+            try:
+                require_project_access(actor, estimate["projectName"])
+            except HTTPException:
+                # A worker submits only completed volume; this is not an
+                # estimate edit.  Legacy demo memberships may lack the
+                # project token even though the worker is an active member of
+                # the selected company.  The estimate parent was already
+                # resolved inside that company, so permit this narrow path
+                # while keeping all row/contract checks below in force.
+                if (not allow_worker_project_submit
+                        or actor.get("role") not in WORKER_EXECUTION_ROLES):
+                    raise
+                access_cur.execute(
+                    "SELECT 1 FROM projects WHERE company_id=%s AND name=%s",
+                    (actor.get("companyId"), estimate["projectName"]),
+                )
+                if not access_cur.fetchone():
+                    raise
         if actor.get("role") in PACKAGE_LIMIT_ROLES and not has_package_access(
             actor,
             estimate.get("workPackage") or "Основная",
@@ -3001,6 +3019,7 @@ try:
         _personal_material_quantity,
         _personal_material_balance,
         _apply_material_work_writeoff,
+        _estimate_norm_materials_for_acceptance,
         _validate_requested_work_material_quantities,
         _work_material_items,
         _server_work_material_norm,
@@ -3046,6 +3065,7 @@ except ModuleNotFoundError:
         _personal_material_quantity,
         _personal_material_balance,
         _apply_material_work_writeoff,
+        _estimate_norm_materials_for_acceptance,
         _validate_requested_work_material_quantities,
         _work_material_items,
         _server_work_material_norm,
@@ -3173,6 +3193,7 @@ register_work_journal_write_module(app, {
     "YANDEX_FOLDER_ID": YANDEX_FOLDER_ID,
     "_apply_material_work_writeoff": _apply_material_work_writeoff,
     "_apply_work_material_delta": _apply_work_material_delta,
+    "_estimate_norm_materials_for_acceptance": _estimate_norm_materials_for_acceptance,
     "_float_or_zero": _float_or_zero,
     "_force_work_material_package": _force_work_material_package,
     "_load_estimate_work_item": _load_estimate_work_item,

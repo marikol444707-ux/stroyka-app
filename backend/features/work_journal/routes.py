@@ -195,6 +195,7 @@ def register_work_journal_write_module(app, deps):
     YANDEX_FOLDER_ID = deps['YANDEX_FOLDER_ID']
     _apply_material_work_writeoff = deps['_apply_material_work_writeoff']
     _apply_work_material_delta = deps['_apply_work_material_delta']
+    _estimate_norm_materials_for_acceptance = deps['_estimate_norm_materials_for_acceptance']
     _float_or_zero = deps['_float_or_zero']
     _force_work_material_package = deps['_force_work_material_package']
     _load_estimate_work_item = deps['_load_estimate_work_item']
@@ -698,6 +699,7 @@ def register_work_journal_write_module(app, deps):
                 conn.rollback(); cur.close(); conn.close()
                 raise HTTPException(409, detail="Пакет работы с фактическим расходом нельзя менять")
         new_materials = None
+        auto_norm_materials = False
         old_qty = _float_or_zero(project_row.get("quantity") if project_row else 0)
         new_qty = _float_or_zero(data.get("quantity")) if "quantity" in data else old_qty
         contract_item_id = project_row.get("contract_item_id") if project_row else None
@@ -730,6 +732,9 @@ def register_work_journal_write_module(app, deps):
             if package_changed:
                 target_package = data.get("workPackage") or ""
                 new_materials = [{**m, "workPackage": target_package} for m in new_materials]
+        elif target_status == "Подтверждено" and not factual_materials and not old_materials:
+            new_materials = _estimate_norm_materials_for_acceptance(cur, project_row, new_qty)
+            auto_norm_materials = bool(new_materials)
         if reactivating_materials and new_materials is None:
             new_materials = list(old_materials)
         if new_materials is not None:
@@ -810,7 +815,26 @@ def register_work_journal_write_module(app, deps):
                     for material in new_map.values():
                         _apply_material_work_writeoff(cur, project_name, material, material_owner, project_row.get("date") or "", project_id=journal_project["id"])
                 elif target_status not in excluded_material_statuses:
-                    _apply_work_material_delta(cur, project_row, old_materials, new_materials, _current_user, project_row.get("date") or "")
+                    if auto_norm_materials:
+                        material_owner = {
+                            "id": project_row.get("master_id"),
+                            "name": project_row.get("master_name") or "",
+                            "companyId": project_row.get("company_id"),
+                            "role": "мастер",
+                        }
+                        for material in _work_material_map(
+                            new_materials, cur, project_name,
+                            company_id=project_row.get("company_id"),
+                        ).values():
+                            _apply_material_work_writeoff(
+                                cur, project_name, material, material_owner,
+                                project_row.get("date") or "",
+                                project_row.get("master_name") or "",
+                                project_id=journal_project["id"],
+                                allow_object_fallback=True,
+                            )
+                    else:
+                        _apply_work_material_delta(cur, project_row, old_materials, new_materials, _current_user, project_row.get("date") or "")
                 sets.append("materials_used=%s")
                 vals.append(_json.dumps(new_materials, ensure_ascii=False) if new_materials else None)
             if not sets:
