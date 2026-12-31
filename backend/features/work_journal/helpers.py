@@ -386,6 +386,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
             "warehouseQuantity": 0,
             "warehouseUnitPrice": 0,
             "sourcePrice": 0,
+            "warehouseSources": [],
             "quantity": round(original_qty, 6),
         }
     # Acceptance may consume directly from the object warehouse when no
