@@ -228,7 +228,9 @@ class ContractsAndSupplyHistoryTest(unittest.TestCase):
         self.assertIn("d.id=NULLIF(to_jsonb(h)->>'delivery_id','')::int", sql)
         self.assertIn("d.request_id=NULLIF(to_jsonb(h)->>'request_id','')::int", sql)
         for predicate in ('d.company_id=h.company_id', 'd.supplier_id=h.supplier_id',
-                          'd.project=h.project', "COALESCE(d.work_package,'')=COALESCE(h.work_package,'')",
+                          'd.project=h.project',
+                          "to_jsonb(d)->>'delivery_warehouse_target'='main'",
+                          "COALESCE(d.work_package,'')=COALESCE(h.work_package,'')",
                           'd.material_name=h.material_name', 'd.unit=h.unit'):
             self.assertIn(predicate, sql)
         self.assertIn('AS "deliveryWarehouseTarget"', sql)
