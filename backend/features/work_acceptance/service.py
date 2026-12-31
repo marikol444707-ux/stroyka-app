@@ -107,7 +107,9 @@ def review(cur, work, project, actor, operation_id, data, deps):
         deps,
         accepted=bool(accepted),
         allow_confirmed_same_day=(
-            bool(accepted) and str(work.get('room_name') or '').strip() == 'Без помещения'
+            bool(accepted)
+            and not work.get('room_id')
+            and str(work.get('room_name') or '').strip() == 'Без помещения'
         ),
     )
     if child_id:
@@ -148,7 +150,10 @@ def resubmit(cur, work, project, actor, operation_id, data, deps):
         work['id'],
         project,
         deps,
-        allow_confirmed_same_day=(str(work.get('room_name') or '').strip() == 'Без помещения'),
+        allow_confirmed_same_day=(
+            not work.get('room_id')
+            and str(work.get('room_name') or '').strip() == 'Без помещения'
+        ),
     )
     return {'ok': True, 'journalId': work['id']}
 
