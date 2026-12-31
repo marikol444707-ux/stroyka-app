@@ -76,7 +76,7 @@ export default function ConfirmWorkAcceptanceModal({
         </div>
         <textarea aria-label={commentLabel} required={partial} placeholder={commentLabel} value={confirmComment} onChange={ev=>setConfirmComment(ev.target.value)} style={{...inp,height:'60px',resize:'vertical',marginBottom:'12px'}}/>
         <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
-          <SubmitButton onClick={()=>confirmJ(e,accepted,confirmComment) disabled={blocked} style={{...btnO,background:'#006b51',minHeight:'44px',opacity:blocked?0.5:1,flex:'1 1 210px',justifyContent:'center'}}><Check size={14}/>Принять и подтвердить</SubmitButton>
+          <SubmitButton onClick={()=>confirmJ(e,accepted,confirmComment)} disabled={blocked} style={{...btnO,background:'#006b51',minHeight:'44px',opacity:blocked?0.5:1,flex:'1 1 210px',justifyContent:'center'}}><Check size={14}/>Принять и подтвердить</SubmitButton>
           <button onClick={()=>{setConfirmingEntry(null);setConfirmAcceptedQty('');setConfirmComment('');}} style={{...btnG,minHeight:'44px',flex:'1 0 auto'}}>Отмена</button>
         </div>
         <p style={{color:C.textMuted,fontSize:'12px',margin:'10px 0 0',lineHeight:1.4}}>Подтверждение фиксирует принятый объём. Оплата оформляется отдельным актом.</p>
