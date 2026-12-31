@@ -3,6 +3,7 @@ from unittest.mock import Mock, patch
 
 from . import estimate_control as control
 from .material_rows import row_package, is_supply_material, package_sections
+from ..estimates import calculations
 
 
 class MaterialPackages(unittest.TestCase):
@@ -19,6 +20,19 @@ class MaterialPackages(unittest.TestCase):
         self.assertEqual(row_package({"workPackage": " "}, {"workPackage": "2"}, "1"), "2")
         self.assertEqual(row_package({}, {}, "1"), "1")
         self.assertFalse(is_supply_material({"type": "work", "priceMaterial": 3}, "", lambda *_: "work"))
+
+    def test_common_trade_category_with_cement_name_is_a_material(self):
+        item = {
+            "name": "Цемент ПЦ 500 Д0 (мешок 50 кг)",
+            "type": "Общестрой",
+            "unit": "шт",
+            "priceMaterial": 0,
+            "priceWork": 0,
+        }
+        with patch.object(calculations, "_norm_key_text", lambda value: str(value or "").lower()), \
+             patch.object(calculations, "_float_or_zero", lambda value: float(value or 0)), \
+             patch.object(calculations, "_estimate_import_line_total_backend", lambda item: 0):
+            self.assertTrue(is_supply_material(item, "Материалы и комплектация", calculations._estimate_item_type_backend))
 
     def test_request_uses_only_row_package_and_scoped_estimate(self):
         row = dict(name="Цемент ПЦ 500", unit="шт", quantity=48, type="Общестрой",
