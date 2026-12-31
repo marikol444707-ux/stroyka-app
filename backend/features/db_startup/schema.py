@@ -239,6 +239,8 @@ def init_db():
         ALTER TABLE warehouse_history ADD COLUMN IF NOT EXISTS source_id INT;
         ALTER TABLE warehouse_history ADD COLUMN IF NOT EXISTS source_invoice_id INT;
         ALTER TABLE warehouse_history ADD COLUMN IF NOT EXISTS source_invoice_line_index INT;
+        ALTER TABLE warehouse_history ADD COLUMN IF NOT EXISTS price_per_unit NUMERIC(18,2);
+        ALTER TABLE warehouse_history ADD COLUMN IF NOT EXISTS total NUMERIC(18,2);
         ALTER TABLE warehouse_history ALTER COLUMN material TYPE TEXT;
         CREATE INDEX IF NOT EXISTS idx_warehouse_history_source_invoice
             ON warehouse_history(company_id, source_invoice_id, source_invoice_line_index)
@@ -2225,6 +2227,8 @@ def init_db():
         ALTER TABLE warehouse_movements ADD COLUMN IF NOT EXISTS document_snapshot_json JSONB;
         ALTER TABLE warehouse_movements ADD COLUMN IF NOT EXISTS document_snapshot_hash CHAR(64);
         ALTER TABLE warehouse_movements ADD COLUMN IF NOT EXISTS document_snapshot_frozen_at TIMESTAMPTZ;
+        ALTER TABLE warehouse_movements ADD COLUMN IF NOT EXISTS price_per_unit NUMERIC(18,2);
+        ALTER TABLE warehouse_movements ADD COLUMN IF NOT EXISTS total NUMERIC(18,2);
         ALTER TABLE warehouse_movements ALTER COLUMN material_name TYPE TEXT;
         CREATE TABLE IF NOT EXISTS inventory (
             id SERIAL PRIMARY KEY,

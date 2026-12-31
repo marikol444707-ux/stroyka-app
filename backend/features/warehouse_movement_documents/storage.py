@@ -18,6 +18,16 @@ def _positive(value):
     return value if value > 0 else None
 
 
+def _number(value):
+    """Return a JSON-safe numeric snapshot value (including Decimal inputs)."""
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def snapshot_digest(snapshot):
     value = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
@@ -80,6 +90,8 @@ def freeze_warehouse_movement(cur, movement_id, actor):
             "name": _text(row.get("material_name")),
             "quantity": _text(row.get("quantity")),
             "unit": _text(row.get("unit")),
+            "unitPrice": _number(row.get("price_per_unit")),
+            "amountWithoutVat": _number(row.get("total")),
         },
         "source": {
             "invoiceId": _positive(row.get("source_invoice_id")),

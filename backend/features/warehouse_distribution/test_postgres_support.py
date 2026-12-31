@@ -128,11 +128,13 @@ CREATE TABLE warehouse_movements(id serial PRIMARY KEY, company_id integer,mater
     from_location text,to_location text,quantity double precision,unit text,work_package text,date text,
     created_by text,notes text,source_invoice_id integer,source_invoice_line_index integer,
     estimate_control_status text,estimate_control jsonb,document_snapshot_json jsonb,
-    document_snapshot_hash char(64),document_snapshot_frozen_at timestamptz);
+    document_snapshot_hash char(64),document_snapshot_frozen_at timestamptz,
+    price_per_unit numeric(18,2),total numeric(18,2));
 CREATE TABLE warehouse_history(id serial PRIMARY KEY,company_id integer,material text,type text,
     quantity double precision,unit text,date text,project text,issued_to text,issued_by text,
     work_package text,date_time text,source_type text,source_id integer,
-    source_invoice_id integer,source_invoice_line_index integer);
+    source_invoice_id integer,source_invoice_line_index integer,
+    price_per_unit numeric(18,2),total numeric(18,2));
 CREATE OR REPLACE FUNCTION warehouse_movement_document_snapshot_guard()
 RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
   IF OLD.document_snapshot_json IS NOT NULL AND (

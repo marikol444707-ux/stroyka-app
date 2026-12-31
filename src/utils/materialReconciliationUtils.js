@@ -267,6 +267,8 @@ export const buildMaterialReconciliationRows = ({
         used: 0,
         stock: 0,
         stockPrice: 0,
+        movementValueIn: 0,
+        movementValueOut: 0,
         requested: 0,
         inTransit: 0,
         unitMismatch: false,
@@ -530,12 +532,24 @@ export const buildMaterialReconciliationRows = ({
     if (toLocation === locationName(projectName) && compatible(m.toProjectId ?? m.to_project_id, ownerProject)) {
       const r = ensure(m.materialName, m.unit, movementPackage);
       addQty(r, 'movedIn', qty, m.unit);
+      if (r) {
+        const total = Number(m.total ?? 0);
+        const unitPrice = Number(m.pricePerUnit ?? m.price_per_unit ?? 0);
+        const value = Number.isFinite(total) && total > 0 ? total : qty * unitPrice;
+        r.movementValueIn += Number.isFinite(value) ? value : 0;
+      }
       const converted = materialQty(qty, m.unit || r?.unit);
       if (r) r.movementDetails.push({ id: m.id, type: 'in', from: fromLocation, to: toLocation, qty: converted.qty, unit: converted.unit || m.unit || r.unit, date: m.date || m.createdAt || '', workPackage: movementPackage });
     }
     if (fromLocation === locationName(projectName) && compatible(m.fromProjectId ?? m.from_project_id, ownerProject)) {
       const r = ensure(m.materialName, m.unit, movementPackage);
       addQty(r, 'movedOut', qty, m.unit);
+      if (r) {
+        const total = Number(m.total ?? 0);
+        const unitPrice = Number(m.pricePerUnit ?? m.price_per_unit ?? 0);
+        const value = Number.isFinite(total) && total > 0 ? total : qty * unitPrice;
+        r.movementValueOut += Number.isFinite(value) ? value : 0;
+      }
       const converted = materialQty(qty, m.unit || r?.unit);
       if (r) r.movementDetails.push({ id: m.id, type: 'out', from: fromLocation, to: toLocation, qty: converted.qty, unit: converted.unit || m.unit || r.unit, date: m.date || m.createdAt || '', workPackage: movementPackage });
     }
@@ -756,10 +770,13 @@ export const buildMaterialReconciliationRows = ({
     // stock plus consumed/issued quantity, or net transfers when those are loaded.
     // Write-off must not reduce «Материалы факт».
     let receivedSum = Number(r.receivedSum || 0);
-    if (!r.invoiceDetails.length && !r.supplyDetails.length && Number(r.stockPrice || 0) > 0) {
+    if (!r.invoiceDetails.length && !r.supplyDetails.length &&
+        (Number(r.stockPrice || 0) > 0 || Number(r.movementValueIn || 0) > 0 || Number(r.movementValueOut || 0) > 0)) {
       const retainedQty = (r.stock || 0) + (r.used || 0) + masterBalance + pendingAtMasters;
       const transferredQty = Math.max(0, movedNet);
-      receivedSum = roundKopecks(Math.max(transferredQty, retainedQty) * Number(r.stockPrice));
+      const stockValue = Math.max(transferredQty, retainedQty) * Number(r.stockPrice);
+      const movedValueNet = Math.max(0, Number(r.movementValueIn || 0) - Number(r.movementValueOut || 0));
+      receivedSum = roundKopecks(Math.max(stockValue, movedValueNet));
     }
     return {
       ...r,
