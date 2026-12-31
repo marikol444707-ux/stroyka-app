@@ -10,6 +10,15 @@ it('searches Unicode materials, object and number while intersecting customer an
   expect(filterRegistryRows(rows,{query:'№2'}).map(r=>r.id)).toEqual([2]);
   expect(filterRegistryRows(rows,{company:'3',status:'Получено'})).toEqual([]);
 });
+it('keeps the explicit main warehouse destination visible to the supplier', () => {
+  const rows=registryRows(
+    [{id:8,companyId:2,project:'Лицей №4',deliveryWarehouseTarget:'main',materialName:'Кабель'}],
+    [{requestId:8,status:'Ожидает ответа'}]
+  );
+  expect(rows[0].deliveryDestination).toBe('Основной склад');
+  expect(registryRows([{id:9,companyId:2,project:'Лицей №4',materialName:'Кабель'}],[{requestId:9,status:'Ожидает ответа'}])[0].deliveryDestination)
+    .toBe('Склад объекта «Лицей №4»');
+});
 it('exports only the supplied filtered set and neutralizes formulas in quoted multiline CSV cells', () => {
   const rows=registryRows([{id:7,companyName:' =HYPERLINK("x")',project:'@SUM(1;2)',materialName:'Труба;"А"\nновая'}],[{requestId:7,status:'Получено'}]);
   const csv=registryCsv(rows);

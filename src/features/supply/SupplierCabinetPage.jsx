@@ -30,6 +30,7 @@ import {requestForOffer, singleLineQuotePrices} from './offerItemScopes';
 import { groupSuppliers, normalizeSupplierPayload, supplierIdentityKeys, pickSupplierAccountGroup } from '../../utils/supplierUtils';
 import { formatRuDate } from '../../utils/ruDate';
 import { formatRub } from '../../utils/formatMoney';
+import { destinationLabel } from '../../utils/deliveryWarehouse';
 
 function SupplierDeliveryFacts({delivery, C}) {
   if (!delivery) return null;
@@ -476,6 +477,7 @@ export default function SupplierCabinetPage({
                           </ol>
                         </>);})()}
                         {req.deliveryAddress && <p style={{color:C.textSec,margin:'3px 0',fontSize:'11px'}}>Адрес доставки: {req.deliveryAddress}</p>}
+                        {req.project && <p style={{color:C.textSec,margin:'3px 0',fontSize:'11px'}}>Куда доставить: {destinationLabel(req.project, req.deliveryWarehouseTarget)}</p>}
                         {req.supplierDelivery && <SupplierDeliveryFacts delivery={req.supplierDelivery} C={C} />}
                         {(req.contactName || req.contactEmail || req.contactPhone) && <p style={{color:C.textSec,margin:'3px 0',fontSize:'11px'}}>Контакт по заявке: {[req.contactName,req.contactEmail,req.contactPhone].filter(Boolean).join(' · ')}</p>}
                         {req.notes && <p style={{color:C.textMuted,margin:'0',fontSize:'11px',fontStyle:'italic'}}>«{req.notes}»</p>}
