@@ -69,7 +69,13 @@ export function buildWorkMaterialAvailability({ personalRows = [], warehouseRows
   personalRows.forEach(row => add(row, 'personal'));
   Object.values(result).forEach(row => {
     row.sourceConflict = Boolean(row.personalSourceConflict || row.warehouseSourceConflict);
-    if (row.warehouseSourceConflict) { row.warehouseAvailable = 0; row.warehouseMaterialId = null; }
+    // An incompatible unit invalidates warehouse evidence as well. A foreign
+    // package personal choice has no warehouse fields, so duplicate warehouse
+    // conflicts remain independently scoped to warehouseSourceConflict.
+    if (row.personalSourceConflict || row.warehouseSourceConflict) {
+      row.warehouseAvailable = 0;
+      row.warehouseMaterialId = null;
+    }
     row.quantity = round(row.personalAvailable + row.warehouseAvailable);
   });
   return result;
