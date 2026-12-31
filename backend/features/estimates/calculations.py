@@ -43,7 +43,15 @@ _PROJECTION_KINDS = {
 
 def _worker_estimate_item_kind_for_sanitize(item):
     item = item or {}
-    # Imports may put a trade label in one or both type fields.
+    # Keep restricted-role projection aligned with the canonical backend
+    # classifier so imported resource rows survive price redaction.
+    try:
+        canonical_kind = _estimate_item_type_backend(item)
+    except (NameError, TypeError, ValueError):
+        canonical_kind = None
+    if canonical_kind:
+        return canonical_kind
+    # Fallback for isolated imports where the canonical dependency is not bound.
     for key in ("itemType", "type"):
         kind = _PROJECTION_KINDS.get(str(item.get(key) or "").strip().lower())
         if kind:
@@ -58,29 +66,11 @@ def _worker_estimate_item_kind_for_sanitize(item):
         return "work"
     if price_material > 0 and price_work <= 0:
         return "material"
-
-    # Imported estimate rows may carry only a material category. Treat that
-    # category as the source of truth for worker/accountant projections, while
-    # guarding against rows explicitly labelled as work.
-    category = str(
-        item.get("category")
-        or item.get("materialCategory")
-        or item.get("material_category")
-        or ""
-    ).strip().lower()
+    category = str(item.get("category") or item.get("materialCategory") or item.get("material_category") or "").strip().lower()
     if category or item.get("itemType") or item.get("type"):
-        text = " ".join(
-            str(item.get(key) or "").strip().lower()
-            for key in ("name", "category", "materialCategory", "material_category", "itemType", "type")
-        )
-        work_markers = (
-            "работ", "монтаж", "устрой", "установ", "демонтаж", "разбор",
-            "ремонт", "кладк", "стяж", "окраск", "грунтов", "штукатур",
-            "шпаклев", "облицов", "погруз", "доставк", "вывоз",
-        )
-        material_marker = any(marker in text for marker in (
-            "материал", "цемент", "щебень", "кирпич", "кабель", "саморез", "песок", "плитка",
-        ))
+        text = " ".join(str(item.get(key) or "").strip().lower() for key in ("name", "category", "materialCategory", "material_category", "itemType", "type"))
+        work_markers = ("работ", "монтаж", "устрой", "установ", "демонтаж", "разбор", "ремонт", "кладк", "стяж", "окраск", "грунтов", "штукатур", "шпаклев", "облицов", "погруз", "доставк", "вывоз")
+        material_marker = any(marker in text for marker in ("материал", "цемент", "щебень", "кирпич", "кабель", "саморез", "песок", "плитка", "гипсокартон", "грунтовка"))
         if (category or material_marker) and not any(marker in text for marker in work_markers):
             return "material"
     return "work"
