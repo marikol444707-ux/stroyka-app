@@ -1,4 +1,5 @@
 import unittest
+from decimal import Decimal
 
 from backend.features.warehouse_movement_documents.storage import freeze_warehouse_movement
 
@@ -25,7 +26,7 @@ class WarehouseMovementSnapshotTest(unittest.TestCase):
             "to_project_id": 17, "date": "2026-10-02", "notes": "На объект", "work_package": "Отделка",
             "material_name": "Краска", "quantity": 5, "unit": "кг", "source_invoice_id": 4,
             "source_invoice_line_index": 0, "document_snapshot_json": None, "document_snapshot_hash": None,
-            "price_per_unit": 120.5, "total": 602.5,
+            "price_per_unit": Decimal("120.50"), "total": Decimal("602.50"),
         }
         cursor = Cursor(row)
         snapshot = freeze_warehouse_movement(cursor, 9, {"id": 7, "name": "Кладовщик", "role": "кладовщик"})
