@@ -234,7 +234,7 @@ class EstimateSummaryDefaultTests(unittest.TestCase):
         self.assertEqual(items[0]["priceMaterial"], 80)
         self.assertEqual(items[1]["priceMaterial"], 1500)
         self.assertEqual(items[2]["priceMaterial"], 900)
-        self.assertEqual(items[1]["purchasePrice"], None)
+        self.assertEqual(items[0]["purchasePrice"], 30)
 
     def test_statement_detail_requires_explicit_full_and_uses_existing_signed_scope(self):
         from unittest.mock import patch
