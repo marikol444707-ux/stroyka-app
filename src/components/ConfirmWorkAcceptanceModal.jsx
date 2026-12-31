@@ -49,7 +49,7 @@ export default function ConfirmWorkAcceptanceModal({
         ? item
         : {...item, quantity: acceptanceQuantity(item._baseQuantity * ratio)}
     )));
-  }, [confirmingEntry, confirmAcceptedQty, toNum]);
+  }, [confirmingEntry, confirmAcceptedQty]);
   if (!confirmingEntry) return null;
 
   const e = confirmingEntry;
