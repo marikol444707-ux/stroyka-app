@@ -198,6 +198,10 @@ def register_supplier_invoices_module(app, deps):
             ", NULL::bigint AS contract_version_id, NULL::jsonb AS contract_snapshot_json, "
             "NULL::text AS contract_snapshot_hash"
         )
+        # ``shipment_destination`` exists only in the supplier receipt join.
+        # Keep the shared projection valid for internal users, whose join only
+        # provides ``sd`` and ``wi``.
+        delivery_target_sql = "shipment_destination.target" if is_supplier else "NULL"
         cols = """
             si.id, si.company_id, si.supplier_id, si.supplier_name, si.project_name, si.invoice_number,
             si.invoice_date, si.amount, si.vat_amount, si.description, si.file_url,
@@ -230,7 +234,7 @@ def register_supplier_invoices_module(app, deps):
             sd.document_url AS delivery_document_url,
             sd.photo_url AS delivery_photo_url,
             COALESCE(
-                shipment_destination.target,
+                """ + delivery_target_sql + """,
                 to_jsonb(sd)->>'delivery_warehouse_target',
                 NULLIF(wi.warehouse_target, ''),
                 CASE WHEN COALESCE(sd.project, si.project_name) = 'Основной склад'
