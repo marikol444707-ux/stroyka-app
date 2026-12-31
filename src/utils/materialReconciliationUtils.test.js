@@ -28,6 +28,7 @@ const buildRows = (items, canonicalMaterialMeta = (_projectName, name, unit) => 
   isSupplyDeliveryInvoice: () => false,
   estimateWorkNormRequirementRows: options.estimateWorkNormRequirementRows || (() => []),
   supplyDeliveries: options.supplyDeliveries || [],
+  supplyHistory: options.supplyHistory || [],
   supplyRequests: options.supplyRequests || [],
   materialTransfers: options.materialTransfers || [],
   useWarehouseWriteoffs: options.useWarehouseWriteoffs,
@@ -613,4 +614,33 @@ describe('site movements, returns and procurement balance', () => {
     ]});
     expect(row).toMatchObject({movedIn: 3, movedOut: 0, toBuy: 9});
   });
+});
+
+test('delivery received at main warehouse is not received twice on the project after transfer', () => {
+  const warehouseMovement = {id: 20, companyId: 1, fromLocation:'Основной склад',
+    toLocation:'Тестовый объект', toProjectId:1, materialName:'Лист гипсовый', unit:'лист', quantity:2,
+    workPackage:'Общестрой', total:200};
+  const delivery = {id:11, requestId:12, companyId:1, project:'Тестовый объект', workPackage:'Общестрой',
+    materialName:'Лист гипсовый',unit:'лист',status:'Принято',receivedQuantity:2, pricePerUnit:100,
+    deliveryWarehouseTarget:'main'};
+  const rows = buildRows([materialItem('Лист гипсовый',10,'лист')],undefined,{
+    supplyDeliveries:[delivery],
+    supplyHistory:[{id:31,project:'Тестовый объект',companyId:1,workPackage:'Общестрой',
+      materialName:'Лист гипсовый',unit:'лист',quantity:2,status:'Принято',totalPrice:200}],
+    supplyRequests:[{id:12,project:'Тестовый объект',companyId:1,status:'Новая',items:[{
+      materialName:'Лист гипсовый',unit:'лист',quantity:2,workPackage:'Общестрой'}]}],parseSupplyItems:req=>req.items,
+    warehouseMovements:[warehouseMovement],
+    materials:[{name:'Лист гипсовый',unit:'лист',quantity:2,project:'Тестовый объект',workPackage:'Общестрой'}],
+  });
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({planQty:10,supplyReceived:0,movedIn:2,supplied:2,requested:0,toBuy:8,
+    stock:2,expectedStock:2,stockDiff:0,receivedSum:200});
+});
+
+test('a manual main warehouse invoice retaining the procurement project is not a project receipt', () => {
+  const rows = buildRows([materialItem('Лист гипсовый',10,'лист')],undefined,{
+    invoices:[{id:1,companyId:1,project:'Тестовый объект',location:'Основной склад',warehouseTarget:'main',
+      items:[materialItem('Лист гипсовый',2,'лист')]}],
+  });
+  expect(rows[0]).toMatchObject({invoiceReceived:0,supplied:0,toBuy:10});
 });

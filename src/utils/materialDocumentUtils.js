@@ -10,6 +10,7 @@ import {
 } from './estimateUtils';
 import { toNum } from './measureUtils';
 import { materialPlanProof } from './materialPlanProof';
+import { summarizeProjectMaterialRequirements } from './materialRequirementTotals';
 import { passportCompanyIdentity } from './passportCompanyIdentity';
 import {
   buildM8DocContent,
@@ -318,7 +319,7 @@ export const buildMaterialRequirementReportContent = ({
   return buildMaterialRequirementDocContent({
     projectName: owner.projectName,
     activeEstimates: proof.plans,
-    rows,
+    rows: summarizeProjectMaterialRequirements(rows),
     normRows: estimateWorkNormRequirementRows(project),
     normCtrl: materialNormControlSummaryForProject(projectName),
   }, identity);
