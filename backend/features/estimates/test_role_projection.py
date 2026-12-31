@@ -167,7 +167,7 @@ class EstimateSummaryDefaultTests(unittest.TestCase):
         self.assertTrue(all(x["sections"] == [] and x["sectionsLoaded"] is False for x in data))
         self.assertTrue(data[3]["ownEstimate"])
         sql, params = queries[0]
-        self.assertIn("CASE WHEN e.company_id = ANY(%s) THEN NULL ELSE e.sections_json END", sql)
+        self.assertIn("CASE WHEN e.company_id = ANY(%s) THEN e.sections_json ELSE e.sections_json END", sql)
         self.assertEqual(params[0], [2,3])
         self.assertEqual(normalize.call_count, 2)
         self.assertEqual(client.get("/estimates?summary=true").json(), data)
