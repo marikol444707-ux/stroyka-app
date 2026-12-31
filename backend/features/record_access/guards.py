@@ -606,7 +606,7 @@ def _apply_warehouse_movement(cur, m, company_id, _current_user):
                       id,company_id as "companyId",material_name as "materialName",from_location as "fromLocation",
                       to_location as "toLocation",quantity,unit,work_package as "workPackage",
                       date,created_by as "createdBy",notes,source_invoice_id as "sourceInvoiceId",
-                      source_invoice_line_index,price_per_unit as "pricePerUnit",total""",
+                      price_per_unit as "pricePerUnit",total,source_invoice_line_index""",
                 (material_name, from_location, to_location, qty, source_unit, work_package, m.date, responsible, m.notes, company_id,
                  source_invoice_id, source_invoice_line_index, movement_estimate_control["status"], psycopg2.extras.Json(movement_estimate_control),
                  source_price, round(source_price * qty, 2)))
