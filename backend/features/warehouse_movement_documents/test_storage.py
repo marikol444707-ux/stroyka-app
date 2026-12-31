@@ -25,6 +25,7 @@ class WarehouseMovementSnapshotTest(unittest.TestCase):
             "to_project_id": 17, "date": "2026-10-02", "notes": "На объект", "work_package": "Отделка",
             "material_name": "Краска", "quantity": 5, "unit": "кг", "source_invoice_id": 4,
             "source_invoice_line_index": 0, "document_snapshot_json": None, "document_snapshot_hash": None,
+            "price_per_unit": 120.5, "total": 602.5,
         }
         cursor = Cursor(row)
         snapshot = freeze_warehouse_movement(cursor, 9, {"id": 7, "name": "Кладовщик", "role": "кладовщик"})
@@ -33,6 +34,8 @@ class WarehouseMovementSnapshotTest(unittest.TestCase):
         self.assertEqual(snapshot["route"]["to"], {"name": "Лицей", "projectId": 17})
         self.assertEqual(snapshot["actor"]["userId"], 7)
         self.assertEqual(snapshot["material"]["quantity"], "5")
+        self.assertEqual(snapshot["material"]["unitPrice"], 120.5)
+        self.assertEqual(snapshot["material"]["amountWithoutVat"], 602.5)
         self.assertTrue(any("document_snapshot_json=%s::jsonb" in sql for sql, _ in cursor.calls))
 
 
