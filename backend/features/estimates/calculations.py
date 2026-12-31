@@ -106,6 +106,43 @@ def project_sections(role, sections):
     return result
 
 
+
+def project_accounting_material_sections(sections):
+    """Keep complete estimate rows for accountant material reconciliation.
+
+    This is a finance-only projection: plan/material prices remain available for
+    reconciliation, while the UI receives a marker to preserve source units and
+    quantities from imported estimates.
+    """
+    fields = (
+        "id", "name", "unit", "quantity", "doneQuantity", "itemType", "type",
+        "sourceCode", "workPackage", "sectionName", "estimateItemKey",
+        "hiddenWork", "comment", "isImported", "parentWorkKey", "parentWorkName",
+        "workKey", "workName", "resourceRole", "category", "materialCategory",
+        "material_category", "priceSmeta", "price_smeta", "priceWork",
+        "priceMaterial", "totalWork", "totalMaterial", "lineTotal",
+        "currentTotal", "total", "sum", "amount", "totalSum", "price",
+        "pricePerUnit", "baseUnitPrice", "purchasePrice", "supplierPrice",
+        "priceSupplier", "customerPricePerUnit", "customerTotal",
+    )
+    result = []
+    for section in sections or []:
+        if not isinstance(section, dict):
+            continue
+        items = []
+        for item in section.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            projected = {key: item[key] for key in fields if key in item}
+            projected["_materialReconciliationView"] = True
+            items.append(projected)
+        if items:
+            result.append({
+                key: section[key] for key in ("id", "name") if key in section
+            } | {"items": items})
+    return result
+
+
 def _sanitize_worker_estimate_sections(sections, allowed_items=None, estimate_id=None):
     money_keys = (
         "priceSmeta", "price_smeta", "priceWork", "priceMaterial", "totalWork", "totalMaterial", "lineTotal",

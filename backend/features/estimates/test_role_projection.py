@@ -228,11 +228,17 @@ class EstimateSummaryDefaultTests(unittest.TestCase):
         data = response.json()[0]
         self.assertTrue(data["sectionsLoaded"])
         items = data["sections"][0]["items"]
-        self.assertEqual([item["name"] for item in items], ["Цемент", "Щебень", "Цемент ПЦ 500"])
-        self.assertEqual((items[2]["quantity"], items[2]["itemType"]), (48, "material"))
-        self.assertEqual(items[1]["category"], "Сыпучие материалы")
-        self.assertNotIn("priceMaterial", str(items))
-        self.assertNotIn("purchasePrice", str(items))
+        self.assertEqual(
+            [item["name"] for item in items],
+            ["Работа", "Цемент", "Щебень", "Монтаж основания", "Цемент ПЦ 500"],
+        )
+        by_id = {item["id"]: item for item in items}
+        self.assertEqual((by_id["172"]["quantity"], by_id["172"]["itemType"]), (48, "Общестрой"))
+        self.assertEqual(by_id["category-material"]["category"], "Сыпучие материалы")
+        self.assertEqual(by_id["material"]["priceMaterial"], 80)
+        self.assertEqual(by_id["category-material"]["priceMaterial"], 1500)
+        self.assertEqual(by_id["172"]["priceMaterial"], 900)
+        self.assertEqual(by_id["material"]["purchasePrice"], 30)
 
     def test_statement_detail_requires_explicit_full_and_uses_existing_signed_scope(self):
         from unittest.mock import patch

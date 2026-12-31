@@ -199,10 +199,10 @@ def register_estimate_read_module(app, deps):
     ):
         try:
             from backend.features.estimate_access.service import estimate_visibility_filter
-            from backend.features.estimates.calculations import LIMITED_ROLES, project_sections
+            from backend.features.estimates.calculations import LIMITED_ROLES, project_sections, project_accounting_material_sections
         except ModuleNotFoundError:
             from features.estimate_access.service import estimate_visibility_filter
-            from features.estimates.calculations import LIMITED_ROLES, project_sections
+            from features.estimates.calculations import LIMITED_ROLES, project_sections, project_accounting_material_sections
         requested_ids = []
         if ids:
             try:
@@ -356,7 +356,7 @@ def register_estimate_read_module(app, deps):
                     # Accounting material reconciliation needs complete material
                     # quantities, but never contract or internal prices. Keep this
                     # explicit company-scoped path separate from signed statements.
-                    sections = project_sections("снабженец", sections)
+                    sections = project_accounting_material_sections(sections)
                     sections_loaded = True
                 else:
                     sections_loaded = (row_company_id in statement_keys and r[1] == statement_project_id

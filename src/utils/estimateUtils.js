@@ -63,8 +63,17 @@ export const normalizeEstimateItemType = (it={}, sectionName='') => {
   const totalWorkLike = toNum(it.totalWork ?? it.workTotal ?? it.workSum);
   const totalMaterialLike = toNum(it.totalMaterial ?? it.materialTotal ?? it.materialSum);
   const importedWorkMoneyOnly = Boolean(it.isImported) && explicitKnown === 'work' && totalWorkLike > 0 && totalMaterialLike <= 0 && lineTotalLike >= 0;
-  const weakExplicitMaterial = explicitKnown === 'material' && (codeLooksWork || nameLooksStrongWork);
-  const weakExplicitWork = explicitKnown === 'work' && !nameLooksStrongWork && (codeLooksResource || nameMaterialShouldWin || nameEquipmentShouldWin || nameTransportShouldWin || toNum(it.quantity) < 0 || lineTotalLike < 0);
+  const materialPriceSignal = toNum(it.priceMaterial) > 0 || toNum(it.totalMaterial ?? it.materialTotal ?? it.materialSum) > 0;
+  const weakExplicitMaterial = explicitKnown === 'material' && (codeLooksWork || (nameLooksStrongWork && !materialPriceSignal));
+  const reconciliationMaterialSignal = Boolean(it._materialReconciliationView)
+    && materialPriceSignal
+    && !toNum(it.priceWork)
+    && !totalWorkLike
+    && !codeLooksWork;
+  const weakExplicitWork = explicitKnown === 'work' && (
+    reconciliationMaterialSignal
+    || (!nameLooksStrongWork && (codeLooksResource || nameMaterialShouldWin || nameEquipmentShouldWin || nameTransportShouldWin || toNum(it.quantity) < 0 || lineTotalLike < 0))
+  );
   // Negative summary charges change cost, never the amount of stock to order.
   if (it.isImported && explicitKnown === 'overhead' && it.lineTotalSource?.startsWith('workbook_')) return 'overhead';
   if (estimateItemLooksResourceAdjustment(it, sectionName)) return 'adjustment';
@@ -84,6 +93,7 @@ export const normalizeEstimateItemType = (it={}, sectionName='') => {
   if (explicit.includes('достав') || explicit.includes('транспорт')) return 'transport';
   if (explicit.includes('проч') || explicit.includes('наклад')) return 'overhead';
   if (explicit.includes('работ') && !weakExplicitWork) return 'work';
+  if (it._materialReconciliationView && materialPriceSignal && !toNum(it.priceWork) && !toNum(it.totalWork) && !codeLooksWork) return 'material';
   if (codeLooksWork || nameLooksStrongWork) return 'work';
   if (it.isImported && (toNum(it.quantity) < 0 || lineTotalLike < 0) && (codeLooksResource || nameLooksMaterial || nameLooksEquipment || nameLooksTransport) && !nameLooksStrongWork) return 'adjustment';
   if (toNum(it.priceMaterial)>0 && toNum(it.priceWork)===0) return 'material';
@@ -327,9 +337,12 @@ export const normalizeImportedEstimateItem = (item={}, sectionName='') => {
   const itemType = (total < 0 || totalWork < 0 || totalMaterial < 0) && !['material','equipment','transport','overhead'].includes(detectedType)
     ? 'adjustment'
     : detectedType;
-  const importedUnit = authoritativeImportedUnit(base);
+  const reconciliationView = Boolean(base._materialReconciliationView);
+  const importedUnit = reconciliationView ? String(base.unit || '').trim() : authoritativeImportedUnit(base);
   const unitForMeasure = importedUnit || inferEstimateUnit({...base,itemType}, sectionName);
-  const normalizedMeasure = normalizeImportedMeasure(base, unitForMeasure);
+  const normalizedMeasure = reconciliationView
+    ? {qty: toNum(base.quantity), unit: importedUnit || base.unit || '', factor: 1}
+    : normalizeImportedMeasure(base, unitForMeasure);
   const normalizedUnit = normalizeImportedDisplayUnit(normalizedMeasure.unit || unitForMeasure || '');
   const normalizedDoneMeasure = (base.doneQuantity !== undefined && base.doneQuantity !== null && base.doneQuantity !== '')
     ? normalizeMeasure(base.doneQuantity, unitForMeasure)
