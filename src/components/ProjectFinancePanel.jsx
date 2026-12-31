@@ -534,14 +534,14 @@ export default function ProjectFinancePanel({
             const title = pay ? (pay.note || 'Оплата')
               : 'Расход: ' + (expense.note || categoryById.get(expense.category)?.label || 'Прямой расход');
             return (
-              <div key={row.key} style={{display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid ' + C.border}}>
-                <div>
+              <div key={row.key} style={{display: 'flex', justifyContent: 'space-between', gap: '8px', padding: '6px 0', borderBottom: '1px solid ' + C.border}}>
+                <div style={{minWidth: 0, overflowWrap: 'anywhere'}}>
                   <span style={{fontSize: '12px', color: C.text}}>{title}</span>
                   {pay && workPackageLabel(pay) && <span style={{fontSize: '11px', color: C.info, marginLeft: '8px'}}>📁 {workPackageLabel(pay)}</span>}
                   {expense?.source === 'manual' && <span style={{fontSize: '11px', color: C.textMuted, marginLeft: '8px'}}>Введено вручную</span>}
                   <span style={{fontSize: '11px', color: C.textMuted, marginLeft: '8px'}}>{formatRuDate(pay?.date || expense?.date)}</span>
                 </div>
-                <b style={{fontSize: '12px', color: signed >= 0 ? C.success : C.danger}}>{formatSignedRub(signed)}</b>
+                <b style={{whiteSpace: 'nowrap', fontSize: '12px', color: signed >= 0 ? C.success : C.danger}}>{formatSignedRub(signed)}</b>
               </div>
             );
           })}
