@@ -222,10 +222,7 @@ def _worker_allowed_estimate_items_for_scopes(cur, user: dict, scopes: list[tupl
     company_id = _positive_int_or_none(user.get("companyId") or user.get("company_id"))
     if not company_id or not _positive_int_or_none(user.get("id")):
         return {}
-    # New assignments store the authenticated user id.  Older demo data may
-    # still contain the linked staff id in contractor_id; accept that legacy
-    # value only through an active, same-company user_company_roles mapping.
-    params = [company_id, user['id'], user['id']]
+    params = [company_id, user['id']]
     for project_scope, package_scope in unique_scopes:
         conditions.append("(bc.project_name=%s AND COALESCE(NULLIF(bci.work_package,''),'Основная')=%s)")
         params.extend([project_scope, package_scope])
@@ -237,22 +234,7 @@ def _worker_allowed_estimate_items_for_scopes(cur, user: dict, scopes: list[tupl
                     FROM brigade_contract_items bci
                     JOIN brigade_contracts bc ON bc.id=bci.contract_id
                     WHERE COALESCE(bc.status,'') <> 'Аннулирован'
-                      AND bc.company_id=%s
-                      AND (bc.contractor_id=%s OR EXISTS (
-                          SELECT 1 FROM user_company_roles legacy_link
-                           WHERE legacy_link.company_id=bc.company_id
-                             AND legacy_link.user_id=%s
-                             AND legacy_link.staff_id=bc.contractor_id
-                             AND COALESCE(legacy_link.active, TRUE) IS TRUE
-                             -- A legacy staff reference is only safe when the
-                             -- numeric id is not also a real user id.  If it
-                             -- collides, the canonical user-id path above is
-                             -- the only permitted interpretation.
-                             AND NOT EXISTS (
-                                 SELECT 1 FROM users canonical_user
-                                  WHERE canonical_user.id=bc.contractor_id
-                             )
-                      ))
+                      AND bc.company_id=%s AND bc.contractor_id=%s
                       AND ({" OR ".join(conditions)})""", tuple(params))
     allowed = {}
     for row in cur.fetchall() or []:

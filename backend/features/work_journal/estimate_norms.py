@@ -16,7 +16,7 @@ def _positive(value):
         return 0
 
 
-def _flat_position_norms(items, work_index, work_qty):
+def _flat_position_norms(items, work_index, work_qty, unit_key):
     """Derive norms for ordinary, non-GRAND estimates.
 
     Flat estimates store a work row followed by its material rows without the
@@ -44,7 +44,7 @@ def _flat_position_norms(items, work_index, work_qty):
         item_qty = _positive(item.get("quantity"))
         if not name or not unit or not item_qty:
             continue
-        key = _key(name), _key(unit)
+        key = _key(name), unit_key(unit)
         values[key] = values.get(key, 0) + item_qty * float(work_qty) / plan
     return {key: round(value, 6) for key, value in values.items() if math.isfinite(value) and value > 0}
 
@@ -97,7 +97,7 @@ def load_position_norms(cur, *, company_id, project_id, estimate_id, estimate_it
                 or _key(work.get("name")) != _key(work_name)
                 or unit_key(work.get("unit")) != unit_key(work_unit)):
             return {}
-        return _flat_position_norms(items, ti, work_qty)
+        return _flat_position_norms(items, ti, work_qty, unit_key)
 
     # Numbered items can refer to a different activity. A deduction or a
     # substitution makes the affected resource unsuitable as an automatic limit.

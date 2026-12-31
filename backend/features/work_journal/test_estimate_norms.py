@@ -104,3 +104,14 @@ class PositionNormTests(unittest.TestCase):
         with patch("backend.features.estimates.calculations._work_no_material_norm_reason", return_value=""):
             values = load_position_norms(self.cur, **options)
         self.assertEqual(values, {("гипсокартон влагостойкий knauf", "л"): 6.4})
+        alias_sections = [{"name": "Общие работы", "items": [
+            {"name": "Укладка листов", "type": "work", "estimateItemKey": "flat-2", "quantity": 2, "unit": "м2"},
+            {"name": "Лист", "type": "material", "quantity": 10, "unit": "штука"},
+        ]}]
+        self.cur.fetchone.return_value = {"sections_json": alias_sections}
+        alias_options = dict(options, work_name="Укладка листов", work_qty=1, work_unit="м2",
+                             estimate_item_key="flat-2",
+                             unit_key=lambda value: {"штука": "шт"}.get(norm(value), norm(value)))
+        with patch("backend.features.estimates.calculations._work_no_material_norm_reason", return_value=""):
+            alias_values = load_position_norms(self.cur, **alias_options)
+        self.assertEqual(alias_values, {("лист", "шт"): 5.0})
