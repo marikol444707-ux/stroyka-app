@@ -188,31 +188,37 @@ export default function AccountingDocumentsPanel({
       setLoadingReport(true);
       setReportError(false);
       try {
-        // M-8 reads the existing authorized company issue register, including
-        // historical project names; its builder matches the selected object by identity.
-        const query = new URLSearchParams({project_id:projectId, date_from:from, date_to:to});
-        const source = doc === 'М-8' ? '/material-transfers' : '/work-journal?' + query;
-        const [response,profile] = await Promise.all([
-          fetch(API + source, {
+        // Accounting can open M-29 without loading the warehouse page. Read
+        // the issue register for this report, just as for M-8.
+        const loadRows = async path => {
+          const response = await fetch(API + path, {
             headers:{'X-Company-Mode':'company', 'X-Company-Id':String(companyId)},
             signal:request.signal, cache:'no-store',
-          }),
+          });
+          if (!response.ok) throw new Error('report source unavailable');
+          const records = await response.json();
+          if (!Array.isArray(records) || records.some(row => Number(row?.companyId) !== companyId)) {
+            throw new Error('report company mismatch');
+          }
+          return records;
+        };
+        const query = new URLSearchParams({project_id:projectId, date_from:from, date_to:to});
+        const [rows,transfers,profile] = await Promise.all([
+          doc === 'М-29' ? loadRows('/work-journal?' + query) : [],
+          loadRows('/material-transfers'),
           readPrintProfile(companyId,request.signal),
         ]);
-        if (!response.ok) throw new Error('journal unavailable');
-        const rows = await response.json();
         if (request.signal.aborted || currentScope.current!==scope || reportRequest.current!==request) return;
-        if (!Array.isArray(rows) || rows.some(row =>
-          Number(row?.companyId) !== companyId || (doc === 'М-29' && Number(row?.projectId) !== projectId))) {
+        if (rows.some(row => Number(row.projectId) !== projectId)) {
           throw new Error('journal scope mismatch');
         }
         const periodLabel = new Intl.DateTimeFormat('ru-RU', {
           month: 'long', year: 'numeric', timeZone: 'UTC',
         }).format(Date.UTC(year, monthNumber - 1, 1));
         if (doc === 'М-8') {
-          showPreview(buildM8Content(project, '', from, to, rows, profile), 'М-8 Лимитно-заборная — ' + project.name + ' · ' + periodLabel);
+          showPreview(buildM8Content(project, '', from, to, transfers, profile), 'М-8 Лимитно-заборная — ' + project.name + ' · ' + periodLabel);
         } else {
-          showPreview(buildM29Content(project, from, to, rows, profile), 'М-29 — ' + project.name + ' · ' + periodLabel);
+          showPreview(buildM29Content(project, from, to, rows, profile, transfers), 'М-29 — ' + project.name + ' · ' + periodLabel);
         }
       } catch {
         if (!request.signal.aborted && reportRequest.current===request) setReportError(doc);

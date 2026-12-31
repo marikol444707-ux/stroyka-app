@@ -206,7 +206,8 @@ test.each([2,3])('M-29 uses the loaded profile only for the selected company (%s
   const journal=[{companyId:2,projectId:7}];
   const build=jest.fn(()=>'<p>М-29</p>'),preview=jest.fn();
   const oldFetch=global.fetch;
-  global.fetch=jest.fn(async url=>({ok:true,json:async()=>url.includes('company-requisites')?profile:journal}));
+  global.fetch=jest.fn(async url=>({ok:true,json:async()=>url.includes('company-requisites')?profile:
+    url.endsWith('/material-transfers')?[]:journal}));
   try{
     render(<AccountingDocumentsPanel C={{}} card={{}} btnO={{}} btnG={{}} btnB={{}}
       accountingDocProject={project.name} projects={[project]} projectPlanDone={()=>({done:0})}
@@ -216,7 +217,7 @@ test.each([2,3])('M-29 uses the loaded profile only for the selected company (%s
     fireEvent.click(screen.getByRole('button',{name:/М-29.*Расход материалов/}));
     await waitFor(()=>expect(preview).toHaveBeenCalledTimes(profileOwner===2?1:0));
     await waitFor(()=>expect(screen.queryByRole('alert')?.textContent?.includes('Печать М-29 недоступна')||false).toBe(profileOwner!==2));
-    expect(build.mock.calls).toEqual(profileOwner===2?[[project,'2024-02-01','2024-02-29',journal,profile]]:[]);
+    expect(build.mock.calls).toEqual(profileOwner===2?[[project,'2024-02-01','2024-02-29',journal,profile,[]]]:[]);
     if(profileOwner===2) expect(preview).toHaveBeenCalledWith('<p>М-29</p>',expect.stringMatching(/^М-29 — Секция · февраль 2024/));
     for(const [,o] of global.fetch.mock.calls) expect(o.headers).toEqual({'X-Company-Mode':'company','X-Company-Id':'2'});
   }finally{global.fetch=oldFetch;}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { createAppPrintBuilders } from '../utils/appPrintBuilders';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import AccountingDocumentsPanel from './AccountingDocumentsPanel';
 import { buildM29Rows, buildM29ReportContent } from '../utils/materialDocumentUtils';
 import { sanitizeDocumentHtml } from '../utils/safeHtml';
@@ -69,15 +69,25 @@ function openReport() {
 
 test('М-29 запрашивает весь високосный февраль одной компании и объекта без лимита списка', async () => {
   const rows = Array.from({length:201}, (_,i) => ({...work,id:i+1,materialsUsed:i===200 ? [material] : []}));
-  global.fetch = jest.fn(async url=>url.endsWith('/company-requisites')?profileResponse:{ok:true,json:async()=>rows});
+  const transfers = [{companyId:3,projectId:7,transferDate:'2024-02-13',signed:true,
+    materialName:material.name,unit:'кг',quantity:6}];
+  global.fetch = jest.fn(async url=>url.endsWith('/company-requisites')?profileResponse:
+    {ok:true,json:async()=>url.endsWith('/material-transfers') ? transfers : rows});
   const {month,showPreview,buildM29Content}=openReport();
   await waitFor(()=>expect(showPreview).toHaveBeenCalledTimes(1));
   expect(global.fetch).toHaveBeenCalledWith(
     expect.stringMatching(/[/]work-journal[?]project_id=7&date_from=2024-02-01&date_to=2024-02-29$/),
     expect.objectContaining({headers:{'X-Company-Mode':'company','X-Company-Id':'3'}}));
-  expect(buildM29Content).toHaveBeenCalledWith(project,'2024-02-01','2024-02-29',rows,profile);
-  const builders=createAppPrintBuilders({projects:[project],printDocContext:()=>({}),workJournal:rows.slice(0,200)});
-  expect(builders.buildM29Content(...buildM29Content.mock.calls[0])).toContain('Грунт &lt;тест&gt;');
+  expect(global.fetch).toHaveBeenCalledWith(expect.stringMatching(/[/]material-transfers$/),
+    expect.objectContaining({cache:'no-store',headers:{'X-Company-Mode':'company','X-Company-Id':'3'}}));
+  expect(buildM29Content).toHaveBeenCalledWith(project,'2024-02-01','2024-02-29',rows,profile,transfers);
+  const builders=createAppPrintBuilders({projects:[project],printDocContext:()=>({}),materialTransfers:[]});
+  const report=document.createElement('div');
+  report.innerHTML=builders.buildM29Content(...buildM29Content.mock.calls[0]);
+  expect(report.textContent).toContain(material.name);
+  const issues=within(report).getAllByRole('table').pop();
+  const line=within(issues).getAllByRole('row')[1];
+  expect(within(line).getAllByRole('cell').slice(3,5).map(cell=>cell.textContent)).toEqual(['6','6']);
   fireEvent.change(month,{target:{value:''}});
   expect(screen.getByRole('button',{name:/М-29/})).toBeDisabled();
 });
@@ -91,20 +101,30 @@ test.each([{ok:false},{ok:true,json:async()=>null},{ok:true,json:async()=>[{...w
   expect(screen.getByRole('button',{name:/М-29/})).toBeEnabled();
 });
 
+test.each([{ok:false},{ok:true,json:async()=>null},{ok:true,json:async()=>[{companyId:4}]}])(
+  'М-29 не печатает нули при ошибке или чужом реестре выдач %#', async response=>{
+    global.fetch=jest.fn(async url=>url.endsWith('/company-requisites')?profileResponse:
+      url.endsWith('/material-transfers')?response:{ok:true,json:async()=>[work]});
+    const {showPreview}=openReport();
+    expect(await screen.findByText(/Не удалось проверить журнал/)).toBeVisible();
+    expect(showPreview).not.toHaveBeenCalled();
+  });
+
 test('смена месяца отменяет старую печать, даже если ответ пришёл позже',async()=>{
   let finish;
-  global.fetch=jest.fn(url=>url.endsWith('/company-requisites')?Promise.resolve(profileResponse):new Promise(resolve=>{finish=resolve;}));
+  global.fetch=jest.fn(url=>url.endsWith('/company-requisites')?Promise.resolve(profileResponse):
+    url.endsWith('/material-transfers')?new Promise(resolve=>{finish=resolve;}):Promise.resolve({ok:true,json:async()=>[work]}));
   const {month,showPreview}=openReport();
   const report=screen.getByRole('button',{name:/М-29/});
   expect(report).toHaveAttribute('aria-disabled','true');
   report.focus();
   fireEvent.click(report);
   expect(report).toHaveFocus();
-  expect(global.fetch).toHaveBeenCalledTimes(2); // журнал и реквизиты
+  expect(global.fetch).toHaveBeenCalledTimes(3); // журнал, выдачи и реквизиты
   expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(false);
   fireEvent.change(month,{target:{value:'2024-03'}});
   expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
   expect(report).not.toHaveAttribute('aria-disabled');
-  await act(async()=>finish({ok:true,json:async()=>[work]}));
+  await act(async()=>finish({ok:true,json:async()=>[]}));
   expect(showPreview).not.toHaveBeenCalled();
 });

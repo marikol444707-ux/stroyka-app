@@ -478,10 +478,17 @@ export default function MasterCabinetPage(props) {
       ? user.assignedPackages.filter(Boolean)
       : (Array.isArray(user?.assigned_packages) ? user.assigned_packages.filter(Boolean) : [])
   ), [user?.assignedPackages, user?.assigned_packages]);
-  const getMaterialChoices = (projectName, target) => workMaterialChoices(
-    target, isPersonalMaterialRole() ? userAssignedPackages : [],
-    source => getWorkMaterialRows(projectName, source),
-  );
+  const getMaterialChoices = (projectName, target) => {
+    // The sign-in profile can still describe the default company. The API
+    // authorizes issues against the membership of the selected company.
+    const membership = props.companyContext?.selectedCompany;
+    const assigned = membership
+      ? (Number(membership.companyId) === Number(selectedCompanyId) && Array.isArray(membership.assignedPackages)
+        ? membership.assignedPackages : [])
+      : userAssignedPackages;
+    return workMaterialChoices(target, isPersonalMaterialRole() ? assigned : [],
+      source => getWorkMaterialRows(projectName, source));
+  };
   const visibleEstimatesList = React.useMemo(() => (
     typeof visibleEstimatesForCurrentUser === 'function'
       ? visibleEstimatesForCurrentUser(estimatesList || [])
