@@ -30,10 +30,11 @@ export default function SupplierRequestRegistry({requests=[], offers=[], onOpen,
       <button type="button" disabled={!filtered.length || busy} onClick={()=>downloadRegistryCsv(filtered,zone)}>Выгрузить CSV</button>
     </div>
     <p className="supplier-registry-count" role="status">Найдено: {filtered.length} из {rows.length}{filters.attention && ' · '+attentionLabels[filters.attention]}</p>
-    <table><thead><tr><th>Заявка / заказчик</th><th>Материалы / объект</th><th>Запрос КП получен</th><th>Состояние КП</th><th><span className="supplier-sr-only">Открыть</span></th></tr></thead>
+    <table><thead><tr><th>Заявка / заказчик</th><th>Материалы / объект</th><th>Куда доставить</th><th>Запрос КП получен</th><th>Состояние КП</th><th><span className="supplier-sr-only">Открыть</span></th></tr></thead>
       <tbody>{visible.map(row=><tr key={row.id} aria-selected={String(selectedId)===String(row.id)}>
         <td data-label="Заявка / заказчик"><strong>№{row.id}</strong><div>{row.customerLabel || row.companyName}</div></td>
         <td data-label="Материалы / объект"><strong>{row.material}</strong><div>{row.project}</div></td>
+        <td data-label="Куда доставить">{row.deliveryDestination}</td>
         <td data-label="Запрос КП получен">{registryDate(row.requestedAt,zone)}<div>Ответить до: {responseDeadlineLabel(row.responseDueAt,zone)}</div></td>
         <td data-label="Состояние КП">{row.statusLabel}</td>
         <td><button type="button" disabled={busy} onClick={()=>onOpen(row.id)} aria-label={'Открыть заявку №'+row.id}>Открыть →</button></td>
