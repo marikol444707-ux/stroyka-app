@@ -85,6 +85,7 @@ export const normalizeEstimateItemType = (it={}, sectionName='') => {
   if (explicit.includes('достав') || explicit.includes('транспорт')) return 'transport';
   if (explicit.includes('проч') || explicit.includes('наклад')) return 'overhead';
   if (explicit.includes('работ') && !weakExplicitWork) return 'work';
+  if (it._materialReconciliationView && materialPriceSignal && !toNum(it.priceWork) && !toNum(it.totalWork) && !codeLooksWork) return 'material';
   if (codeLooksWork || nameLooksStrongWork) return 'work';
   if (it.isImported && (toNum(it.quantity) < 0 || lineTotalLike < 0) && (codeLooksResource || nameLooksMaterial || nameLooksEquipment || nameLooksTransport) && !nameLooksStrongWork) return 'adjustment';
   if (toNum(it.priceMaterial)>0 && toNum(it.priceWork)===0) return 'material';
