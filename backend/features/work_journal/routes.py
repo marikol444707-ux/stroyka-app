@@ -419,8 +419,14 @@ def register_work_journal_write_module(app, deps):
                 actor_role=user_role,
             )
             if not use_material_v2:
-                for m in _work_material_map(used, cur, w.project, company_id=journal_company_id).values():
-                    _apply_material_work_writeoff(cur, w.project, m, _current_user, w.date, w.masterName, project_id=journal_project["id"])
+                normalized_used = []
+                for material in _work_material_map(used, cur, w.project, company_id=journal_company_id).values():
+                    split = _apply_material_work_writeoff(
+                        cur, w.project, material, _current_user, w.date, w.masterName,
+                        project_id=journal_project["id"],
+                    )
+                    normalized_used.append({**material, **(split or {})})
+                used = normalized_used
 
             import json as _json
             materials_json = _json.dumps(work_material_service.public_items(used) if use_material_v2 else used, ensure_ascii=False) if used else None
@@ -581,13 +587,13 @@ def register_work_journal_write_module(app, deps):
             ):
                 cur.close(); conn.close()
                 raise HTTPException(status_code=403, detail="Мастер может менять только свои записи ЖПР")
-            allowed_worker_keys = {"quantity", "comment", "photoUrl", "materialsUsed", "timeStart", "timeEnd"}
+            allowed_worker_keys = {"quantity", "comment", "photoUrl", "timeStart", "timeEnd"}
             forbidden_worker_keys = set(data.keys()) - allowed_worker_keys
             if forbidden_worker_keys:
                 cur.close(); conn.close()
                 raise HTTPException(
                     status_code=403,
-                    detail="Рабочая роль может менять только объем, комментарий, фото, время и списанные материалы ЖПР"
+                    detail="Рабочая роль может менять только объем, комментарий, фото и время"
                 )
         financial_keys = {
             "pricePerUnit", "total", "customerPricePerUnit", "customerTotal",
