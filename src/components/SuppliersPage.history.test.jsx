@@ -12,10 +12,10 @@ test('история поставщика показывает фактичес�
     listSearch="" setListSearch={jest.fn()} matchSearch={() => true}
     setSupplierInviteForm={jest.fn()} setGeneratedInviteLink={jest.fn()} setShowSupplierInviteModal={jest.fn()}
     newRequest={{project:'',selectedSuppliers:[],items:[]}} setNewRequest={jest.fn()} projects={[]}
-    getProjectWorkPackageOptions={() => []} units={[]} saveRequest={jest.fn()} supplyRequests=[]
+    getProjectWorkPackageOptions={() => []} units={[]} saveRequest={jest.fn()} supplyRequests={[]}
     parseSupplyItems={() => []} renderSupplyRequestOrigin={() => null} supplyRequestOrigin={() => null}
     showOffers={null} setShowOffers={jest.fn()} cancelRequest={jest.fn()} newOffer={{}}
-    setNewOffer={jest.fn()} saveOffer={jest.fn()} supplierOffers=[] isLeadership={false}
+    setNewOffer={jest.fn()} saveOffer={jest.fn()} supplierOffers={[]} isLeadership={false}
     approveOffer={jest.fn()} compareResultByReq={{}} compareLoadingReqId={null} runCompareKp={jest.fn()}
     fileSrc={jest.fn()} parseOfferItems={() => []} selectSupplierOffer={jest.fn()}
     rejectSupplierOffer={jest.fn()} withdrawSupplierOffer={jest.fn()}
