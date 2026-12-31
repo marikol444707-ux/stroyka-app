@@ -1120,6 +1120,11 @@ def _work_journal_duplicate(cur, project, room_id=None, room_name="", estimate_i
     description = (description or "").strip()
     work_package = (work_package or "").strip()
     on_date = str(on_date or "").strip()[:10]
+    # The same-day exception is only valid for an explicitly unassigned report.
+    # A real room_id must keep the normal duplicate guard even when the label says "Без помещения".
+    allow_confirmed_same_day = bool(
+        allow_confirmed_same_day and not room_id and room_name == "Без помещения"
+    )
     if not project or (not room_id and not room_name) or (not estimate_item_key and not description):
         return None
 
