@@ -735,6 +735,11 @@ def register_work_journal_write_module(app, deps):
         elif target_status == "Подтверждено" and not factual_materials and not old_materials:
             new_materials = _estimate_norm_materials_for_acceptance(cur, project_row, new_qty)
             auto_norm_materials = bool(new_materials)
+            if project_row.get("estimate_id") and not new_materials:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Для позиции сметы не определены материалы и нормы расхода. Уточните ресурс сметы или укажите материал со склада перед приёмкой.",
+                )
         if reactivating_materials and new_materials is None:
             new_materials = list(old_materials)
             auto_norm_materials = bool(old_materials) and all(
@@ -829,17 +834,21 @@ def register_work_journal_write_module(app, deps):
                             "companyId": project_row.get("company_id"),
                             "role": "мастер",
                         }
-                        for material in _work_material_map(
+                        material_map = _work_material_map(
                             new_materials, cur, project_name,
                             company_id=project_row.get("company_id"),
-                        ).values():
-                            _apply_material_work_writeoff(
+                        )
+                        for material in material_map.values():
+                            split = _apply_material_work_writeoff(
                                 cur, project_name, material, material_owner,
                                 project_row.get("date") or "",
                                 project_row.get("master_name") or "",
                                 project_id=journal_project["id"],
                                 allow_object_fallback=True,
                             )
+                            if split:
+                                material.update(split)
+                        new_materials = list(material_map.values())
                     else:
                         _apply_work_material_delta(cur, project_row, old_materials, new_materials, _current_user, project_row.get("date") or "")
                 sets.append("materials_used=%s")

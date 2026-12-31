@@ -305,12 +305,25 @@ export const createWorkJournalActions = ({
 
   const openConfirmModal = (e) => {
     const fallbackPpu = (Number(e.executionPricePerUnit||0)===0 && Number(e.quantity||0)>0) ? (Number(e.executionTotal||0)/Number(e.quantity||0)) : Number(e.executionPricePerUnit||0);
-    setConfirmingEntry({...e, _ppu: fallbackPpu});
+    let proposedMaterials = [];
+    const rawMaterials = Array.isArray(e.materialsUsed) ? e.materialsUsed : [];
+    if (!rawMaterials.length && typeof autoFillNormMaterialsForWork === 'function' && Number(e.estimateId) > 0) {
+      try {
+        proposedMaterials = autoFillNormMaterialsForWork(
+          e.project || '', e.description || '', e.sectionName || '', Number(e.quantity || 0), e.unit || '',
+          (estimateWorkMaterials && e.estimateItemKey && estimateWorkMaterials[e.estimateItemKey]) || [],
+          {workPackage: e.workPackage || ''},
+        ).filter(m => m && m.name && toNum(m.quantity) > 0);
+      } catch (_) {
+        proposedMaterials = [];
+      }
+    }
+    setConfirmingEntry({...e, _ppu: fallbackPpu, _proposedMaterials: proposedMaterials});
     setConfirmAcceptedQty(String(acceptanceQuantity(toNum(e.quantity)) || ''));
     setConfirmComment('');
   };
 
-  const confirmJ = async (e, acceptedQty, comment) => {
+  const confirmJ = async (e, acceptedQty, comment, materialsUsed) => {
     if (e.hiddenWork && !String(e.photoUrl || '').trim()) {
       alert('Скрытую работу нельзя подтвердить без фотоотчёта. Сначала исполнитель должен приложить фото.');
       return;
@@ -340,6 +353,15 @@ export const createWorkJournalActions = ({
       body.customerTotal = newCustomerTotal;
     }
     if(comment) body.comment = comment;
+    if (Array.isArray(materialsUsed) && materialsUsed.length) {
+      body.materialsUsed = materialsUsed.map(material => ({
+        ...material,
+        quantity: toNum(material.quantity),
+        unit: material.unit || 'шт',
+        workPackage: material.workPackage || e.workPackage || 'Основная',
+        autoNorm: material.autoNorm !== false,
+      })).filter(material => material.name && material.quantity > 0);
+    }
     const res = await fetch(API+'/work-journal/'+e.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     if (!res.ok) {
       const er = await res.json().catch(()=>({}));

@@ -1,5 +1,5 @@
 import SubmitButton from './common/SubmitButton';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { formatRub, roundKopecks } from '../utils/formatMoney';
 import { acceptanceQuantity } from '../features/work-journal/acceptanceQuantity';
@@ -20,6 +20,14 @@ export default function ConfirmWorkAcceptanceModal({
   btnO,
   btnG,
 }) {
+  const [proposedMaterials, setProposedMaterials] = useState([]);
+  useEffect(() => {
+    const raw = confirmingEntry?._proposedMaterials;
+    const parsed = Array.isArray(raw) ? raw : [];
+    setProposedMaterials(parsed
+      .filter(m => m && m.name && Number(m.quantity) > 0)
+      .map(m => ({...m, quantity: Number(m.quantity), unit: m.unit || 'шт'})));
+  }, [confirmingEntry]);
   if (!confirmingEntry) return null;
 
   const e = confirmingEntry;
@@ -62,8 +70,26 @@ export default function ConfirmWorkAcceptanceModal({
         {emptyUsage && (
           <div style={{padding:'10px 12px', marginBottom:'12px', borderRadius:'8px', backgroundColor:C.warningLight,
             border:'1px solid '+C.warningBorder, color:C.text, fontSize:'13px', lineHeight:1.45}}>
-            <strong>Расход материалов не указан.</strong>{' '}
-            Если материалы использовали, проверьте оприходование и остаток на объекте. Работу можно принять.
+            <strong>Норма расхода материалов не найдена.</strong>{' '}
+            Проверьте ресурс позиции сметы и выберите складскую единицу перед приёмкой. Сервер не запишет расход с нулевой стоимостью.
+          </div>
+        )}
+        {proposedMaterials.length > 0 && (
+          <div style={{padding:'10px 12px', marginBottom:'12px', borderRadius:'8px', backgroundColor:C.bg,
+            border:'1px solid '+C.border, color:C.text, fontSize:'12px'}}>
+            <strong style={{display:'block',marginBottom:'7px'}}>Расход материалов по норме — проверьте перед приёмкой</strong>
+            {proposedMaterials.map((material, index) => (
+              <div key={index} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 72px 92px',gap:'6px',alignItems:'center',marginBottom:'6px'}}>
+                <span title={material.name} style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{material.name}</span>
+                <input aria-label={'Единица '+material.name} value={material.unit || ''}
+                  onChange={ev=>setProposedMaterials(items=>items.map((item,i)=>i===index?{...item,unit:ev.target.value}:item))}
+                  style={{...inp,padding:'6px',minWidth:0}} />
+                <input aria-label={'Количество '+material.name} type="number" step="any" min="0" value={material.quantity}
+                  onChange={ev=>setProposedMaterials(items=>items.map((item,i)=>i===index?{...item,quantity:toNum(ev.target.value)}:item))}
+                  style={{...inp,padding:'6px',minWidth:0}} />
+              </div>
+            ))}
+            <p style={{color:C.textMuted,fontSize:'11px',margin:'3px 0 0'}}>Списание пойдёт с личной выдачи мастера, затем со склада объекта. Нельзя молча принять неизвестную единицу.</p>
           </div>
         )}
         <label htmlFor="work-accept-quantity" style={{display:'block',color:C.textSec,fontSize:'12px',marginBottom:'4px'}}>Фактически принято ({unitNorm||'шт'})</label>
@@ -76,7 +102,10 @@ export default function ConfirmWorkAcceptanceModal({
         </div>
         <textarea aria-label={commentLabel} required={partial} placeholder={commentLabel} value={confirmComment} onChange={ev=>setConfirmComment(ev.target.value)} style={{...inp,height:'60px',resize:'vertical',marginBottom:'12px'}}/>
         <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
-          <SubmitButton onClick={()=>confirmJ(e,accepted,confirmComment)} disabled={blocked} style={{...btnO,background:'#006b51',minHeight:'44px',opacity:blocked?0.5:1,flex:'1 1 210px',justifyContent:'center'}}><Check size={14}/>Принять и подтвердить</SubmitButton>
+          <SubmitButton onClick={()=>{
+            const materials = proposedMaterials.filter(m=>m.name && Number(m.quantity)>0).map(m=>({...m,quantity:toNum(m.quantity),unit:m.unit||'шт'}));
+            confirmJ(e,accepted,confirmComment,...(materials.length ? [materials] : []));
+          }} disabled={blocked} style={{...btnO,background:'#006b51',minHeight:'44px',opacity:blocked?0.5:1,flex:'1 1 210px',justifyContent:'center'}}><Check size={14}/>Принять и подтвердить</SubmitButton>
           <button onClick={()=>{setConfirmingEntry(null);setConfirmAcceptedQty('');setConfirmComment('');}} style={{...btnG,minHeight:'44px',flex:'1 0 auto'}}>Отмена</button>
         </div>
         <p style={{color:C.textMuted,fontSize:'12px',margin:'10px 0 0',lineHeight:1.4}}>Подтверждение фиксирует принятый объём. Оплата оформляется отдельным актом.</p>
