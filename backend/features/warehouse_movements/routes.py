@@ -27,6 +27,20 @@ def register_warehouse_movements_module(app, deps):
     user_project_names = deps['user_project_names']
     router = APIRouter()
 
+    def redact_warehouse_valuation(rows, current_user):
+        if current_user.get("role") in FINANCE_ROLES or current_user.get("role") == "снабженец":
+            return rows
+        for row in rows:
+            row["pricePerUnit"] = None
+            row["total"] = None
+            snapshot = row.get("documentSnapshot")
+            if isinstance(snapshot, dict):
+                material = snapshot.get("material")
+                if isinstance(material, dict):
+                    material.pop("unitPrice", None)
+                    material.pop("amountWithoutVat", None)
+        return rows
+
     class WarehouseMovementModel(BaseModel):
         materialName: str
         fromLocation: str
@@ -88,7 +102,7 @@ def register_warehouse_movements_module(app, deps):
             return []
         rows = cur.fetchall()
         conn.close()
-        return [dict(r) for r in rows]
+        return redact_warehouse_valuation([dict(r) for r in rows], current_user)
 
     @router.post("/warehouse-movements")
     def create_warehouse_movement(
