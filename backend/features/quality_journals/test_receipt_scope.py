@@ -109,6 +109,29 @@ class ReceiptScopeTest(unittest.TestCase):
             cur, work, family_journal_ids=[12], allow_confirmed_same_day=True
         )
 
+    def test_reject_keeps_no_room_same_day_scope(self):
+        from backend.features.work_acceptance import service
+        cur = Mock()
+        cur.fetchone.return_value = {'id': 42}
+        work = {
+            'id': 317, 'status': 'На проверке', 'quantity': 1,
+            'room_id': None, 'room_name': 'Без помещения', 'hidden_work': False,
+        }
+        project = {'companyId': 56, 'id': 9}
+        actor = {'id': 7, 'name': 'Прораб'}
+        deps = {}
+        with patch.object(service, 'require_unacted_work'), \\
+             patch.object(service, 'review_quantities', return_value=(0, 0)), \\
+             patch.object(service, 'evidence', return_value=[]), \\
+             patch.object(service.sync, 'require_capacity'), \\
+             patch.object(service.sync, 'related') as related:
+            service.review(
+                cur, work, project, actor, 'op-317',
+                {'decision': 'Отклонить'}, deps,
+            )
+        related.assert_called_once()
+        self.assertTrue(related.call_args.kwargs['allow_confirmed_same_day'])
+
     @patch("backend.features.warehouse_history.movements.has_project_column", return_value=False)
     def test_legacy_schema_preserves_the_project_name(self, _):
         from backend.features.warehouse_history.movements import insert_movement
