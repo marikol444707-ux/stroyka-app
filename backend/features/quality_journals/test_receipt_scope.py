@@ -54,6 +54,19 @@ class ReceiptScopeTest(unittest.TestCase):
                 dict(id=3, role='мастер', companyId=4), '2026-12-16', project_id=6)
         self.assertEqual(cur.execute.call_args.args[1][:2], (4, 6))
 
+
+    def test_worker_unassigned_same_day_duplicate_scope_keeps_pending_guard(self):
+        cur = Mock()
+        cur.fetchone.return_value = None
+        helpers._work_journal_duplicate(
+            cur, "Дом", room_name="Без помещения", estimate_item_key="183:0:1",
+            description="Гипсокартон", work_package="Основная", company_id=55,
+            on_date="2026-12-31", allow_confirmed_same_day=True,
+        )
+        sql = cur.execute.call_args.args[0]
+        self.assertIn("COALESCE(status,'') <> 'Подтверждено'", sql)
+        self.assertNotIn("LEFT(COALESCE(date,''),10)<>%s", sql)
+
     @patch("backend.features.warehouse_history.movements.has_project_column", return_value=False)
     def test_legacy_schema_preserves_the_project_name(self, _):
         from backend.features.warehouse_history.movements import insert_movement
