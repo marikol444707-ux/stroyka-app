@@ -67,6 +67,18 @@ class ReceiptScopeTest(unittest.TestCase):
         self.assertIn("COALESCE(status,'') <> 'Подтверждено'", sql)
         self.assertNotIn("LEFT(COALESCE(date,''),10)<>%s", sql)
 
+    def test_room_work_scope_matches_same_day_worker_volume(self):
+        cur = Mock()
+        cur.fetchone.return_value = None
+        helpers._room_work_duplicate(
+            cur, "Дом", room_name="Без помещения", estimate_item_key="183:0:1",
+            description="Гипсокартон", work_package="Основная", company_id=55,
+            on_date="2026-12-31", allow_confirmed_same_day=True,
+        )
+        sql = cur.execute.call_args.args[0]
+        self.assertIn("COALESCE(status,'') <> 'Подтверждено'", sql)
+        self.assertNotIn("LEFT(COALESCE(date,''),10)<>%s", sql)
+
     @patch("backend.features.warehouse_history.movements.has_project_column", return_value=False)
     def test_legacy_schema_preserves_the_project_name(self, _):
         from backend.features.warehouse_history.movements import insert_movement
