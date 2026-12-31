@@ -290,7 +290,7 @@ def _personal_material_balance(
     return result
 
 
-def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict, date_value: str, fallback_master_name: str = "", *, project_id=None):
+def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict, date_value: str, fallback_master_name: str = "", *, project_id=None, allow_object_fallback=False):
     name = material.get("name") or ""
     qty = float(material.get("quantity") or 0)
     unit = _norm_base_unit(material.get("unit") or "шт") or "шт"
@@ -309,7 +309,13 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         cur, project, actor_id, actor_name, name, work_package, unit, company_id=company_id
     )
     package_part = (" по пакету «" + work_package + "»") if work_package else ""
-    personal_qty = min(qty, max(0.0, _float_or_zero(balance.get("available"))))
+    to_float = _float_or_zero or (lambda value: float(value or 0))
+    if not allow_object_fallback:
+        if balance["issued"] <= 0:
+            raise HTTPException(status_code=400, detail="Материал «"+name+"» не выдан мастеру «"+actor_name+"»"+package_part+" или получение не подтверждено")
+        if balance["available"] < qty:
+            raise HTTPException(status_code=400, detail="У мастера «"+actor_name+"»"+package_part+" доступно "+str(round(balance["available"], 3))+" "+unit+" «"+name+"», запрошено "+str(qty)+". Лишний материал нужно выдать или вернуть/уточнить списание")
+    personal_qty = min(qty, max(0.0, to_float(balance.get("available"))))
     if personal_qty:
         insert_movement(cur,
             company_id=company_id, project_id=project_id, material=name, movement_type="расход (работа мастера)",
@@ -325,7 +331,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         work_package=work_package, company_id=company_id,
     )
     stock_id = _row_value(stock, 0, "id") if stock else None
-    source_price = _float_or_zero(_row_value(stock, 4, "price", 0)) if stock else 0.0
+    source_price = to_float(_row_value(stock, 4, "price", 0)) if stock else 0.0
     if stock_id:
         cur.execute("UPDATE materials SET quantity=COALESCE(quantity,0)-%s WHERE id=%s", (qty, stock_id))
     else:

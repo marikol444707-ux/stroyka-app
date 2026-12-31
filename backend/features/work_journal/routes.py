@@ -831,6 +831,7 @@ def register_work_journal_write_module(app, deps):
                                 project_row.get("date") or "",
                                 project_row.get("master_name") or "",
                                 project_id=journal_project["id"],
+                                allow_object_fallback=True,
                             )
                     else:
                         _apply_work_material_delta(cur, project_row, old_materials, new_materials, _current_user, project_row.get("date") or "")
