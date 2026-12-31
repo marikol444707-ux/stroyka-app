@@ -82,28 +82,10 @@ test.each([['1','176,40 ₽'], ['0.5','88,20 ₽'], ['0.25','44,10 ₽']])(
   }
 );
 
-test('масштабирует предложенный расход при частичной приёмке, сохраняя ручную правку', async () => {
+test('приёмка не показывает и не принимает расход материалов от прораба', async () => {
   const props = show({quantity:4, _proposedMaterials:[{name:'ГКЛ',unit:'лист',quantity:4}]}, '4');
-  const accepted = screen.getByRole('spinbutton', {name:'Фактически принято'});
-  fireEvent.change(accepted, {target:{value:'2'}});
-  await waitFor(() => expect(screen.getByRole('spinbutton', {name:'Количество ГКЛ'})).toHaveValue(2));
-  fireEvent.change(screen.getByRole('spinbutton', {name:'Количество ГКЛ'}), {target:{value:'1.5'}});
-  fireEvent.change(accepted, {target:{value:'3'}});
-  await waitFor(() => expect(screen.getByRole('spinbutton', {name:'Количество ГКЛ'})).toHaveValue(1.5));
+  expect(screen.queryByRole('spinbutton', {name:'Количество ГКЛ'})).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox', {name:'Единица ГКЛ'})).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', {name:'Принять и подтвердить'}));
-  await waitFor(() => expect(props.confirmJ).toHaveBeenCalledWith(
-    props.confirmingEntry, 3, 'Проверено',
-    [{name:'ГКЛ',unit:'лист',quantity:1.5}],
-  ));
-});
-
-test('предлагает расход по норме и передаёт отредактированную единицу и количество', async () => {
-  const props = show({_proposedMaterials:[{name:'ГКЛ',unit:'лист',quantity:2.259}]});
-  fireEvent.change(screen.getByRole('spinbutton', {name:'Количество ГКЛ'}), {target:{value:'2'}});
-  fireEvent.change(screen.getByRole('textbox', {name:'Единица ГКЛ'}), {target:{value:'м2'}});
-  fireEvent.click(screen.getByRole('button', {name:'Принять и подтвердить'}));
-  await waitFor(() => expect(props.confirmJ).toHaveBeenCalledWith(
-    props.confirmingEntry, 3, 'Проверено',
-    [{name:'ГКЛ',unit:'м2',quantity:2}],
-  ));
+  await waitFor(() => expect(props.confirmJ).toHaveBeenCalledWith(props.confirmingEntry, 4, 'Проверено'));
 });
