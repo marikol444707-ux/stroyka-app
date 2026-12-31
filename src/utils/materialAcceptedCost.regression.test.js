@@ -167,6 +167,18 @@ test('object transfer cost stays after write-off and movements count as supplied
   expect(projectMaterialCost(project, afterWriteoff.materialControlSummaryForProject)).toBe(2830);
 });
 
+test('stored movement valuation feeds object fact once without double counting stock price', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    materials: [{ project: project.name, name: 'Кабель', unit: 'м', quantity: 0, price: 0 }],
+    warehouseMovements: [{ companyId: 7, fromLocation: 'Основной склад', toLocation: project.name,
+      materialName: 'Кабель', unit: 'м', quantity: 2, pricePerUnit: 500, total: 1000 }],
+  });
+  const [row] = app.materialReconciliationRows(project);
+  expect(row.receivedSum).toBe(1000);
+  expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(1000);
+});
+
 test('warehouse control and project card add rounded active estimate lines only once',()=>{
   const {buildProjectEconomy}=require('./projectEconomyUtils');
   const activeEstimatesForProject=(_owner,kind)=>kind==='Заказчик'?[{
