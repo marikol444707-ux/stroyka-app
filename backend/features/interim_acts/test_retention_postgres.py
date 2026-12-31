@@ -390,12 +390,32 @@ class RetentionPostgresTests(unittest.TestCase):
 
     def test_active_user_without_staff_id_resolves_unique_same_company_staff_email(self):
         from ..work_journal.performer import journal_staff_id_sql
-        self.sql("""UPDATE users SET email='andrey-company56@example.test' WHERE id=103;
-                    INSERT INTO staff(id,company_id,name,email_work,company_scope_verified)
+        user_id = self.sql("""INSERT INTO users(name,email,password,role,active)
+                              VALUES('Андрей Волков','andrey-company56@example.test','unused','мастер',TRUE)
+                              RETURNING id""")[0][0]
+        self.addCleanup(self.sql, "DELETE FROM user_company_roles WHERE user_id=%s", (user_id,))
+        self.addCleanup(self.sql, "DELETE FROM staff WHERE id=9355")
+        self.addCleanup(self.sql, "DELETE FROM users WHERE id=%s", (user_id,))
+        self.sql("""INSERT INTO staff(id,company_id,name,email_work,company_scope_verified)
                     VALUES(9355,4,'Андрей Волков','andrey-company56@example.test',TRUE);
                     INSERT INTO user_company_roles(id,company_id,user_id,staff_id,active)
-                    VALUES(9308,4,103,NULL,TRUE)""")
-        self.addCleanup(self.sql, "DELETE FROM user_company_roles WHERE id=9308")
-        self.addCleanup(self.sql, "DELETE FROM staff WHERE id=9355")
+                    VALUES(9308,4,%s,NULL,TRUE)""", (user_id,))
         self.assertEqual(self.sql(f"""SELECT {journal_staff_id_sql('wj')}
-                            FROM (VALUES (4,103),(5,103)) AS wj(company_id,master_id)"""), [(9355,), (None,)])
+                            FROM (VALUES (4,%s),(5,%s)) AS wj(company_id,master_id)""",
+                                 (user_id, user_id)), [(9355,), (user_id,)])
+
+    def test_inactive_historical_staff_link_is_retained(self):
+        from ..work_journal.performer import journal_staff_id_sql
+        user_id = self.sql("""INSERT INTO users(name,email,password,role,active)
+                              VALUES('Исторический мастер','historical-master@example.test','unused','мастер',TRUE)
+                              RETURNING id""")[0][0]
+        self.addCleanup(self.sql, "DELETE FROM user_company_roles WHERE user_id=%s", (user_id,))
+        self.addCleanup(self.sql, "DELETE FROM staff WHERE id=9356")
+        self.addCleanup(self.sql, "DELETE FROM users WHERE id=%s", (user_id,))
+        self.sql("""INSERT INTO staff(id,company_id,name,email_work,company_scope_verified)
+                    VALUES(9356,4,'Исторический мастер','',TRUE);
+                    INSERT INTO user_company_roles(id,company_id,user_id,staff_id,active)
+                    VALUES(9309,4,%s,9356,FALSE)""", (user_id,))
+        self.assertEqual(self.sql(f"""SELECT {journal_staff_id_sql('wj')}
+                            FROM (VALUES (4,%s)) AS wj(company_id,master_id)""",
+                                 (user_id,)), [(9356,)])
