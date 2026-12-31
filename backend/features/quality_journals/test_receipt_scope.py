@@ -82,6 +82,19 @@ class ReceiptScopeTest(unittest.TestCase):
         self.assertIn("COALESCE(status,'') <> 'Подтверждено'", sql)
         self.assertNotIn("LEFT(COALESCE(date,''),10)<>%s", sql)
 
+    def test_same_day_exception_requires_unassigned_row(self):
+        cur = Mock()
+        cur.fetchone.return_value = None
+        with patch.object(helpers, '_positive_int_or_none', side_effect=int):
+            helpers._work_journal_duplicate(
+                cur, "Дом", room_id=7, room_name="Без помещения", estimate_item_key="183:0:1",
+                description="Гипсокартон", work_package="Основная", company_id=55,
+                on_date="2026-12-31", allow_confirmed_same_day=True,
+            )
+        sql = cur.execute.call_args.args[0]
+        self.assertIn("LEFT(COALESCE(date,''),10)<>%s", sql)
+        self.assertNotIn("COALESCE(status,'') <> 'Подтверждено'", sql)
+
     def test_room_sync_propagates_same_day_scope(self):
         cur = Mock()
         cur.fetchall.return_value = [{'id': 12}]
