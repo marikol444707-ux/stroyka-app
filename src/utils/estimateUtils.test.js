@@ -236,6 +236,41 @@ test('a negative group index is a cost component, never a stock deduction', () =
   expect(estimateItemTotal(item)).toBe(-0.19);
 });
 
+describe('accounting material reconciliation projection', () => {
+  test('keeps an explicit material row with an action-like name as material', () => {
+    const item = normalizeEstimateWorkingItem({
+      isImported: true,
+      _materialReconciliationView: true,
+      itemType: 'material',
+      name: 'Укладка керамогранита на пол',
+      unit: 'м2',
+      quantity: 107,
+      priceMaterial: 1500,
+      priceWork: 0,
+      totalMaterial: 160500,
+    }, 'Фасад');
+    expect(item.itemType).toBe('material');
+    expect(item.quantity).toBe(107);
+    expect(item.unit).toBe('м2');
+  });
+
+  test('preserves API quantity and unit instead of stale imported raw metadata', () => {
+    const item = normalizeEstimateWorkingItem({
+      isImported: true,
+      _materialReconciliationView: true,
+      itemType: 'material',
+      name: 'Цемент',
+      unit: 'шт',
+      rawUnit: 'кг',
+      quantity: 48,
+      rawQuantity: 48,
+      unitFactor: 1,
+      priceMaterial: 900,
+    }, 'Материалы');
+    expect(item).toMatchObject({itemType: 'material', quantity: 48, unit: 'шт'});
+  });
+});
+
 describe('imported estimate measure normalization', () => {
   const eomCable = {
     isImported: true,
