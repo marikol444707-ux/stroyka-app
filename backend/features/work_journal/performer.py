@@ -12,7 +12,22 @@ def journal_staff_id_sql(table="work_journal"):
             SELECT 1 FROM user_company_roles assigned
              WHERE assigned.company_id={table}.company_id
                AND assigned.staff_id={table}.master_id
+               AND COALESCE(assigned.active, TRUE) IS TRUE
         ) THEN {table}.master_id
+        WHEN COUNT(*)>0 AND COUNT(link.staff_id)=0 AND (
+            SELECT COUNT(*) FROM staff candidate
+            JOIN users performer ON performer.id={table}.master_id
+            WHERE candidate.company_id={table}.company_id
+              AND NULLIF(LOWER(BTRIM(candidate.email_work)), '') IS NOT NULL
+              AND NULLIF(LOWER(BTRIM(performer.email)), '') = LOWER(BTRIM(candidate.email_work))
+        )=1 THEN (
+            SELECT MIN(candidate.id) FROM staff candidate
+            JOIN users performer ON performer.id={table}.master_id
+            WHERE candidate.company_id={table}.company_id
+              AND NULLIF(LOWER(BTRIM(candidate.email_work)), '') IS NOT NULL
+              AND NULLIF(LOWER(BTRIM(performer.email)), '') = LOWER(BTRIM(candidate.email_work))
+        )
         WHEN COUNT(DISTINCT link.staff_id)=1 THEN MIN(link.staff_id)
         END FROM user_company_roles link
-        WHERE link.company_id={table}.company_id AND link.user_id={table}.master_id)"""
+        WHERE link.company_id={table}.company_id AND link.user_id={table}.master_id
+          AND COALESCE(link.active, TRUE) IS TRUE)"""
