@@ -202,6 +202,7 @@ test('stored movement valuation feeds object fact once without double counting s
 
 test('linked main-warehouse invoice values a package-specific personal transfer', () => {
   const app = runtime({
+    supplyDeliveries: [],
     invoices: [{
       id: 316, companyId: 7, project: 'Основной склад', location: 'Основной склад',
       warehouseTarget: 'main', status: 'Принята',
@@ -221,6 +222,7 @@ test('linked main-warehouse invoice values a package-specific personal transfer'
 
 test('uses the saved invoice line identity after package filtering', () => {
   const app = runtime({
+    supplyDeliveries: [],
     invoices: [{
       id: 317, companyId: 7, project: 'Основной склад', location: 'Основной склад', warehouseTarget: 'main',
       items: [
@@ -240,6 +242,7 @@ test('uses the saved invoice line identity after package filtering', () => {
 
 test('does not charge returned material twice when it is issued again', () => {
   const app = runtime({
+    supplyDeliveries: [],
     invoices: [{
       id: 318, companyId: 7, project: 'Основной склад', location: 'Основной склад', warehouseTarget: 'main',
       items: [{ name: 'Гипсокартон', quantity: 2, unit: 'лист', price: 500, total: 1000, workPackage: 'Пакет-3', invoiceLineIndex: 0 }],
@@ -259,6 +262,7 @@ test('does not charge returned material twice when it is issued again', () => {
 
 test('outgoing movement back to main warehouse removes linked transfer fallback cost', () => {
   const app = runtime({
+    supplyDeliveries: [],
     invoices: [{
       id: 320, companyId: 7, project: 'Основной склад', location: 'Основной склад', warehouseTarget: 'main',
       items: [{ name: 'Гипсокартон', quantity: 2, unit: 'лист', price: 500, total: 1000, workPackage: 'Пакет-3', invoiceLineIndex: 0 }],
@@ -278,6 +282,7 @@ test('outgoing movement back to main warehouse removes linked transfer fallback 
 
 test('uses the stored unit price after a shortage changes accepted quantity', () => {
   const app = runtime({
+    supplyDeliveries: [],
     invoices: [{
       id: 319, companyId: 7, project: 'Основной склад', location: 'Основной склад', warehouseTarget: 'main',
       items: [{ name: 'Кабель', quantity: 5, documentQuantity: 10, unit: 'м', price: 100, total: 1000, workPackage: 'Пакет-3', invoiceLineIndex: 0 }],
