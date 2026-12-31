@@ -549,7 +549,7 @@ def register_work_journal_write_module(app, deps):
             conn.close()
             raise
         cur.execute("""SELECT company_id,project, project_id, master_id, master_name, room_id, room_name, description,
-                              estimate_item_key, work_package, status, quantity, unit, date, materials_used, material_accounting_version,
+                              estimate_item_key, work_package, status, comment, quantity, unit, date, materials_used, material_accounting_version,
                               contract_item_id, estimate_id, section_name, estimate_item_name,
                               hidden_work, photo_url, execution_price_per_unit, customer_price_per_unit
     				                   FROM work_journal WHERE id=%s AND company_id=%s FOR UPDATE""",
@@ -597,6 +597,10 @@ def register_work_journal_write_module(app, deps):
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Денежные поля ЖПР меняет только директор, замдиректора или бухгалтер. Для исполнителей сумма берётся из договорной позиции.")
         target_status = str(data.get("status", project_row.get("status") if project_row else "") or "").strip()
+        status_transition_to_confirmed = (
+            target_status == "Подтверждено"
+            and str(project_row.get("status") if project_row else "").strip() != "Подтверждено"
+        )
         target_hidden_work = bool(project_row.get("hidden_work") if project_row else False)
         if not (project_row and project_row.get("estimate_id")) and "hiddenWork" in data:
             target_hidden_work = target_hidden_work or bool(data.get("hiddenWork"))
@@ -731,6 +735,7 @@ def register_work_journal_write_module(app, deps):
             auto_norm_materials = (
                 target_status == "Подтверждено"
                 and not old_materials
+                and status_transition_to_confirmed
                 and role not in WORKER_EXECUTION_ROLES
                 and bool(new_materials)
                 and all(material.get("autoNorm") is True for material in new_materials)
@@ -740,7 +745,7 @@ def register_work_journal_write_module(app, deps):
             if package_changed:
                 target_package = data.get("workPackage") or ""
                 new_materials = [{**m, "workPackage": target_package} for m in new_materials]
-        elif target_status == "Подтверждено" and not factual_materials and not old_materials:
+        elif status_transition_to_confirmed and not factual_materials and not old_materials:
             new_materials = _estimate_norm_materials_for_acceptance(cur, project_row, new_qty)
             auto_norm_materials = bool(new_materials)
             if project_row.get("estimate_id") and not new_materials:
@@ -869,8 +874,12 @@ def register_work_journal_write_module(app, deps):
                 warning_text = "Материалы: " + " ".join(dict.fromkeys(material_warnings))
                 existing_comment = data.get("comment") if "comment" in data else project_row.get("comment")
                 combined_comment = ((existing_comment or "").strip() + " " + warning_text).strip()
-                sets.append("comment=%s")
-                vals.append(combined_comment)
+                comment_index = next((index for index, clause in enumerate(sets) if clause == "comment=%s"), None)
+                if comment_index is None:
+                    sets.append("comment=%s")
+                    vals.append(combined_comment)
+                else:
+                    vals[comment_index] = combined_comment
             if not sets:
                 conn.rollback()
                 return {"ok": True}
@@ -968,6 +977,33 @@ def register_work_journal_write_module(app, deps):
                 company_id = int(work.get("company_id") or 0)
                 if not company_id:
                     raise HTTPException(status_code=409, detail="Компания ЖПР не определена")
+                persisted_personal = _float_or_zero(m.get("personalQuantity")) if "personalQuantity" in m else None
+                persisted_warehouse = _float_or_zero(m.get("warehouseQuantity")) if "warehouseQuantity" in m else None
+                if persisted_personal is not None or persisted_warehouse is not None:
+                    if persisted_personal and persisted_personal > 0:
+                        insert_movement(cur,
+                            company_id=company_id, project_id=journal_project["id"], material=name,
+                            movement_type="отмена списания мастера", quantity=persisted_personal, unit=unit,
+                            date=str(work.get("date") or ""), project=project_name, issued_to=master_name,
+                            issued_by=_current_user.get("name") or "", work_package=work_package,
+                            date_time=movement_timestamp())
+                    if persisted_warehouse and persisted_warehouse > 0:
+                        cur.execute(f"""SELECT id FROM materials
+                                       WHERE company_id=%s AND name=%s AND project=%s AND COALESCE(work_package,'')=%s
+                                         AND {_sql_norm_unit('unit')}=%s
+                                       ORDER BY id LIMIT 1 FOR UPDATE""", (company_id, name, project_name, work_package, unit))
+                        mat = cur.fetchone()
+                        if mat:
+                            cur.execute("UPDATE materials SET quantity=COALESCE(quantity,0)+%s, unit=COALESCE(NULLIF(unit,''),%s) WHERE id=%s", (persisted_warehouse, unit, mat["id"]))
+                        else:
+                            cur.execute("INSERT INTO materials (company_id,name,unit,quantity,price,min_quantity,project,category,work_package) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                                        (company_id, name, unit, persisted_warehouse, 0, 0, project_name, "Возврат", work_package))
+                        insert_movement(cur,
+                            company_id=company_id, project_id=journal_project["id"], material=name,
+                            movement_type="возврат (удаление работы)", quantity=persisted_warehouse, unit=unit,
+                            date=str(work.get("date") or ""), project=project_name, issued_by=master_name,
+                            work_package=work_package, date_time=movement_timestamp())
+                    continue
                 personal_balance = _personal_material_balance(
                     cur, project_name, master_id, master_name, name, work_package, unit, company_id=company_id
                 )
