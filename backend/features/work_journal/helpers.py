@@ -173,19 +173,19 @@ def _personal_material_quantity(value):
 
 
 def _personal_material_keys_match(left_key, right_key):
-    """Treat the known estimate typo ``л``/``лист`` as one sheet unit.
-
-    Do not broaden ordinary litre conversions: the alias is only accepted for
-    the same resolved material identity and is used by personal issue lookup.
-    """
+    """Match personal stock identity, keeping the sheet alias GKL-only."""
     if not isinstance(left_key, tuple) or not isinstance(right_key, tuple) or not left_key or not right_key:
         return left_key == right_key
     if left_key[0] != right_key[0]:
         return False
     left_unit = _norm_base_unit(left_key[1] or "").strip().lower()
     right_unit = _norm_base_unit(right_key[1] or "").strip().lower()
-    return left_unit == right_unit or {left_unit, right_unit} == {"л", "лист"}
-
+    if left_unit == right_unit:
+        return True
+    if {left_unit, right_unit} != {"л", "лист"}:
+        return False
+    material_name = str(left_key[0] or "").casefold()
+    return "гкл" in material_name or "гипсокарт" in material_name
 
 def _personal_material_balance(
     cur,
@@ -254,12 +254,13 @@ def _personal_material_balance(
     # the master's matching issue across packages and keep the same scope for
     # used/returned movements below.  This prevents the same personal stock
     # from being spent twice while still accepting cross-package transfers.
-    if not matching_issued and package_name:
-        all_rows = _issued_rows("", [], apply_unit_filter=False)
-        all_matching = _matching_issued(all_rows)
-        if all_matching:
-            matching_issued = all_matching
-            balance_scope_all_packages = True
+    # Personal material is a single balance for the project/material/person.
+    # Always inspect all signed issues, so a transfer recorded under another
+    # package cannot be consumed twice by switching the journal package.
+    all_rows = _issued_rows("", [], apply_unit_filter=False)
+    all_matching = _matching_issued(all_rows)
+    matching_issued = all_matching
+    balance_scope_all_packages = bool(all_matching)
     for row in matching_issued:
         row_name = _row_value(row, 0, "material_name", "")
         row_unit = _row_value(row, 2, "unit", unit)
