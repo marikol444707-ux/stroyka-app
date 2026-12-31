@@ -222,26 +222,34 @@ def _personal_material_balance(
                 _require_unambiguous_legacy_material_person(cur, normalized_company_id, person_id, transfer_name)
             issued += _personal_material_quantity(_row_value(row, 1, "quantity", 0))
             identity_sources.append({"name": row_name, "unit": row_unit})
-    package_journal_filter = " AND COALESCE(NULLIF(work_package,''),'Основная')=%s"
+    # A work journal entry belongs to the package of the work, but a v2
+    # material line may keep the package where the material was issued. Read
+    # all of this master's rows and scope each material line below; filtering
+    # the journal row by its package would make cross-package personal stock
+    # appear unused and allow the same issued quantity to be spent twice.
     if person_id:
-        cur.execute("""SELECT materials_used,material_accounting_version,status FROM work_journal
+        cur.execute("""SELECT materials_used,material_accounting_version,status,work_package FROM work_journal
                        WHERE project=%s
                          """ + company_filter + """
-                         AND (COALESCE(master_id,0)=%s OR (COALESCE(master_id,0)=0 AND master_name=%s))""" + package_journal_filter,
-                    tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_id, person_name or "", package_name]))
+                         AND (COALESCE(master_id,0)=%s OR (COALESCE(master_id,0)=0 AND master_name=%s))""",
+                    tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_id, person_name or ""]))
     else:
-        cur.execute("""SELECT materials_used,material_accounting_version,status FROM work_journal
+        cur.execute("""SELECT materials_used,material_accounting_version,status,work_package FROM work_journal
                        WHERE project=%s
                          """ + company_filter + """
-                         AND master_name=%s""" + package_journal_filter,
-                    tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_name or "", package_name]))
+                         AND master_name=%s""",
+                    tuple([project] + ([normalized_company_id] if normalized_company_id else []) + [person_name or ""]))
     used = 0
     for row in cur.fetchall() or []:
         version = _row_value(row, 1, "material_accounting_version", 1)
         if version != 2 and _row_value(row, 2, "status", "") in ("Отклонено", "Аннулировано"):
             continue
         raw = row.get("materials_used") if isinstance(row, dict) else row[0]
+        journal_package = _row_value(row, 3, "work_package", "") or ""
         for m in _parse_materials_used(raw):
+            material_package = (m.get("workPackage") or m.get("work_package") or journal_package or "Основная").strip() or "Основная"
+            if material_package != package_name:
+                continue
             material_unit = _norm_base_unit(m.get("unit") or "").strip().lower()
             if version == 2:
                 identity = m.get("identitySnapshot")
