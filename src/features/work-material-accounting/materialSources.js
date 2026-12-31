@@ -7,8 +7,13 @@ const round = value => Math.round(value * 1e6) / 1e6;
 export function buildWorkMaterialAvailability({ personalRows = [], warehouseRows = [], projectName,
   workPackage = '', canonicalMaterialMeta, materialNameKey }) {
   const result = {};
+  const requestedPackage = String(workPackage || '').trim();
   const add = (item, source) => {
-    if (item.project !== projectName || packageName(item.workPackage || item.work_package) !== packageName(workPackage)) return;
+    if (item.project !== projectName) return;
+    const itemPackage = packageName(item.workPackage || item.work_package);
+    // When the master has several assigned packages, an empty scope means
+    // "all personally issued packages". Object stock remains package-scoped.
+    if (!(source === 'personal' && !requestedPackage) && itemPackage !== packageName(workPackage)) return;
     const amount = toNum(item.quantity);
     if (!Number.isFinite(amount) || amount <= 0) return;
     if (source === 'warehouse' && (!Number.isSafeInteger(item.id) || item.id <= 0)) return;
@@ -16,12 +21,14 @@ export function buildWorkMaterialAvailability({ personalRows = [], warehouseRows
     const key = materialNameKey(meta.name);
     if (!key) return;
     const unit = _normalizeUnit(item.unit || 'шт');
-    const row = result[key] || (result[key] = { id: 'work-material:' + key + ':' + packageName(workPackage), name: meta.name, unit, workPackage: packageName(workPackage),
+    const row = result[key] || (result[key] = { id: 'work-material:' + key + ':' + itemPackage, name: meta.name, unit, workPackage: itemPackage,
       quantity: 0, personalAvailable: 0, warehouseAvailable: 0, warehouseMaterialId: null,
-      sourceConflict: false, aliases: [], materialAccountingVersion: 2 });
+      sourceConflict: false, aliases: [], sourcePackages: [], materialAccountingVersion: 2 });
     if (row.unit !== unit || (meta.unit && _normalizeUnit(meta.unit) !== unit)) row.sourceConflict = true;
-    if (source === 'personal') row.personalAvailable = round(row.personalAvailable + amount);
-    else {
+    if (source === 'personal') {
+      row.personalAvailable = round(row.personalAvailable + amount);
+      if (itemPackage && !row.sourcePackages.includes(itemPackage)) row.sourcePackages.push(itemPackage);
+    } else {
       if (row.warehouseMaterialId !== null) row.sourceConflict = true;
       row.warehouseMaterialId = item.id;
       row.warehouseAvailable = amount;
