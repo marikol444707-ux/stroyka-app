@@ -146,7 +146,7 @@ class PositionNormTests(unittest.TestCase):
         opt = {k: v for k, v in self.options.items() if k not in ("item_keys", "unit_key")}
         with patch.object(journal, "_server_work_material_norm",
                           return_value={"normQuantity": 1.2, "normSource": "primer"}), \
-             patch.object(journal, "load_position_norms", return_value={}):
+             patch.object(journal, "load_position_norms", return_value={("грунт", "кг"): 2}):
             journal._validate_work_material_norm_reasons(
                 [material], self.cur, actor_role="директор", project="Дом", **opt
             )
