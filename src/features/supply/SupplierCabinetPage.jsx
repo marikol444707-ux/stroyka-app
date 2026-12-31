@@ -827,7 +827,7 @@ export default function SupplierCabinetPage({
               <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',flexWrap:'wrap'}}>
                 <div>
                   <b style={{fontSize:'13px',color:C.text}}>{d.materialName}</b>
-                  <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{d.shippedQuantity||d.plannedQuantity} {d.unit} · 🏗 {d.project||'—'} · накл. {d.waybillNumber||'—'}</p>
+                  <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{d.shippedQuantity||d.plannedQuantity} {d.unit} · {destinationLabel(d.project, d.deliveryWarehouseTarget)} · накл. {d.waybillNumber||'—'}</p>
                   {buyerLabel(d)}
                   <SupplyFileLink url={d.documentUrl} fileSrc={fileSrc}>Скачать накладную / УПД</SupplyFileLink>
                   <SupplyFileLink url={d.photoUrl} fileSrc={fileSrc}>Скачать фото отгрузки</SupplyFileLink>

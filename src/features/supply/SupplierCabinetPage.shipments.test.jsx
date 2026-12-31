@@ -2,13 +2,13 @@ import React from 'react';
 import {fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import { shipmentLimits, supplierOrders } from './supplierOrderProjection';
 import SupplierCabinetPage from './SupplierCabinetPage';
-function Cabinet({send, paymentTerms='Постоплата', paidAmount=0, invoiceStatus='На утверждении', deliveryWarehouseTarget='object'}) {
+function Cabinet({send, paymentTerms='Постоплата', paidAmount=0, invoiceStatus='На утверждении', deliveryWarehouseTarget='object', supplierTab='requests'}) {
  const [shippingOfferId,setShippingOfferId]=React.useState(null);
  const [shipmentForm,setShipmentForm]=React.useState({});
- return <SupplierCabinetPage API="/api" C={{}} badge={()=>({})} user={{id:7,role:'поставщик'}} supplierTab="requests" suppliers={[]} supplierRequisites={{}}
+ return <SupplierCabinetPage API="/api" C={{}} badge={()=>({})} user={{id:7,role:'поставщик'}} supplierTab={supplierTab} suppliers={[]} supplierRequisites={{}}
   supplierOffers={[{id:70,requestId:879,companyId:1,supplierId:158,status:'Утверждено',paymentTerms,totalPrice:526000}]}
   supplyRequests={[{id:879,companyId:1,companyName:'ООО Заказчик',materialName:'Кабель',quantity:2,unit:'м',workPackage:'Основная',project:'Тест',deliveryWarehouseTarget,deliveryAddress:'Кисловодск, ул. Школьная, 4',contactName:'Иван'}]}
-  supplyDeliveries={invoiceStatus ? [{id:16,offerId:70,requestId:879,companyId:1,supplierId:158,materialName:'Кабель',unit:'м',workPackage:'Основная',shippedQuantity:1,receivedQuantity:1,status:'Принято'}] : []}
+  supplyDeliveries={invoiceStatus ? [{id:16,offerId:70,requestId:879,companyId:1,supplierId:158,materialName:'Кабель',unit:'м',workPackage:'Основная',shippedQuantity:1,receivedQuantity:1,status:'Принято',deliveryWarehouseTarget,project:'Тест'}] : []}
   supplierInvoices={invoiceStatus ? [{id:144,offerId:70,requestId:879,companyId:1,supplierId:158,status:invoiceStatus,amount:263000,paidAmount}] : []}
   parseSupplyItems={r=>[r]} shippingOfferId={shippingOfferId} setShippingOfferId={setShippingOfferId} shipmentForm={shipmentForm} setShipmentForm={setShipmentForm}
   createShipmentFromOffer={send} />;
@@ -36,6 +36,12 @@ it('shows the request delivery warehouse in the shipment form',()=>{
  fireEvent.click(screen.getByRole('button',{name:/Отгрузить остаток/}));
  expect(screen.getByText('ООО Заказчик · Основной склад')).toBeInTheDocument();
  window.history.replaceState({},'', '/app');
+});
+
+it('shows the explicit main warehouse in supplier deliveries',()=>{
+ render(<Cabinet supplierTab="deliveries" deliveryWarehouseTarget="main"/>);
+ expect(screen.getByText(/Основной склад/)).toBeInTheDocument();
+ expect(screen.queryByText(/🏗 Тест/)).not.toBeInTheDocument();
 });
 
 it('allows shipment before a bank payment when the supplier grants deferral',()=>{

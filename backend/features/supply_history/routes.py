@@ -75,7 +75,13 @@ def register_supply_history_module(app, deps):
                           "FROM supply_deliveries d "
                           "WHERE d.id=NULLIF(to_jsonb(h)->>'delivery_id','')::int "
                           "AND d.request_id=NULLIF(to_jsonb(h)->>'request_id','')::int "
-                          "AND d.company_id=h.company_id AND d.supplier_id=h.supplier_id AND d.project=h.project "
+                          # A delivery explicitly routed to the Main warehouse may retain the
+                          # source object's project name in legacy rows.  The linked delivery
+                          # ids/company/supplier/material scope are authoritative; keep the
+                          # project guard for object deliveries, but do not hide an explicit
+                          # Main-warehouse target behind the old project label.
+                          "AND d.company_id=h.company_id AND d.supplier_id=h.supplier_id "
+                          "AND (d.project=h.project OR to_jsonb(d)->>'delivery_warehouse_target'='main') "
                           "AND COALESCE(d.work_package,'')=COALESCE(h.work_package,'') "
                           "AND d.material_name=h.material_name AND d.unit=h.unit) AS \"deliveryWarehouseTarget\" "
                           "FROM supply_history h")
