@@ -7,8 +7,11 @@ test('collects active estimate header, section and row packages within the selec
   }, {
     projectName: 'Другой объект', status: 'Активная', workPackage: 'Чужой',
     sections: [{ items: [{ workPackage: 'Чужая строка' }] }],
-  }, { projectName: 'Школа', status: 'Черновик', workPackage: 'Черновик' }];
+  }, {
+    projectName: 'Школа', status: 'Черновик', workPackage: 'Основная',
+    sectionsLoaded: false, sections: [], workPackages: ['Пакет-4'],
+  }];
 
   expect(estimatePackageNames(estimates, { projectName: 'Школа' }))
-    .toEqual(['Пакет-1', 'Пакет-2', 'Пакет-3']);
+    .toEqual(['Основная', 'Пакет-1', 'Пакет-2', 'Пакет-3', 'Пакет-4']);
 });
