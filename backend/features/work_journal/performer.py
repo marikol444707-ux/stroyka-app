@@ -11,18 +11,12 @@ def journal_staff_id_sql(table="work_journal"):
         WHEN COUNT(link.staff_id)=0 AND (
             SELECT COUNT(DISTINCT historical.staff_id)
             FROM user_company_roles historical
-            JOIN staff historical_staff
-              ON historical_staff.id=historical.staff_id
-             AND historical_staff.company_id=historical.company_id
             WHERE historical.company_id={table}.company_id
               AND historical.user_id={table}.master_id
               AND historical.staff_id IS NOT NULL
         )=1 THEN (
             SELECT MIN(historical.staff_id)
             FROM user_company_roles historical
-            JOIN staff historical_staff
-              ON historical_staff.id=historical.staff_id
-             AND historical_staff.company_id=historical.company_id
             WHERE historical.company_id={table}.company_id
               AND historical.user_id={table}.master_id
               AND historical.staff_id IS NOT NULL
