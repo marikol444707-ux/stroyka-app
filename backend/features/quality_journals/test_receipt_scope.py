@@ -58,11 +58,12 @@ class ReceiptScopeTest(unittest.TestCase):
     def test_worker_unassigned_same_day_duplicate_scope_keeps_pending_guard(self):
         cur = Mock()
         cur.fetchone.return_value = None
-        helpers._work_journal_duplicate(
-            cur, "Дом", room_name="Без помещения", estimate_item_key="183:0:1",
-            description="Гипсокартон", work_package="Основная", company_id=55,
-            on_date="2026-12-31", allow_confirmed_same_day=True,
-        )
+        with patch.object(helpers, '_positive_int_or_none', side_effect=int):
+            helpers._work_journal_duplicate(
+                cur, "Дом", room_name="Без помещения", estimate_item_key="183:0:1",
+                description="Гипсокартон", work_package="Основная", company_id=55,
+                on_date="2026-12-31", allow_confirmed_same_day=True,
+            )
         sql = cur.execute.call_args.args[0]
         self.assertIn("COALESCE(status,'') <> 'Подтверждено'", sql)
         self.assertNotIn("LEFT(COALESCE(date,''),10)<>%s", sql)
@@ -70,11 +71,12 @@ class ReceiptScopeTest(unittest.TestCase):
     def test_room_work_scope_matches_same_day_worker_volume(self):
         cur = Mock()
         cur.fetchone.return_value = None
-        helpers._room_work_duplicate(
-            cur, "Дом", room_name="Без помещения", estimate_item_key="183:0:1",
-            description="Гипсокартон", work_package="Основная", company_id=55,
-            on_date="2026-12-31", allow_confirmed_same_day=True,
-        )
+        with patch.object(helpers, '_positive_int_or_none', side_effect=int):
+            helpers._room_work_duplicate(
+                cur, "Дом", room_name="Без помещения", estimate_item_key="183:0:1",
+                description="Гипсокартон", work_package="Основная", company_id=55,
+                on_date="2026-12-31", allow_confirmed_same_day=True,
+            )
         sql = cur.execute.call_args.args[0]
         self.assertIn("COALESCE(status,'') <> 'Подтверждено'", sql)
         self.assertNotIn("LEFT(COALESCE(date,''),10)<>%s", sql)
