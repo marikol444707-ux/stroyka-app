@@ -96,6 +96,7 @@ def _stock_row_by_material_key(
     work_package: str = "",
     main_warehouse: bool = False,
     company_id=None,
+    strict_work_package=False,
 ):
     target_key = _material_control_key_resolved(cur, project, material_name, unit, company_id=company_id)
     unit_key = _norm_base_unit(unit or "").strip().lower()
@@ -130,7 +131,7 @@ def _stock_row_by_material_key(
         for row in cur.fetchall() or []:
             if _row_matches(row):
                 return row
-        if package_name != "Основная":
+        if package_name != "Основная" and not strict_work_package:
             cur.execute(f"""SELECT id, name, quantity, unit, price
                             FROM materials
                             WHERE project=%s
@@ -329,6 +330,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
     stock = _stock_row_by_material_key(
         cur, project=project, material_name=name, unit=unit,
         work_package=work_package, company_id=company_id,
+        strict_work_package=allow_object_fallback,
     )
     stock_id = _row_value(stock, 0, "id") if stock else None
     source_price = to_float(_row_value(stock, 4, "price", 0)) if stock else 0.0
