@@ -75,6 +75,18 @@ class WorkMaterialAccountingPostgresTests(unittest.TestCase):
         payload.update(overrides)
         return payload
 
+    def test_personal_material_from_another_assigned_package_can_be_consumed(self):
+        payload = self.consumption_payload(personal=1, warehouse=0)
+        source_package = "Пакет-3"
+        payload["materialsUsed"][0]["workPackage"] = source_package
+        response = self.request("POST", "/work-journal", payload, actor="worker")
+        self.assertEqual(response.status_code, 200, response.text)
+        entries = self.sql(
+            "SELECT source,work_package,quantity FROM work_material_entries ORDER BY id"
+        )
+        self.assertEqual(entries, [("personal", source_package, 1)])
+        self.assertEqual(self.balance(), dict(issued=2, used=1, returned=0, available=1))
+
     def test_quantity_edit_uses_saved_customer_and_worker_prices_with_exact_cents(self):
         self.sql("UPDATE brigade_contract_items SET price_smeta=31.03, price_brigade=10.01 WHERE id=%s",
                  (self.contract_item,))
