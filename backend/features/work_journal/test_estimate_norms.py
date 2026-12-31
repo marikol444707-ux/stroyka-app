@@ -153,6 +153,45 @@ class PositionNormTests(unittest.TestCase):
         self.assertEqual(balance["used"], 2)
         self.assertEqual(balance["available"], 3)
 
+    def test_acceptance_shortage_records_warning_and_only_writes_available_stock(self):
+        cur = Mock()
+        cur.execute = Mock()
+        with patch.multiple(
+            journal,
+            WORKER_EXECUTION_ROLES={"мастер"},
+            _positive_int_or_none=lambda value: int(value) if value else None,
+            _norm_base_unit=norm,
+            _personal_material_balance=lambda *args, **kwargs: {"issued": 0, "available": 0},
+            _stock_row_by_material_key=lambda *args, **kwargs: (7, "Песок", 2, "кг", 15),
+            insert_movement=Mock(),
+        ) as deps:
+            result = journal._apply_material_work_writeoff(
+                cur, "Объект", {"name": "Песок", "quantity": 5, "unit": "кг", "workPackage": "Основная"},
+                {"id": 8, "name": "Мастер", "role": "мастер", "companyId": 2},
+                "2026-12-31", project_id=12, allow_object_fallback=True,
+            )
+        self.assertEqual(result["warehouseQuantity"], 2)
+        self.assertIn("Недостача материала", result["stockWarning"])
+        self.assertEqual(cur.execute.call_args.args[1], (2, 7))
+
+    def test_acceptance_missing_unit_does_not_block_or_create_zero_cost_movement(self):
+        cur = Mock()
+        with patch.multiple(
+            journal,
+            WORKER_EXECUTION_ROLES={"мастер"},
+            _positive_int_or_none=lambda value: int(value) if value else None,
+            _norm_base_unit=norm,
+            _personal_material_balance=lambda *args, **kwargs: {"issued": 0, "available": 0},
+            _stock_row_by_material_key=lambda *args, **kwargs: None,
+        ):
+            result = journal._apply_material_work_writeoff(
+                cur, "Объект", {"name": "Краска", "quantity": 2, "unit": "лист", "workPackage": "Основная"},
+                {"id": 8, "name": "Мастер", "role": "мастер", "companyId": 2},
+                "2026-12-31", project_id=12, allow_object_fallback=True,
+            )
+        self.assertEqual(result["warehouseQuantity"], 0)
+        self.assertIn("не найден на складе", result["stockWarning"])
+
     def test_strict_stock_lookup_prefers_exact_canonical_key_over_newer_fuzzy_row(self):
         cur = Mock()
         cur.fetchall.return_value = [
