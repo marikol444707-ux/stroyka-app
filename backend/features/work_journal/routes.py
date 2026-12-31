@@ -727,6 +727,7 @@ def register_work_journal_write_module(app, deps):
         package_changed = "workPackage" in data and (data.get("workPackage") or "") != (project_row.get("work_package") or "")
         if "materialsUsed" in data and not factual_materials:
             new_materials = _work_material_items(data.get("materialsUsed"), data.get("workPackage", project_row.get("work_package") if project_row else ""))
+            auto_norm_materials = bool(new_materials) and all(material.get("autoNorm") is True for material in new_materials)
         elif old_materials and not factual_materials and ("quantity" in data or package_changed):
             new_materials = _scale_work_materials(old_materials, max(0, new_qty) / old_qty) if "quantity" in data and old_qty > 0 else list(old_materials)
             if package_changed:
