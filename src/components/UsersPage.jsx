@@ -326,7 +326,7 @@ function UsersPage({
   const packageScopedRoles = ['прораб','мастер','субподрядчик','бригадир'];
   const performerRoles = ['мастер','субподрядчик','бригадир'];
   const canCreateStaffCard = ['директор','зам_директора'].includes(user?.role);
-  const projectPackageOptions = estimatePackageNames(estimatesList, { projectName: newUser.projectName || '' });
+  const projectPackageOptions = estimatePackageNames(estimatesList, { projectName: newUser?.projectName || '' });
   const toggleAssignedPackage = (pkg) => {
     const current = Array.isArray(newUser.assignedPackages) ? newUser.assignedPackages : [];
     const next = current.includes(pkg) ? current.filter(x => x !== pkg) : [...current, pkg];
