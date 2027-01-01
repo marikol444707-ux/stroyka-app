@@ -14,7 +14,7 @@ import useProgressData from '../features/customer-cabinet/useProgressData';
 import { hasChangePrice } from '../utils/estimateChangeUtils';
 import { customerActRows } from '../features/customer-cabinet/actAmounts';
 import { customerSettlementJournal } from '../features/customer-cabinet/statementJournal';
-import { buildCustomerActPreview } from '../features/customer-cabinet/actPreview';
+import { buildCustomerActPreview, customerStatementPeriod } from '../features/customer-cabinet/actPreview';
 import { customerRecordsScope } from '../features/customer-cabinet/useCustomerRecordsLoader';
 import CustomerDocuments, { recordLoadIssue } from '../features/customer-cabinet/CustomerDocuments';
 import CustomerPayments from '../features/customer-cabinet/CustomerPayments';
@@ -153,10 +153,14 @@ export default function CustomerCabinetPage(props) {
     : progress.source === 'confirmed' ? 'По подтверждённым объёмам работ сметы' : 'Оценка подрядчика';
   const budgetLabel = budgetShown == null ? progressUnavailable || 'Бюджет не определён' : formatRub(budgetShown);
   const statementJournal = customerSettlementJournal(confirmedJournal);
+  const statementPeriod = customerStatementPeriod(statementJournal, businessZone);
   let actRows = null;
   let actIssue = progressUnavailable || (myProject ? recordLoadIssue(customerRecordsLoadState, 'extraWorks', myProject, user) : 'Объект не выбран');
   if (!actIssue) {
-    try { actRows = customerActRows(myProject, progressData.estimates, statementJournal, unexpectedWorksList); }
+    try {
+      actRows = customerActRows(myProject, progressData.estimates, statementJournal, unexpectedWorksList);
+      if (actRows) actRows.period = statementPeriod;
+    }
     catch (error) { actIssue = error.message; }
   }
   const hasActRows = actRows && Object.values(actRows).some(rows => rows.length);
