@@ -113,7 +113,7 @@ function DocumentLibrary({ project, user, documents = [], letters = [], loadStat
       </div>}
       {kind === 'letters' && row.body && <p style={{ whiteSpace: 'pre-wrap' }}>{row.body}</p>}
       {row.scanUrl || row.fileUrl ? <CustomerAttachment value={row.scanUrl || row.fileUrl} fileSrc={fileSrc} color={C.primary || C.text} /> : kind === 'documents' && <p>Файл документа ещё не опубликован.</p>}
-      {kind === 'documents' && ['Акт КС-2','Акт КС-3'].includes(row.docType) && row.signStatus !== 'Подписан' && row.scanUrl &&
+      {kind === 'documents' && !signing && ['Акт КС-2','Акт КС-3'].includes(row.docType) && row.signStatus !== 'Подписан' && row.scanUrl &&
         <button type="button" style={{...btnG,marginTop:8}} disabled={command.blocked || Boolean(signing)}
           onClick={() => { setSuccess(''); setSigning(row); }}>
           Передать подписанный КС
