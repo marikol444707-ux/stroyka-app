@@ -231,32 +231,6 @@
       "dependencies": [
         {
           "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "PUT"
-      ],
-      "path": "/accountable-payments/{payment_id}/allocations"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "PUT"
-      ],
-      "path": "/accountable-payments/{payment_id}/kind"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
           "parameter": "user",
           "roles": null
         }
@@ -340,9 +314,48 @@
         }
       ],
       "methods": [
+        "PUT"
+      ],
+      "path": "/accountable-payments/{payment_id}/allocations"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/accountable-payments/{payment_id}/kind"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "GET"
       ],
       "path": "/agent-jobs"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/agent-jobs/director-daily-brief/latest"
     },
     {
       "dependencies": [
@@ -369,19 +382,6 @@
         "POST"
       ],
       "path": "/agent-jobs/{id}/cancel"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/agent-jobs/director-daily-brief/latest"
     },
     {
       "dependencies": [
@@ -470,9 +470,9 @@
         }
       ],
       "methods": [
-        "PUT"
+        "POST"
       ],
-      "path": "/ai-findings/{id}"
+      "path": "/ai-findings/generate"
     },
     {
       "dependencies": [
@@ -483,9 +483,9 @@
         }
       ],
       "methods": [
-        "POST"
+        "PUT"
       ],
-      "path": "/ai-findings/generate"
+      "path": "/ai-findings/{id}"
     },
     {
       "dependencies": [
@@ -1391,37 +1391,6 @@
     {
       "dependencies": [
         {
-          "callable": "require_enabled",
-          "parameter": null,
-          "roles": null
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/companies/{company_id}/supplier-returns/{return_id}/credit"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/companies/{company_id}/supplier-returns/{return_id}/settlement"
-    },
-    {
-      "dependencies": [
-        {
           "callable": "get_current_user",
           "parameter": "user",
           "roles": null
@@ -1528,6 +1497,37 @@
     {
       "dependencies": [
         {
+          "callable": "require_enabled",
+          "parameter": null,
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/companies/{company_id}/supplier-returns/{return_id}/credit"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/companies/{company_id}/supplier-returns/{return_id}/settlement"
+    },
+    {
+      "dependencies": [
+        {
           "callable": "get_current_user",
           "parameter": "current_user",
           "roles": null
@@ -1576,19 +1576,6 @@
         "POST"
       ],
       "path": "/company-documents"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "DELETE"
-      ],
-      "path": "/company-documents/{id}"
     },
     {
       "dependencies": [
@@ -1877,6 +1864,19 @@
         "POST"
       ],
       "path": "/company-documents/saby/{company_id}/{project_id}/xml"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/company-documents/{id}"
     },
     {
       "dependencies": [
@@ -2282,19 +2282,6 @@
         }
       ],
       "methods": [
-        "PUT"
-      ],
-      "path": "/crm/job-candidates/{candidate_id}/review"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
         "GET"
       ],
       "path": "/crm/job-candidates/access"
@@ -2324,6 +2311,19 @@
         "GET"
       ],
       "path": "/crm/job-candidates/search-runs"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/crm/job-candidates/{candidate_id}/review"
     },
     {
       "dependencies": [
@@ -3385,6 +3385,19 @@
       "dependencies": [
         {
           "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/hidden-works-acts/customer-visible"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
           "parameter": "_current_user",
           "roles": null
         }
@@ -3458,19 +3471,6 @@
         "POST"
       ],
       "path": "/hidden-works-acts/{act_id}/pay"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/hidden-works-acts/customer-visible"
     },
     {
       "dependencies": [
@@ -3818,6 +3818,91 @@
           "callable": "_dep",
           "parameter": "current_user",
           "roles": [
+            "бригадир",
+            "бухгалтер",
+            "главный_инженер",
+            "директор",
+            "заказчик",
+            "зам_директора",
+            "кладовщик",
+            "мастер",
+            "прораб",
+            "сметчик",
+            "снабженец",
+            "стройконтроль",
+            "субподрядчик",
+            "технадзор"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/inventory/features"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "бухгалтер",
+            "главный_инженер",
+            "директор",
+            "зам_директора",
+            "кладовщик",
+            "прораб",
+            "снабженец"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/inventory/reconciliation"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "бухгалтер",
+            "главный_инженер",
+            "директор",
+            "зам_директора",
+            "кладовщик",
+            "прораб",
+            "снабженец"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/inventory/reconciliation"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
             "главный_инженер",
             "директор",
             "зам_директора",
@@ -3968,91 +4053,6 @@
     {
       "dependencies": [
         {
-          "callable": "_dep",
-          "parameter": "current_user",
-          "roles": [
-            "бригадир",
-            "бухгалтер",
-            "главный_инженер",
-            "директор",
-            "заказчик",
-            "зам_директора",
-            "кладовщик",
-            "мастер",
-            "прораб",
-            "сметчик",
-            "снабженец",
-            "стройконтроль",
-            "субподрядчик",
-            "технадзор"
-          ]
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/inventory/features"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "_dep",
-          "parameter": "user",
-          "roles": [
-            "бухгалтер",
-            "главный_инженер",
-            "директор",
-            "зам_директора",
-            "кладовщик",
-            "прораб",
-            "снабженец"
-          ]
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/inventory/reconciliation"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "_dep",
-          "parameter": "user",
-          "roles": [
-            "бухгалтер",
-            "главный_инженер",
-            "директор",
-            "зам_директора",
-            "кладовщик",
-            "прораб",
-            "снабженец"
-          ]
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/inventory/reconciliation"
-    },
-    {
-      "dependencies": [
-        {
           "callable": "get_current_user",
           "parameter": "_current_user",
           "roles": null
@@ -4120,6 +4120,19 @@
       "methods": [
         "GET"
       ],
+      "path": "/legal-templates/counterparties"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
       "path": "/legal-templates/{template_key}"
     },
     {
@@ -4173,19 +4186,6 @@
         "POST"
       ],
       "path": "/legal-templates/{template_key}/save"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/legal-templates/counterparties"
     },
     {
       "dependencies": [],
@@ -4553,6 +4553,54 @@
         }
       ],
       "methods": [
+        "POST"
+      ],
+      "path": "/material-norm-suggestions/create-estimate"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "главный_инженер",
+            "директор",
+            "зам_директора",
+            "прораб",
+            "сметчик"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/material-norm-suggestions/generate"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "главный_инженер",
+            "директор",
+            "зам_директора",
+            "прораб",
+            "сметчик"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "PUT"
       ],
       "path": "/material-norm-suggestions/{id}"
@@ -4630,54 +4678,6 @@
       "dependencies": [
         {
           "callable": "_dep",
-          "parameter": "current_user",
-          "roles": [
-            "главный_инженер",
-            "директор",
-            "зам_директора",
-            "прораб",
-            "сметчик"
-          ]
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/material-norm-suggestions/create-estimate"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "_dep",
-          "parameter": "current_user",
-          "roles": [
-            "главный_инженер",
-            "директор",
-            "зам_директора",
-            "прораб",
-            "сметчик"
-          ]
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/material-norm-suggestions/generate"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "_dep",
           "parameter": "_current_user",
           "roles": [
             "бригадир",
@@ -4734,48 +4734,6 @@
           "callable": "_dep",
           "parameter": "current_user",
           "roles": [
-            "platform_admin",
-            "system_owner"
-          ]
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "DELETE"
-      ],
-      "path": "/material-norms/{id}"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "_dep",
-          "parameter": "current_user",
-          "roles": [
-            "platform_admin",
-            "system_owner"
-          ]
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "PUT"
-      ],
-      "path": "/material-norms/{id}"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "_dep",
-          "parameter": "current_user",
-          "roles": [
             "бригадир",
             "бухгалтер",
             "главный_инженер",
@@ -4894,6 +4852,48 @@
         "PUT"
       ],
       "path": "/material-norms/overrides/{id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/material-norms/{id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/material-norms/{id}"
     },
     {
       "dependencies": [
@@ -5025,37 +5025,6 @@
           "callable": "get_current_user",
           "parameter": "current_user",
           "roles": null
-        },
-        {
-          "callable": "wait_for_slot",
-          "parameter": "_slot",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "DELETE"
-      ],
-      "path": "/material-transfers/{id}"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "PUT"
-      ],
-      "path": "/material-transfers/{id}/sign"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
         }
       ],
       "methods": [
@@ -5080,6 +5049,37 @@
         "POST"
       ],
       "path": "/material-transfers/return"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        },
+        {
+          "callable": "wait_for_slot",
+          "parameter": "_slot",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/material-transfers/{id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/material-transfers/{id}/sign"
     },
     {
       "dependencies": [
@@ -5217,7 +5217,7 @@
       "methods": [
         "POST"
       ],
-      "path": "/max/outbox/{message_id}/status"
+      "path": "/max/outbox/dispatch"
     },
     {
       "dependencies": [
@@ -5230,7 +5230,7 @@
       "methods": [
         "POST"
       ],
-      "path": "/max/outbox/dispatch"
+      "path": "/max/outbox/{message_id}/status"
     },
     {
       "dependencies": [],
@@ -6168,6 +6168,35 @@
         }
       ],
       "methods": [
+        "POST"
+      ],
+      "path": "/pricelists/from-estimate"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "_current_user",
+          "roles": [
+            "главный_инженер",
+            "директор",
+            "зам_директора",
+            "прораб",
+            "сметчик"
+          ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "DELETE"
       ],
       "path": "/pricelists/{id}"
@@ -6247,35 +6276,6 @@
         "GET"
       ],
       "path": "/pricelists/{id}/items"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "_dep",
-          "parameter": "_current_user",
-          "roles": [
-            "главный_инженер",
-            "директор",
-            "зам_директора",
-            "прораб",
-            "сметчик"
-          ]
-        },
-        {
-          "callable": "company_scoped_user",
-          "parameter": "user",
-          "roles": null
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/pricelists/from-estimate"
     },
     {
       "dependencies": [
@@ -6440,6 +6440,58 @@
       "dependencies": [
         {
           "callable": "get_current_user",
+          "parameter": "current",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/project-documents/control-originals/{project_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/project-documents/control-originals/{project_id}/print"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/project-documents/control-originals/{project_id}/{document_id}/{action}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "_current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/project-documents/review-queue"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
           "parameter": "_current_user",
           "roles": null
         }
@@ -6526,58 +6578,6 @@
         "POST"
       ],
       "path": "/project-documents/{id}/submit"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/project-documents/control-originals/{project_id}"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/project-documents/control-originals/{project_id}/{document_id}/{action}"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/project-documents/control-originals/{project_id}/print"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "_current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/project-documents/review-queue"
     },
     {
       "dependencies": [
@@ -6700,32 +6700,6 @@
       "dependencies": [
         {
           "callable": "get_current_user",
-          "parameter": "_current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "DELETE"
-      ],
-      "path": "/project-letters/{id}"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/project-letters/{letter_id}/request-correction"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
           "parameter": "user",
           "roles": null
         }
@@ -6747,6 +6721,32 @@
         "POST"
       ],
       "path": "/project-letters/customer-publications"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "_current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/project-letters/{id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/project-letters/{letter_id}/request-correction"
     },
     {
       "dependencies": [
@@ -6923,19 +6923,6 @@
       "dependencies": [
         {
           "callable": "get_current_user",
-          "parameter": "_current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "DELETE"
-      ],
-      "path": "/project-payments/{id}"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
           "parameter": "current",
           "roles": null
         }
@@ -6970,6 +6957,19 @@
         "POST"
       ],
       "path": "/project-payments/one-c"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "_current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/project-payments/{id}"
     },
     {
       "dependencies": [
@@ -7048,6 +7048,45 @@
         "POST"
       ],
       "path": "/projects"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/projects/demo/training"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/projects/demo/training"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/projects/demo/training"
     },
     {
       "dependencies": [
@@ -7173,45 +7212,6 @@
         "GET"
       ],
       "path": "/projects/{project_id}/budget-adjustments"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "DELETE"
-      ],
-      "path": "/projects/demo/training"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/projects/demo/training"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/projects/demo/training"
     },
     {
       "dependencies": [],
@@ -7878,6 +7878,27 @@
         }
       ],
       "methods": [
+        "POST"
+      ],
+      "path": "/staff/current-user-link"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "_current_user",
+          "roles": [
+            "директор",
+            "зам_директора"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "DELETE"
       ],
       "path": "/staff/{id}"
@@ -8048,27 +8069,6 @@
     {
       "dependencies": [
         {
-          "callable": "_dep",
-          "parameter": "_current_user",
-          "roles": [
-            "директор",
-            "зам_директора"
-          ]
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/staff/current-user-link"
-    },
-    {
-      "dependencies": [
-        {
           "callable": "get_current_user",
           "parameter": "current_user",
           "roles": null
@@ -8232,19 +8232,6 @@
     {
       "dependencies": [
         {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "DELETE"
-      ],
-      "path": "/supplier-documents/{id}"
-    },
-    {
-      "dependencies": [
-        {
           "callable": "_dep",
           "parameter": "_current_user",
           "roles": [
@@ -8276,6 +8263,19 @@
         "POST"
       ],
       "path": "/supplier-documents/dedupe"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/supplier-documents/{id}"
     },
     {
       "dependencies": [
@@ -8357,6 +8357,19 @@
       "dependencies": [
         {
           "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/supplier-invoices/contract-choices"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
           "parameter": "_current_user",
           "roles": null
         }
@@ -8378,19 +8391,6 @@
         "PUT"
       ],
       "path": "/supplier-invoices/{id}"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/supplier-invoices/contract-choices"
     },
     {
       "dependencies": [
@@ -8434,6 +8434,20 @@
         "POST"
       ],
       "path": "/supplier-offers"
+    },
+    {
+      "dependencies": [],
+      "methods": [
+        "POST"
+      ],
+      "path": "/supplier-offers/email-quote/access"
+    },
+    {
+      "dependencies": [],
+      "methods": [
+        "POST"
+      ],
+      "path": "/supplier-offers/email-quote/respond"
     },
     {
       "dependencies": [
@@ -8530,18 +8544,24 @@
       "path": "/supplier-offers/{offer_id}/files"
     },
     {
-      "dependencies": [],
-      "methods": [
-        "POST"
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "поставщик"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
       ],
-      "path": "/supplier-offers/email-quote/access"
-    },
-    {
-      "dependencies": [],
       "methods": [
-        "POST"
+        "GET"
       ],
-      "path": "/supplier-offers/email-quote/respond"
+      "path": "/supplier-team"
     },
     {
       "dependencies": [
@@ -8561,7 +8581,7 @@
       "methods": [
         "GET"
       ],
-      "path": "/supplier-team"
+      "path": "/supplier-team/customers"
     },
     {
       "dependencies": [
@@ -8602,26 +8622,6 @@
         "POST"
       ],
       "path": "/supplier-team/{supplier_id}/commands"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "_dep",
-          "parameter": "user",
-          "roles": [
-            "поставщик"
-          ]
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/supplier-team/customers"
     },
     {
       "dependencies": [
@@ -8758,6 +8758,32 @@
     {
       "dependencies": [
         {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/suppliers/registration-requests"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/suppliers/registration-requests"
+    },
+    {
+      "dependencies": [
+        {
           "callable": "_dep",
           "parameter": "_current_user",
           "roles": [
@@ -8887,27 +8913,14 @@
       "dependencies": [
         {
           "callable": "get_current_user",
-          "parameter": "current_user",
+          "parameter": "user",
           "roles": null
         }
       ],
       "methods": [
         "GET"
       ],
-      "path": "/suppliers/registration-requests"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/suppliers/registration-requests"
+      "path": "/supply-claims"
     },
     {
       "dependencies": [
@@ -8920,7 +8933,7 @@
       "methods": [
         "GET"
       ],
-      "path": "/supply-claims"
+      "path": "/supply-claims/cases"
     },
     {
       "dependencies": [
@@ -8960,19 +8973,6 @@
         "POST"
       ],
       "path": "/supply-claims/{id}/case"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/supply-claims/cases"
     },
     {
       "dependencies": [
@@ -9120,6 +9120,19 @@
         }
       ],
       "methods": [
+        "GET"
+      ],
+      "path": "/supply-request-templates/catalog"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "DELETE"
       ],
       "path": "/supply-request-templates/{id}"
@@ -9136,19 +9149,6 @@
         "POST"
       ],
       "path": "/supply-request-templates/{id}/archive"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/supply-request-templates/catalog"
     },
     {
       "dependencies": [
@@ -9192,6 +9192,32 @@
         "POST"
       ],
       "path": "/supply-requests"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/supply-requests/combine"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/supply-requests/material-options"
     },
     {
       "dependencies": [
@@ -9326,32 +9352,6 @@
         "PUT"
       ],
       "path": "/supply-requests/{id}/supplier-delivery-visibility"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/supply-requests/combine"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/supply-requests/material-options"
     },
     {
       "dependencies": [
@@ -9619,6 +9619,27 @@
       "dependencies": [
         {
           "callable": "_dep",
+          "parameter": "_current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/system/client-contracts/preview"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
           "parameter": "current_user",
           "roles": [
             "platform_admin",
@@ -9684,27 +9705,6 @@
           "callable": "_dep",
           "parameter": "_current_user",
           "roles": [
-            "platform_admin",
-            "system_owner"
-          ]
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/system/client-contracts/preview"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "_dep",
-          "parameter": "_current_user",
-          "roles": [
             "billing_admin",
             "platform_admin",
             "platform_support",
@@ -9721,6 +9721,47 @@
         "GET"
       ],
       "path": "/system/client-users"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/system/client-users/delete"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/system/client-users/invite"
     },
     {
       "dependencies": [
@@ -9789,47 +9830,6 @@
       "dependencies": [
         {
           "callable": "_dep",
-          "parameter": "current_user",
-          "roles": [
-            "system_owner"
-          ]
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/system/client-users/delete"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "_dep",
-          "parameter": "current_user",
-          "roles": [
-            "platform_admin",
-            "system_owner"
-          ]
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/system/client-users/invite"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "_dep",
           "parameter": "_current_user",
           "roles": [
             "billing_admin",
@@ -9869,6 +9869,27 @@
         "POST"
       ],
       "path": "/system/companies"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "_current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/system/companies/preview"
     },
     {
       "dependencies": [
@@ -10762,27 +10783,6 @@
       "dependencies": [
         {
           "callable": "_dep",
-          "parameter": "_current_user",
-          "roles": [
-            "platform_admin",
-            "system_owner"
-          ]
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/system/companies/preview"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "_dep",
           "parameter": "current_user",
           "roles": [
             "platform_admin",
@@ -11623,9 +11623,9 @@
         }
       ],
       "methods": [
-        "PUT"
+        "POST"
       ],
-      "path": "/system/platform-users/{id}"
+      "path": "/system/platform-users/invite"
     },
     {
       "dependencies": [
@@ -11643,9 +11643,9 @@
         }
       ],
       "methods": [
-        "POST"
+        "PUT"
       ],
-      "path": "/system/platform-users/invite"
+      "path": "/system/platform-users/{id}"
     },
     {
       "dependencies": [
@@ -12073,45 +12073,6 @@
         }
       ],
       "methods": [
-        "DELETE"
-      ],
-      "path": "/tb-journal/{id}"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/tb-journal/{id}/cancel"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/tb-journal/{id}/confirm"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
         "POST"
       ],
       "path": "/tb-journal/ai-generate"
@@ -12141,6 +12102,45 @@
         "POST"
       ],
       "path": "/tb-journal/company-records"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/tb-journal/{id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/tb-journal/{id}/cancel"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/tb-journal/{id}/confirm"
     },
     {
       "dependencies": [
@@ -12268,6 +12268,19 @@
         }
       ],
       "methods": [
+        "POST"
+      ],
+      "path": "/tool-deductions/review"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "PUT"
       ],
       "path": "/tool-deductions/{source_id}/allocations"
@@ -12323,19 +12336,6 @@
         "POST"
       ],
       "path": "/tool-deductions/{source_id}/refunds"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/tool-deductions/review"
     },
     {
       "dependencies": [
@@ -12628,6 +12628,32 @@
         }
       ],
       "methods": [
+        "GET"
+      ],
+      "path": "/unexpected-works/customer-visible"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/unexpected-works/limit-check"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "DELETE"
       ],
       "path": "/unexpected-works/{id}"
@@ -12670,32 +12696,6 @@
         "POST"
       ],
       "path": "/unexpected-works/{id}/customer-decision"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/unexpected-works/customer-visible"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/unexpected-works/limit-check"
     },
     {
       "dependencies": [
@@ -12748,71 +12748,6 @@
         "POST"
       ],
       "path": "/users"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "DELETE"
-      ],
-      "path": "/users/{user_id}"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "PUT"
-      ],
-      "path": "/users/{user_id}"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/users/{user_id}/2fa-reset"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "PUT"
-      ],
-      "path": "/users/{user_id}/assigned-projects"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/users/{user_id}/unlock"
     },
     {
       "dependencies": [
@@ -12875,6 +12810,32 @@
         }
       ],
       "methods": [
+        "GET"
+      ],
+      "path": "/users/marketing-advertiser/reach"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "директор",
+            "зам_директора"
+          ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "PUT"
       ],
       "path": "/users/marketing-advertiser/{proposal_id}"
@@ -12903,32 +12864,6 @@
         "PUT"
       ],
       "path": "/users/marketing-advertiser/{proposal_id}/decision"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "_dep",
-          "parameter": "user",
-          "roles": [
-            "директор",
-            "зам_директора"
-          ]
-        },
-        {
-          "callable": "company_scoped_user",
-          "parameter": "user",
-          "roles": null
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/users/marketing-advertiser/reach"
     },
     {
       "dependencies": [
@@ -13025,6 +12960,71 @@
       "dependencies": [
         {
           "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/users/{user_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/users/{user_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/users/{user_id}/2fa-reset"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/users/{user_id}/assigned-projects"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/users/{user_id}/unlock"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
           "parameter": "current_user",
           "roles": null
         }
@@ -13082,24 +13082,6 @@
         "POST"
       ],
       "path": "/warehouse-distributions"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "require_enabled",
-          "parameter": null,
-          "roles": null
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "current_user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/warehouse-distributions/{allocation_id}/returns"
     },
     {
       "dependencies": [
@@ -13327,6 +13309,24 @@
     {
       "dependencies": [
         {
+          "callable": "require_enabled",
+          "parameter": null,
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/warehouse-distributions/{allocation_id}/returns"
+    },
+    {
+      "dependencies": [
+        {
           "callable": "get_current_user",
           "parameter": "current_user",
           "roles": null
@@ -13470,6 +13470,19 @@
     {
       "dependencies": [
         {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/warehouse-main/writeoff"
+    },
+    {
+      "dependencies": [
+        {
           "callable": "_dep",
           "parameter": "_current_user",
           "roles": [
@@ -13499,19 +13512,6 @@
         "PUT"
       ],
       "path": "/warehouse-main/{id}"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/warehouse-main/writeoff"
     },
     {
       "dependencies": [
@@ -13616,6 +13616,32 @@
         }
       ],
       "methods": [
+        "GET"
+      ],
+      "path": "/warehouses/directory"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/warehouses/directory"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "DELETE"
       ],
       "path": "/warehouses/{id}"
@@ -13658,32 +13684,6 @@
         "POST"
       ],
       "path": "/warehouses/{warehouse_id}/directory"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "GET"
-      ],
-      "path": "/warehouses/directory"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
-        "POST"
-      ],
-      "path": "/warehouses/directory"
     },
     {
       "dependencies": [
