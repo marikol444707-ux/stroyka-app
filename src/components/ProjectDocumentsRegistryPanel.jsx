@@ -131,7 +131,7 @@ export default function ProjectDocumentsRegistryPanel({
   projectClientId = null,
   companyContext,
   projectDocuments = [],
-  companyId, companyContext, relatedDocuments = [], workJournal: _pagedJournal = [],
+  companyId, relatedDocuments = [], workJournal: _pagedJournal = [],
   newProjectDoc,
   setNewProjectDoc,
   showDocForm,
