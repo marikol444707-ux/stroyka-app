@@ -98,13 +98,17 @@ def _stock_row_by_material_key(
     company_id=None,
     strict_work_package=False,
     all_rows=False,
+    exact_only=None,
 ):
     target_key = _material_control_key_resolved(cur, project, material_name, unit, company_id=company_id)
     unit_key = _norm_base_unit(unit or "").strip().lower()
     unit_filter = f" AND {_sql_norm_unit('unit')}=%s" if unit_key else ""
     normalized_company_id = _positive_int_or_none(company_id)
     company_filter = " AND company_id=%s" if normalized_company_id else ""
-    exact_only = bool(strict_work_package)
+    # Package fallback and material identity are independent concerns.
+    # Acceptance explicitly requests exact canonical material matching.
+    if exact_only is None:
+        exact_only = bool(strict_work_package)
     def _row_matches(row):
         row_name = _row_value(row, 1, "name", "")
         row_unit = _row_value(row, 3, "unit", unit)
@@ -407,6 +411,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         work_package=work_package, company_id=company_id,
         strict_work_package=False if allow_object_fallback else True,
         all_rows=True,
+        exact_only=True if allow_object_fallback else None,
     )
     # Keep compatibility with isolated callers/tests that still return one
     # row from the stock resolver while production asks for all matching rows.
