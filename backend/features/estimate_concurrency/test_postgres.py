@@ -810,7 +810,9 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
             'WORKER_EXECUTION_ROLES': ('мастер',),
             'PACKAGE_LIMIT_ROLES': ('мастер',),
             '_worker_allowed_estimate_items_for_scopes': (
-                lambda cur, actor, scopes: {scope: [] for scope in scopes}
+                lambda cur, actor, scopes: {
+                    scope: [{'estimate_item_key': 'worker-item'}] for scope in scopes
+                }
             ),
             'has_package_access': lambda *args: False,
         }):
