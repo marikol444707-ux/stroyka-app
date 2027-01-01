@@ -936,7 +936,7 @@ export const buildMaterialReconciliationRows = ({
     }
     return {
       ...r,
-      unit: display.unit,
+      displayUnit: display.unit,
       workPackage: rowPackage,
       packageName: rowPackage,
       planSourceCount: (r.planDetails || []).length,
