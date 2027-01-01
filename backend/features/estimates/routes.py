@@ -787,8 +787,8 @@ def register_estimate_write_module(app, deps):
         )
         # The resolver option is not a local variable; derive the same narrow
         # exception explicitly for the worker-only package guard below.
-        allow_worker_project_submit = _worker_project_submit_scope(
-            _current_user, WORKER_EXECUTION_ROLES
+        allow_worker_project_submit = bool(
+            (_current_user or {}).get("role") in tuple(WORKER_EXECUTION_ROLES or ())
         )
         cur = conn.cursor()
         use_material_v2 = data.get("materialAccountingVersion") == 2
