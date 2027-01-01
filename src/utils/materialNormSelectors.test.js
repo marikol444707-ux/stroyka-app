@@ -172,6 +172,24 @@ describe('personal material balance identity', () => {
     expect(result[0]).toMatchObject({name: 'Гипсокартон', unit: 'лист', received: 6, used: 2, quantity: 4});
   });
 
+  test('keeps an authorized package for aggregated personal return', () => {
+    const result = buildPersonalMaterialRowsForProject({
+      ...base,
+      workPackage: '',
+      materialTransfers: [{
+        ...base.materialTransfers[0],
+        workPackage: 'Электрика',
+        quantity: 5,
+      }],
+    });
+    expect(result[0]).toMatchObject({
+      quantity: 5,
+      workPackage: 'Электрика',
+      returnWorkPackage: 'Электрика',
+      returnWorkPackages: ['Электрика'],
+    });
+  });
+
   test('v2 consumption uses the material source package, not the journal work package', () => {
     expect(row({
       workPackage: 'Пакет-3',
