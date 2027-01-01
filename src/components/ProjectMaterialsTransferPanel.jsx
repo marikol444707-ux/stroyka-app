@@ -188,7 +188,7 @@ export default function ProjectMaterialsTransferPanel({
       t.toUserId ?? t.to_user_id, t.toPerson || t.to_person, personId, personName,
     );
     const sameMaterialUnit = (name, unit) => !unitKey || materialKey(name) === nameKey
-      && materialUnitKey(name, unit) === unitKey;
+      && (!unit || materialUnitKey(name, unit) === unitKey);
     let issued = 0;
     let pending = 0;
     let used = 0;
