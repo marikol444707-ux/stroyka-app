@@ -335,6 +335,7 @@ export const buildMaterialReconciliationRows = ({
         inTransit: 0,
         unitMismatch: false,
         supplyAllocationIssues: [],
+        unitSources: {},
       };
       rows[key] = row;
       if (!rowsByMaterialKey[baseKey]) rowsByMaterialKey[baseKey] = [];
@@ -344,6 +345,10 @@ export const buildMaterialReconciliationRows = ({
     if (rawName && keyOf(rawName) !== baseKey && !row.aliases.includes(rawName)) row.aliases.push(rawName);
     if (meta.alias?.id && !row.aliasIds.includes(meta.alias.id)) row.aliasIds.push(meta.alias.id);
     if (cleanUnit && row.unit && row.unit !== cleanUnit) row.unitMismatch = true;
+    [unit, meta.unit, cleanUnit].forEach(value => {
+      const normalized = _normalizeUnit(normalizeMeasure(1, value).unit || value || '');
+      if (normalized) row.unitSources[normalized] = true;
+    });
     if (!row.unit && cleanUnit) row.unit = cleanUnit;
     return row;
   };
@@ -840,6 +845,7 @@ export const buildMaterialReconciliationRows = ({
       ...Object.keys(row.stockByUnit || {}),
       ...Object.keys(row.usedByUnit || {}),
       ...Object.keys(row.sourceUnitValues || {}),
+      ...Object.keys(row.unitSources || {}),
       ...Object.values(row.holders || {}).map(holder => holder.unit),
       ...detailUnits,
     ].map(value => _normalizeUnit(normalizeMeasure(1, value).unit || value)).filter(Boolean);
