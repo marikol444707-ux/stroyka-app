@@ -355,7 +355,11 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
     # Normalize this material-specific alias before stock lookup and movement
     # posting; ordinary liquid liters remain «л».
     material_name_key = str(name).strip().casefold()
-    if unit == "л" and ("гипсокарт" in material_name_key or "гкл" in material_name_key):
+    if unit == "л" and (
+        material_name_key.startswith("гипсокарт")
+        or material_name_key.startswith("гкл")
+        or material_name_key.startswith("лист")
+    ):
         unit = "лист"
     work_package = (material.get("workPackage") or material.get("work_package") or "Основная").strip() or "Основная"
     role = actor.get("role") or ""
