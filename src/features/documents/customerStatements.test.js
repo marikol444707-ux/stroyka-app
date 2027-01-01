@@ -171,3 +171,24 @@ test('statement accepts approved extra work aliases from the API payload', async
   expect(html).toContain('4 000,00 ₽');
   expect(html).not.toContain('Проверьте привязку работ');
 });
+
+test('customer act does not confuse estimate row IDs with contract item IDs', () => {
+  const localEstimates = [{...owner, id: 8, revision: 1, status: 'Активная', smetaType: 'Заказчик', sectionsLoaded: true,
+    sections: [{name: 'Работы', items: [
+      {id: 'work-A', name: 'Работа A', unit: 'м2', quantity: 1, priceWork: 100},
+      {id: '17', name: 'Работа B', unit: 'м2', quantity: 1, priceWork: 200},
+    ]}] }];
+  const entry = {...owner, id: 99, estimateId: 8, estimateItemKey: 'unknown',
+    contractItemId: 17, quantity: 1, unit: 'м2', status: 'Подтверждено'};
+  expect(() => customerActRows(project, localEstimates, [entry])).toThrow();
+});
+
+test('customer act refuses a mixed-scale unit instead of changing its dimension', () => {
+  const localEstimates = [{...owner, id: 8, revision: 1, status: 'Активная', smetaType: 'Заказчик', sectionsLoaded: true,
+    sections: [{name: 'Работы', items: [
+      {id: 'work-1', name: 'Площадь', unit: 'м2', quantity: 10, priceWork: 100},
+    ]}] }];
+  const entry = {...owner, id: 100, estimateId: 8, estimateItemKey: 'work-1',
+    quantity: 1, unit: '100 м2', status: 'Подтверждено'};
+  expect(() => customerActRows(project, localEstimates, [entry])).toThrow();
+});
