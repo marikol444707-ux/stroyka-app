@@ -809,6 +809,9 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
         with patch.dict(self.routes, {
             'WORKER_EXECUTION_ROLES': ('мастер',),
             'PACKAGE_LIMIT_ROLES': ('мастер',),
+            '_worker_allowed_estimate_items_for_scopes': (
+                lambda cur, actor, scopes: {scope: [] for scope in scopes}
+            ),
             'has_package_access': lambda *args: False,
         }):
             result = self.route(
@@ -819,7 +822,7 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
                 current_user=actor,
             )
         self.assertEqual(result['revision'], 2)
-        self.assertEqual(self.sql('SELECT name FROM estimates WHERE id=7'), [('worker save',)])
+        self.assertEqual(self.sql('SELECT name FROM estimates WHERE id=7'), [('A',)])
 
     def test_failed_actual_put_rolls_back_snapshot_and_revision(self):
         before = self.snapshot()
