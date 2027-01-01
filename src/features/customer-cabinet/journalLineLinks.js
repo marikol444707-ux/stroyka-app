@@ -4,29 +4,54 @@ import { positiveId } from './projectSelection';
 export function createJournalLineLinks() {
   const aliases = new Map();
   const positions = new Map();
-  const aliasKey = (estimateId, value) => JSON.stringify([String(estimateId), String(value)]);
+  const aliasKey = (estimateId, kind, value) => JSON.stringify([String(estimateId), kind, String(value)]);
+  const addAlias = (estimateId, kind, value, position) => {
+    if (value === null || value === undefined || String(value) === '') return;
+    const key = aliasKey(estimateId, kind, value);
+    aliases.set(key, aliases.has(key) && aliases.get(key) !== position ? null : position);
+  };
   return {
     add(estimateId, sectionIndex, itemIndex, item) {
       const position = `${estimateId}:${sectionIndex}:${itemIndex}`;
       positions.set(position, String(estimateId));
       const parents = String(item.statementParents || '').split(',').filter(id => /^[1-9][0-9]*$/.test(id));
       for (const owner of [estimateId, ...parents]) {
-        for (const value of [`${owner}:${sectionIndex}:${itemIndex}`, item.id, item.workKey, item.estimateItemKey, item.estimate_item_key]) {
-          if (value === null || value === undefined || String(value) === '') continue;
-          const key = aliasKey(owner, value);
-          aliases.set(key, aliases.has(key) && aliases.get(key) !== position ? null : position);
-        }
+        // Estimate-row identifiers and contract-item identifiers are separate
+        // namespaces. A numeric contract ID must never match another row's id.
+        for (const value of [
+          `${owner}:${sectionIndex}:${itemIndex}`, item.id, item.workKey,
+          item.estimateItemKey, item.estimate_item_key, item.key,
+        ]) addAlias(owner, 'estimate', value, position);
+        addAlias(owner, 'contract', item.contractItemId, position);
+        addAlias(owner, 'contract', item.contract_item_id, position);
       }
       return position;
     },
     resolve(entry) {
-      const value = String(entry.estimateItemKey || '');
-      const id = entry.estimateId;
+      const id = entry.estimateId ?? entry.estimate_id;
+      const estimateValues = [
+        entry.estimateItemKey ?? entry.estimate_item_key,
+        entry.itemId ?? entry.item_id,
+      ].filter(value => value !== null && value !== undefined && String(value) !== '');
+      const contractValues = [
+        entry.contractItemId ?? entry.contract_item_id,
+      ].filter(value => value !== null && value !== undefined && String(value) !== '');
       const scoped = id !== undefined && id !== null && id !== '';
-      if (scoped) return aliases.get(aliasKey(id, value)) || null;
+      if (scoped) {
+        const matches = [
+          ...estimateValues.map(value => aliases.get(aliasKey(id, 'estimate', value))),
+          ...contractValues.map(value => aliases.get(aliasKey(id, 'contract', value))),
+        ].filter(Boolean);
+        const unique = [...new Set(matches)];
+        return unique.length === 1 ? unique[0] : null;
+      }
       // Historical positional keys already contain their estimate scope.
-      const estimateId = positions.get(value);
-      return estimateId ? aliases.get(aliasKey(estimateId, value)) || null : null;
+      for (const value of estimateValues) {
+        const estimateId = positions.get(String(value));
+        const match = estimateId ? aliases.get(aliasKey(estimateId, 'estimate', value)) : null;
+        if (match) return match;
+      }
+      return null;
     },
   };
 }

@@ -143,3 +143,59 @@ test('accountant gets only the scoped statement projection and never substitutes
   expect(await missing.open()).toContain('role="alert"');
   expect(await missing.open('КС-2',{},'performer')).toContain('240,00 ₽');
 });
+
+
+test('statement resolves exact contract item identity and equivalent units', async () => {
+  const contractEstimates = [{...estimates[0],
+    sections: [{...estimates[0].sections[0],
+      items: [{...estimates[0].sections[0].items[0], contractItemId: 'contract-1'}],
+    }],
+  }];
+  const scopedJournal = [{...journal[0], estimateItemKey: '', contractItemId: 'contract-1', unit: 'м²'}];
+  const scopedAct = [{...acts[0], workJournalIds: [scopedJournal[0].id]}];
+  const {open} = setup({
+    '/work-journal?project_id=10': scopedJournal,
+    '/interim-acts?statement_project_id=10': scopedAct,
+    '/estimates?summary=true': contractEstimates,
+    '/estimates?summary=false&ids=8': contractEstimates,
+  });
+  const html = await open('КС-2', {number: '42', sender: 'Вручную', contract: 'А-1'});
+  expect(html).toContain('274,70 ₽');
+  expect(html).not.toContain('Проверьте привязку работ');
+});
+
+test('statement accepts approved extra work aliases from the API payload', async () => {
+  const extraJournal = [{...journal[0], unexpectedWorkId: 11, estimateItemKey: ''}];
+  const extraOffer = {...owner, id: 11, quantity: undefined, delta_quantity: 2,
+    price: undefined, price_per_unit: 2000, total: undefined, total_price: 4000,
+    description: 'Стяжка', unit: 'м2', status: 'Утверждено отдельной допработой'};
+  const {open} = setup({
+    '/work-journal?project_id=10': extraJournal,
+    '/interim-acts?statement_project_id=10': [{...acts[0], workJournalIds: [extraJournal[0].id]}],
+    '/unexpected-works': [extraOffer],
+  });
+  const html = await open('КС-2', {number: '42', sender: 'Вручную', contract: 'А-1'});
+  expect(html).toContain('4 000,00 ₽');
+  expect(html).not.toContain('Проверьте привязку работ');
+});
+
+test('customer act does not confuse estimate row IDs with contract item IDs', () => {
+  const localEstimates = [{...owner, id: 8, revision: 1, status: 'Активная', smetaType: 'Заказчик', sectionsLoaded: true,
+    sections: [{name: 'Работы', items: [
+      {id: 'work-A', name: 'Работа A', unit: 'м2', quantity: 1, priceWork: 100},
+      {id: '17', name: 'Работа B', unit: 'м2', quantity: 1, priceWork: 200},
+    ]}] }];
+  const entry = {...owner, id: 99, estimateId: 8, estimateItemKey: 'unknown',
+    contractItemId: 17, quantity: 1, unit: 'м2', status: 'Подтверждено'};
+  expect(() => customerActRows(project, localEstimates, [entry])).toThrow();
+});
+
+test('customer act refuses a mixed-scale unit instead of changing its dimension', () => {
+  const localEstimates = [{...owner, id: 8, revision: 1, status: 'Активная', smetaType: 'Заказчик', sectionsLoaded: true,
+    sections: [{name: 'Работы', items: [
+      {id: 'work-1', name: 'Площадь', unit: 'м2', quantity: 10, priceWork: 100},
+    ]}] }];
+  const entry = {...owner, id: 100, estimateId: 8, estimateItemKey: 'work-1',
+    quantity: 1, unit: '100 м2', status: 'Подтверждено'};
+  expect(() => customerActRows(project, localEstimates, [entry])).toThrow();
+});
