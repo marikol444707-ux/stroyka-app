@@ -58,5 +58,7 @@ export function customerProgress(project, estimates = [], journal = []) {
   const workPlan = roundKopecks(works.reduce((sum, line) => sum + roundKopecks(line.total), 0));
   const complete = works.every(line => line.done >= line.quantity);
   const percent = workPlan > 0 ? (complete ? 100 : Math.min(99, Math.round(done * 100 / workPlan))) : null;
-  return { plan, done, percent, source: unmatched ? 'partial' : 'confirmed', unmatchedCount };
+  const result = { plan, done, percent, source: unmatched ? 'partial' : 'confirmed' };
+  if (unmatched) result.unmatchedCount = unmatchedCount;
+  return result;
 }
