@@ -23,13 +23,6 @@ export default function ConfirmWorkAcceptanceModal({
   if (!confirmingEntry) return null;
 
   const e = confirmingEntry;
-  // ЖПР хранит пустой расход как null, старые записи могут содержать JSON.
-  // Отсутствие самого поля не говорит ни о расходе, ни об остатках.
-  const emptyUsage = (Number(e.estimateId) > 0 || e.issuedSource === 'manual') && (
-    e.materialsUsed === null ||
-    (Array.isArray(e.materialsUsed) && e.materialsUsed.length === 0) ||
-    (typeof e.materialsUsed === 'string' && /^\s*\[\s*\]\s*$/.test(e.materialsUsed))
-  );
   const plan = acceptanceQuantity(toNum(e.quantity || 0));
   const accepted = acceptanceQuantity(toNum(confirmAcceptedQty || 0));
   const ppu = Number(e._ppu || e.pricePerUnit || 0) || (plan > 0 ? Number(e.total || 0) / plan : 0);
@@ -59,13 +52,6 @@ export default function ConfirmWorkAcceptanceModal({
           <p style={{color:C.textSec,fontSize:'11px',margin:'4px 0 0'}}>Мастер заявил: <b style={{color:C.text}}>{planNorm.toLocaleString('ru-RU',{maximumFractionDigits:3})+' '+unitNorm+' × '+formatRub(ppuNorm) + ' = '+formatRub(plan*ppu)}</b></p>
           {factor>1&&<p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>в смете единица: «{e.unit}» (коэф. ×{factor})</p>}
         </div>
-        {emptyUsage && (
-          <div style={{padding:'10px 12px', marginBottom:'12px', borderRadius:'8px', backgroundColor:C.warningLight,
-            border:'1px solid '+C.warningBorder, color:C.text, fontSize:'13px', lineHeight:1.45}}>
-            <strong>Норма расхода материалов не найдена.</strong>{' '}
-            Проверьте ресурс позиции сметы и выберите складскую единицу перед приёмкой. Сервер не запишет расход с нулевой стоимостью.
-          </div>
-        )}
         <label htmlFor="work-accept-quantity" style={{display:'block',color:C.textSec,fontSize:'12px',marginBottom:'4px'}}>Фактически принято ({unitNorm||'шт'})</label>
         <input id="work-accept-quantity" type='number' step='any' inputMode='decimal' value={confirmAcceptedQty === '' ? '' : String(acceptedNorm)} onChange={ev=>{const v=ev.target.value;setConfirmAcceptedQty(v === '' ? '' : String(toNum(v)/factor));}} max={planNorm} min={0} style={{...inp,fontSize:'18px',fontWeight:'700'}}/>
         {diff>0&&accepted>=0&&<p style={{color:C.textSec,fontSize:'12px',margin:'-4px 0 10px'}}>⚠️ Недоделано: <b>{diffNorm.toLocaleString('ru-RU',{maximumFractionDigits:3})+' '+unitNorm+' = '+formatRub(diff*ppu)}</b> — мастеру нужно доделать</p>}
