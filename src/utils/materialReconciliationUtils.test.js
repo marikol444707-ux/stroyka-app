@@ -653,3 +653,34 @@ test('a manual main warehouse invoice retaining the procurement project is not a
   });
   expect(rows[0]).toMatchObject({invoiceReceived:0,supplied:0,toBuy:10});
 });
+
+
+describe('warehouse sheet unit display normalization', () => {
+  test('maps an unambiguous sheet material from litres to лист without a mismatch warning', () => {
+    const [row] = buildRows([materialItem('Гипсокартон листовой', 10, 'лист')], undefined, {
+      materials: [{
+        companyId: 1,
+        projectId: 1,
+        project: 'Тестовый объект',
+        name: 'Гипсокартон листовой',
+        unit: 'л',
+        quantity: 3,
+      }],
+    });
+    expect(row).toMatchObject({unit: 'лист', stock: 3, unitMismatch: false});
+  });
+
+  test('keeps liquid products in litres', () => {
+    const [row] = buildRows([materialItem('Грунтовка для плитки', 10, 'л')], undefined, {
+      materials: [{
+        companyId: 1,
+        projectId: 1,
+        project: 'Тестовый объект',
+        name: 'Грунтовка для плитки',
+        unit: 'л',
+        quantity: 3,
+      }],
+    });
+    expect(row).toMatchObject({unit: 'л', stock: 3, unitMismatch: false});
+  });
+});
