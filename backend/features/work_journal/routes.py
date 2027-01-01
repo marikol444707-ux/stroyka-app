@@ -710,6 +710,7 @@ def register_work_journal_write_module(app, deps):
                 raise HTTPException(409, detail="Пакет работы с фактическим расходом нельзя менять")
         new_materials = None
         auto_norm_materials = False
+        acceptance_writeoff_materials = False
         material_warnings = []
         old_qty = _float_or_zero(project_row.get("quantity") if project_row else 0)
         new_qty = _float_or_zero(data.get("quantity")) if "quantity" in data else old_qty
@@ -746,13 +747,33 @@ def register_work_journal_write_module(app, deps):
                 and bool(new_materials)
                 and all(material.get("autoNorm") is True for material in new_materials)
             )
+            acceptance_writeoff_materials = (
+                target_status == "Подтверждено"
+                and status_transition_to_confirmed
+                and role not in WORKER_EXECUTION_ROLES
+                and bool(new_materials)
+            )
         elif old_materials and not factual_materials and ("quantity" in data or package_changed):
             new_materials = _scale_work_materials(old_materials, max(0, new_qty) / old_qty) if "quantity" in data and old_qty > 0 else list(old_materials)
             if package_changed:
                 target_package = data.get("workPackage") or ""
                 new_materials = [{**m, "workPackage": target_package} for m in new_materials]
+            acceptance_writeoff_materials = (
+                target_status == "Подтверждено"
+                and status_transition_to_confirmed
+                and role not in WORKER_EXECUTION_ROLES
+                and bool(new_materials)
+            )
+        elif status_transition_to_confirmed and not factual_materials and old_materials:
+            # Legacy v1 records already carry the norm in materials_used.  The
+            # reviewer transition is the first reachable physical write-off.
+            new_materials = list(old_materials)
+            acceptance_writeoff_materials = role not in WORKER_EXECUTION_ROLES
         elif status_transition_to_confirmed and not factual_materials and not old_materials:
             new_materials = _estimate_norm_materials_for_acceptance(cur, project_row, new_qty)
+            acceptance_writeoff_materials = (
+                role not in WORKER_EXECUTION_ROLES and bool(new_materials)
+            )
             auto_norm_materials = bool(new_materials)
             if project_row.get("estimate_id") and not new_materials:
                 material_warnings.append(
@@ -848,7 +869,7 @@ def register_work_journal_write_module(app, deps):
                     for material in new_map.values():
                         _apply_material_work_writeoff(cur, project_name, material, material_owner, project_row.get("date") or "", project_id=journal_project["id"])
                 elif target_status not in excluded_material_statuses:
-                    if auto_norm_materials:
+                    if auto_norm_materials or acceptance_writeoff_materials:
                         material_owner = {
                             "id": project_row.get("master_id"),
                             "name": project_row.get("master_name") or "",
