@@ -392,7 +392,9 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         qty = round(qty - personal_qty, 6)
     if qty <= 0:
         return {
-            "personalQuantity": round(personal_qty, 6),
+            "unit": unit,
+            "unit": unit,
+        "personalQuantity": round(personal_qty, 6),
             "warehouseQuantity": 0,
             "warehouseUnitPrice": 0,
             "sourcePrice": 0,
@@ -404,7 +406,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
     stock_rows = _stock_row_by_material_key(
         cur, project=project, material_name=name, unit=unit,
         work_package=work_package, company_id=company_id,
-        strict_work_package=allow_object_fallback,
+        strict_work_package=False if allow_object_fallback else True,
         all_rows=True,
     )
     # Keep compatibility with isolated callers/tests that still return one
@@ -415,6 +417,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         if allow_object_fallback:
             # Acceptance is not blocked by a missing or incompatible stock row.
             return {
+                "unit": unit,
                 "personalQuantity": round(personal_qty, 6),
                 "warehouseQuantity": 0,
                 "warehouseUnitPrice": 0,
