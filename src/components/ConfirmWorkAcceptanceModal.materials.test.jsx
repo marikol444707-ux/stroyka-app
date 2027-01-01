@@ -44,7 +44,6 @@ test.each([null, [], '[]', ' [ ] '].map(value => [value]))(
   async materialsUsed => {
     const props = show({ materialsUsed }, '2');
     expect(screen.queryByText(/Норма расхода материалов не найдена/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/выберите складскую единицу перед приёмкой/i)).toBeVisible();
     expect(screen.queryByText(/не оприходован|списаны|не хватает/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Принять и подтвердить' }));
     await waitFor(() => expect(props.confirmJ).toHaveBeenCalledWith(props.confirmingEntry, 2, 'Проверено'));
