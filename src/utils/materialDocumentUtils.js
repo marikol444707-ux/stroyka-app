@@ -208,10 +208,14 @@ const materialKey = (name, unit) => JSON.stringify([name.trim().toLowerCase(), u
 // generic fragments such as "плит" so liquid products like "грунтовка для плитки"
 // remain in litres.
 const M29_SHEET_TERMS = ['лист', 'гкл', 'гипсокартон', 'фанер', 'осб', 'дсп', 'цсп'];
-const isM29SheetMaterial = name => String(name || '').toLocaleLowerCase('ru')
-  .split(/[^\p{L}\p{N}]+/u)
-  .filter(Boolean)
-  .some(token => M29_SHEET_TERMS.some(term => token === term || token.startsWith(term)));
+const M29_LIQUID_TERMS = ['грунтовк', 'краск', 'эмал', 'лак', 'кле', 'гермет', 'праймер', 'мастик', 'раствор'];
+const isM29SheetMaterial = name => {
+  const tokens = String(name || '').toLocaleLowerCase('ru')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+  if (M29_LIQUID_TERMS.some(term => tokens.some(token => token.startsWith(term)))) return false;
+  return tokens.some(token => M29_SHEET_TERMS.some(term => token === term || token.startsWith(term)));
+};
 export const m29DisplayUnit = (name, unit) => {
   const raw = String(unit || '').trim();
   return ['л', 'л.'].includes(raw.toLowerCase()) && isM29SheetMaterial(name)
