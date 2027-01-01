@@ -15,6 +15,7 @@ import { openOrCreateSourceAssignment, sourceAssignmentPayload } from '../featur
 import { remainingJournalRows } from '../features/documents/ks2Volumes';
 import CustomerSettlementPanel from '../features/customer-settlement/CustomerSettlementPanel';
 import LegalTemplateConstructor from '../features/legal-templates/LegalTemplateConstructor';
+import ProjectCustomerSelect from '../features/projects/ProjectCustomerSelect';
 
 const DOC_TYPES = ['Договор', 'Акт КС-2', 'Акт КС-3', 'АОСР', 'Доп.соглашение', 'Акт выполненных работ', 'Журнал', 'Счёт', 'Письмо', 'Другое'];
 const SIGN_STATUSES = ['Не подписан', 'На подписи', 'Подписан'];
@@ -127,6 +128,8 @@ export default function ProjectDocumentsRegistryPanel({
   projectId,
   projectName,
   projectCustomerName = '',
+  projectClientId = null,
+  companyContext,
   projectDocuments = [],
   companyId, companyContext, relatedDocuments = [], workJournal: _pagedJournal = [],
   newProjectDoc,
@@ -154,6 +157,40 @@ export default function ProjectDocumentsRegistryPanel({
   const [customerDefault, setCustomerDefault] = useState(false);
   const [docError, setDocError] = useState('');
   const [archiveView, setArchiveView] = useState(false);
+  const [customerLink, setCustomerLink] = useState({id: projectClientId || null, name: projectCustomerName || ''});
+  const [customerLinkBusy, setCustomerLinkBusy] = useState(false);
+  const [customerLinkError, setCustomerLinkError] = useState('');
+  useEffect(() => {
+    setCustomerLink({id: projectClientId || null, name: projectCustomerName || ''});
+    setCustomerLinkError('');
+  }, [projectId, projectClientId, projectCustomerName]);
+  const effectiveCustomerId = customerLink.id || projectClientId || null;
+  const saveCustomerLink = async next => {
+    const selectedCompanyId = companyId || companyContext?.selectedCompanyId;
+    if (!next?.clientId || !projectId || !selectedCompanyId || customerLinkBusy) return;
+    setCustomerLinkBusy(true);
+    setCustomerLinkError('');
+    try {
+      const response = await fetch(API + '/projects/' + projectId, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Company-Mode': 'company',
+          'X-Company-Id': String(selectedCompanyId),
+        },
+        body: JSON.stringify({clientId: Number(next.clientId)}),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || 'Не удалось сохранить карточку заказчика');
+      setCustomerLink({id: Number(next.clientId), name: next.client || ''});
+      setCustomerLinkError('');
+      await loadAll();
+    } catch (error) {
+      setCustomerLinkError(error?.message || 'Не удалось сохранить карточку заказчика');
+    } finally {
+      setCustomerLinkBusy(false);
+    }
+  };
   const [returnDraft, setReturnDraft] = useState(null);
   const linkState = React.useContext(AssignmentLink);
   const setAssignmentLink = Array.isArray(linkState) ? linkState[1] : null;
@@ -446,6 +483,25 @@ export default function ProjectDocumentsRegistryPanel({
           loadAll={loadAll}
           startOpen={false}
         />
+      )}
+      {projectId && !archiveView && !effectiveCustomerId
+        && ['директор', 'зам_директора'].includes(user?.role) && (
+        <div role="region" aria-label="Карточка заказчика объекта"
+          style={{...card, padding: '12px 14px', marginBottom: '12px', border: '1.5px solid ' + C.warningBorder, backgroundColor: C.warningLight}}>
+          <b style={{color: C.text}}>Сначала выберите карточку заказчика для объекта</b>
+          <p style={{color: C.textSec, fontSize: '12px', margin: '5px 0 9px'}}>
+            Без точной карточки нельзя зафиксировать договор и пройти цепочку КС: договор → публикация → подпись заказчика → подтверждение директора.
+          </p>
+          <ProjectCustomerSelect
+            API={API}
+            companyContext={companyContext}
+            project={{id: projectId, companyId: companyId || companyContext?.selectedCompanyId, clientId: null, client: projectCustomerName}}
+            onChange={saveCustomerLink}
+            style={{...inp, marginBottom: 0}}
+          />
+          {customerLinkBusy && <p role="status" style={{margin: '6px 0 0', fontSize: '12px'}}>Сохраняем карточку заказчика…</p>}
+          {customerLinkError && <p role="alert" style={{color: C.danger, margin: '6px 0 0', fontSize: '12px'}}>{customerLinkError}</p>}
+        </div>
       )}
       <div style={{display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: '12px'}}>
         <div style={{display: 'flex', gap: 8}}>
