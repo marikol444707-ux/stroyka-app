@@ -59,6 +59,13 @@ def acceptance_material_writeoff(cur, work, project, accepted, deps):
     if submitted <= 0:
         return [], []
     items = deps['work_material_items'](work.get('materials_used'), work.get('work_package') or '')
+    # Legacy v1 creation already posts physical consumption and persists the
+    # split. Acceptance must not consume the same rows a second time.
+    if items and all(
+        any(key in material for key in ('personalQuantity', 'warehouseQuantity', 'warehouseSources'))
+        for material in items
+    ):
+        return items, []
     if items:
         ratio = float(Decimal(str(accepted)) / submitted)
         if abs(ratio - 1.0) > 0.000001:
