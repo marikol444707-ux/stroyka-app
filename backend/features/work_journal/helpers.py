@@ -409,9 +409,11 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
     stock_rows = _stock_row_by_material_key(
         cur, project=project, material_name=name, unit=unit,
         work_package=work_package, company_id=company_id,
-        strict_work_package=False if allow_object_fallback else True,
+        # Keep the legacy in-package lookup behavior for ordinary master
+        # submissions; only the acceptance fallback tightens material identity.
+        strict_work_package=False,
         all_rows=True,
-        exact_only=True if allow_object_fallback else None,
+        exact_only=True if allow_object_fallback else False,
     )
     # Keep compatibility with isolated callers/tests that still return one
     # row from the stock resolver while production asks for all matching rows.
