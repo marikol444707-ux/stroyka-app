@@ -393,8 +393,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
     if qty <= 0:
         return {
             "unit": unit,
-            "unit": unit,
-        "personalQuantity": round(personal_qty, 6),
+            "personalQuantity": round(personal_qty, 6),
             "warehouseQuantity": 0,
             "warehouseUnitPrice": 0,
             "sourcePrice": 0,
@@ -462,6 +461,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
             + " " + unit + " (списано со склада: " + str(round(warehouse_qty, 3)) + ")."
         )
     return {
+        "unit": unit,
         "personalQuantity": round(personal_qty, 6),
         "warehouseQuantity": round(warehouse_qty, 6),
         "warehouseUnitPrice": round(source_price, 6),
