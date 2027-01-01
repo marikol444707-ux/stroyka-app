@@ -209,7 +209,7 @@ const materialKey = (name, unit) => JSON.stringify([name.trim().toLowerCase(), u
 // remain in litres.
 const M29_SHEET_TERMS = ['лист', 'гкл', 'гипсокартон', 'фанер', 'осб', 'дсп', 'цсп'];
 const isM29SheetMaterial = name => String(name || '').toLocaleLowerCase('ru')
-  .split(/[^\\p{L}\\p{N}]+/u)
+  .split(/[^\p{L}\p{N}]+/u)
   .filter(Boolean)
   .some(token => M29_SHEET_TERMS.some(term => token === term || token.startsWith(term)));
 const m29DisplayUnit = (name, unit) => {
