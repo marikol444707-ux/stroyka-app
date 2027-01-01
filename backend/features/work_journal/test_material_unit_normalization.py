@@ -2,6 +2,7 @@
 import unittest
 
 from backend.core import shared
+from backend.features.estimates import calculations
 from backend.features.work_journal import helpers
 
 
@@ -17,6 +18,10 @@ class MaterialUnitNormalizationTests(unittest.TestCase):
         self._patch(helpers, "WORKER_EXECUTION_ROLES", {"мастер"})
         self._patch(helpers, "_positive_int_or_none", lambda value: int(value or 0) or None)
         self._patch(helpers, "_float_or_zero", lambda value: float(value or 0))
+        self._patch(helpers, "_sql_norm_unit", calculations._sql_norm_unit)
+        self._patch(helpers, "_material_control_key_resolved", lambda cur, project, name, unit, company_id=None: (
+            str(name or "").strip().lower(), shared._norm_base_unit(unit)
+        ))
         self._patch(helpers, "_personal_material_balance", lambda *args, **kwargs: {
             "issued": 10, "available": 10, "used": 0, "returned": 0,
         })
@@ -44,6 +49,32 @@ class MaterialUnitNormalizationTests(unittest.TestCase):
         )
         self.assertEqual(result["personalQuantity"], 1)
         self.assertEqual(movements[0]["unit"], "л")
+
+    def test_stock_lookup_canonicalizes_legacy_sheet_unit(self):
+        class Cursor:
+            def __init__(self):
+                self.sql = ""
+                self.params = None
+            def execute(self, sql, params):
+                self.sql, self.params = sql, params
+            def fetchall(self):
+                return [{"id": 9, "name": "Гипсокартон", "quantity": 5, "unit": "лис.", "price": 100}]
+
+        cur = Cursor()
+        rows = helpers._stock_row_by_material_key(
+            cur,
+            project="Объект",
+            material_name="Гипсокартон",
+            unit="лист",
+            work_package="Основная",
+            company_id=55,
+            strict_work_package=True,
+            all_rows=True,
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["id"], 9)
+        self.assertIn("CASE", cur.sql)
+        self.assertIn("лист", cur.params)
 
     def test_gypsum_l_alias_is_posted_as_sheet(self):
         movements = []
