@@ -5,7 +5,7 @@ import { roundedContractTotal } from './contractTotal';
 import { customerProjectRecord } from './projectSelection';
 
 export function customerProgress(project, estimates = [], journal = []) {
-  if (project?.estimateSummary) return project.estimateSummary;
+  if (project?.estimateSummary && project.estimateSummary.source !== 'unlinked') return project.estimateSummary;
   if (estimates.some(estimate => estimate.sectionsLoaded !== true)) {
     return { plan: null, done: null, percent: null, source: 'loading' };
   }
