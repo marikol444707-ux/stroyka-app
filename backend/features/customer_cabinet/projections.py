@@ -7,7 +7,7 @@ PROJECT_FIELDS = frozenset((
 JOURNAL_FIELDS = frozenset((
     'id', 'companyId', 'projectId', 'project', 'description', 'unit', 'quantity',
     'date', 'status', 'photoUrl', 'confirmedAt', 'sectionName', 'workPackage',
-    'estimateId', 'estimateItemKey', 'estimateItemName', 'unexpectedWorkId', 'hiddenWork',
+    'estimateId', 'estimateItemKey', 'estimateItemName', 'unexpectedWorkId', 'hiddenWork', 'settlementActStatus',
 ))
 
 
