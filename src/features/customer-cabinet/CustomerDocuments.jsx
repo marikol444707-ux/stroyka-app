@@ -29,6 +29,7 @@ function DocumentLibrary({ project, user, documents = [], letters = [], loadStat
   const [kindFilter, setKindFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState(null);
+  const [signing, setSigning] = useState(null);
   const [success, setSuccess] = useState('');
   const [sent, setSent] = useState(new Set());
   const companyId = project.companyId ?? project.company_id;
@@ -62,13 +63,24 @@ function DocumentLibrary({ project, user, documents = [], letters = [], loadStat
       },
     });
   }
+  function submitSignedCopy(body) {
+    if (!signing) return;
+    return command.run('/project-documents/' + signing.id + '/customer-sign', {
+      method: 'POST', body: { fileId: body.fileId },
+      onSuccess: () => {
+        setSigning(null);
+        setSuccess('Подписанный КС передан. Он ждёт подтверждения директора.');
+      },
+    });
+  }
   const query = search.trim().toLocaleLowerCase('ru-RU');
   const renderRows = (kind, rows) => {
     const issue = recordLoadIssue(loadState, kind, project, user);
     if (issue) return <p role="status">{issue}</p>;
     const visible = rows.filter(row => customerProjectRecord(row, project) && row.side === 'customer'
       && (row.docType !== 'Сверка смет' || row.signStatus === 'Подписан')
-      && (!['Акт КС-2','Акт КС-3'].includes(row.docType) || (row.signStatus === 'Подписан' && row.partySnapshot))
+      && (!['Акт КС-2','Акт КС-3'].includes(row.docType)
+        || (row.scanUrl && ['Не подписан','На подписи','Подписан'].includes(row.signStatus)))
       && row.signStatus !== 'Аннулирован' && row.status !== 'Аннулировано')
       .filter(row => kindFilter !== 'contracts' || ['Договор', 'Доп.соглашение'].includes(row.docType))
       .filter(row => !query || [row.docType, row.number, row.subject, row.body].filter(Boolean).join(' ').toLocaleLowerCase('ru-RU').includes(query));
@@ -101,12 +113,23 @@ function DocumentLibrary({ project, user, documents = [], letters = [], loadStat
       </div>}
       {kind === 'letters' && row.body && <p style={{ whiteSpace: 'pre-wrap' }}>{row.body}</p>}
       {row.scanUrl || row.fileUrl ? <CustomerAttachment value={row.scanUrl || row.fileUrl} fileSrc={fileSrc} color={C.primary || C.text} /> : kind === 'documents' && <p>Файл документа ещё не опубликован.</p>}
+      {kind === 'documents' && ['Акт КС-2','Акт КС-3'].includes(row.docType) && row.signStatus !== 'Подписан' && row.scanUrl &&
+        <button type="button" style={{...btnG,marginTop:8}} disabled={command.blocked || Boolean(signing)}
+          onClick={() => { setSuccess(''); setSigning(row); }}>
+          Передать подписанный КС
+        </button>}
+      {kind === 'documents' && ['Акт КС-2','Акт КС-3'].includes(row.docType) && row.signStatus === 'Подписан' && !row.partySnapshot &&
+        <p role="status" style={{color:C.textSec}}>Подписанный КС передан. Ожидается подтверждение директора.</p>}
     </article>);
   };
   return <section style={{ ...card, padding: 20, marginBottom: 16 }} aria-label="Документы и письма">
     <h3 style={{ marginTop: 0 }}>Документы и письма</h3>
     {draft ? <CustomerFileSubmission project={project} C={C} btnG={btnG} correction={correction}
       correctionIssue={correctionIssue} blocked={command.blocked} onSubmit={submit} onClose={() => setDraft(null)}/>
+      : signing ? <CustomerFileSubmission project={project} C={C} btnG={btnG} correction={null}
+        prompt="Загрузите подписанный экземпляр КС. После передачи директор подтвердит обе подписи."
+        submitLabel="Передать подписанный КС" correctionIssue="" blocked={command.blocked}
+        onSubmit={submitSignedCopy} onClose={() => setSigning(null)}/>
       : <button type="button" style={btnG} disabled={command.blocked} onClick={() => startDraft(null)}>Отправить файл</button>}
     {command.error && <p role="alert">{command.error}</p>}
     {success && <p role="status">{success}</p>}
