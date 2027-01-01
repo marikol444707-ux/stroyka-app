@@ -322,6 +322,17 @@ test('acceptance writeoff cost uses source unit price once', () => {
   expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(500);
 });
 
+test('retains priced stock held by a master in the project cost', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    materials: [{ project: project.name, name: 'Кабель', unit: 'м', quantity: 5, price: 100 }],
+    materialTransfers: [{ projectName: project.name, materialName: 'Кабель', unit: 'м',
+      quantity: 2, signed: true, toPerson: 'Иван Петров', toUserId: 41 }],
+  });
+  const [row] = app.materialReconciliationRows(project);
+  expect(row).toMatchObject({stock: 5, issued: 2, receivedSum: 500, writeoffCost: 0});
+});
+
 test('retains priced stock when writeoff uses an incompatible unit', () => {
   const app = runtime({
     supplyDeliveries: [],
