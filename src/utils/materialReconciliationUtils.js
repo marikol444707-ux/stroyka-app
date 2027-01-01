@@ -874,7 +874,6 @@ export const buildMaterialReconciliationRows = ({
         (Number(r.stockPrice || 0) > 0 || Number(r.movementValueIn || 0) > 0 || Number(r.movementValueOut || 0) > 0 || Number(r.transferValue || 0))) {
       // Value the current balance and each accepted write-off exactly once.
       // Never multiply a quantity by a price from an incompatible unit.
-      const currentQty = (r.stock || 0) + masterBalance + pendingAtMasters;
       const sameStockUnit = !r.unitMismatch || !r.stockPriceUnit || r.stockPriceUnit === materialUnit(r.unit);
       const stockQtyAtPriceUnit = Number(r.stockByUnit?.[r.stockPriceUnit] ?? (sameStockUnit ? r.stock : 0));
       const heldAtPriceUnit = sameStockUnit ? masterBalance + pendingAtMasters : 0;
