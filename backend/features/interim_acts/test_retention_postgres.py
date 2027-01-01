@@ -125,6 +125,23 @@ class RetentionPostgresTests(unittest.TestCase):
         self.assertEqual(response.status_code,200,response.text)
         self.assertEqual({row['masterId'] for row in response.json()},{100})
 
+    def test_unbound_user_resolves_unique_verified_staff_by_name_and_role(self):
+        from ..work_journal.performer import journal_staff_id_sql
+
+        user_id, staff_id, membership_id = 9105, 9357, 9310
+        self.sql("""INSERT INTO users(id,name,email,password,role,active)
+                    VALUES(%s,'Андрей Волков','','unused','мастер',TRUE)""", (user_id,))
+        self.sql("""INSERT INTO staff(id,company_id,name,role,status,company_scope_verified,email_work,email_personal)
+                    VALUES(%s,4,'Андрей Волков','мастер','Активен',TRUE,'','')""", (staff_id,))
+        self.sql("""INSERT INTO user_company_roles(id,company_id,user_id,staff_id,active)
+                    VALUES(%s,4,%s,NULL,TRUE)""", (membership_id, user_id))
+        self.addCleanup(self.sql, "DELETE FROM user_company_roles WHERE id=%s", (membership_id,))
+        self.addCleanup(self.sql, "DELETE FROM staff WHERE id=%s", (staff_id,))
+        self.addCleanup(self.sql, "DELETE FROM users WHERE id=%s", (user_id,))
+
+        self.assertEqual(self.sql(f"""SELECT {journal_staff_id_sql('wj')}
+                            FROM (VALUES (4,%s)) AS wj(company_id,master_id)""", (user_id,)), [(staff_id,)])
+
     def test_default_zero_then_confirm_hold_pay_release_and_final_payment(self):
         self.assertEqual((self.act_row()['retentionOutstanding'],self.act_row()['remainingAmount']),(0,10000))
         response=self.hold();self.assertEqual(response.status_code,200,response.text)
