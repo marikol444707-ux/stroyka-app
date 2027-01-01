@@ -35,6 +35,7 @@ export function customerProgress(project, estimates = [], journal = []) {
     return { plan: 0, done: null, percent, source: 'manual' };
   }
   let unmatched = false;
+  let duplicate = false;
   let matched = 0;
   let unmatchedCount = 0;
   for (const entry of journal) {
@@ -42,12 +43,16 @@ export function customerProgress(project, estimates = [], journal = []) {
     const line = lines.get(links.resolve(entry));
     const quantity = Number(entry.quantity);
     if (!acceptId(entry) || entry.unexpectedWorkId || !line || !Number.isFinite(quantity) || quantity < 0) {
+      if (!acceptId(entry)) duplicate = true;
       unmatched = true;
       unmatchedCount += 1;
       continue;
     }
     matched += 1;
     line.done += quantity;
+  }
+  if (duplicate) {
+    return { plan, done: null, percent: null, source: 'unlinked', unmatchedCount };
   }
   if (unmatched && matched === 0) {
     return { plan, done: null, percent: null, source: 'unlinked', unmatchedCount };
