@@ -386,6 +386,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
             "warehouseQuantity": 0,
             "warehouseUnitPrice": 0,
             "sourcePrice": 0,
+            "warehouseSources": [],
             "quantity": round(original_qty, 6),
         }
     # Acceptance may consume directly from the object warehouse when no
@@ -408,6 +409,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
                 "warehouseQuantity": 0,
                 "warehouseUnitPrice": 0,
                 "sourcePrice": 0,
+                "warehouseSources": [],
                 "quantity": round(original_qty, 6),
                 "stockWarning": (
                     "Материал «" + name + "» в единице «" + unit
@@ -418,6 +420,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
     remaining = qty
     warehouse_qty = 0.0
     source_price = 0.0
+    warehouse_sources = []
     for stock in stock_rows:
         if remaining <= 0:
             break
@@ -426,9 +429,11 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         take = min(remaining, stock_quantity)
         if not stock_id or take <= 0:
             continue
+        stock_price = to_float(_row_value(stock, 4, "price", 0))
         if not source_price:
-            source_price = to_float(_row_value(stock, 4, "price", 0))
+            source_price = stock_price
         cur.execute("UPDATE materials SET quantity=COALESCE(quantity,0)-%s WHERE id=%s", (take, stock_id))
+        warehouse_sources.append({"id": int(stock_id), "quantity": round(take, 6), "unit": unit, "price": round(stock_price, 6)})
         insert_movement(cur,
             company_id=company_id, project_id=project_id, material=name,
             movement_type="расход (норма приёмки)", quantity=take, unit=unit,
@@ -448,6 +453,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         "warehouseQuantity": round(warehouse_qty, 6),
         "warehouseUnitPrice": round(source_price, 6),
         "sourcePrice": round(source_price, 6),
+        "warehouseSources": warehouse_sources,
         "quantity": round(original_qty, 6),
         **({"stockWarning": warning} if warning else {}),
     }
@@ -995,7 +1001,17 @@ def _scale_work_materials(items, ratio: float):
         qty = _float_or_zero(material.get("quantity"))
         if qty <= 0:
             continue
-        scaled.append({**material, "quantity": round(qty * ratio, 6)})
+        item = {**material, "quantity": round(qty * ratio, 6)}
+        for field in ("personalQuantity", "warehouseQuantity"):
+            if field in material:
+                item[field] = round(_float_or_zero(material.get(field)) * ratio, 6)
+        sources = material.get("warehouseSources")
+        if isinstance(sources, list):
+            item["warehouseSources"] = [
+                {**source, "quantity": round(_float_or_zero(source.get("quantity")) * ratio, 6)}
+                for source in sources if isinstance(source, dict) and _float_or_zero(source.get("quantity")) > 0
+            ]
+        scaled.append(item)
     return scaled
 
 
@@ -1014,6 +1030,49 @@ def _restore_material_work_writeoff(cur, project: str, material: dict, work_row:
     split_personal = _float_or_zero(material.get("personalQuantity"))
     split_warehouse = _float_or_zero(material.get("warehouseQuantity"))
     has_split = "personalQuantity" in material or "warehouseQuantity" in material
+    sources = material.get("warehouseSources")
+    if isinstance(sources, list):
+        if split_personal > 0:
+            insert_movement(cur,
+                company_id=company_id, project_id=work_row.get("project_id"), material=name,
+                movement_type="корректировка списания мастера", quantity=split_personal, unit=unit, date=date_value or None,
+                project=project, issued_to=master_name, issued_by=actor_name or master_name,
+                work_package=work_package, date_time=movement_timestamp())
+        for source in sources:
+            if not isinstance(source, dict):
+                continue
+            source_qty = _float_or_zero(source.get("quantity"))
+            if source_qty <= 0:
+                continue
+            source_id = _positive_int_or_none(source.get("id"))
+            source_unit = source.get("unit") or unit
+            source_price = _float_or_zero(source.get("price"))
+            source_row = None
+            if source_id:
+                cur.execute(
+                    """SELECT id FROM materials
+                       WHERE id=%s AND company_id=%s AND project=%s
+                         AND COALESCE(work_package,'')=%s
+                       FOR UPDATE""",
+                    (source_id, company_id, project, work_package),
+                )
+                source_row = cur.fetchone()
+            if source_row:
+                cur.execute("UPDATE materials SET quantity=COALESCE(quantity,0)+%s WHERE id=%s", (source_qty, source_row["id"]))
+            else:
+                cur.execute(
+                    """INSERT INTO materials
+                       (company_id,name,unit,quantity,price,min_quantity,project,category,work_package)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    (company_id, name, source_unit, source_qty, source_price, 0,
+                     project, "Возврат", work_package),
+                )
+            insert_movement(cur,
+                company_id=company_id, project_id=work_row.get("project_id"), material=name,
+                movement_type="возврат (корректировка работы)", quantity=source_qty, unit=source_unit,
+                date=date_value or None, project=project, issued_by=actor_name or master_name,
+                work_package=work_package, date_time=movement_timestamp())
+        return
     if has_split:
         if split_personal > 0:
             insert_movement(cur,
@@ -1089,12 +1148,39 @@ def _apply_work_material_delta(cur, work_row: dict, old_items, new_items, curren
         delta = round(_float_or_zero(new_material.get("quantity")) - _float_or_zero(old_material.get("quantity")), 6)
         if abs(delta) < 0.000001:
             continue
-        changes.append((delta, new_material or old_material))
+        changes.append((delta, old_material, new_material))
     if not changes:
         return
     is_worker = (current_user.get("role") or "") in WORKER_EXECUTION_ROLES
-    for delta, base in changes:
+    for delta, old_material, new_material in changes:
+        base = new_material or old_material
         material = {**base, "quantity": abs(delta)}
+        if delta < 0:
+            old_sources = old_material.get("warehouseSources")
+            new_sources = new_material.get("warehouseSources")
+            if isinstance(old_sources, list):
+                new_by_id = {
+                    _positive_int_or_none(source.get("id")): source
+                    for source in (new_sources or [])
+                    if isinstance(source, dict) and _positive_int_or_none(source.get("id"))
+                }
+                source_diffs = []
+                for source in old_sources:
+                    if not isinstance(source, dict):
+                        continue
+                    source_id = _positive_int_or_none(source.get("id"))
+                    if not source_id:
+                        continue
+                    old_qty = _float_or_zero(source.get("quantity"))
+                    new_qty = _float_or_zero((new_by_id.get(source_id) or {}).get("quantity"))
+                    difference = round(old_qty - new_qty, 6)
+                    if difference > 0:
+                        source_diffs.append({**source, "quantity": difference})
+                material["warehouseSources"] = source_diffs
+            if "personalQuantity" in old_material or "personalQuantity" in new_material:
+                material["personalQuantity"] = max(0, round(_float_or_zero(old_material.get("personalQuantity")) - _float_or_zero(new_material.get("personalQuantity")), 6))
+            if "warehouseQuantity" in old_material or "warehouseQuantity" in new_material:
+                material["warehouseQuantity"] = max(0, round(_float_or_zero(old_material.get("warehouseQuantity")) - _float_or_zero(new_material.get("warehouseQuantity")), 6))
         if delta > 0:
             if not is_worker:
                 raise HTTPException(
