@@ -22,12 +22,24 @@ test('documents expose only published exact-owner records and safe attachment pa
   expect(screen.getAllByRole('link')).toHaveLength(1);
   expect(screen.getByRole('link').getAttribute('href')).toBe('/tenant-files/1/content');
 });
-test('customer does not see an unsigned KS draft or its scan', () => {
+test('customer can open the signing handoff for an unpublished KS copy', async () => {
+  global.fetch = jest.fn(async url => ({
+    ok: true,
+    json: async () => url.endsWith('/upload-photo')
+      ? { companyId: 2, projectId: 3, contentUrl: '/tenant-files/8/content' }
+      : { ok: true, id: 8 },
+  }));
   const draft={id:8,companyId:2,projectId:3,side:'customer',docType:'Акт КС-2',number:'8',
     signStatus:'На подписи',scanUrl:'/tenant-files/8/content'};
   render(<CustomerDocuments {...base} loadState={{documents:ready,letters:ready}} documents={[draft]}/>);
-  expect(screen.queryByText(/КС-2/)).toBeNull();
-  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.getByText('Акт КС-2 № 8')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Передать подписанный КС',exact:true}));
+  fireEvent.change(screen.getByLabelText('Файл (до 50 МБ)'),{target:{files:[new File(['signed'],'signed.pdf')]}});
+  await waitFor(()=>expect(screen.getByLabelText('Название').value).toBe('signed.pdf'));
+  fireEvent.click(screen.getByRole('button',{name:'Передать подписанный КС',exact:true}));
+  await screen.findByText('Подписанный КС передан. Он ждёт подтверждения директора.');
+  expect(fetch.mock.calls.at(-1)[0]).toMatch(/\/project-documents\/8\/customer-sign$/);
+  expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({fileId:8});
 });
 test('customer sees frozen KS parties and the exact contract basis', () => {
   const doc={id:6,companyId:2,projectId:3,side:'customer',docType:'Акт КС-2',number:'2',
