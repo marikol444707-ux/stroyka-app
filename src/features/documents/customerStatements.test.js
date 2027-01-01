@@ -143,3 +143,31 @@ test('accountant gets only the scoped statement projection and never substitutes
   expect(await missing.open()).toContain('role="alert"');
   expect(await missing.open('КС-2',{},'performer')).toContain('240,00 ₽');
 });
+
+
+test('statement resolves exact contract item identity and equivalent units', async () => {
+  const scopedJournal = [{...journal[0], estimateItemKey: '', contractItemId: 'work-1', unit: 'м²'}];
+  const scopedAct = [{...acts[0], workJournalIds: [scopedJournal[0].id]}];
+  const {open} = setup({
+    '/work-journal?project_id=10': scopedJournal,
+    '/interim-acts?statement_project_id=10': scopedAct,
+  });
+  const html = await open('КС-2', {number: '42', sender: 'Вручную', contract: 'А-1'});
+  expect(html).toContain('274,70 ₽');
+  expect(html).not.toContain('Проверьте привязку работ');
+});
+
+test('statement accepts approved extra work aliases from the API payload', async () => {
+  const extraJournal = [{...journal[0], unexpectedWorkId: 11, estimateItemKey: ''}];
+  const extraOffer = {...owner, id: 11, quantity: undefined, delta_quantity: 2,
+    price: undefined, price_per_unit: 2000, total: undefined, total_price: 4000,
+    description: 'Стяжка', unit: 'м2', status: 'Утверждено отдельной допработой'};
+  const {open} = setup({
+    '/work-journal?project_id=10': extraJournal,
+    '/interim-acts?statement_project_id=10': [{...acts[0], workJournalIds: [extraJournal[0].id]}],
+    '/unexpected-works': [extraOffer],
+  });
+  const html = await open('КС-2', {number: '42', sender: 'Вручную', contract: 'А-1'});
+  expect(html).toContain('4 000,00 ₽');
+  expect(html).not.toContain('Проверьте привязку работ');
+});
