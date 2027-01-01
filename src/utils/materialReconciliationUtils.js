@@ -324,6 +324,7 @@ export const buildMaterialReconciliationRows = ({
         stock: 0,
         stockPrice: 0,
         stockPriceUnit: '',
+        stockByUnit: {},
         usedByUnit: {},
         sourceUnitValues: {},
         movementValueIn: 0,
@@ -696,9 +697,12 @@ export const buildMaterialReconciliationRows = ({
     const r = ensure(m.name, m.unit, stockPackage);
     if (r) {
       addQty(r, 'stock', m.quantity, m.unit);
+      const stockUnit = materialUnit(m.unit || r.unit);
+      const stockQty = materialQty(m.quantity, m.unit || r.unit).qty;
+      if (stockUnit && stockQty > 0) r.stockByUnit[stockUnit] = (r.stockByUnit[stockUnit] || 0) + stockQty;
       if (!r.stockPrice && Number(m.price || 0) > 0) {
         r.stockPrice = Number(m.price);
-        r.stockPriceUnit = materialUnit(m.unit || r.unit);
+        r.stockPriceUnit = stockUnit;
       }
     }
   });
@@ -872,8 +876,9 @@ export const buildMaterialReconciliationRows = ({
       // Never multiply a quantity by a price from an incompatible unit.
       const currentQty = (r.stock || 0) + masterBalance + pendingAtMasters;
       const sameStockUnit = !r.unitMismatch || !r.stockPriceUnit || r.stockPriceUnit === materialUnit(r.unit);
-      const currentStockValue = sameStockUnit && Number(r.stockPrice || 0) > 0
-        ? currentQty * Number(r.stockPrice)
+      const stockQtyAtPriceUnit = Number(r.stockByUnit?.[r.stockPriceUnit] ?? (sameStockUnit ? r.stock : 0));
+      const currentStockValue = Number(r.stockPrice || 0) > 0
+        ? stockQtyAtPriceUnit * Number(r.stockPrice)
         : 0;
       writeoffCost = Object.entries(r.usedByUnit || {}).reduce((sum, [unit, qty]) => {
         let unitPrice = 0;
