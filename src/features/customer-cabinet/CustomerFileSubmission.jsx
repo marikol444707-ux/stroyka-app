@@ -12,7 +12,8 @@ function correctionTitle(original) {
 }
 
 // One mounted form belongs to one project and one original letter.
-export default function CustomerFileSubmission({ project, C, btnG, correction, correctionIssue, blocked, onSubmit, onClose }) {
+export default function CustomerFileSubmission({ project, C, btnG, correction, correctionIssue, blocked, onSubmit, onClose,
+  prompt, submitLabel }) {
   const [subject, setSubject] = useState(() => correctionTitle(correction));
   const [body, setBody] = useState('');
   const [file, setFile] = useState(null);
@@ -90,7 +91,7 @@ export default function CustomerFileSubmission({ project, C, btnG, correction, c
     {correction ? <>
       <b>Исправление письма № {correction.id} · {correction.subject}</b>
       <p>Причина возврата: {correction.correctionReason}</p>
-    </> : <p>Файл получит компания, ведущая этот объект.</p>}
+    </> : <p>{prompt || 'Файл получит компания, ведущая этот объект.'}</p>}
     {correctionIssue && <p role="status">{correctionIssue}</p>}
     <label>{correction ? 'Исправленный файл (до 50 МБ)' : 'Файл (до 50 МБ)'}
       <input ref={fileInput} type="file" disabled={disabled} style={{ display: 'block', maxWidth: '100%', margin: '8px 0 12px' }}
@@ -103,7 +104,7 @@ export default function CustomerFileSubmission({ project, C, btnG, correction, c
     <label>Комментарий (необязательно)<textarea maxLength={10000} disabled={disabled} value={body}
       onChange={event => setBody(event.target.value)} style={input}/></label>
     <button type="submit" style={btnG} disabled={disabled || !file || !subject.trim()}>
-      {correction ? 'Отправить исправленную версию' : 'Отправить'}
+      {submitLabel || (correction ? 'Отправить исправленную версию' : 'Отправить')}
     </button>{' '}
     <button type="button" style={btnG} disabled={busy || blocked} onClick={onClose}>Закрыть</button>
   </form>;

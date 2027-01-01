@@ -31,7 +31,8 @@ def authorize_customer_read(cur, actor, row):
     sources = (
         ('project_documents', "side='customer' AND COALESCE(sign_status,'')<>'Аннулирован' AND scan_url=ANY(%s)"
          " AND (COALESCE(doc_type,'') NOT IN ('Акт КС-2','Акт КС-3')"
-         " OR (sign_status='Подписан' AND party_snapshot_json IS NOT NULL))", [urls]),
+         " OR (sign_status='Подписан' AND party_snapshot_json IS NOT NULL)"
+         " OR (COALESCE(sign_status,'') IN ('Не подписан','На подписи')))", [urls]),
         ('project_letters', "side='customer' AND COALESCE(status,'')<>'Аннулировано' "
          "AND published_at IS NOT NULL AND delivery_status IN ('sent','received') AND file_url=ANY(%s)", [urls]),
         ('prescriptions', "created_by_user_id=%s AND COALESCE(status,'')<>'Аннулировано' AND (photo_url=ANY(%s) OR fix_photo_url=ANY(%s))", [user_id,urls,urls]),

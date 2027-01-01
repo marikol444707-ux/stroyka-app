@@ -13,6 +13,7 @@ import { customerProgress } from '../features/customer-cabinet/progress';
 import useProgressData from '../features/customer-cabinet/useProgressData';
 import { hasChangePrice } from '../utils/estimateChangeUtils';
 import { customerActRows } from '../features/customer-cabinet/actAmounts';
+import { customerSettlementJournal } from '../features/customer-cabinet/statementJournal';
 import { buildCustomerActPreview } from '../features/customer-cabinet/actPreview';
 import { customerRecordsScope } from '../features/customer-cabinet/useCustomerRecordsLoader';
 import CustomerDocuments, { recordLoadIssue } from '../features/customer-cabinet/CustomerDocuments';
@@ -151,10 +152,11 @@ export default function CustomerCabinetPage(props) {
     : !Number.isFinite(progress.percent) ? 'Нет данных для расчёта'
     : progress.source === 'confirmed' ? 'По подтверждённым объёмам работ сметы' : 'Оценка подрядчика';
   const budgetLabel = budgetShown == null ? progressUnavailable || 'Бюджет не определён' : formatRub(budgetShown);
+  const statementJournal = customerSettlementJournal(confirmedJournal);
   let actRows = null;
   let actIssue = progressUnavailable || (myProject ? recordLoadIssue(customerRecordsLoadState, 'extraWorks', myProject, user) : 'Объект не выбран');
   if (!actIssue) {
-    try { actRows = customerActRows(myProject, progressData.estimates, confirmedJournal, unexpectedWorksList); }
+    try { actRows = customerActRows(myProject, progressData.estimates, statementJournal, unexpectedWorksList); }
     catch (error) { actIssue = error.message; }
   }
   const hasActRows = actRows && Object.values(actRows).some(rows => rows.length);
