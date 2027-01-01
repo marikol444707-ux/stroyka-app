@@ -69,6 +69,29 @@ class AcceptanceMaterialWriteoffTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(warnings, ["Материал «Профиль ПН» не найден"])
 
+    def test_legacy_rows_with_persisted_split_are_not_written_again(self):
+        calls = []
+        rows, warnings = service.acceptance_material_writeoff(
+            object(),
+            {
+                "quantity": 1,
+                "materials_used": json.dumps([{
+                    "name": "Гипсокартон",
+                    "unit": "лист",
+                    "quantity": 1,
+                    "personalQuantity": 1,
+                    "warehouseQuantity": 0,
+                    "warehouseSources": [],
+                }]),
+                "material_accounting_version": 1,
+            },
+            {"id": 11, "name": "Объект", "companyId": 55},
+            1,
+            self.deps(calls),
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((warnings, calls), ([], []))
+
     def test_v2_submission_is_not_written_again_on_acceptance(self):
         calls = []
         rows, warnings = service.acceptance_material_writeoff(
