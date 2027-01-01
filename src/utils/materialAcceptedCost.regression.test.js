@@ -322,6 +322,17 @@ test('acceptance writeoff cost uses source unit price once', () => {
   expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(500);
 });
 
+test('retains priced stock when writeoff uses an incompatible unit', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    materials: [{ project: project.name, name: 'Гипсокартон', unit: 'лист', quantity: 3, price: 100 }],
+    workJournal: [{ project: project.name, masterId: 41, masterName: 'Иван Петров',
+      materialsUsed: [{ name: 'Гипсокартон', unit: 'м²', quantity: 2 }] }],
+  });
+  const [row] = app.materialReconciliationRows(project);
+  expect(row).toMatchObject({stock: 3, used: 2, receivedSum: 300, writeoffCost: 0});
+});
+
 test('canonical unit aliases preserve priced stock and writeoff cost', () => {
   const app = runtime({
     supplyDeliveries: [],
