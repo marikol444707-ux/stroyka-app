@@ -130,7 +130,11 @@ export const buildPersonalMaterialRowsForProject = ({
         key,
         name: meta.name || source.materialName || source.material || source.name || '',
         unit: materialUnitKey(meta.name || source.materialName || source.material || source.name || '', meta.unit || source.unit || 'шт'),
+        // Keep an authorized source package for the return action even when
+        // the balance itself is aggregated across all packages.
         workPackage: displayPackage,
+        returnWorkPackage: displayPackage,
+        returnWorkPackages: [],
         quantity: 0,
         received: 0,
         used: 0,
@@ -157,6 +161,14 @@ export const buildPersonalMaterialRowsForProject = ({
       if (!row) return;
       row.received += toNum(t.quantity);
       row.quantity += toNum(t.quantity);
+      const transferPackage = String(t.workPackage || t.work_package || '').trim();
+      if (transferPackage && !row.returnWorkPackages.includes(transferPackage)) {
+        row.returnWorkPackages.push(transferPackage);
+      }
+      if (!row.workPackage && transferPackage) {
+        row.workPackage = transferPackage;
+        row.returnWorkPackage = transferPackage;
+      }
       row.transfers.push(t);
     });
   (materialTransfers || [])
