@@ -196,13 +196,14 @@ describe('ProjectDocumentsRegistryPanel', () => {
     });
     global.fetch=fetchMock;
     const props=buildProps({
-      user:{name:'Директор',role:'директор'},
+      user:{name:'Сметчик',role:'сметчик'},
       companyId:3,
       companyContext:{
         mode:'company',
         selectedCompanyId:3,
         selectedCompany:{companyId:3,readOnly:false,active:true,companyActive:true,role:'директор'},
       },
+      refreshProjectList:jest.fn(),
       projectCustomerName:'Лицей №4',
       projectClientId:null,
     });
@@ -214,6 +215,7 @@ describe('ProjectDocumentsRegistryPanel', () => {
     const update=fetchMock.mock.calls.find(([url,options]) =>
       String(url).endsWith('/projects/17') && options?.method === 'PUT');
     expect(JSON.parse(update[1].body)).toEqual({clientId:8});
+    await waitFor(() => expect(props.refreshProjectList).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByText('Сначала выберите карточку заказчика для объекта')).toBeNull());
   });
 
