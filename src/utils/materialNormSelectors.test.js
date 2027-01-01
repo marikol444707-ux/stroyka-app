@@ -172,6 +172,15 @@ describe('personal material balance identity', () => {
     expect(result[0]).toMatchObject({name: 'Гипсокартон', unit: 'лист', received: 6, used: 2, quantity: 4});
   });
 
+  test('does not convert liquid primer for gypsum board into sheets', () => {
+    const result = buildPersonalMaterialRowsForProject({
+      ...base,
+      materialTransfers: [{...base.materialTransfers[0], materialName: 'Грунтовка для гипсокартона', unit: 'л', quantity: 5}],
+      canonicalMaterialMeta: (_project, name, unit) => ({name, unit}),
+    });
+    expect(result[0]).toMatchObject({name: 'Грунтовка для гипсокартона', unit: 'л', quantity: 5});
+  });
+
   test('keeps an authorized package for aggregated personal return', () => {
     const result = buildPersonalMaterialRowsForProject({
       ...base,
