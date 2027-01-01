@@ -146,11 +146,18 @@ test('accountant gets only the scoped statement projection and never substitutes
 
 
 test('statement resolves exact contract item identity and equivalent units', async () => {
-  const scopedJournal = [{...journal[0], estimateItemKey: '', contractItemId: 'work-1', unit: 'м²'}];
+  const contractEstimates = [{...estimates[0],
+    sections: [{...estimates[0].sections[0],
+      items: [{...estimates[0].sections[0].items[0], contractItemId: 'contract-1'}],
+    }],
+  }];
+  const scopedJournal = [{...journal[0], estimateItemKey: '', contractItemId: 'contract-1', unit: 'м²'}];
   const scopedAct = [{...acts[0], workJournalIds: [scopedJournal[0].id]}];
   const {open} = setup({
     '/work-journal?project_id=10': scopedJournal,
     '/interim-acts?statement_project_id=10': scopedAct,
+    '/estimates?summary=true': contractEstimates,
+    '/estimates?summary=false&ids=8': contractEstimates,
   });
   const html = await open('КС-2', {number: '42', sender: 'Вручную', contract: 'А-1'});
   expect(html).toContain('274,70 ₽');
