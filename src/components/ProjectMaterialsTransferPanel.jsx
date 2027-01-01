@@ -4,6 +4,8 @@ import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
 import { API } from '../api';
 import { materialPersonMatches, materialRecipientUserId, materialReturnMatchesPerson } from '../utils/materialPersonIdentity';
+import { materialLookupText } from '../utils/materialMatchUtils';
+import { _normalizeUnit } from '../utils/measureUtils';
 import { inspectionAdmission } from '../utils/materialAdmission';
 import {
   EmptyTransfersState,
@@ -74,7 +76,11 @@ export default function ProjectMaterialsTransferPanel({
     const n = Number(String(v).replace(',', '.').replace(/\s+/g, ''));
     return Number.isFinite(n) ? n : 0;
   };
-  const materialKey = (v) => (v || '').trim().toLowerCase();
+  const materialKey = (v) => materialLookupText(v || '');
+  const materialUnitKey = (name, unit) => {
+    const normalized = _normalizeUnit(unit || 'шт');
+    return normalized === 'л' && /(гипсокарт|гкл|гипрок)/.test(materialKey(name)) ? 'лист' : normalized;
+  };
   const sourceProject = projectName || newTransfer.fromLocation || '';
   const normalizeTransferItems = React.useCallback((items = []) => (
     (Array.isArray(items) ? items : [])
@@ -172,47 +178,49 @@ export default function ProjectMaterialsTransferPanel({
   const needsWorkPackage = !!projectName && ['мастер', 'бригадир', 'субподрядчик'].includes(receiverRole);
   const missingWorkPackage = needsWorkPackage && selectedTransferItems.some(item => !(item.workPackage || '').trim());
 
-  const packageMatches = (rowPackage, targetPackage) => {
-    if (!targetPackage) return true;
-    return rowPackage === targetPackage;
-  };
-
-  const personMaterialBalance = (personName, materialName, workPackage = '', selectedUserId = null) => {
+  const personMaterialBalance = (personName, materialName, workPackage = '', selectedUserId = null, selectedUnit = '') => {
     const nameKey = materialKey(materialName);
+    const unitKey = selectedUnit ? materialUnitKey(materialName, selectedUnit) : '';
     if (!personName || !nameKey) return {issued: 0, pending: 0, used: 0, returned: 0, balance: 0};
     const people = (staff || []).filter(s => s.name === personName);
     const personId = selectedUserId || (people.length === 1 ? materialRecipientUserId(people[0]) : null);
     const transferBelongsToPerson = t => materialPersonMatches(
       t.toUserId ?? t.to_user_id, t.toPerson || t.to_person, personId, personName,
     );
+    const sameMaterialUnit = (name, unit) => !unitKey || materialKey(name) === nameKey
+      && materialUnitKey(name, unit) === unitKey;
     let issued = 0;
     let pending = 0;
     let used = 0;
     let returned = 0;
 
+    // Server write-offs use the source stock package. The UI therefore sums
+    // all packages for this person and material, matching the object ledger.
     transfers
-      .filter(t => transferBelongsToPerson(t) && materialKey(t.materialName) === nameKey && packageMatches(t.workPackage, workPackage))
+      .filter(t => transferBelongsToPerson(t) && materialKey(t.materialName) === nameKey && sameMaterialUnit(t.materialName, t.unit))
       .forEach(t => {
         if (t.signed) issued += toNum(t.quantity);
         else pending += toNum(t.quantity);
       });
 
     (workJournal || [])
-      .filter(w => w.project === projectName && !['Отклонено', 'Аннулировано'].includes(w.status || '') && materialPersonMatches(w.masterId ?? w.master_id, w.masterName || w.master_name, personId, personName) && packageMatches(w.workPackage || w.work_package, workPackage))
+      .filter(w => w.project === projectName && !['Отклонено', 'Аннулировано'].includes(w.status || '') && materialPersonMatches(w.masterId ?? w.master_id, w.masterName || w.master_name, personId, personName))
       .forEach(w => {
         parseJournalMaterials(w.materialsUsed !== undefined ? w.materialsUsed : w.materials_used)
-          .filter(m => materialKey(m.name) === nameKey)
-          .forEach(m => { used += toNum(m.quantity); });
+          .filter(m => materialKey(m.name) === nameKey && sameMaterialUnit(m.name, m.unit))
+          .forEach(m => {
+            used += toNum(m.personalQuantity ?? m.personal_quantity ?? m.quantity);
+          });
       });
 
     (history || [])
-      .filter(h => h.project === projectName && h.type === 'возврат от мастера' && materialReturnMatchesPerson(h, personId, personName) && materialKey(h.material) === nameKey && packageMatches(h.workPackage || h.work_package, workPackage))
+      .filter(h => h.project === projectName && h.type === 'возврат от мастера' && materialReturnMatchesPerson(h, personId, personName) && materialKey(h.material) === nameKey && sameMaterialUnit(h.material, h.unit))
       .forEach(h => { returned += toNum(h.quantity); });
 
     return {issued, pending, used, returned, balance: Math.max(0, issued - used - returned)};
   };
 
-  const selectedPersonBalance = personMaterialBalance(newTransfer.toPerson, primaryTransferItem.materialName, primaryTransferItem.workPackage, newTransfer.toUserId ?? newTransfer.to_user_id);
+  const selectedPersonBalance = personMaterialBalance(newTransfer.toPerson, primaryTransferItem.materialName, primaryTransferItem.workPackage, newTransfer.toUserId ?? newTransfer.to_user_id, primaryTransferItem.unit);
   const [picked, setPicked] = React.useState({});
   const [busy, setBusy] = React.useState(false);
   const saving = React.useRef(false);
