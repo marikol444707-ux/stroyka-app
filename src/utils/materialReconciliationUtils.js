@@ -3,7 +3,7 @@ import { roundKopecks } from './formatMoney';
 import { materialLookupText, materialNameMatchScore } from './materialMatchUtils';
 import { normalizeMeasure, toNum, _normalizeUnit } from './measureUtils';
 import { isActiveSupplyRequestStatus } from './supplyUtils';
-import { packageMatches } from './materialDocumentUtils';
+import { m29DisplayUnit, packageMatches } from './materialDocumentUtils';
 
 const nonNegativeNumber = value => {
   if ((typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '') return null;
@@ -335,6 +335,7 @@ export const buildMaterialReconciliationRows = ({
         inTransit: 0,
         unitMismatch: false,
         supplyAllocationIssues: [],
+        unitSources: {},
       };
       rows[key] = row;
       if (!rowsByMaterialKey[baseKey]) rowsByMaterialKey[baseKey] = [];
@@ -344,6 +345,10 @@ export const buildMaterialReconciliationRows = ({
     if (rawName && keyOf(rawName) !== baseKey && !row.aliases.includes(rawName)) row.aliases.push(rawName);
     if (meta.alias?.id && !row.aliasIds.includes(meta.alias.id)) row.aliasIds.push(meta.alias.id);
     if (cleanUnit && row.unit && row.unit !== cleanUnit) row.unitMismatch = true;
+    [unit, meta.unit, cleanUnit].forEach(value => {
+      const normalized = _normalizeUnit(normalizeMeasure(1, value).unit || value || '');
+      if (normalized) row.unitSources[normalized] = true;
+    });
     if (!row.unit && cleanUnit) row.unit = cleanUnit;
     return row;
   };
@@ -827,7 +832,33 @@ export const buildMaterialReconciliationRows = ({
     return [...planPackages, ...invalidPackages, ...normPackages, ...transferPackages].includes(workPackage);
   };
 
+  const displayUnitState = (row) => {
+    const detailUnits = [
+      ...(row.planDetails || []),
+      ...(row.invalidPlanDetails || []),
+      ...(row.invoiceDetails || []),
+      ...(row.supplyDetails || []),
+      ...(row.movementDetails || []),
+    ].flatMap(detail => [detail.unit, detail.normalizedUnit, detail.sourceUnit]);
+    const units = [
+      row.unit,
+      ...Object.keys(row.stockByUnit || {}),
+      ...Object.keys(row.usedByUnit || {}),
+      ...Object.keys(row.sourceUnitValues || {}),
+      ...Object.keys(row.unitSources || {}),
+      ...Object.values(row.holders || {}).map(holder => holder.unit),
+      ...detailUnits,
+    ].map(value => _normalizeUnit(normalizeMeasure(1, value).unit || value)).filter(Boolean);
+    const sheetMaterial = m29DisplayUnit(row.name, 'л') === 'лист';
+    const sheetUnitsOnly = sheetMaterial && units.length > 0 && units.every(unit => ['л', 'лист'].includes(unit));
+    return {
+      unit: sheetUnitsOnly ? 'лист' : row.unit,
+      unitMismatch: sheetUnitsOnly ? false : row.unitMismatch,
+    };
+  };
+
   return Object.values(rows).filter(materialRowMatchesPackage).map(r => {
+    const display = displayUnitState(r);
     const detailPackages = [
       ...(r.planDetails || []).map(d => d.packageName),
       ...(r.invalidPlanDetails || []).map(d => d.packageName),
@@ -848,7 +879,7 @@ export const buildMaterialReconciliationRows = ({
     const estimateOverNormQty = normPlanQty > 0 ? Math.max(0, estimatePlanQty - normPlanQty) : 0;
     const usedOverEstimateQty = estimatePlanQty > 0 ? Math.max(0, (r.used || 0) - estimatePlanQty) : 0;
     const invalidPlanCount = (r.invalidPlanDetails || []).length;
-    const reviewIssues = buildMaterialPlanningReviewIssues({...r, invalidPlanCount});
+    const reviewIssues = buildMaterialPlanningReviewIssues({...r, unitMismatch: display.unitMismatch, invalidPlanCount});
     const reviewRequired = reviewIssues.length > 0;
     const procurementEligible = hasEstimatePlan && !reviewRequired;
     const toBuy = procurementEligible ? Math.max(0, estimatePlanQty - supplied - (r.requested || 0) - (r.inTransit || 0)) : 0;
@@ -905,6 +936,7 @@ export const buildMaterialReconciliationRows = ({
     }
     return {
       ...r,
+      displayUnit: display.unit,
       workPackage: rowPackage,
       packageName: rowPackage,
       planSourceCount: (r.planDetails || []).length,
@@ -926,6 +958,7 @@ export const buildMaterialReconciliationRows = ({
       stockDiff,
       receivedSum,
       writeoffCost,
+      unitMismatch: display.unitMismatch,
       stockMismatch: Math.abs(stockDiff) > 0.0001,
       estimatePlanQty,
       normPlanQty,
