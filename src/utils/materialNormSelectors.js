@@ -113,7 +113,9 @@ export const buildPersonalMaterialRowsForProject = ({
   const materialUnitKey = (name, unit) => {
     const normalized = _normalizeUnit(unit || 'шт');
     const text = materialNameKey(name || '');
-    return normalized === 'л' && /(гипсокарт|гкл|гипрок)/.test(text) ? 'лист' : normalized;
+    const isGypsumBoard = /(гипсокарт|гкл|гипрок)/.test(text)
+      && !/(грунтов|краск|клей|шпаклев|штукатур|смес|раствор)/.test(text);
+    return normalized === 'л' && isGypsumBoard ? 'лист' : normalized;
   };
   const materialTransferKey = (name, _packageName = '', unit = '') => {
     const meta = canonicalMaterialMeta(projectName, name, unit);
