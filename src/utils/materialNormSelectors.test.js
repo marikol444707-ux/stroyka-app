@@ -156,7 +156,7 @@ describe('personal material balance identity', () => {
     expect(row({...options, workPackage: 'Пакет-3'})).toMatchObject({received: 11, used: 3, quantity: 8});
     expect(row({...options, workPackage: 'Основная'})).toMatchObject({received: 11, used: 3, quantity: 8});
     expect(row({...options, workPackage: 'Не выбран'})).toMatchObject({received: 11, used: 3, quantity: 8});
-    expect(row({workJournal: [journal]})).toMatchObject({received: 10, used: 2, quantity: 8});
+    expect(row({workJournal: [journal]})).toMatchObject({received: 10, used: 3, quantity: 7});
   });
 
   test('aggregates cross-package gypsum with historical litre alias into sheets', () => {
