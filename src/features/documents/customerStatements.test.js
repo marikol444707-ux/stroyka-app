@@ -59,7 +59,6 @@ test.each(['КС-2','КС-3'])('%s uses exact client rows for both exports, inde
 });
 
 test.each([
-  {'/work-journal?project_id=10':journal.slice(1)},
   {'/work-journal?project_id=10':[{...journal[0],companyId:9},...journal.slice(1)]},
   {'/work-journal?project_id=10':[{...journal[0],status:'На проверке'},...journal.slice(1)]},
   {'/work-journal?project_id=10':[{...journal[0],estimateItemKey:'unknown'},...journal.slice(1)]},
@@ -76,6 +75,15 @@ test.each([
   expect(html).toMatch(/role="alert"/);
   expect(html).not.toMatch(/signed-statement|240,00|824,10|80,00/);
 });
+test('customer statement warns but keeps linked rows when one journal row is unlinked', async () => {
+  const mixedJournal = journal.map((row, index) => index === 0 ? { ...row, estimateItemKey: '' } : row);
+  const {open}=setup({'/work-journal?project_id=10': mixedJournal});
+  const html=await open();
+  expect(html).toContain('role="alert"');
+  expect(html).toContain('Не включены работы без связи со сметой');
+  expect(html).toContain('549,40 ₽');
+});
+
 test('signed brigade and interim acts can share a number but never the same work', async ()=>{
   const key='/interim-acts?statement_project_id=10';
   const brigade={...acts[1],id:acts[0].id,sourceType:'brigade_contract',projectId:10};

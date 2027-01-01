@@ -60,11 +60,14 @@ export function customerStatement(kind,project,context,settings,selection) {
     }
   }
   let data={sourceItems:[],additionalVolumeItems:[],outsideEstimateItems:[]};
+  const excludedEntries = new Set();
+  const rememberExcluded = rows => (rows?.excludedEntries || []).forEach(id => excludedEntries.add(String(id)));
   let cumulative=0, priorYears=0;
   try {
       // Also check the signed volume across periods, not just the selection.
-      if(allActs.length!==acts.length) customerActRows(project,customerEstimates,[...links.keys()].map(id=>journal.get(id)),offers);
+      if(allActs.length!==acts.length) rememberExcluded(customerActRows(project,customerEstimates,[...links.keys()].map(id=>journal.get(id)),offers));
       data=customerActRows(project,customerEstimates,rows,offers,previous,{allowQuantitySplit:occupied,printReferences:true});
+      rememberExcluded(data);
       if(kind==='КС-3') {
         const sum=entries=>Object.values(customerActRows(project,customerEstimates,entries,offers))
           .flat().reduce((n,row)=>n+paymentKopecks(row.total),0);
@@ -85,6 +88,7 @@ export function customerStatement(kind,project,context,settings,selection) {
   const form=ksHeader(kind,project,context,settings,start,end,selection.today,matches[0]?.partySnapshot);
   let html='<section class="signed-statement">'+form.html
     +'<p>Основание — подтверждённые объёмы по подписанным актам и расценки сметы заказчика с согласованными изменениями.</p>';
+  if (excludedEntries.size) html += warn('Не включены работы без связи со сметой: №' + [...excludedEntries].join(', №') + '.');
   if(!detailed) html+='<p>Предварительный расчёт по работам. Для оформления КС-3 подтвердите КС-2.</p>';
   let total=0,number=0;
   for(const [key,label] of sections) {

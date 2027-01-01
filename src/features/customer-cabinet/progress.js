@@ -5,7 +5,7 @@ import { roundedContractTotal } from './contractTotal';
 import { customerProjectRecord } from './projectSelection';
 
 export function customerProgress(project, estimates = [], journal = []) {
-  if (project?.estimateSummary) return project.estimateSummary;
+  if (project?.estimateSummary && project.estimateSummary.source !== 'unlinked') return project.estimateSummary;
   if (estimates.some(estimate => estimate.sectionsLoaded !== true)) {
     return { plan: null, done: null, percent: null, source: 'loading' };
   }
@@ -35,22 +35,36 @@ export function customerProgress(project, estimates = [], journal = []) {
     return { plan: 0, done: null, percent, source: 'manual' };
   }
   let unmatched = false;
+  let duplicate = false;
+  let matched = 0;
+  let unmatchedCount = 0;
   for (const entry of journal) {
     if (!customerProjectRecord(entry, project) || entry.status !== 'Подтверждено') continue;
     const line = lines.get(links.resolve(entry));
     const quantity = Number(entry.quantity);
-    if (!acceptId(entry) || entry.unexpectedWorkId || !line || !Number.isFinite(quantity) || quantity < 0) {
+    const idIsUnique = acceptId(entry);
+    if (!idIsUnique || entry.unexpectedWorkId || !line || !Number.isFinite(quantity) || quantity < 0) {
+      if (!idIsUnique) duplicate = true;
       unmatched = true;
+      unmatchedCount += 1;
       continue;
     }
+    matched += 1;
     line.done += quantity;
   }
-  if (unmatched) return { plan, done: null, percent: null, source: 'unlinked' };
+  if (duplicate) {
+    return { plan, done: null, percent: null, source: 'unlinked', unmatchedCount };
+  }
+  if (unmatched && matched === 0) {
+    return { plan, done: null, percent: null, source: 'unlinked', unmatchedCount };
+  }
   const done = roundKopecks([...lines.values()].reduce((sum, line) =>
     sum + roundKopecks(Math.min(line.done, line.quantity) / line.quantity * line.total), 0));
   const works = [...lines.values()];
   const workPlan = roundKopecks(works.reduce((sum, line) => sum + roundKopecks(line.total), 0));
   const complete = works.every(line => line.done >= line.quantity);
   const percent = workPlan > 0 ? (complete ? 100 : Math.min(99, Math.round(done * 100 / workPlan))) : null;
-  return { plan, done, percent, source: 'confirmed' };
+  const result = { plan, done, percent, source: unmatched ? 'partial' : 'confirmed' };
+  if (unmatched) result.unmatchedCount = unmatchedCount;
+  return result;
 }

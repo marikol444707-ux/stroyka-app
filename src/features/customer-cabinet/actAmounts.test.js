@@ -112,7 +112,8 @@ test('month-end carry forward isolates namesakes, legacy keys and other companie
   expect(totals([dec, second, {...second, companyId: 9}], [nov])).toEqual([1800, 1125]);
   expect(totals([nov, dec, second])).toEqual([3000, 1125]);
   expect(totals([{...nov, estimateId: null, estimateItemKey: '7:0:0'}])).toEqual([1200]);
-  for (const patch of [{estimateItemKey: ''}, {estimateId: null}, {estimateId: 8}, {quantity: 3.01}]) {
+  expect(totals([{...dec, estimateItemKey: ''}], [nov])).toEqual([]);
+  for (const patch of [{estimateId: null}, {estimateId: 8}, {quantity: 3.01}]) {
     expect(() => totals([{...dec, ...patch}], [nov])).toThrow();
   }
 });
@@ -122,4 +123,18 @@ test('an entry can contribute only once across current and earlier act periods',
   expect(() => customerActRows(project, estimates, [entry, duplicate])).toThrow();
   expect(() => customerActRows(project, estimates, [duplicate], [], [entry])).toThrow();
   expect(customerActRows(project, estimates, [{ ...entry, id: 2 }], [], [entry]).sourceItems[0].total).toBe(50);
+});
+
+
+test('unlinked work is excluded with a warning when linked work remains', () => {
+  const linked = { ...entry, estimateId: 7, estimateItemKey: '7:0:0' };
+  const unlinked = { ...entry, id: 2, estimateId: null, estimateItemKey: '', contractItemId: 9, quantity: 1 };
+  const result = customerActRows(project, estimates, [linked, unlinked], []);
+  expect(result.sourceItems).toHaveLength(1);
+  expect(result.sourceItems[0]).toMatchObject({ quantity: 0.25, total: 50 });
+  expect(result.excludedEntries).toEqual(['2']);
+});
+
+test('all unlinked work still blocks customer statement creation', () => {
+  expect(() => customerActRows(project, estimates, [{ ...entry, estimateId: null, estimateItemKey: '' }], [])).toThrow();
 });

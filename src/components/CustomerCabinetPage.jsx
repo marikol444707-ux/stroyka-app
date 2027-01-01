@@ -146,6 +146,7 @@ export default function CustomerCabinetPage(props) {
   const progressLabel = progress.source === 'loading' ? 'Загрузка данных'
     : progress.source === 'error' ? 'Данные временно недоступны.'
     : progress.source === 'conflict' ? 'Требуется уточнить активную смету'
+    : progress.source === 'partial' ? 'Расчёт по связанным работам; есть работы без связи со сметой'
     : progress.source === 'unlinked' ? 'Есть работы без связи с активной сметой'
     : !Number.isFinite(progress.percent) ? 'Нет данных для расчёта'
     : progress.source === 'confirmed' ? 'По подтверждённым объёмам работ сметы' : 'Оценка подрядчика';
@@ -157,6 +158,7 @@ export default function CustomerCabinetPage(props) {
     catch (error) { actIssue = error.message; }
   }
   const hasActRows = actRows && Object.values(actRows).some(rows => rows.length);
+  const excludedActCount = actRows?.excludedEntries?.length || 0;
   const projectScope = String(user.id) + ':' + (myProject?.companyId ?? myProject?.company_id) + ':' + myProject?.id;
   const commands = useCustomerCommands({
     scope: projectScope,
@@ -598,7 +600,7 @@ export default function CustomerCabinetPage(props) {
                 </button>
               </div>
               <p style={{ color: C.textMuted, fontSize: '11px', marginTop: '10px', lineHeight: 1.4 }}>
-                {actIssue || (!hasActRows ? 'Подтверждённых работ для расчёта пока нет.' : 'Предварительный расчёт по полному подтверждённому журналу. Допработы учитываются только после выполнения и приёмки. Подписанные акты доступны в документах.')}
+                {actIssue || (!hasActRows ? 'Подтверждённых работ для расчёта пока нет.' : excludedActCount ? 'Частичный расчёт: исключены несвязанные работы (' + excludedActCount + '). Допработы учитываются только после выполнения и приёмки. Подписанные акты доступны в документах.' : 'Предварительный расчёт по полному подтверждённому журналу. Допработы учитываются только после выполнения и приёмки. Подписанные акты доступны в документах.')}
               </p>
             </div>
 

@@ -10,7 +10,10 @@ export function buildCustomerActPreview(project, data, kind) {
     ['Работы вне сметы', data.outsideEstimateItems],
   ];
   let html = `<h2>Расчёт для ${kind === 'ks3' ? 'КС-3' : 'КС-2'}</h2><p>Объект: ${docEsc(project.name)}</p>`;
-  html += '<p>Предварительный расчёт по всем подтверждённым работам. Подписанные документы доступны в разделе документов.</p>';
+  const excluded = Array.isArray(data.excludedEntries) ? data.excludedEntries : [];
+  html += excluded.length
+    ? '<p role="alert">Частичный расчёт. Не включены работы без связи со сметой: №' + excluded.join(', №') + '.</p>'
+    : '<p>Предварительный расчёт по всем подтверждённым работам. Подписанные документы доступны в разделе документов.</p>';
   for (const [title, rows] of sections) {
     if (!rows.length) continue;
     html += `<h3>${title}</h3><table><thead><tr><th>Работа</th>${kind === 'ks3' ? '' : '<th>Ед.</th><th>Объём</th><th>Цена, ₽</th>'}<th>Сумма, ₽</th></tr></thead><tbody>`;

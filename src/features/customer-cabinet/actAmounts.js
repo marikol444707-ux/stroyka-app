@@ -29,6 +29,7 @@ export function customerActRows(project, estimates = [], journal = [], offers = 
   const extra = new Map(offers.filter(row => customerProjectRecord(row, project)
     && ['Утверждено', 'Утверждено отдельной допработой'].includes(row.status)).map(row => [Number(row.id), row]));
   const grouped = new Map();
+  const excludedEntries = [];
   const prior=new Set(previous);
   const priorIds = new Set();
   const currentIds = new Set();
@@ -57,6 +58,14 @@ export function customerActRows(project, estimates = [], journal = [], offers = 
       key = links.resolve(entry);
       line = lines.get(key);
     }
+    const hasEstimateLink = [
+      entry.estimateItemKey ?? entry.estimate_item_key,
+      entry.itemId ?? entry.item_id,
+    ].some(value => value !== null && value !== undefined && String(value) !== '');
+    if (!line && !entry.unexpectedWorkId && !hasEstimateLink) {
+      excludedEntries.push(entry.id == null ? '?' : String(entry.id));
+      continue;
+    }
     if (!line || !positive(line.planned) || !Number.isFinite(line.amount) || line.amount <= 0) invalid();
     const unit = value => normalizeUnit(value || '') || String(value || '').trim().toLowerCase().replace(/²/g,'2').replace(/³/g,'3');
     const scale = value => measureScale(value || '').factor || 1;
@@ -69,7 +78,9 @@ export function customerActRows(project, estimates = [], journal = [], offers = 
     if (row.quantity > row.planned + 1e-8) invalid();
     grouped.set(key, row);
   }
+  if (excludedEntries.length && grouped.size === 0) invalid();
   const result = { sourceItems: [], additionalVolumeItems: [], outsideEstimateItems: [] };
+  Object.defineProperty(result, 'excludedEntries', { value: excludedEntries, enumerable: false });
   for (const row of grouped.values()) {
     if (row.quantity === row.previous) continue;
     // A period receives the change in the cumulative rounded line amount.

@@ -11,3 +11,15 @@ test.each(['ks2', 'ks3'])('the %s preview preserves cents and escapes all displa
   expect(result).not.toContain('<svg>');
   expect(result).toContain('Предварительный расчёт');
 });
+
+
+test('preview explains excluded unlinked work', () => {
+  const result = buildCustomerActPreview({ name: 'Site' }, {
+    sourceItems: [{ description: 'Linked', unit: 'м2', quantity: 1, pricePerUnit: 100, total: 100 }],
+    additionalVolumeItems: [], outsideEstimateItems: [],
+    excludedEntries: ['314'],
+  }, 'ks2');
+  expect(result).toContain('role="alert"');
+  expect(result).toContain('№314');
+  expect(result).toContain('Частичный расчёт');
+});
