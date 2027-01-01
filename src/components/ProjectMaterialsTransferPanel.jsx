@@ -79,7 +79,10 @@ export default function ProjectMaterialsTransferPanel({
   const materialKey = (v) => materialLookupText(v || '');
   const materialUnitKey = (name, unit) => {
     const normalized = _normalizeUnit(unit || 'шт');
-    return normalized === 'л' && /(гипсокарт|гкл|гипрок)/.test(materialKey(name)) ? 'лист' : normalized;
+    const text = materialKey(name);
+    const isGypsumBoard = /(гипсокарт|гкл|гипрок)/.test(text)
+      && !/(грунтов|краск|клей|шпаклев|штукатур|смес|раствор)/.test(text);
+    return normalized === 'л' && isGypsumBoard ? 'лист' : normalized;
   };
   const sourceProject = projectName || newTransfer.fromLocation || '';
   const normalizeTransferItems = React.useCallback((items = []) => (
