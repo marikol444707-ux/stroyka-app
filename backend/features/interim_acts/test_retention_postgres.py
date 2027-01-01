@@ -115,11 +115,11 @@ class RetentionPostgresTests(unittest.TestCase):
                     VALUES(8301,4,102,100,TRUE),(8302,5,102,101,TRUE),
                           (8303,4,100,102,TRUE),(8304,4,103,NULL,TRUE),
                           (8305,4,104,100,TRUE),(8306,4,104,102,TRUE),
-                          (8307,4,105,999,FALSE)""")
-        self.addCleanup(self.sql, "DELETE FROM user_company_roles WHERE id BETWEEN 8301 AND 8307")
+                          (8307,4,105,999,FALSE),(8308,5,105,NULL,FALSE)""")
+        self.addCleanup(self.sql, "DELETE FROM user_company_roles WHERE id BETWEEN 8301 AND 8308")
         self.assertEqual(self.sql(f"""SELECT {journal_staff_id_sql("wj")}
-                            FROM (VALUES (4,102),(5,102),(4,100),(4,103),(4,104),(4,105))
-                            AS wj(company_id,master_id)"""), [(100,), (101,), (102,), (None,), (None,), (999,)])
+                            FROM (VALUES (4,102),(5,102),(4,100),(4,103),(4,104),(4,105),(5,105))
+                            AS wj(company_id,master_id)"""), [(100,), (101,), (102,), (None,), (None,), (999,), (None,)])
         self.user.update(role='мастер', id=102, staffId=100, name='Same name')
         response=self.client.get('/interim-acts')
         self.assertEqual(response.status_code,200,response.text)
@@ -141,6 +141,41 @@ class RetentionPostgresTests(unittest.TestCase):
 
         self.assertEqual(self.sql(f"""SELECT {journal_staff_id_sql('wj')}
                             FROM (VALUES (4,%s)) AS wj(company_id,master_id)""", (user_id,)), [(staff_id,)])
+
+    def test_name_role_fallback_requires_missing_user_email(self):
+        from ..work_journal.performer import journal_staff_id_sql
+
+        user_id, staff_id, membership_id = 9106, 9358, 9311
+        self.sql("""INSERT INTO users(id,name,email,password,role,active)
+                    VALUES(%s,'Андрей Волков','different@example.test','unused','мастер',TRUE)""", (user_id,))
+        self.sql("""INSERT INTO staff(id,company_id,name,role,status,company_scope_verified,email_work,email_personal)
+                    VALUES(%s,4,'Андрей Волков','мастер','Активен',TRUE,'worker@example.test','')""", (staff_id,))
+        self.sql("""INSERT INTO user_company_roles(id,company_id,user_id,staff_id,active)
+                    VALUES(%s,4,%s,NULL,TRUE)""", (membership_id, user_id))
+        self.addCleanup(self.sql, "DELETE FROM user_company_roles WHERE id=%s", (membership_id,))
+        self.addCleanup(self.sql, "DELETE FROM staff WHERE id=%s", (staff_id,))
+        self.addCleanup(self.sql, "DELETE FROM users WHERE id=%s", (user_id,))
+
+        self.assertEqual(self.sql(f"""SELECT {journal_staff_id_sql('wj')}
+                            FROM (VALUES (4,%s)) AS wj(company_id,master_id)""", (user_id,)), [(None,)])
+
+    def test_email_fallback_does_not_use_staff_card_occupied_by_another_user(self):
+        from ..work_journal.performer import journal_staff_id_sql
+
+        owner_id, target_id, staff_id = 9107, 9108, 9359
+        self.sql("""INSERT INTO users(id,name,email,password,role,active)
+                    VALUES(%s,'Owner','shared@example.test','unused','мастер',TRUE),
+                          (%s,'Target','shared@example.test','unused','мастер',TRUE)""", (owner_id, target_id))
+        self.sql("""INSERT INTO staff(id,company_id,name,role,status,company_scope_verified,email_work,email_personal)
+                    VALUES(%s,4,'Owner','мастер','Активен',TRUE,'shared@example.test','')""", (staff_id,))
+        self.sql("""INSERT INTO user_company_roles(id,company_id,user_id,staff_id,active)
+                    VALUES(9312,4,%s,%s,TRUE),(9313,4,%s,NULL,TRUE)""", (owner_id, staff_id, target_id))
+        self.addCleanup(self.sql, "DELETE FROM user_company_roles WHERE id IN (9312,9313)")
+        self.addCleanup(self.sql, "DELETE FROM staff WHERE id=%s", (staff_id,))
+        self.addCleanup(self.sql, "DELETE FROM users WHERE id IN (%s,%s)", (owner_id, target_id))
+
+        self.assertEqual(self.sql(f"""SELECT {journal_staff_id_sql('wj')}
+                            FROM (VALUES (4,%s)) AS wj(company_id,master_id)""", (target_id,)), [(None,)])
 
     def test_default_zero_then_confirm_hold_pay_release_and_final_payment(self):
         self.assertEqual((self.act_row()['retentionOutstanding'],self.act_row()['remainingAmount']),(0,10000))
