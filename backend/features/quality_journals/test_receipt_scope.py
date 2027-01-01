@@ -131,6 +131,12 @@ class ReceiptScopeTest(unittest.TestCase):
         room.assert_called_once()
         self.assertTrue(room.call_args.kwargs['allow_confirmed_same_day'])
 
+    def test_estimate_put_worker_submit_scope_is_worker_only(self):
+        from backend.features.estimates.routes import _worker_project_submit_scope
+        self.assertTrue(_worker_project_submit_scope({'role': 'мастер'}, ('мастер', 'бригадир')))
+        self.assertFalse(_worker_project_submit_scope({'role': 'директор'}, ('мастер', 'бригадир')))
+        self.assertFalse(_worker_project_submit_scope({}, ('мастер', 'бригадир')))
+
     @patch("backend.features.warehouse_history.movements.has_project_column", return_value=False)
     def test_legacy_schema_preserves_the_project_name(self, _):
         from backend.features.warehouse_history.movements import insert_movement
