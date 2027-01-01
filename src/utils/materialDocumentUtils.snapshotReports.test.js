@@ -72,11 +72,15 @@ test('M-29 merges legacy sheet abbreviations without changing stored quantities'
       project:'Лицей',
       date:'2026-10-02',
       status:'Подтверждено',
-      materialsUsed:[{name:'ГКЛ лист 12,5 мм', quantity:4, unit:'л'}],
+      materialsUsed:[
+        {name:'ГКЛ лист 12,5 мм', quantity:4, unit:'л'},
+        {name:'Грунтовка для плитки', quantity:1, unit:'л'},
+      ],
     }],
   });
-  expect(rows).toHaveLength(1);
-  expect(rows[0]).toMatchObject({name:'ГКЛ лист 12,5 мм', unit:'лист', issued:5, fact:4});
+  expect(rows).toHaveLength(2);
+  expect(rows.find(row=>row.name==='ГКЛ лист 12,5 мм')).toMatchObject({unit:'лист', issued:5, fact:4});
+  expect(rows.find(row=>row.name==='Грунтовка для плитки')).toMatchObject({unit:'л', fact:1});
 });
 
 test('legacy rows without project id are excluded when a project name is ambiguous', () => {
