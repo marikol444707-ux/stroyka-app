@@ -151,9 +151,25 @@ describe('personal material balance identity', () => {
     const options = {workJournal: [journal], materialTransfers: [
       ...base.materialTransfers, {...base.materialTransfers[0], work_package: 'Пакет-3', quantity: 1},
     ]};
-    expect(row({...options, workPackage: 'Пакет-3'})).toMatchObject({received: 1, used: 1, quantity: 0});
-    expect(row({...options, workPackage: 'Основная'})).toMatchObject({received: 10, used: 2, quantity: 8});
-    expect(row({workJournal: [journal]})).toMatchObject({used: 2, quantity: 8});
+    // Personal balance is object-wide: a work package must not hide a signed
+    // issue or a write-off recorded under another package.
+    expect(row({...options, workPackage: 'Пакет-3'})).toMatchObject({received: 11, used: 3, quantity: 8});
+    expect(row({...options, workPackage: 'Основная'})).toMatchObject({received: 11, used: 3, quantity: 8});
+    expect(row({...options, workPackage: 'Не выбран'})).toMatchObject({received: 11, used: 3, quantity: 8});
+    expect(row({workJournal: [journal]})).toMatchObject({received: 10, used: 2, quantity: 8});
+  });
+
+  test('aggregates cross-package gypsum with historical litre alias into sheets', () => {
+    const result = buildPersonalMaterialRowsForProject({
+      ...base,
+      workPackage: 'Раздел 2',
+      materialTransfers: [{...base.materialTransfers[0], materialName: 'Гипсокартон', unit: 'лист', quantity: 6,
+        workPackage: 'Раздел 1'}],
+      workJournal: [{project: 'Объект', masterId: 41, masterName: 'Иван Петров', workPackage: 'Раздел 2',
+        materialsUsed: [{name: 'Гипсокартон', unit: 'л', quantity: 2}]}],
+      canonicalMaterialMeta: (_project, name, unit) => ({name, unit}),
+    });
+    expect(result[0]).toMatchObject({name: 'Гипсокартон', unit: 'лист', received: 6, used: 2, quantity: 4});
   });
 
   test('v2 consumption uses the material source package, not the journal work package', () => {
