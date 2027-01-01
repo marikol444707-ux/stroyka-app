@@ -47,6 +47,35 @@ def journal_staff_id_sql(table="work_journal"):
               AND NULLIF(LOWER(BTRIM(candidate.email_work)), '') IS NOT NULL
               AND NULLIF(LOWER(BTRIM(performer.email)), '') = LOWER(BTRIM(candidate.email_work))
         )
+        WHEN COUNT(*)>0 AND COUNT(link.staff_id)=0 AND (
+            SELECT COUNT(*) FROM staff candidate
+            JOIN users performer ON performer.id={table}.master_id
+            WHERE candidate.company_id={table}.company_id
+              AND COALESCE(candidate.company_scope_verified, TRUE) IS TRUE
+              AND COALESCE(candidate.status, 'Активен')='Активен'
+              AND LOWER(BTRIM(COALESCE(candidate.name, ''))) = LOWER(BTRIM(COALESCE(performer.name, '')))
+              AND LOWER(BTRIM(COALESCE(candidate.role, ''))) = LOWER(BTRIM(COALESCE(performer.role, '')))
+              AND NOT EXISTS (
+                  SELECT 1 FROM user_company_roles occupied
+                   WHERE occupied.company_id=candidate.company_id
+                     AND occupied.staff_id=candidate.id
+                     AND COALESCE(occupied.active, TRUE) IS TRUE
+              )
+        )=1 THEN (
+            SELECT MIN(candidate.id) FROM staff candidate
+            JOIN users performer ON performer.id={table}.master_id
+            WHERE candidate.company_id={table}.company_id
+              AND COALESCE(candidate.company_scope_verified, TRUE) IS TRUE
+              AND COALESCE(candidate.status, 'Активен')='Активен'
+              AND LOWER(BTRIM(COALESCE(candidate.name, ''))) = LOWER(BTRIM(COALESCE(performer.name, '')))
+              AND LOWER(BTRIM(COALESCE(candidate.role, ''))) = LOWER(BTRIM(COALESCE(performer.role, '')))
+              AND NOT EXISTS (
+                  SELECT 1 FROM user_company_roles occupied
+                   WHERE occupied.company_id=candidate.company_id
+                     AND occupied.staff_id=candidate.id
+                     AND COALESCE(occupied.active, TRUE) IS TRUE
+              )
+        )
         WHEN COUNT(DISTINCT link.staff_id)=1 THEN MIN(link.staff_id)
         END FROM user_company_roles link
         WHERE link.company_id={table}.company_id AND link.user_id={table}.master_id
