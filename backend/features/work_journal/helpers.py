@@ -98,13 +98,17 @@ def _stock_row_by_material_key(
     company_id=None,
     strict_work_package=False,
     all_rows=False,
+    exact_only=None,
 ):
     target_key = _material_control_key_resolved(cur, project, material_name, unit, company_id=company_id)
     unit_key = _norm_base_unit(unit or "").strip().lower()
     unit_filter = f" AND {_sql_norm_unit('unit')}=%s" if unit_key else ""
     normalized_company_id = _positive_int_or_none(company_id)
     company_filter = " AND company_id=%s" if normalized_company_id else ""
-    exact_only = bool(strict_work_package)
+    # Package fallback and material identity are independent concerns.
+    # Acceptance explicitly requests exact canonical material matching.
+    if exact_only is None:
+        exact_only = bool(strict_work_package)
     def _row_matches(row):
         row_name = _row_value(row, 1, "name", "")
         row_unit = _row_value(row, 3, "unit", unit)
@@ -137,7 +141,7 @@ def _stock_row_by_material_key(
                         ORDER BY id DESC
                         FOR UPDATE""",
                      [project, package_name] + ([normalized_company_id] if normalized_company_id else []) + ([unit_key] if unit_key else []))
-    if matches or strict_work_package or all_rows:
+    if matches or strict_work_package:
         return matches
     if package_name != "Основная" and not strict_work_package:
         return _select(f"""SELECT id, name, quantity, unit, price
@@ -392,6 +396,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         qty = round(qty - personal_qty, 6)
     if qty <= 0:
         return {
+            "unit": unit,
             "personalQuantity": round(personal_qty, 6),
             "warehouseQuantity": 0,
             "warehouseUnitPrice": 0,
@@ -404,8 +409,11 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
     stock_rows = _stock_row_by_material_key(
         cur, project=project, material_name=name, unit=unit,
         work_package=work_package, company_id=company_id,
-        strict_work_package=allow_object_fallback,
+        # Keep the legacy in-package lookup behavior for ordinary master
+        # submissions; only the acceptance fallback tightens material identity.
+        strict_work_package=False,
         all_rows=True,
+        exact_only=True if allow_object_fallback else False,
     )
     # Keep compatibility with isolated callers/tests that still return one
     # row from the stock resolver while production asks for all matching rows.
@@ -415,6 +423,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         if allow_object_fallback:
             # Acceptance is not blocked by a missing or incompatible stock row.
             return {
+                "unit": unit,
                 "personalQuantity": round(personal_qty, 6),
                 "warehouseQuantity": 0,
                 "warehouseUnitPrice": 0,
@@ -459,6 +468,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
             + " " + unit + " (списано со склада: " + str(round(warehouse_qty, 3)) + ")."
         )
     return {
+        "unit": unit,
         "personalQuantity": round(personal_qty, 6),
         "warehouseQuantity": round(warehouse_qty, 6),
         "warehouseUnitPrice": round(source_price, 6),
