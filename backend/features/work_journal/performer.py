@@ -83,6 +83,7 @@ def journal_staff_id_sql(table="work_journal"):
               AND COALESCE(candidate.status, 'Активен')='Активен'
               AND LOWER(BTRIM(COALESCE(candidate.name, ''))) = LOWER(BTRIM(COALESCE(performer.name, '')))
               AND LOWER(BTRIM(COALESCE(candidate.role, ''))) = LOWER(BTRIM(COALESCE(performer.role, '')))
+              AND NULLIF(LOWER(BTRIM(COALESCE(performer.email, ''))), '') IS NULL
               AND NOT EXISTS (
                   SELECT 1 FROM user_company_roles occupied
                    WHERE occupied.company_id=candidate.company_id
