@@ -663,6 +663,7 @@ test.each([['директор',7,'Europe/Moscow','01.01.2027 00:09:33'],['про
     const original=global.fetch;
     const historyPath = '/project-documents/11/review-history';
     const settlementPath = '/projects/17/customer-settlement';
+    const clientsPath = '/clients';
     global.fetch=jest.fn(async url=>({
       ok:true, json:async()=>String(url).endsWith(settlementPath) ? {companyId:4,projectId:17} : response,
     }));
@@ -686,7 +687,8 @@ test.each([['директор',7,'Europe/Moscow','01.01.2027 00:09:33'],['про
       const reads = path => calls.filter(([url]) => String(url).endsWith(path));
       expect(reads(historyPath)).toHaveLength(1);
       expect(reads(settlementPath)).toHaveLength(role === 'директор' ? 1 : 0);
-      expect(calls).toHaveLength(role === 'директор' ? 2 : 1);
+      expect(reads(clientsPath)).toHaveLength(role === 'директор' ? 1 : 0);
+      expect(calls).toHaveLength(role === 'директор' ? 3 : 1);
       expect(calls.every(([, options]) => (options?.method || 'GET') === 'GET')).toBe(true);
     } finally {global.fetch=original;}
   }
