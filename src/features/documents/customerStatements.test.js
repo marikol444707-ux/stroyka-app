@@ -76,7 +76,8 @@ test.each([
   expect(html).not.toMatch(/signed-statement|240,00|824,10|80,00/);
 });
 test('customer statement warns but keeps linked rows when one journal row is unlinked', async () => {
-  const {open}=setup({'/work-journal?project_id=10': journal.slice(1)});
+  const mixedJournal = journal.map((row, index) => index === 0 ? { ...row, estimateItemKey: '' } : row);
+  const {open}=setup({'/work-journal?project_id=10': mixedJournal});
   const html=await open();
   expect(html).toContain('role="alert"');
   expect(html).toContain('Не включены работы без связи со сметой');
