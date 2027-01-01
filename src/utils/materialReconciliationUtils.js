@@ -245,7 +245,10 @@ export const buildMaterialReconciliationRows = ({
   const requiredPackage = String(workPackage || '').trim();
   const sourcePackageMatches = (value) => !requiredPackage || String(value || '').trim() === requiredPackage;
   const sourcePackageOf = (item = {}, parent = {}) => item.workPackage || item.work_package || parent.workPackage || parent.work_package || '';
-  const materialUnit = (unit) => normalizeMeasure(1, unit).unit || unit || '';
+  // Canonicalize aliases before comparing prices or accumulating quantities.
+  // normalizeMeasure handles conversion; _normalizeUnit folds equivalent spellings
+  // such as «м2»/«м²» into one key.
+  const materialUnit = (unit) => _normalizeUnit(normalizeMeasure(1, unit).unit || unit || '');
   const returnedByInvoiceLine = new Map();
   siteHistory.filter(h => h.type === 'возврат от мастера').forEach(h => {
     const invoiceId = h.sourceInvoiceId ?? h.source_invoice_id;
@@ -257,7 +260,7 @@ export const buildMaterialReconciliationRows = ({
   });
   const materialQty = (qty, unit) => {
     const norm = normalizeMeasure(qty, unit);
-    return { qty: norm.qty, unit: norm.unit || unit || '' };
+    return { qty: norm.qty, unit: materialUnit(norm.unit || unit || '') };
   };
   const packageKeyPart = (pkg = '') => {
     const clean = String(pkg || '').trim();
