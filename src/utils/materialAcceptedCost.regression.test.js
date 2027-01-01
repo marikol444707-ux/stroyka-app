@@ -308,3 +308,16 @@ test('warehouse control and project card add rounded active estimate lines only 
   expect(warehouse.planSum).toBe(2.02);
   expect(economy.materialPlan).toBe(warehouse.planSum);
 });
+
+
+test('acceptance writeoff cost uses source unit price once', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    materials: [{ project: project.name, name: 'Кабель', unit: 'м', quantity: 3, price: 100 }],
+    workJournal: [{ project: project.name, masterId: 41, masterName: 'Иван Петров',
+      materialsUsed: [{ name: 'Кабель', unit: 'м', quantity: 2 }] }],
+  });
+  const [row] = app.materialReconciliationRows(project);
+  expect(row).toMatchObject({ stock: 3, used: 2, writeoffCost: 200, receivedSum: 500 });
+  expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(500);
+});
