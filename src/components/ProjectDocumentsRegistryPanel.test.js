@@ -182,6 +182,41 @@ describe('ProjectDocumentsRegistryPanel', () => {
     expect(props.setShowDocForm).toHaveBeenCalledWith(true);
   });
 
+  it('links an exact customer card before the customer KS flow', async () => {
+    const fetchMock=jest.fn().mockImplementation(url => {
+      if (String(url).endsWith('/clients')) {
+        return Promise.resolve({ok:true,json:async()=>[
+          {id:8,companyId:3,name:'Лицей №4',status:'Активен'},
+        ]});
+      }
+      if (String(url).endsWith('/projects/17')) {
+        return Promise.resolve({ok:true,json:async()=>({ok:true})});
+      }
+      return Promise.resolve({ok:true,json:async()=>[]});
+    });
+    global.fetch=fetchMock;
+    const props=buildProps({
+      user:{name:'Директор',role:'директор'},
+      companyId:3,
+      companyContext:{
+        mode:'company',
+        selectedCompanyId:3,
+        selectedCompany:{companyId:3,readOnly:false,active:true,companyActive:true,role:'директор'},
+      },
+      projectCustomerName:'Лицей №4',
+      projectClientId:null,
+    });
+    render(<ProjectDocumentsRegistryPanel {...props}/>);
+    const select=await screen.findByLabelText('Заказчик объекта');
+    fireEvent.change(select,{target:{value:'8'}});
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url,options]) =>
+      String(url).endsWith('/projects/17') && options?.method === 'PUT')).toBe(true));
+    const update=fetchMock.mock.calls.find(([url,options]) =>
+      String(url).endsWith('/projects/17') && options?.method === 'PUT');
+    expect(JSON.parse(update[1].body)).toEqual({clientId:8});
+    await waitFor(() => expect(screen.queryByText('Сначала выберите карточку заказчика для объекта')).toBeNull());
+  });
+
   it('keeps the recognition upload compatible while binding it to the exact project', async () => {
     const props = buildProps();
     const {container} = render(<ProjectDocumentsRegistryPanel {...props}/>);
