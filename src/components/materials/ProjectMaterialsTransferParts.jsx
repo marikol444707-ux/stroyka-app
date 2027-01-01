@@ -139,7 +139,7 @@ export function TransferQuantityBlock({
           const stockQty = transferItemStockQty ? transferItemStockQty(item) : selectedStockQty;
           const qty = Number(item.quantity || 0);
           const overrun = transferItemOverStock ? transferItemOverStock(item) : hasStockOverrun;
-          const balance = personMaterialBalance ? personMaterialBalance(newTransfer.toPerson, item.materialName, item.workPackage || '', newTransfer.toUserId ?? newTransfer.to_user_id) : selectedPersonBalance;
+          const balance = personMaterialBalance ? personMaterialBalance(newTransfer.toPerson, item.materialName, item.workPackage || '', newTransfer.toUserId ?? newTransfer.to_user_id, item.unit) : selectedPersonBalance;
           const request = matchingRequestForItem ? matchingRequestForItem(item) : matchingRequest;
           return (
             <div key={transferItemKey(item)} style={{padding: '10px', border: '1.5px solid ' + (overrun ? C.dangerBorder : C.border), borderRadius: '8px', backgroundColor: overrun ? C.dangerLight : C.bg}}>
@@ -444,7 +444,7 @@ export function TransfersTable({
         {transfers.map(t => {
           const form = isInternalIssue(t) ? 'М-11' : 'М-15';
           const printLabel = isInternalIssue(t) ? 'Печать М-11 (требование-накладная)' : 'Печать М-15 (накладная на отпуск)';
-          const balance = personMaterialBalance(t.toPerson, t.materialName, t.workPackage || '', t.toUserId ?? t.to_user_id);
+          const balance = personMaterialBalance(t.toPerson, t.materialName, t.workPackage || '', t.toUserId ?? t.to_user_id, t.unit);
           return (
             <tr key={t.id}>
               <td style={tblC}>
