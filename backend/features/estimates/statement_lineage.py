@@ -100,13 +100,13 @@ def resolve_parents(fetch, company, project, estimate, sections, *, progress=Fal
         current = old
 
 
-def estimate_sections_for_read(cur, row, role, sections):
+def estimate_sections_for_read(cur, row, role, sections, *, progress=False):
     def fetch(sql, params):
         cur.execute(sql, params)
         return cur.fetchall()
 
     if role in ("директор", "зам_директора", "бухгалтер", "сметчик", "заказчик") and row[9] == "Активная":
-        resolve_parents(fetch, row[13], row[1], row[0], sections)
+        resolve_parents(fetch, row[13], row[1], row[0], sections, progress=progress)
     else:
         for _, _, item in _rows(sections):
             item.pop("statementParents", None)
