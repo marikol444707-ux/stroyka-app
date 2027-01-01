@@ -6,15 +6,20 @@ from backend.features.work_journal import helpers
 
 
 class MaterialUnitNormalizationTests(unittest.TestCase):
+    def _patch(self, module, name, value):
+        original = getattr(module, name)
+        setattr(module, name, value)
+        self.addCleanup(setattr, module, name, original)
+
     def setUp(self):
-        shared._norm_key_text = lambda value: str(value or "").strip().lower()
-        helpers._norm_base_unit = shared._norm_base_unit
-        helpers.WORKER_EXECUTION_ROLES = {"мастер"}
-        helpers._positive_int_or_none = lambda value: int(value or 0) or None
-        helpers._float_or_zero = lambda value: float(value or 0)
-        helpers._personal_material_balance = lambda *args, **kwargs: {
+        self._patch(shared, "_norm_key_text", lambda value: str(value or "").strip().lower())
+        self._patch(helpers, "_norm_base_unit", shared._norm_base_unit)
+        self._patch(helpers, "WORKER_EXECUTION_ROLES", {"мастер"})
+        self._patch(helpers, "_positive_int_or_none", lambda value: int(value or 0) or None)
+        self._patch(helpers, "_float_or_zero", lambda value: float(value or 0))
+        self._patch(helpers, "_personal_material_balance", lambda *args, **kwargs: {
             "issued": 10, "available": 10, "used": 0, "returned": 0,
-        }
+        })
 
     def test_sheet_aliases_normalize_to_sheet(self):
         self.assertEqual(shared._norm_base_unit("лист"), "лист")
@@ -22,6 +27,23 @@ class MaterialUnitNormalizationTests(unittest.TestCase):
 
     def test_ordinary_liters_remain_liters(self):
         self.assertEqual(shared._norm_base_unit("л"), "л")
+
+    def test_primer_for_gypsum_is_not_a_sheet_alias(self):
+        movements = []
+        original_insert = helpers.insert_movement
+        helpers.insert_movement = lambda cur, **kwargs: movements.append(kwargs)
+        self.addCleanup(setattr, helpers, "insert_movement", original_insert)
+        result = helpers._apply_material_work_writeoff(
+            object(),
+            "Объект",
+            {"name": "Грунтовка для гипсокартона", "unit": "л", "quantity": 1},
+            {"id": 7, "name": "Мастер", "companyId": 55, "role": "мастер"},
+            "2027-01-01",
+            project_id=11,
+            allow_object_fallback=True,
+        )
+        self.assertEqual(result["personalQuantity"], 1)
+        self.assertEqual(movements[0]["unit"], "л")
 
     def test_gypsum_l_alias_is_posted_as_sheet(self):
         movements = []
