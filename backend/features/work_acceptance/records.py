@@ -10,8 +10,8 @@ from .policy import REVIEWERS, WORKERS, enabled
 def load(cur, journal_id, company_id):
     cur.execute('SELECT * FROM work_journal WHERE id=%s AND company_id=%s FOR UPDATE', (journal_id, company_id))
     work = cur.fetchone()
-    if not work or work['material_accounting_version'] != 2:
-        raise HTTPException(404, 'Новый цикл приёмки для этой записи недоступен')
+    if not work:
+        raise HTTPException(404, 'Запись ЖПР не найдена')
     return dict(work)
 
 
