@@ -107,11 +107,19 @@ export const buildPersonalMaterialRowsForProject = ({
   materialNameKey,
 }) => {
   const byName = {};
-  const personalPackageMatches = candidate => !workPackage || (candidate || 'Основная') === workPackage;
-  const materialTransferKey = (name, packageName = '', unit = '') => {
+  const displayPackage = workPackage || '';
+  // Personal material screens reconcile the full object, not the selected
+  // work package. Historical gypsum rows used "л"; keep them with "лист".
+  const materialUnitKey = (name, unit) => {
+    const normalized = _normalizeUnit(unit || 'шт');
+    const text = materialNameKey(name || '');
+    return normalized === 'л' && /(гипсокарт|гкл|гипрок)/.test(text) ? 'лист' : normalized;
+  };
+  const materialTransferKey = (name, _packageName = '', unit = '') => {
     const meta = canonicalMaterialMeta(projectName, name, unit);
     const base = materialNameKey(meta.name);
-    return base ? base + '|' + (packageName || 'Основная') + '|' + _normalizeUnit(meta.unit || unit || 'шт') : '';
+    const unitKey = materialUnitKey(meta.name || name, meta.unit || unit || 'шт');
+    return base ? base + '|' + unitKey : '';
   };
   const ensurePersonalMaterialRow = (key, source = {}) => {
     if (!key) return null;
@@ -121,8 +129,8 @@ export const buildPersonalMaterialRowsForProject = ({
         id: key + '|' + projectName,
         key,
         name: meta.name || source.materialName || source.material || source.name || '',
-        unit: meta.unit || source.unit || 'шт',
-        workPackage: source.workPackage || source.work_package || 'Основная',
+        unit: materialUnitKey(meta.name || source.materialName || source.material || source.name || '', meta.unit || source.unit || 'шт'),
+        workPackage: displayPackage,
         quantity: 0,
         received: 0,
         used: 0,
@@ -142,9 +150,9 @@ export const buildPersonalMaterialRowsForProject = ({
     t.toUserId ?? t.to_user_id, t.toPerson || t.to_person, personId, personName,
   );
   (materialTransfers || [])
-    .filter(t => t.projectName === projectName && transferBelongsToPerson(t) && t.signed && (t.status || 'Активна') !== 'Аннулирована' && personalPackageMatches(t.workPackage || t.work_package))
+    .filter(t => t.projectName === projectName && transferBelongsToPerson(t) && t.signed && (t.status || 'Активна') !== 'Аннулирована')
     .forEach(t => {
-      const key = materialTransferKey(t.materialName, t.workPackage || t.work_package, t.unit);
+      const key = materialTransferKey(t.materialName, '', t.unit);
       const row = ensurePersonalMaterialRow(key, t);
       if (!row) return;
       row.received += toNum(t.quantity);
@@ -152,9 +160,9 @@ export const buildPersonalMaterialRowsForProject = ({
       row.transfers.push(t);
     });
   (materialTransfers || [])
-    .filter(t => t.projectName === projectName && transferBelongsToPerson(t) && !t.signed && (t.status || 'Активна') !== 'Аннулирована' && personalPackageMatches(t.workPackage || t.work_package))
+    .filter(t => t.projectName === projectName && transferBelongsToPerson(t) && !t.signed && (t.status || 'Активна') !== 'Аннулирована')
     .forEach(t => {
-      const key = materialTransferKey(t.materialName, t.workPackage || t.work_package, t.unit);
+      const key = materialTransferKey(t.materialName, '', t.unit);
       const row = ensurePersonalMaterialRow(key, t);
       if (!row) return;
       row.pending += toNum(t.quantity);
@@ -163,9 +171,7 @@ export const buildPersonalMaterialRowsForProject = ({
   (workJournal || [])
     .filter(w => w.project === projectName && (Number(w.materialAccountingVersion ?? w.material_accounting_version) === 2 || !['Отклонено', 'Аннулировано'].includes(w.status)) && materialPersonMatches(w.masterId ?? w.master_id, w.masterName || w.master_name, personId, personName))
     .forEach(w => parseJournalMaterials(w.materialsUsed !== undefined ? w.materialsUsed : w.materials_used).forEach(m => {
-      const sourcePackage = m.workPackage || m.work_package || w.workPackage || w.work_package;
-      if (!personalPackageMatches(sourcePackage)) return;
-      const cur = byName[materialTransferKey(m.name, sourcePackage, m.unit)];
+      const cur = byName[materialTransferKey(m.name, '', m.unit)];
       if (cur) {
         const used = Number(w.materialAccountingVersion ?? w.material_accounting_version) === 2 ? toNum(m.personalQuantity ?? m.personal_quantity) : toNum(m.quantity);
         cur.used += used;
@@ -173,9 +179,9 @@ export const buildPersonalMaterialRowsForProject = ({
       }
     }));
   (history || [])
-    .filter(h => h.project === projectName && h.type === 'возврат от мастера' && materialReturnMatchesPerson(h, personId, personName) && personalPackageMatches(h.workPackage || h.work_package))
+    .filter(h => h.project === projectName && h.type === 'возврат от мастера' && materialReturnMatchesPerson(h, personId, personName))
     .forEach(h => {
-      const key = materialTransferKey(h.material, h.workPackage || h.work_package, h.unit);
+      const key = materialTransferKey(h.material, '', h.unit);
       const cur = byName[key];
       if (cur) {
         cur.returned += toNum(h.quantity);
