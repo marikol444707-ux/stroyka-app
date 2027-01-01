@@ -711,6 +711,7 @@ def register_work_journal_write_module(app, deps):
         new_materials = None
         auto_norm_materials = False
         acceptance_writeoff_materials = False
+        already_posted_materials = False
         material_warnings = []
         old_qty = _float_or_zero(project_row.get("quantity") if project_row else 0)
         new_qty = _float_or_zero(data.get("quantity")) if "quantity" in data else old_qty
@@ -779,6 +780,10 @@ def register_work_journal_write_module(app, deps):
                 material_warnings.append(
                     "Для позиции сметы не определена материальная норма; работа принята без списания."
                 )
+        already_posted_materials = bool(new_materials) and all(
+            any(key in material for key in ("personalQuantity", "warehouseQuantity", "warehouseSources"))
+            for material in new_materials
+        )
         if reactivating_materials and new_materials is None:
             new_materials = list(old_materials)
             auto_norm_materials = bool(old_materials) and all(
@@ -869,7 +874,7 @@ def register_work_journal_write_module(app, deps):
                     for material in new_map.values():
                         _apply_material_work_writeoff(cur, project_name, material, material_owner, project_row.get("date") or "", project_id=journal_project["id"])
                 elif target_status not in excluded_material_statuses:
-                    if auto_norm_materials or acceptance_writeoff_materials:
+                    if (auto_norm_materials or acceptance_writeoff_materials) and not already_posted_materials:
                         material_owner = {
                             "id": project_row.get("master_id"),
                             "name": project_row.get("master_name") or "",
