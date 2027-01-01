@@ -190,8 +190,9 @@ export default function ProjectMaterialsTransferPanel({
     const transferBelongsToPerson = t => materialPersonMatches(
       t.toUserId ?? t.to_user_id, t.toPerson || t.to_person, personId, personName,
     );
-    const sameMaterialUnit = (name, unit) => !unitKey || materialKey(name) === nameKey
-      && (!unit || materialUnitKey(name, unit) === unitKey);
+    const sameMaterialUnit = (name, unit) => !unitKey || (
+      materialKey(name) === nameKey && (!unit || materialUnitKey(name, unit) === unitKey)
+    );
     let issued = 0;
     let pending = 0;
     let used = 0;
