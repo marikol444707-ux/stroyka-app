@@ -112,7 +112,8 @@ test('month-end carry forward isolates namesakes, legacy keys and other companie
   expect(totals([dec, second, {...second, companyId: 9}], [nov])).toEqual([1800, 1125]);
   expect(totals([nov, dec, second])).toEqual([3000, 1125]);
   expect(totals([{...nov, estimateId: null, estimateItemKey: '7:0:0'}])).toEqual([1200]);
-  for (const patch of [{estimateItemKey: ''}, {estimateId: null}, {estimateId: 8}, {quantity: 3.01}]) {
+  expect(totals([{...dec, estimateItemKey: ''}], [nov])).toEqual([]);
+  for (const patch of [{estimateId: null}, {estimateId: 8}, {quantity: 3.01}]) {
     expect(() => totals([{...dec, ...patch}], [nov])).toThrow();
   }
 });
