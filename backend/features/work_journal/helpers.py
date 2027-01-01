@@ -137,7 +137,7 @@ def _stock_row_by_material_key(
                         ORDER BY id DESC
                         FOR UPDATE""",
                      [project, package_name] + ([normalized_company_id] if normalized_company_id else []) + ([unit_key] if unit_key else []))
-    if matches or strict_work_package or all_rows:
+    if matches or strict_work_package:
         return matches
     if package_name != "Основная" and not strict_work_package:
         return _select(f"""SELECT id, name, quantity, unit, price
