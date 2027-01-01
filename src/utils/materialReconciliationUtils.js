@@ -3,7 +3,7 @@ import { roundKopecks } from './formatMoney';
 import { materialLookupText, materialNameMatchScore } from './materialMatchUtils';
 import { normalizeMeasure, toNum, _normalizeUnit } from './measureUtils';
 import { isActiveSupplyRequestStatus } from './supplyUtils';
-import { packageMatches } from './materialDocumentUtils';
+import { m29DisplayUnit, packageMatches } from './materialDocumentUtils';
 
 const nonNegativeNumber = value => {
   if ((typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '') return null;
@@ -827,7 +827,32 @@ export const buildMaterialReconciliationRows = ({
     return [...planPackages, ...invalidPackages, ...normPackages, ...transferPackages].includes(workPackage);
   };
 
+  const displayUnitState = (row) => {
+    const detailUnits = [
+      ...(row.planDetails || []),
+      ...(row.invalidPlanDetails || []),
+      ...(row.invoiceDetails || []),
+      ...(row.supplyDetails || []),
+      ...(row.movementDetails || []),
+    ].flatMap(detail => [detail.unit, detail.normalizedUnit, detail.sourceUnit]);
+    const units = [
+      row.unit,
+      ...Object.keys(row.stockByUnit || {}),
+      ...Object.keys(row.usedByUnit || {}),
+      ...Object.keys(row.sourceUnitValues || {}),
+      ...Object.values(row.holders || {}).map(holder => holder.unit),
+      ...detailUnits,
+    ].map(value => _normalizeUnit(normalizeMeasure(1, value).unit || value)).filter(Boolean);
+    const sheetMaterial = m29DisplayUnit(row.name, 'л') === 'лист';
+    const sheetUnitsOnly = sheetMaterial && units.length > 0 && units.every(unit => ['л', 'лист'].includes(unit));
+    return {
+      unit: sheetUnitsOnly ? 'лист' : row.unit,
+      unitMismatch: sheetUnitsOnly ? false : row.unitMismatch,
+    };
+  };
+
   return Object.values(rows).filter(materialRowMatchesPackage).map(r => {
+    const display = displayUnitState(r);
     const detailPackages = [
       ...(r.planDetails || []).map(d => d.packageName),
       ...(r.invalidPlanDetails || []).map(d => d.packageName),
@@ -905,6 +930,7 @@ export const buildMaterialReconciliationRows = ({
     }
     return {
       ...r,
+      unit: display.unit,
       workPackage: rowPackage,
       packageName: rowPackage,
       planSourceCount: (r.planDetails || []).length,
@@ -926,6 +952,7 @@ export const buildMaterialReconciliationRows = ({
       stockDiff,
       receivedSum,
       writeoffCost,
+      unitMismatch: display.unitMismatch,
       stockMismatch: Math.abs(stockDiff) > 0.0001,
       estimatePlanQty,
       normPlanQty,
