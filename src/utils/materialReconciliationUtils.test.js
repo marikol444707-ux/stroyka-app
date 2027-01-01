@@ -667,7 +667,7 @@ describe('warehouse sheet unit display normalization', () => {
         quantity: 3,
       }],
     });
-    expect(row).toMatchObject({unit: 'лист', stock: 3, unitMismatch: false});
+    expect(row).toMatchObject({unit: 'лист', displayUnit: 'лист', stock: 3, unitMismatch: false});
   });
 
   test('keeps liquid products in litres', () => {
@@ -681,10 +681,26 @@ describe('warehouse sheet unit display normalization', () => {
         quantity: 3,
       }],
     });
-    expect(row).toMatchObject({unit: 'л', stock: 3, unitMismatch: false});
+    expect(row).toMatchObject({unit: 'л', displayUnit: 'л', stock: 3, unitMismatch: false});
   });
 });
 
+
+
+
+test('keeps the stored litre unit for a stock-only sheet row while exposing лист for display', () => {
+  const [row] = buildRows([], undefined, {
+    materials: [{
+      companyId: 1,
+      projectId: 1,
+      project: 'Тестовый объект',
+      name: 'Гипсокартон листовой',
+      unit: 'л',
+      quantity: 3,
+    }],
+  });
+  expect(row).toMatchObject({unit: 'л', displayUnit: 'лист', stock: 3, unitMismatch: false});
+});
 
 test('keeps a liquid product mentioning gypsum board in litres', () => {
   const [row] = buildRows([materialItem('Грунтовка для гипсокартона', 10, 'л')], undefined, {
@@ -697,7 +713,7 @@ test('keeps a liquid product mentioning gypsum board in litres', () => {
       quantity: 3,
     }],
   });
-  expect(row).toMatchObject({unit: 'л', stock: 3, unitMismatch: false});
+  expect(row).toMatchObject({unit: 'л', displayUnit: 'л', stock: 3, unitMismatch: false});
 });
 
 test('retains a non-equivalent request unit when sheet rows are normalized for display', () => {
