@@ -23,6 +23,15 @@ test('only unlinked confirmed works keep progress unavailable', () => {
   expect(customerProgress(project, estimates, [{ ...entry, estimateItemKey: '' }])).toMatchObject({ percent: null, done: null, source: 'unlinked', unmatchedCount: 1 });
   expect(customerProgress(project, estimates, [entry, { ...entry, unexpectedWorkId: 9 }])).toMatchObject({ percent: 30, done: 300, source: 'partial', unmatchedCount: 1 });
 });
+test('an unlinked server summary is replaced by linked partial progress', () => {
+  const result = customerProgress(
+    { ...project, estimateSummary: { source: 'unlinked', plan: 1000, done: null, percent: null } },
+    estimates,
+    [entry, { ...entry, id: 2, estimateItemKey: '' }],
+  );
+  expect(result).toMatchObject({ source: 'partial', plan: 1000, done: 300, percent: 30, unmatchedCount: 1 });
+});
+
 test('summary or partial estimates never produce a manual or partial percentage', () => {
   expect(customerProgress(project, [{ id: 8, sectionsLoaded: false }], []).percent).toBeNull();
   expect(customerProgress(project, [...estimates, { id: 8, sectionsLoaded: false, workPackage: 'Other' }], [entry]).percent).toBeNull();
