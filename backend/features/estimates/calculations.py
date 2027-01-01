@@ -811,10 +811,19 @@ def _convert_norm_material_qty(material_name: str, qty, from_unit: str, to_unit:
     return None
 
 def _sql_norm_unit(column: str = "unit") -> str:
-    # Только для внутренних SQL-фрагментов с заранее заданными именами колонок.
+    # Keep SQL lookup normalization equivalent to _norm_base_unit().
     if not all(ch.isalnum() or ch in "._" for ch in column):
         column = "unit"
-    return "LOWER(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(COALESCE(" + column + ",'')),'²','2'),'³','3'),'.',''),' ',''))"
+    raw = "LOWER(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(COALESCE(" + column + ",'')),'²','2'),'³','3'),'.',''),' ',''))"
+    return (
+        "(CASE "
+        "WHEN " + raw + " IN ('лист','листа','листов','лис') THEN 'лист' "
+        "WHEN " + raw + " IN ('меш','мешок','мешка','мешков','мешки') THEN 'мешок' "
+        "WHEN " + raw + " IN ('мп','пм','погм','погметр','метр','метра','метров') THEN 'м' "
+        "WHEN " + raw + " IN ('квм','квадратныйметр','квадратногометра','квадратныхметров') THEN 'м2' "
+        "WHEN " + raw + " IN ('кубм','кубическийметр','кубическогометра','кубическихметров') THEN 'м3' "
+        "ELSE " + raw + " END)"
+    )
 
 def _estimate_scaled_unit(value: str) -> tuple[int, str]:
     import re
