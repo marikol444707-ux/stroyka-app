@@ -212,7 +212,7 @@ const isM29SheetMaterial = name => String(name || '').toLocaleLowerCase('ru')
   .split(/[^\p{L}\p{N}]+/u)
   .filter(Boolean)
   .some(token => M29_SHEET_TERMS.some(term => token === term || token.startsWith(term)));
-const m29DisplayUnit = (name, unit) => {
+export const m29DisplayUnit = (name, unit) => {
   const raw = String(unit || '').trim();
   return ['л', 'л.'].includes(raw.toLowerCase()) && isM29SheetMaterial(name)
     ? 'лист'
