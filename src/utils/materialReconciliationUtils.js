@@ -883,7 +883,7 @@ export const buildMaterialReconciliationRows = ({
         : 0;
       writeoffCost = Object.entries(r.usedByUnit || {}).reduce((sum, [unit, qty]) => {
         let unitPrice = 0;
-        if (sameStockUnit && r.stockPriceUnit === unit) unitPrice = Number(r.stockPrice || 0);
+        if (r.stockPriceUnit === unit) unitPrice = Number(r.stockPrice || 0);
         const source = r.sourceUnitValues?.[unit];
         if (!unitPrice && source && Number(source.quantity) > 0) {
           unitPrice = Number(source.value || 0) / Number(source.quantity);
