@@ -182,6 +182,43 @@ describe('ProjectDocumentsRegistryPanel', () => {
     expect(props.setShowDocForm).toHaveBeenCalledWith(true);
   });
 
+  it('links an exact customer card before the customer KS flow', async () => {
+    const fetchMock=jest.fn().mockImplementation(url => {
+      if (String(url).endsWith('/clients')) {
+        return Promise.resolve({ok:true,json:async()=>[
+          {id:8,companyId:3,name:'Лицей №4',status:'Активен'},
+        ]});
+      }
+      if (String(url).endsWith('/projects/17')) {
+        return Promise.resolve({ok:true,json:async()=>({ok:true})});
+      }
+      return Promise.resolve({ok:true,json:async()=>[]});
+    });
+    global.fetch=fetchMock;
+    const props=buildProps({
+      user:{name:'Сметчик',role:'сметчик'},
+      companyId:3,
+      companyContext:{
+        mode:'company',
+        selectedCompanyId:3,
+        selectedCompany:{companyId:3,readOnly:false,active:true,companyActive:true,role:'директор'},
+      },
+      refreshProjectList:jest.fn(),
+      projectCustomerName:'Лицей №4',
+      projectClientId:null,
+    });
+    render(<ProjectDocumentsRegistryPanel {...props}/>);
+    const select=await screen.findByLabelText('Заказчик объекта');
+    fireEvent.change(select,{target:{value:'8'}});
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url,options]) =>
+      String(url).endsWith('/projects/17') && options?.method === 'PUT')).toBe(true));
+    const update=fetchMock.mock.calls.find(([url,options]) =>
+      String(url).endsWith('/projects/17') && options?.method === 'PUT');
+    expect(JSON.parse(update[1].body)).toEqual({clientId:8});
+    await waitFor(() => expect(props.refreshProjectList).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText('Сначала выберите карточку заказчика для объекта')).toBeNull());
+  });
+
   it('keeps the recognition upload compatible while binding it to the exact project', async () => {
     const props = buildProps();
     const {container} = render(<ProjectDocumentsRegistryPanel {...props}/>);
@@ -626,6 +663,7 @@ test.each([['директор',7,'Europe/Moscow','01.01.2027 00:09:33'],['про
     const original=global.fetch;
     const historyPath = '/project-documents/11/review-history';
     const settlementPath = '/projects/17/customer-settlement';
+    const clientsPath = '/clients';
     global.fetch=jest.fn(async url=>({
       ok:true, json:async()=>String(url).endsWith(settlementPath) ? {companyId:4,projectId:17} : response,
     }));
@@ -649,7 +687,8 @@ test.each([['директор',7,'Europe/Moscow','01.01.2027 00:09:33'],['про
       const reads = path => calls.filter(([url]) => String(url).endsWith(path));
       expect(reads(historyPath)).toHaveLength(1);
       expect(reads(settlementPath)).toHaveLength(role === 'директор' ? 1 : 0);
-      expect(calls).toHaveLength(role === 'директор' ? 2 : 1);
+      expect(reads(clientsPath)).toHaveLength(role === 'директор' ? 1 : 0);
+      expect(calls).toHaveLength(role === 'директор' ? 3 : 1);
       expect(calls.every(([, options]) => (options?.method || 'GET') === 'GET')).toBe(true);
     } finally {global.fetch=original;}
   }
