@@ -58,7 +58,11 @@ export function customerActRows(project, estimates = [], journal = [], offers = 
       key = links.resolve(entry);
       line = lines.get(key);
     }
-    if (!line && !entry.unexpectedWorkId) {
+    const hasEstimateLink = [
+      entry.estimateItemKey ?? entry.estimate_item_key,
+      entry.itemId ?? entry.item_id,
+    ].some(value => value !== null && value !== undefined && String(value) !== '');
+    if (!line && !entry.unexpectedWorkId && !hasEstimateLink) {
       excludedEntries.push(entry.id == null ? '?' : String(entry.id));
       continue;
     }
