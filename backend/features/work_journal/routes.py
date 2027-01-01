@@ -131,6 +131,14 @@ def register_work_journal_read_module(app, deps):
                                       AND bc.company_id=wj.company_id AND bc.project_id=p.id
                                   )) as "estimateItemKey",wj.contract_item_id as "contractItemId",wj.company_id as "_companyId",
                                   (SELECT to_jsonb(i)->>'source_type' FROM brigade_contract_items i WHERE i.id=wj.contract_item_id) AS "issuedSource",
+                                  COALESCE((SELECT a.status
+                                      FROM interim_acts a
+                                     WHERE a.company_id=wj.company_id AND a.project=p.name
+                                       AND COALESCE(a.source_type,'')<>'daily_work'
+                                       AND COALESCE(a.status,'') IN ('Подписан','Оплачен','Частично оплачен','Оплачен частично')
+                                       AND (COALESCE(NULLIF(a.work_journal_ids,''),'[]')::jsonb @> jsonb_build_array(wj.id)
+                                            OR COALESCE(NULLIF(a.work_journal_ids,''),'[]')::jsonb ? wj.id::text)
+                                     ORDER BY a.id DESC LIMIT 1), 'Не подписан') AS "settlementActStatus",
                                   p.id as "projectId"
                              FROM work_journal wj
                              """ + work_journal_project_join_sql()
