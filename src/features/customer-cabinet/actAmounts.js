@@ -1,4 +1,5 @@
 import { roundKopecks } from '../../utils/formatMoney';
+import { normalizeUnit } from '../../utils/measureUtils';
 import { createJournalIdCheck, createJournalLineLinks } from './journalLineLinks';
 import { estimateSectionsOf, estimateItemTotal, isEstimateWorkItem, estimatePackage } from '../../utils/estimateUtils';
 import { customerProjectRecord } from './projectSelection';
@@ -44,16 +45,20 @@ export function customerActRows(project, estimates = [], journal = [], offers = 
     let line, key;
     if (entry.unexpectedWorkId) {
       const offer = extra.get(Number(entry.unexpectedWorkId));
-      if (!offer || !positive(offer.price) || !positive(offer.total) || offer.changeType === 'Исключение объёма' || offer.includedInEstimateId) invalid();
+      const offerPrice = Number(offer?.price ?? offer?.pricePerUnit ?? offer?.price_per_unit ?? 0);
+      const offerQuantity = Number(offer?.quantity ?? offer?.deltaQuantity ?? offer?.delta_quantity ?? offer?.newRequiredQuantity ?? 0);
+      const offerTotal = Number(offer?.total ?? offer?.totalPrice ?? offer?.total_price ?? (offerPrice * offerQuantity));
+      if (!offer || !positive(offerPrice) || !positive(offerQuantity) || !positive(offerTotal)
+          || offer.changeType === 'Исключение объёма' || offer.includedInEstimateId) invalid();
       key = `extra:${offer.id}`;
-      line = { description: offer.description, unit: offer.unit, planned: Number(offer.quantity), amount: Number(offer.total),
+      line = { description: offer.description, unit: offer.unit, planned: offerQuantity, amount: offerTotal,
         kind: offer.changeType === 'Дополнительный объём к строке сметы' ? 'additionalVolumeItems' : 'outsideEstimateItems' };
     } else {
       key = links.resolve(entry);
       line = lines.get(key);
     }
     if (!line || !positive(line.planned) || !Number.isFinite(line.amount) || line.amount <= 0) invalid();
-    const unit = value => String(value || '').trim().toLowerCase().replace(/²/g,'2').replace(/³/g,'3');
+    const unit = value => normalizeUnit(value || '') || String(value || '').trim().toLowerCase().replace(/²/g,'2').replace(/³/g,'3');
     if (line.unit && entry.unit && unit(line.unit)!==unit(entry.unit)) invalid();
     const row = grouped.get(key) || { ...line, quantity: 0, previous: 0 };
     row.quantity += Number(entry.quantity);
