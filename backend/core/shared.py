@@ -118,6 +118,8 @@ def _norm_base_unit(value: str) -> str:
         return "м3"
     if compact in ("шт", "штук", "штука", "штуки"):
         return "шт"
+    if compact in ("лист", "листа", "листов", "лис", "лис."):
+        return "лист"
     if compact in ("компл", "комплект", "комплекта", "комплектов"):
         return "компл"
     if compact in ("кг", "килограмм", "килограмма", "килограммов"):

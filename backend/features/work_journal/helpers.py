@@ -351,6 +351,16 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
     name = material.get("name") or ""
     qty = float(material.get("quantity") or 0)
     unit = _norm_base_unit(material.get("unit") or "шт") or "шт"
+    # Estimate exports historically used «л» for a sheet of gypsum board.
+    # Normalize this material-specific alias before stock lookup and movement
+    # posting; ordinary liquid liters remain «л».
+    material_name_key = str(name).strip().casefold()
+    if unit == "л" and (
+        material_name_key.startswith("гипсокарт")
+        or material_name_key.startswith("гкл")
+        or material_name_key.startswith("лист")
+    ):
+        unit = "лист"
     work_package = (material.get("workPackage") or material.get("work_package") or "Основная").strip() or "Основная"
     role = actor.get("role") or ""
     actor_id = actor.get("id")
