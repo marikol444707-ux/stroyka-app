@@ -1,5 +1,5 @@
 import { roundKopecks } from '../../utils/formatMoney';
-import { normalizeUnit } from '../../utils/measureUtils';
+import { measureScale, normalizeUnit } from '../../utils/measureUtils';
 import { createJournalIdCheck, createJournalLineLinks } from './journalLineLinks';
 import { estimateSectionsOf, estimateItemTotal, isEstimateWorkItem, estimatePackage } from '../../utils/estimateUtils';
 import { customerProjectRecord } from './projectSelection';
@@ -59,7 +59,10 @@ export function customerActRows(project, estimates = [], journal = [], offers = 
     }
     if (!line || !positive(line.planned) || !Number.isFinite(line.amount) || line.amount <= 0) invalid();
     const unit = value => normalizeUnit(value || '') || String(value || '').trim().toLowerCase().replace(/²/g,'2').replace(/³/g,'3');
-    if (line.unit && entry.unit && unit(line.unit)!==unit(entry.unit)) invalid();
+    const scale = value => measureScale(value || '').factor || 1;
+    // A scaled unit (e.g. «100 м2») has a different quantity dimension.
+    // Refuse a mixed-scale match rather than silently issuing 1 m2 for 100 m2.
+    if (line.unit && entry.unit && (unit(line.unit)!==unit(entry.unit) || scale(line.unit)!==scale(entry.unit))) invalid();
     const row = grouped.get(key) || { ...line, quantity: 0, previous: 0 };
     row.quantity += Number(entry.quantity);
     if (prior.has(entry)) row.previous += Number(entry.quantity);
