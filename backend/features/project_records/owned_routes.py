@@ -85,7 +85,8 @@ def register_owned_record_routes(app, deps):
                         if table == 'project_documents':
                             where += " AND (r.doc_type IS DISTINCT FROM 'Сверка смет' OR r.sign_status='Подписан')"
                             where += (" AND (COALESCE(r.doc_type,'') NOT IN ('Акт КС-2','Акт КС-3')"
-                                      " OR (r.sign_status='Подписан' AND r.party_snapshot_json IS NOT NULL))")
+                                      " OR (COALESCE(r.scan_url,'')<>'' AND COALESCE(r.sign_status,'') IN "
+                                      "('Не подписан','На подписи','Подписан')))")
                         if table == 'project_letters':
                             where += " AND r.published_at IS NOT NULL AND r.delivery_status IN ('sent','received')"
                         customer_actors[int(actor.get('companyId') or actor.get('company_id'))] = actor.get('id')
@@ -355,6 +356,49 @@ def register_owned_record_routes(app, deps):
                         freeze_customer_act_if_ready(cur, id, actors[0], confirmation=data)
                     lifecycle.after_update(cur, id, actors[0])
                 return {'ok':True}
+
+        if table == 'project_documents':
+            @app.post(path+'/{id}/customer-sign')
+            def customer_sign(id: int, data: dict, _current_user: dict = Depends(authenticated), request: Request = None):
+                """Accept a customer's protected signed KS copy for director confirmation."""
+                scope = deps['record_scope']
+                with scope.transaction(_current_user, request, ('заказчик',), write=True) as (cur, actors):
+                    if len(actors) != 1 or actors[0].get('role') != 'заказчик':
+                        raise HTTPException(403, 'Подписать КС может только заказчик')
+                    actor = actors[0]
+                    scope.record(cur, actor, table, id, ('заказчик',))
+                    file_id = data.get('fileId')
+                    try:
+                        file_id = int(file_id)
+                    except (TypeError, ValueError):
+                        raise HTTPException(422, 'Нужен защищённый файл подписанного КС')
+                    if file_id <= 0:
+                        raise HTTPException(422, 'Нужен защищённый файл подписанного КС')
+                    cur.execute('''SELECT d.company_id,d.project_id,d.side,d.doc_type,d.sign_status,
+                                         p.client_id
+                                    FROM project_documents d
+                                    JOIN projects p ON p.id=d.project_id AND p.company_id=d.company_id
+                                   WHERE d.id=%s FOR UPDATE''', (id,))
+                    row = cur.fetchone()
+                    row = row if isinstance(row, dict) else dict(zip(
+                        ('company_id','project_id','side','doc_type','sign_status','client_id'), row or ()))
+                    if (not row or row.get('side') != 'customer'
+                            or str(row.get('doc_type') or '').casefold() not in ('акт кс-2','акт кс-3')
+                            or str(row.get('sign_status') or '') not in ('Не подписан','На подписи')):
+                        raise HTTPException(409, 'Этот КС уже подписан или недоступен для подписи')
+                    cur.execute('''SELECT id FROM file_ownership
+                                     WHERE id=%s AND company_id=%s AND project_id=%s
+                                       AND uploaded_by_id=%s AND context='customer-request'
+                                       AND COALESCE(deletion_status,'active')='active' FOR UPDATE''',
+                                (file_id, row['company_id'], row['project_id'], actor.get('id')))
+                    if not cur.fetchone():
+                        raise HTTPException(403, 'Загрузите свой файл для выбранного объекта')
+                    url = f'/tenant-files/{file_id}/content'
+                    cur.execute("UPDATE project_documents SET scan_url=%s,sign_status='Подписан' WHERE id=%s",
+                                (url, id))
+                    cur.execute('UPDATE file_ownership SET retained_at=COALESCE(retained_at,NOW()) WHERE id=%s',
+                                (file_id,))
+                return {'ok': True, 'id': id, 'signStatus': 'Подписан'}
 
         @app.delete(path+'/{id}')
         def delete_record(id: int, _current_user: dict = Depends(authenticated), request: Request = None):
