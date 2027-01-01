@@ -131,6 +131,68 @@ class ReceiptScopeTest(unittest.TestCase):
         room.assert_called_once()
         self.assertTrue(room.call_args.kwargs['allow_confirmed_same_day'])
 
+    def test_writeoff_records_exact_warehouse_sources_and_prices(self):
+        cur = Mock()
+        stocks = [
+            {"id": 101, "name": "Грунт", "quantity": 1.5, "unit": "кг", "price": 120.0},
+            {"id": 102, "name": "Грунт", "quantity": 2.0, "unit": "кг", "price": 135.0},
+        ]
+        with patch.multiple(helpers, _positive_int_or_none=int, _norm_base_unit=str,
+                            WORKER_EXECUTION_ROLES=("мастер",),
+                            _personal_material_balance=Mock(return_value={"issued": 0, "available": 0}),
+                            _stock_row_by_material_key=Mock(return_value=stocks),
+                            insert_movement=Mock()):
+            result = helpers._apply_material_work_writeoff(
+                cur, "А", {"name": "Грунт", "quantity": 3, "unit": "кг"},
+                {"id": 3, "role": "мастер", "companyId": 4}, "2026-12-16", project_id=6,
+                allow_object_fallback=True,
+            )
+        self.assertEqual(result["warehouseQuantity"], 3)
+        self.assertEqual(result["warehouseSources"], [
+            {"id": 101, "quantity": 1.5, "unit": "кг", "price": 120.0},
+            {"id": 102, "quantity": 1.5, "unit": "кг", "price": 135.0},
+        ])
+
+    def test_scale_work_materials_scales_persisted_split_and_sources(self):
+        with patch.object(helpers, "_float_or_zero", side_effect=lambda value: float(value or 0)):
+            scaled = helpers._scale_work_materials([{
+                "name": "Грунт", "quantity": 10, "personalQuantity": 6,
+                "warehouseQuantity": 4,
+                "warehouseSources": [{"id": 101, "quantity": 2, "price": 120}, {"id": 102, "quantity": 2, "price": 135}],
+            }], 0.5)
+        self.assertEqual(scaled[0]["quantity"], 5)
+        self.assertEqual(scaled[0]["personalQuantity"], 3)
+        self.assertEqual(scaled[0]["warehouseQuantity"], 2)
+        self.assertEqual([source["quantity"] for source in scaled[0]["warehouseSources"]], [1, 1])
+
+    def test_material_correction_restores_each_warehouse_source(self):
+        material_map = Mock(side_effect=[
+            {"Цемент": {"name": "Цемент", "quantity": 4, "warehouseQuantity": 4,
+                         "warehouseSources": [{"id": 11, "quantity": 2, "unit": "кг", "price": 120}, {"id": 12, "quantity": 2, "unit": "кг", "price": 135}]},
+             "Песок": {"name": "Песок", "quantity": 4, "warehouseQuantity": 4,
+                       "warehouseSources": [{"id": 21, "quantity": 4, "unit": "кг", "price": 80}]},
+             "Щебень": {"name": "Щебень", "quantity": 1000, "personalQuantity": 999, "warehouseQuantity": 1,
+                        "warehouseSources": [{"id": 31, "quantity": 1, "unit": "кг", "price": 70}]}},
+            {"Цемент": {"name": "Цемент", "quantity": 2, "warehouseQuantity": 2,
+                         "warehouseSources": [{"id": 11, "quantity": 1, "unit": "кг", "price": 120}, {"id": 12, "quantity": 1, "unit": "кг", "price": 135}]},
+             "Песок": {"name": "Песок", "quantity": 1, "warehouseQuantity": 1,
+                       "warehouseSources": [{"id": 21, "quantity": 1, "unit": "кг", "price": 80}]},
+             "Щебень": {"name": "Щебень", "quantity": 999.9999, "personalQuantity": 998.9999, "warehouseQuantity": 1,
+                        "warehouseSources": [{"id": 31, "quantity": 1, "unit": "кг", "price": 70}]}}
+        ])
+        restore = Mock()
+        with patch.object(helpers, 'WORKER_EXECUTION_ROLES', ()), patch.object(helpers, '_positive_int_or_none', side_effect=int), patch.object(helpers, '_float_or_zero', side_effect=float), patch.object(helpers, '_work_material_map', material_map), patch.object(helpers, '_restore_material_work_writeoff', restore):
+            helpers._apply_work_material_delta(
+                Mock(), {"project": "Дом", "company_id": 5, "project_id": 3, "master_id": 9, "master_name": "Мастер", "work_package": "Основная"},
+                [], [], {"role": "директор", "name": "Директор"}, "2026-12-31",
+            )
+        self.assertEqual(restore.call_count, 3)
+        restored = {call.args[2]["name"]: call.args[2] for call in restore.call_args_list}
+        self.assertEqual(restored["Цемент"]["warehouseQuantity"], 2)
+        self.assertEqual([(x["id"], x["quantity"]) for x in restored["Цемент"]["warehouseSources"]], [(11, 1), (12, 1)])
+        self.assertEqual(restored["Песок"]["warehouseSources"][0]["quantity"], 3)
+        self.assertEqual(restored["Щебень"]["warehouseSources"], [])
+
     @patch("backend.features.warehouse_history.movements.has_project_column", return_value=False)
     def test_legacy_schema_preserves_the_project_name(self, _):
         from backend.features.warehouse_history.movements import insert_movement

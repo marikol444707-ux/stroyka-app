@@ -419,8 +419,14 @@ def register_work_journal_write_module(app, deps):
                 actor_role=user_role,
             )
             if not use_material_v2:
-                for m in _work_material_map(used, cur, w.project, company_id=journal_company_id).values():
-                    _apply_material_work_writeoff(cur, w.project, m, _current_user, w.date, w.masterName, project_id=journal_project["id"])
+                normalized_used = []
+                for material in _work_material_map(used, cur, w.project, company_id=journal_company_id).values():
+                    split = _apply_material_work_writeoff(
+                        cur, w.project, material, _current_user, w.date, w.masterName,
+                        project_id=journal_project["id"],
+                    )
+                    normalized_used.append({**material, **(split or {})})
+                used = normalized_used
 
             import json as _json
             materials_json = _json.dumps(work_material_service.public_items(used) if use_material_v2 else used, ensure_ascii=False) if used else None
@@ -581,13 +587,13 @@ def register_work_journal_write_module(app, deps):
             ):
                 cur.close(); conn.close()
                 raise HTTPException(status_code=403, detail="Мастер может менять только свои записи ЖПР")
-            allowed_worker_keys = {"quantity", "comment", "photoUrl", "materialsUsed", "timeStart", "timeEnd"}
+            allowed_worker_keys = {"quantity", "comment", "photoUrl", "timeStart", "timeEnd"}
             forbidden_worker_keys = set(data.keys()) - allowed_worker_keys
             if forbidden_worker_keys:
                 cur.close(); conn.close()
                 raise HTTPException(
                     status_code=403,
-                    detail="Рабочая роль может менять только объем, комментарий, фото, время и списанные материалы ЖПР"
+                    detail="Рабочая роль может менять только объем, комментарий, фото и время"
                 )
         financial_keys = {
             "pricePerUnit", "total", "customerPricePerUnit", "customerTotal",
@@ -987,6 +993,55 @@ def register_work_journal_write_module(app, deps):
                     raise HTTPException(status_code=409, detail="Компания ЖПР не определена")
                 persisted_personal = _float_or_zero(m.get("personalQuantity")) if "personalQuantity" in m else None
                 persisted_warehouse = _float_or_zero(m.get("warehouseQuantity")) if "warehouseQuantity" in m else None
+                persisted_sources = m.get("warehouseSources")
+                if isinstance(persisted_sources, list):
+                    if persisted_personal is not None and persisted_personal > 0:
+                        insert_movement(cur,
+                            company_id=company_id, project_id=journal_project["id"], material=name,
+                            movement_type="отмена списания мастера", quantity=persisted_personal, unit=unit,
+                            date=str(work.get("date") or ""), project=project_name, issued_to=master_name,
+                            issued_by=_current_user.get("name") or "", work_package=work_package,
+                            date_time=movement_timestamp())
+                    for source in persisted_sources:
+                        if not isinstance(source, dict):
+                            continue
+                        source_qty = _float_or_zero(source.get("quantity"))
+                        if source_qty <= 0:
+                            continue
+                        source_id = _positive_int_or_none(source.get("id"))
+                        source_unit = source.get("unit") or unit
+                        source_price = _float_or_zero(source.get("price"))
+                        if source_id:
+                            cur.execute(
+                                """SELECT id FROM materials
+                                   WHERE id=%s AND company_id=%s AND project=%s
+                                     AND COALESCE(work_package,'')=%s
+                                   FOR UPDATE""",
+                                (source_id, company_id, project_name, work_package),
+                            )
+                            source_row = cur.fetchone()
+                        else:
+                            source_row = None
+                        if source_row:
+                            cur.execute(
+                                "UPDATE materials SET quantity=COALESCE(quantity,0)+%s WHERE id=%s",
+                                (source_qty, source_row["id"]),
+                            )
+                        else:
+                            cur.execute(
+                                """INSERT INTO materials
+                                   (company_id,name,unit,quantity,price,min_quantity,project,category,work_package)
+                                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                                (company_id, name, source_unit, source_qty, source_price, 0,
+                                 project_name, "Возврат", work_package),
+                            )
+                        insert_movement(cur,
+                            company_id=company_id, project_id=journal_project["id"], material=name,
+                            movement_type="возврат (удаление работы)", quantity=source_qty, unit=source_unit,
+                            date=str(work.get("date") or ""), project=project_name,
+                            issued_by=master_name, work_package=work_package,
+                            date_time=movement_timestamp())
+                    continue
                 if persisted_personal is not None or persisted_warehouse is not None:
                     if persisted_personal and persisted_personal > 0:
                         insert_movement(cur,
