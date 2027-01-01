@@ -203,12 +203,18 @@ export const buildM8Rows = ({
 const materialKey = (name, unit) => JSON.stringify([name.trim().toLowerCase(), unit.trim().toLowerCase()]);
 
 // Historical M-29 exports contained an occasional "л" abbreviation for sheet
-// materials. Normalize only that unambiguous sheet-material case for display;
-// stored movement and journal units remain untouched.
-const M29_SHEET_NAME = /(?:лист|гкл|гипсокарт|фанер|осб|дсп|цсп|плит|панел)/i;
+// materials. Normalize only an unambiguous sheet-material token for display;
+// stored movement and journal units remain untouched. Deliberately avoid
+// generic fragments such as "плит" so liquid products like "грунтовка для плитки"
+// remain in litres.
+const M29_SHEET_TERMS = ['лист', 'гкл', 'гипсокартон', 'фанер', 'осб', 'дсп', 'цсп'];
+const isM29SheetMaterial = name => String(name || '').toLocaleLowerCase('ru')
+  .split(/[^\\p{L}\\p{N}]+/u)
+  .filter(Boolean)
+  .some(token => M29_SHEET_TERMS.some(term => token === term || token.startsWith(term)));
 const m29DisplayUnit = (name, unit) => {
   const raw = String(unit || '').trim();
-  return ['л', 'л.'].includes(raw.toLowerCase()) && M29_SHEET_NAME.test(String(name || ''))
+  return ['л', 'л.'].includes(raw.toLowerCase()) && isM29SheetMaterial(name)
     ? 'лист'
     : raw;
 };
@@ -274,7 +280,7 @@ export const buildM29Rows = ({
       const norm = amount(material.normQuantity ?? material.norm_quantity);
       row.fact = (row.fact ?? 0) + actual;
       row.works.push({
-        id:work.id, date:day, name:work.description || work.estimateItemName, unit:displayUnit,
+        id:work.id, date:day, name:work.description || work.estimateItemName, unit:String(work.unit || '').trim(),
         volume:amount(work.quantity), norm:norm > 0 ? norm : null,
         source:material.normSource || material.normRuleId, reason:material.overNormReason,
       });
