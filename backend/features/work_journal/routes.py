@@ -901,7 +901,7 @@ def register_work_journal_write_module(app, deps):
                 allow_confirmed_same_day=(
                     not updated_row.get("room_id")
                     and str(updated_row.get("room_name") or "").strip() == "Без помещения"
-                    and str(updated_row.get("status") or "").strip() == "Подтверждено"
+                    and str(updated_row.get("status") or "").strip() in ("Подтверждено", "На проверке")
                 ),
             )
             _sync_hidden_work_act_from_journal(cur, updated_row)
