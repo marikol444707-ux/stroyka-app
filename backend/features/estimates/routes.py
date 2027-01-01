@@ -26,11 +26,6 @@ except ModuleNotFoundError:
     )
     from features.estimates.row_deletion import foreman_removed_estimate_rows
 
-def _worker_project_submit_scope(current_user, worker_roles):
-    """Return the narrow worker-only exception used by estimate PUT."""
-    return (current_user or {}).get("role") in tuple(worker_roles or ())
-
-
 def register_estimate_hidden_detection_module(app, deps):
     ESTIMATE_WRITE_ROLES = deps['ESTIMATE_WRITE_ROLES']
     HIDDEN_WORKS_DETECTION_INSTRUCTIONS = deps['HIDDEN_WORKS_DETECTION_INSTRUCTIONS']
