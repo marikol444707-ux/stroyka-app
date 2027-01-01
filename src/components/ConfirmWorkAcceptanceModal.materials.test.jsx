@@ -43,7 +43,7 @@ test.each([null, [], '[]', ' [ ] '].map(value => [value]))(
   'пустой расход по смете (%j) не блокирует приёмку и не доказывает дефицит',
   async materialsUsed => {
     const props = show({ materialsUsed }, '2');
-    expect(screen.getByRole('dialog', { name: /Принять работу мастера/ })).toHaveTextContent(/Норма расхода материалов не найдена/i);
+    expect(screen.queryByText(/Норма расхода материалов не найдена/i)).not.toBeInTheDocument();
     expect(screen.getByText(/выберите складскую единицу перед приёмкой/i)).toBeVisible();
     expect(screen.queryByText(/не оприходован|списаны|не хватает/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Принять и подтвердить' }));
