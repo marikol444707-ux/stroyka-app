@@ -196,6 +196,7 @@ def register_estimate_read_module(app, deps):
         current_user: dict = Depends(get_current_user),
         statement_project_id: Optional[int] = None,
         material_reconciliation: bool = False,
+        progress: bool = False,
     ):
         try:
             from backend.features.estimate_access.service import estimate_visibility_filter
@@ -314,7 +315,7 @@ def register_estimate_read_module(app, deps):
                     except (TypeError, ValueError):
                         continue
                     scope_role = actors_by_company.get(int(r[13] or 0), {}).get("role")
-                    prepared[r[0]] = estimate_sections_for_read(cur, r, scope_role, raw)
+                    prepared[r[0]] = estimate_sections_for_read(cur, r, scope_role, raw, progress=progress)
         finally:
             cur.close(); conn.close()
         result = []

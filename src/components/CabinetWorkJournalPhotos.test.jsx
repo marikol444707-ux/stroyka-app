@@ -19,7 +19,7 @@ function renderCabinet(kind) {
     user: {id: 21, name: 'Наблюдатель', role: kind, companyId: 3, projectId: 41},
     companyContext: {mode: 'company', selectedCompanyId: 3, companies: [{companyId: 3, role: kind}]},
     listSearch: '', matchSearch: () => true, computeNotifications: () => [],
-    fmtMeasure: (quantity, unit) => `${quantity} ${unit}`,
+    fmtMeasure: (quantity, unit) => quantity + ' ' + unit,
     fileSrc: value => '/api' + value, setShowPhotoModal,
     projectRealProgress: () => 0, projectPlanDone: () => ({done: 0, plan: 0}),
     checklists: [], prescriptionsList: [], supervisorActs: [], materialInspections: [],
@@ -52,7 +52,7 @@ describe('accepted master work photos in customer and supervisor cabinets', () =
     URL.createObjectURL = jest.fn(blob => blob === photoOne ? 'blob:work-one' : 'blob:work-two');
     URL.revokeObjectURL = jest.fn();
     global.fetch = jest.fn(async url => {
-      if (url.endsWith('/estimates?summary=false')) return {ok: true, json: async () => []};
+      if (url.includes('/estimates?summary=false')) return {ok: true, json: async () => []};
       if (url.includes('/work-journal?')) return {ok: true, json: async () => journal};
       if (url === '/api/tenant-files/5/content' || url === '/api/tenant-files/6/content') {
         return rejectPhotos ? {ok: false, status: 403}
@@ -81,7 +81,7 @@ describe('accepted master work photos in customer and supervisor cabinets', () =
     fireEvent.click(second);
     expect(setShowPhotoModal.mock.calls).toEqual([['blob:work-one'], ['blob:work-two']]);
     for (const id of [5, 6]) {
-      expect(global.fetch).toHaveBeenCalledWith(`/api/tenant-files/${id}/content`,
+      expect(global.fetch).toHaveBeenCalledWith('/api/tenant-files/' + id + '/content',
         expect.objectContaining({credentials: 'include', cache: 'no-store'}));
     }
     expect(container.querySelector('[src*="tenant-files"], [href*="tenant-files"]')).toBeNull();
@@ -102,7 +102,7 @@ describe('accepted master work photos in customer and supervisor cabinets', () =
     fireEvent.click(second);
     expect(setShowPhotoModal.mock.calls).toEqual([['blob:work-one'], ['blob:work-two']]);
     for (const id of [5, 6]) {
-      expect(global.fetch).toHaveBeenCalledWith(`/api/tenant-files/${id}/content`,
+      expect(global.fetch).toHaveBeenCalledWith('/api/tenant-files/' + id + '/content',
         expect.objectContaining({credentials: 'include', cache: 'no-store'}));
     }
   });

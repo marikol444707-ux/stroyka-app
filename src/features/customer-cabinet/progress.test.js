@@ -99,6 +99,20 @@ test('same stable key in different estimates uses the journal estimate scope', (
     .toMatchObject({ plan: 4000, done: 900, percent: 23, source: 'confirmed' });
 });
 
+test('confirmed work from a previous estimate version survives an approved quantity amendment', () => {
+  const revised = [{ ...estimates[0], sections: [{ name: 'Works', items: [{
+    ...estimates[0].sections[0].items[0],
+    quantity: 12,
+    sourceUnexpectedWorkId: 9,
+    changeType: 'Дополнительный объём к строке сметы',
+    statementParents: '6',
+  }] }] }];
+  const previous = { ...entry, estimateId: 6, estimateItemKey: '6:0:0', quantity: 10 };
+  const current = { ...entry, id: 2, estimateId: 7, estimateItemKey: '7:0:0', quantity: 1 };
+  expect(customerProgress(project, revised, [previous, current]))
+    .toMatchObject({ plan: 1200, done: 1100, percent: 92, source: 'confirmed' });
+});
+
 test('legacy position and stable aliases contribute once to the same planned line', () => {
   const scoped = stableEstimates('id', 'master-work-1');
   scoped[0].sections[0].items[0].workKey = 'normalized-work-1';
