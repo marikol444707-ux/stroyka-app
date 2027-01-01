@@ -42,8 +42,9 @@ export function customerProgress(project, estimates = [], journal = []) {
     if (!customerProjectRecord(entry, project) || entry.status !== 'Подтверждено') continue;
     const line = lines.get(links.resolve(entry));
     const quantity = Number(entry.quantity);
-    if (!acceptId(entry) || entry.unexpectedWorkId || !line || !Number.isFinite(quantity) || quantity < 0) {
-      if (!acceptId(entry)) duplicate = true;
+    const idIsUnique = acceptId(entry);
+    if (!idIsUnique || entry.unexpectedWorkId || !line || !Number.isFinite(quantity) || quantity < 0) {
+      if (!idIsUnique) duplicate = true;
       unmatched = true;
       unmatchedCount += 1;
       continue;
