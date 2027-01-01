@@ -780,6 +780,11 @@ def register_estimate_write_module(app, deps):
             lock_stock=True,
             allow_worker_project_submit=True,
         )
+        # The resolver option is not a local variable; derive the same narrow
+        # exception explicitly for the worker-only package guard below.
+        allow_worker_project_submit = bool(
+            (_current_user or {}).get("role") in tuple(WORKER_EXECUTION_ROLES or ())
+        )
         cur = conn.cursor()
         use_material_v2 = data.get("materialAccountingVersion") == 2
         material_operation_id = None

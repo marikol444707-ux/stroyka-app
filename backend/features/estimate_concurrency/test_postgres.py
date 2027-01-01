@@ -804,6 +804,28 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
         cleanup.assert_called_once()
         self.assertEqual(self.sql('SELECT id,revision FROM estimates ORDER BY id'), [(8, 1)])
 
+    def test_worker_put_stale_package_scope_uses_inline_predicate(self):
+        actor = {'id': 10, 'companyId': 1, 'role': 'мастер', 'name': 'Worker'}
+        with patch.dict(self.routes, {
+            'WORKER_EXECUTION_ROLES': ('мастер',),
+            'PACKAGE_LIMIT_ROLES': ('мастер',),
+            '_worker_allowed_estimate_items_for_scopes': (
+                lambda cur, actor, scopes: {
+                    scope: [{'estimate_item_key': 'worker-item'}] for scope in scopes
+                }
+            ),
+            'has_package_access': lambda *args: False,
+        }):
+            result = self.route(
+                7,
+                {'name': 'worker save', 'expectedRevision': 1, 'sections': []},
+                x_company_id='1',
+                x_company_mode='company',
+                current_user=actor,
+            )
+        self.assertEqual(result['revision'], 2)
+        self.assertEqual(self.sql('SELECT name FROM estimates WHERE id=7'), [('A',)])
+
     def test_failed_actual_put_rolls_back_snapshot_and_revision(self):
         before = self.snapshot()
         self.sql("""CREATE FUNCTION fail_estimate_test_save() RETURNS trigger LANGUAGE plpgsql AS $$
