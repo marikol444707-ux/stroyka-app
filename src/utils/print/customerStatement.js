@@ -69,8 +69,22 @@ export function customerStatement(kind,project,context,settings,selection) {
       data=customerActRows(project,customerEstimates,rows,offers,previous,{allowQuantitySplit:occupied,printReferences:true});
       rememberExcluded(data);
       if(kind==='КС-3') {
-        const sum=entries=>Object.values(customerActRows(project,customerEstimates,entries,offers))
-          .flat().reduce((n,row)=>n+paymentKopecks(row.total),0);
+        const sum=entries => {
+          if (!entries.length) return 0;
+          try {
+            const rows = customerActRows(project, customerEstimates, entries, offers);
+            rememberExcluded(rows);
+            return Object.values(rows).flat().reduce((n, row) => n + paymentKopecks(row.total), 0);
+          } catch (error) {
+            const allUnlinked = entries.every(entry => !entry?.unexpectedWorkId
+              && [entry?.estimateItemKey ?? entry?.estimate_item_key, entry?.itemId ?? entry?.item_id,
+                entry?.contractItemId ?? entry?.contract_item_id]
+                .every(value => value === null || value === undefined || String(value) === ''));
+            if (!allUnlinked) throw error;
+            entries.forEach(entry => excludedEntries.add(String(entry?.id ?? '?')));
+            return 0;
+          }
+        };
         cumulative=sum(throughEnd);
         priorYears=sum(beforeYear);
       }
