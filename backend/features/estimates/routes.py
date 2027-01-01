@@ -26,6 +26,11 @@ except ModuleNotFoundError:
     )
     from features.estimates.row_deletion import foreman_removed_estimate_rows
 
+def _worker_project_submit_scope(current_user, worker_roles):
+    """Return the narrow worker-only exception used by estimate PUT."""
+    return (current_user or {}).get("role") in tuple(worker_roles or ())
+
+
 def register_estimate_hidden_detection_module(app, deps):
     ESTIMATE_WRITE_ROLES = deps['ESTIMATE_WRITE_ROLES']
     HIDDEN_WORKS_DETECTION_INSTRUCTIONS = deps['HIDDEN_WORKS_DETECTION_INSTRUCTIONS']
@@ -782,7 +787,9 @@ def register_estimate_write_module(app, deps):
         )
         # The resolver option is not a local variable; derive the same narrow
         # exception explicitly for the worker-only package guard below.
-        allow_worker_project_submit = _current_user.get("role") in WORKER_EXECUTION_ROLES
+        allow_worker_project_submit = _worker_project_submit_scope(
+            _current_user, WORKER_EXECUTION_ROLES
+        )
         cur = conn.cursor()
         use_material_v2 = data.get("materialAccountingVersion") == 2
         material_operation_id = None
