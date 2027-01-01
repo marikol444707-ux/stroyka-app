@@ -201,6 +201,17 @@ export const buildM8Rows = ({
 // normQuantity is the stored requirement for this work volume, not a unit rate.
 // The full project estimate and movements are reference data, not consumption.
 const materialKey = (name, unit) => JSON.stringify([name.trim().toLowerCase(), unit.trim().toLowerCase()]);
+
+// Historical M-29 exports contained an occasional "л" abbreviation for sheet
+// materials. Normalize only that unambiguous sheet-material case for display;
+// stored movement and journal units remain untouched.
+const M29_SHEET_NAME = /(?:лист|гкл|гипсокарт|фанер|осб|дсп|цсп|плит|панел)/i;
+const m29DisplayUnit = (name, unit) => {
+  const raw = String(unit || '').trim();
+  return ['л', 'л.'].includes(raw.toLowerCase()) && M29_SHEET_NAME.test(String(name || ''))
+    ? 'лист'
+    : raw;
+};
 const amount = value => {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
   const raw = String(value).trim().replace(',', '.');
@@ -217,8 +228,21 @@ export const buildM29Rows = ({
   const rows = new Map();
   for (const item of buildM8Rows({project,periodFrom,periodTo,activeEstimates,materialTransfers,legacyNameMatchAllowed})) {
     const {name,unit,limit,hasPlan,issued,accepted,pending,historical,incomplete} = item;
-    rows.set(materialKey(name,unit), {name,unit,plan:hasPlan ? limit : null,issued,accepted,pending,historical,
-      incomplete, fact:null, norm:null, works:[], unapproved:null});
+    const displayUnit = m29DisplayUnit(name, unit);
+    const key = materialKey(name, displayUnit);
+    const existing = rows.get(key);
+    if (existing) {
+      existing.plan = existing.plan == null ? (hasPlan ? limit : null)
+        : (hasPlan ? existing.plan + limit : existing.plan);
+      existing.issued += issued;
+      existing.accepted += accepted;
+      existing.pending += pending;
+      existing.historical += historical;
+      existing.incomplete = existing.incomplete || incomplete;
+    } else {
+      rows.set(key, {name,unit:displayUnit,plan:hasPlan ? limit : null,issued,accepted,pending,historical,
+        incomplete, fact:null, norm:null, works:[], unapproved:null});
+    }
   }
   for (const work of workJournal || []) {
     const day = String(work.date || '').slice(0,10);
@@ -238,8 +262,9 @@ export const buildM29Rows = ({
       const name = String(material?.name || '').trim(), unit = String(material?.unit || '').trim();
       const actual = amount(material?.quantity);
       if (!name || !unit || actual == null) throw new Error('Проверьте наименование, единицу и расход материала в журнале работ.');
-      const key = materialKey(name,unit);
-      if (!rows.has(key)) rows.set(key,{name,unit,plan:null,issued:0,accepted:0,pending:0,historical:0,
+      const displayUnit = m29DisplayUnit(name, unit);
+      const key = materialKey(name, displayUnit);
+      if (!rows.has(key)) rows.set(key,{name,unit:displayUnit,plan:null,issued:0,accepted:0,pending:0,historical:0,
         fact:null,norm:null,works:[],unapproved:null});
       const row = rows.get(key);
       if (!confirmed) {
@@ -249,7 +274,7 @@ export const buildM29Rows = ({
       const norm = amount(material.normQuantity ?? material.norm_quantity);
       row.fact = (row.fact ?? 0) + actual;
       row.works.push({
-        id:work.id, date:day, name:work.description || work.estimateItemName, unit:work.unit,
+        id:work.id, date:day, name:work.description || work.estimateItemName, unit:displayUnit,
         volume:amount(work.quantity), norm:norm > 0 ? norm : null,
         source:material.normSource || material.normRuleId, reason:material.overNormReason,
       });
