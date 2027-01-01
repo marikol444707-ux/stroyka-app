@@ -45,6 +45,53 @@ def scaled_totals(work, qty):
         Decimal('.01'), rounding=ROUND_HALF_UP) for field in ('total', 'execution_total', 'customer_total')}
 
 
+def acceptance_material_writeoff(cur, work, project, accepted, deps):
+    """Apply one physical consumption for legacy/v1 materials at acceptance.
+
+    Submission can carry estimate-derived material lines without posting stock.
+    Acceptance is the first point where the accepted quantity is authoritative.
+    The helper consumes the master's balance first and the object warehouse for
+    the remainder; missing stock is returned as a warning, not a blocking error.
+    """
+    if not accepted or int(work.get('material_accounting_version') or 0) == 2:
+        return [], []
+    submitted = Decimal(str(work.get('quantity') or 0))
+    if submitted <= 0:
+        return [], []
+    items = deps['work_material_items'](work.get('materials_used'), work.get('work_package') or '')
+    if items:
+        ratio = float(Decimal(str(accepted)) / submitted)
+        if abs(ratio - 1.0) > 0.000001:
+            items = deps['scale_work_materials'](items, ratio)
+    else:
+        build_norms = deps.get('estimate_norm_materials')
+        items = build_norms(cur, work, accepted) if build_norms else []
+    if not items:
+        return [], []
+    items = deps['force_material_package'](items, work.get('work_package') or '')
+    material_map = deps['work_material_map'](
+        items, cur, project.get('name') or '', company_id=project.get('companyId'),
+    )
+    owner = {
+        'id': work.get('master_id'),
+        'name': work.get('master_name') or '',
+        'companyId': project.get('companyId'),
+        'role': 'мастер',
+    }
+    warnings = []
+    for material in material_map.values():
+        split = deps['apply_material_work_writeoff'](
+            cur, project.get('name') or '', material, owner,
+            work.get('date') or '', work.get('master_name') or '',
+            project_id=project.get('id'), allow_object_fallback=True,
+        )
+        if split:
+            material.update(split)
+            if split.get('stockWarning'):
+                warnings.append(split['stockWarning'])
+    return list(material_map.values()), warnings
+
+
 def create_rework(cur, work, project, review_id, remaining, accepted_totals):
     fields = ('company_id', 'master_id', 'master_name', 'project', 'description', 'unit', 'price_per_unit',
               'date', 'estimate_id', 'section_name', 'responsible_itr', 'hidden_work', 'normatives',
@@ -81,6 +128,10 @@ def review(cur, work, project, actor, operation_id, data, deps):
         if any(row['status'] == 'Подписан' for row in cur.fetchall()):
             raise HTTPException(409, 'По работе подписан АОСР. Сначала оформите его корректировку')
     sync.require_capacity(cur, work, project, accepted, deps)
+    accepted_materials, material_warnings = acceptance_material_writeoff(cur, work, project, accepted, deps)
+    warning_text = ''
+    if material_warnings:
+        warning_text = 'Материалы: ' + ' '.join(dict.fromkeys(material_warnings))
     cur.execute('''INSERT INTO work_acceptance_reviews(company_id,project_id,journal_id,operation_id,
         actor_id,actor_name,decision,submitted_quantity,accepted_quantity,reason,photos,work_snapshot)
         VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
@@ -91,10 +142,18 @@ def review(cur, work, project, actor, operation_id, data, deps):
     # Create lineage while the parent still contains its original submitted volume.
     child_id = create_rework(cur, work, project, review_id, remaining, totals) if remaining else None
     if accepted:
-        cur.execute('''UPDATE work_journal SET quantity=%s,total=%s,execution_total=%s,customer_total=%s,
-            status='Подтверждено',confirmed_by=%s,confirmed_at=%s WHERE id=%s''',
-            (accepted, totals['total'], totals['execution_total'], totals['customer_total'],
-             actor.get('name') or '', date.today().isoformat(), work['id']))
+        if accepted_materials:
+            cur.execute('''UPDATE work_journal SET quantity=%s,total=%s,execution_total=%s,customer_total=%s,
+                materials_used=%s,comment=%s,status='Подтверждено',confirmed_by=%s,confirmed_at=%s WHERE id=%s''',
+                (accepted, totals['total'], totals['execution_total'], totals['customer_total'],
+                 json.dumps(accepted_materials, ensure_ascii=False),
+                 ((work.get('comment') or '').strip() + (' ' + warning_text if warning_text else '')).strip(),
+                 actor.get('name') or '', date.today().isoformat(), work['id']))
+        else:
+            cur.execute('''UPDATE work_journal SET quantity=%s,total=%s,execution_total=%s,customer_total=%s,
+                status='Подтверждено',confirmed_by=%s,confirmed_at=%s WHERE id=%s''',
+                (accepted, totals['total'], totals['execution_total'], totals['customer_total'],
+                 actor.get('name') or '', date.today().isoformat(), work['id']))
     else:
         cur.execute("UPDATE work_journal SET status='Отклонено',confirmed_by=%s,confirmed_at=%s WHERE id=%s",
                     (actor.get('name') or '', date.today().isoformat(), work['id']))
