@@ -872,6 +872,7 @@ export default function ProjectsPage({ ctx }) {
                       projectClientId={p.clientId}
                       companyContext={ctx.companyContext}
                       companyId={p.companyId ?? p.company_id ?? ctx.companyContext?.selectedCompanyId}
+                      refreshProjectList={() => refreshData('project-list', {afterWrite:true})}
                       relatedDocuments={[[ctx.contracts,'Договор исполнителя'],[brigadeContracts,'Договор бригады'],
                         [ctx.interimActs,'Акт исполнителя'],[ctx.hiddenActs,'АОСР'],[projectLetters,'Письмо']]
                         .flatMap(([rows,kind])=>(rows||[]).map(row=>({...row,kind})))}
