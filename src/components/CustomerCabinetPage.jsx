@@ -146,6 +146,7 @@ export default function CustomerCabinetPage(props) {
   const progressLabel = progress.source === 'loading' ? 'Загрузка данных'
     : progress.source === 'error' ? 'Данные временно недоступны.'
     : progress.source === 'conflict' ? 'Требуется уточнить активную смету'
+    : progress.source === 'partial' ? 'Расчёт по связанным работам; есть работы без связи со сметой'
     : progress.source === 'unlinked' ? 'Есть работы без связи с активной сметой'
     : !Number.isFinite(progress.percent) ? 'Нет данных для расчёта'
     : progress.source === 'confirmed' ? 'По подтверждённым объёмам работ сметы' : 'Оценка подрядчика';
