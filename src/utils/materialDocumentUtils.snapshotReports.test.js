@@ -46,6 +46,43 @@ test('M-29 separates warehouse issue, master receipt and actual journal use', ()
   expect(rows[0]).toMatchObject({name:'Краска',issued:10,accepted:5,pending:5,fact:3});
 });
 
+test('M-29 merges legacy sheet abbreviations without changing stored quantities', () => {
+  const sheet = name => frozen({
+    issuePartySnapshot: {
+      ...frozen().issuePartySnapshot,
+      material: {name, quantity:'2', unit:'л'},
+    },
+  });
+  const rows = buildM29Rows({
+    project,
+    periodFrom: '2026-10-01',
+    periodTo: '2026-10-31',
+    materialTransfers: [
+      sheet('ГКЛ лист 12,5 мм'),
+      frozen({
+        issuePartySnapshot: {
+          ...frozen().issuePartySnapshot,
+          material: {name:'ГКЛ лист 12,5 мм', quantity:'3', unit:'лист'},
+        },
+      }),
+    ],
+    workJournal: [{
+      projectId:17,
+      companyId:1,
+      project:'Лицей',
+      date:'2026-10-02',
+      status:'Подтверждено',
+      materialsUsed:[
+        {name:'ГКЛ лист 12,5 мм', quantity:4, unit:'л'},
+        {name:'Грунтовка для плитки', quantity:1, unit:'л'},
+      ],
+    }],
+  });
+  expect(rows).toHaveLength(2);
+  expect(rows.find(row=>row.name==='ГКЛ лист 12,5 мм')).toMatchObject({unit:'лист', issued:5, fact:4});
+  expect(rows.find(row=>row.name==='Грунтовка для плитки')).toMatchObject({unit:'л', fact:1});
+});
+
 test('legacy rows without project id are excluded when a project name is ambiguous', () => {
   const rows = buildM8Rows({
     project,
