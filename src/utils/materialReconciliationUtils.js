@@ -877,8 +877,9 @@ export const buildMaterialReconciliationRows = ({
       const currentQty = (r.stock || 0) + masterBalance + pendingAtMasters;
       const sameStockUnit = !r.unitMismatch || !r.stockPriceUnit || r.stockPriceUnit === materialUnit(r.unit);
       const stockQtyAtPriceUnit = Number(r.stockByUnit?.[r.stockPriceUnit] ?? (sameStockUnit ? r.stock : 0));
+      const heldAtPriceUnit = sameStockUnit ? masterBalance + pendingAtMasters : 0;
       const currentStockValue = Number(r.stockPrice || 0) > 0
-        ? stockQtyAtPriceUnit * Number(r.stockPrice)
+        ? (stockQtyAtPriceUnit + heldAtPriceUnit) * Number(r.stockPrice)
         : 0;
       writeoffCost = Object.entries(r.usedByUnit || {}).reduce((sum, [unit, qty]) => {
         let unitPrice = 0;
