@@ -41,7 +41,7 @@ function MaterialReconciliationContent({
   const searchRef = React.useRef(null);
   const queryKey = query.trim().toLocaleLowerCase('ru-RU');
   const matchedRows = queryKey ? summary.rows.filter(row => [
-    row.name, row.unit, ...(row.sections || []), ...(row.workRefs || []), ...(row.aliases || []),
+    row.name, row.displayUnit || row.unit, ...(row.sections || []), ...(row.workRefs || []), ...(row.aliases || []),
   ].some(value => String(value || '').toLocaleLowerCase('ru-RU').includes(queryKey))) : summary.rows;
   const pageCount = Math.max(1, Math.ceil(matchedRows.length / limit));
   const currentPage = Math.min(page, pageCount);
@@ -103,23 +103,23 @@ function MaterialReconciliationContent({
       </div>}
       {summary.rows.length===0?<p style={{color:C.textMuted,fontSize:'12px',textAlign:'center',padding:'14px'}}>Нет сметных материалов и движений по объекту.</p>:matchedRows.length===0?<p style={{color:C.textMuted,fontSize:'12px',textAlign:'center',padding:'14px'}}>По поиску ничего не найдено. Измените запрос или очистите поиск.</p>:<div role="region" aria-label="Таблица контроля материалов" tabIndex={0} style={{overflowX:'auto',maxWidth:'100%'}}>
         <table style={{...tbl,fontSize:'11px',minWidth:'1420px'}}><thead><tr><th style={tblH}>Материал</th><th style={tblH}>План</th><th style={tblH}>В заявках</th><th style={tblH}>В пути</th><th style={tblH}>Накладные</th><th style={tblH}>Поставки</th><th style={tblH}>Перемещено</th><th style={tblH}>Всего получено</th><th style={tblH}>Выдано</th><th style={tblH}>Списано</th><th style={tblH}>У мастеров</th><th style={tblH}>Остаток</th><th style={tblH}>Расчёт</th><th style={tblH}>Расх.</th><th style={tblH}>Докупить</th><th style={tblH}>Статус</th></tr></thead><tbody>
-          {visibleRows.map(row=>{const status=materialControlStatus(row);return(<tr key={row.key}>
+          {visibleRows.map(row=>{const status=materialControlStatus(row);const rowUnit=row.displayUnit||rowUnit;return(<tr key={row.key}>
             <td style={tblC}><b style={{fontSize:'12px'}}>{row.name}</b>{row.planSourceCount>1&&<p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>Сгруппировано из {row.planSourceCount} строк сметы</p>}{row.sections.length>0&&<p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>{row.sections.slice(0,2).join(', ')}{row.sections.length>2?'…':''}</p>}{row.workRefs?.length>0&&<p style={{color:C.accent,fontSize:'10px',margin:'2px 0 0'}}>Работы: {row.workRefs.slice(0,2).join('; ')}{row.workRefs.length>2?'…':''}</p>}{row.aliases?.length>0&&<p style={{color:C.info,fontSize:'10px',margin:'2px 0 0'}}>Синонимы: {row.aliases.slice(0,2).join(', ')}{row.aliases.length>2?'…':''}</p>}{row.unitMismatch&&<p style={{color:C.warning,fontSize:'10px',margin:'2px 0 0'}}>⚠️ Разные единицы измерения</p>}{renderMaterialAliasControls(project,row)}</td>
-            <td style={tblC}>{row.planQty>0?fmtMeasure(row.planQty,row.unit):'—'}</td>
-            <td style={{...tblC,color:row.requested>0?C.info:C.textMuted}}>{fmtMeasure(row.requested,row.unit)}</td>
-            <td style={{...tblC,color:row.inTransit>0?C.warning:C.textMuted}}>{fmtMeasure(row.inTransit,row.unit)}</td>
-            <td style={{...tblC,color:row.invoiceReceived>0?C.success:C.textMuted}}>{fmtMeasure(row.invoiceReceived,row.unit)}</td>
-            <td style={{...tblC,color:row.supplyReceived>0?C.success:C.textMuted}}>{fmtMeasure(row.supplyReceived,row.unit)}</td>
-            <td style={{...tblC,color:row.movedNet!==0?C.info:C.textMuted}}>{fmtMeasure(row.movedNet,row.unit)}</td>
-            <td style={{...tblC,color:row.supplied>=row.planQty&&row.planQty>0?C.success:C.text}}>{fmtMeasure(row.supplied,row.unit)}</td>
-            <td style={tblC}>{fmtMeasure(row.issued,row.unit)}</td>
-            <td style={tblC}>{fmtMeasure(row.used,row.unit)}</td>
-            <td style={{...tblC,color:row.masterBalance>0?C.info:C.textMuted}}>{fmtMeasure(row.masterBalance,row.unit)}</td>
-            <td style={{...tblC,fontWeight:'600',color:row.stock>0?C.success:C.textMuted}}>{fmtMeasure(row.stock,row.unit)}</td>
-            <td style={{...tblC,color:row.expectedStock>0?C.text:C.textMuted}}>{fmtMeasure(row.expectedStock,row.unit)}</td>
-            <td style={{...tblC,fontWeight:'700',color:row.stockMismatch?C.danger:C.success}}>{row.stockMismatch?fmtMeasure(row.stockDiff,row.unit):'0'}</td>
-            <td style={{...tblC,fontWeight:'700',color:row.toBuy>0?C.warning:C.success}}>{fmtMeasure(row.toBuy,row.unit)}</td>
-            <td style={tblC}><span style={badge(status.color,status.bg,status.border)}>{status.label}{row.stockMismatch?' · '+fmtMeasure(row.stockDiff,row.unit):row.toBuy>0?' · '+fmtMeasure(row.toBuy,row.unit):row.shortage>0?' · '+fmtMeasure(row.shortage,row.unit):row.masterBalance>0?' · '+fmtMeasure(row.masterBalance,row.unit):''}</span>{renderMaterialSupplyAction(project,row)}</td>
+            <td style={tblC}>{row.planQty>0?fmtMeasure(row.planQty,rowUnit):'—'}</td>
+            <td style={{...tblC,color:row.requested>0?C.info:C.textMuted}}>{fmtMeasure(row.requested,rowUnit)}</td>
+            <td style={{...tblC,color:row.inTransit>0?C.warning:C.textMuted}}>{fmtMeasure(row.inTransit,rowUnit)}</td>
+            <td style={{...tblC,color:row.invoiceReceived>0?C.success:C.textMuted}}>{fmtMeasure(row.invoiceReceived,rowUnit)}</td>
+            <td style={{...tblC,color:row.supplyReceived>0?C.success:C.textMuted}}>{fmtMeasure(row.supplyReceived,rowUnit)}</td>
+            <td style={{...tblC,color:row.movedNet!==0?C.info:C.textMuted}}>{fmtMeasure(row.movedNet,rowUnit)}</td>
+            <td style={{...tblC,color:row.supplied>=row.planQty&&row.planQty>0?C.success:C.text}}>{fmtMeasure(row.supplied,rowUnit)}</td>
+            <td style={tblC}>{fmtMeasure(row.issued,rowUnit)}</td>
+            <td style={tblC}>{fmtMeasure(row.used,rowUnit)}</td>
+            <td style={{...tblC,color:row.masterBalance>0?C.info:C.textMuted}}>{fmtMeasure(row.masterBalance,rowUnit)}</td>
+            <td style={{...tblC,fontWeight:'600',color:row.stock>0?C.success:C.textMuted}}>{fmtMeasure(row.stock,rowUnit)}</td>
+            <td style={{...tblC,color:row.expectedStock>0?C.text:C.textMuted}}>{fmtMeasure(row.expectedStock,rowUnit)}</td>
+            <td style={{...tblC,fontWeight:'700',color:row.stockMismatch?C.danger:C.success}}>{row.stockMismatch?fmtMeasure(row.stockDiff,rowUnit):'0'}</td>
+            <td style={{...tblC,fontWeight:'700',color:row.toBuy>0?C.warning:C.success}}>{fmtMeasure(row.toBuy,rowUnit)}</td>
+            <td style={tblC}><span style={badge(status.color,status.bg,status.border)}>{status.label}{row.stockMismatch?' · '+fmtMeasure(row.stockDiff,rowUnit):row.toBuy>0?' · '+fmtMeasure(row.toBuy,rowUnit):row.shortage>0?' · '+fmtMeasure(row.shortage,rowUnit):row.masterBalance>0?' · '+fmtMeasure(row.masterBalance,rowUnit):''}</span>{renderMaterialSupplyAction(project,row)}</td>
           </tr>);})}
         </tbody></table>
       </div>}
