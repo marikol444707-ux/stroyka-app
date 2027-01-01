@@ -131,7 +131,7 @@ export default function ProjectDocumentsRegistryPanel({
   projectClientId = null,
   companyContext,
   projectDocuments = [],
-  companyId, relatedDocuments = [], workJournal: _pagedJournal = [],
+  companyId, refreshProjectList, relatedDocuments = [], workJournal: _pagedJournal = [],
   newProjectDoc,
   setNewProjectDoc,
   showDocForm,
@@ -185,6 +185,7 @@ export default function ProjectDocumentsRegistryPanel({
       setCustomerLink({id: Number(next.clientId), name: next.client || ''});
       setCustomerLinkError('');
       await loadAll();
+      await refreshProjectList?.();
     } catch (error) {
       setCustomerLinkError(error?.message || 'Не удалось сохранить карточку заказчика');
     } finally {
@@ -211,6 +212,7 @@ export default function ProjectDocumentsRegistryPanel({
   const readOnly = user?.role === 'стройконтроль';
   const canApprove = canReviewProjectDocuments(user?.role);
   const member = companyContext?.selectedCompany;
+  const projectWriteRole = member?.role || user?.role;
   const canReadReviewHistory = reviewHistoryRoles.includes(user?.role) && !user?.supportDataSession
     && companyContext?.mode === 'company' && !companyContext.loading && !companyContext.error
     && Number(companyContext.selectedCompanyId) === Number(companyId)
@@ -485,7 +487,7 @@ export default function ProjectDocumentsRegistryPanel({
         />
       )}
       {projectId && !archiveView && !effectiveCustomerId
-        && ['директор', 'зам_директора'].includes(user?.role) && (
+        && ['директор', 'зам_директора'].includes(projectWriteRole) && (
         <div role="region" aria-label="Карточка заказчика объекта"
           style={{...card, padding: '12px 14px', marginBottom: '12px', border: '1.5px solid ' + C.warningBorder, backgroundColor: C.warningLight}}>
           <b style={{color: C.text}}>Сначала выберите карточку заказчика для объекта</b>
