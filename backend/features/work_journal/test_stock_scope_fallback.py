@@ -20,6 +20,17 @@ class _Cursor:
         return [{"id": 9, "name": "Гипсокартон", "quantity": 10, "unit": "лист", "price": 100}]
 
 
+class _LegacyInPackageCursor:
+    def __init__(self):
+        self.queries = []
+
+    def execute(self, sql, params):
+        self.queries.append((sql, params))
+
+    def fetchall(self):
+        return [{"id": 8, "name": "Кабель ВВГ 3х1.5", "quantity": 10, "unit": "м", "price": 100}]
+
+
 class _PersonalBalanceCursor:
     def __init__(self):
         self.queries = []
@@ -53,6 +64,8 @@ class StockScopeFollowupTests(unittest.TestCase):
         self._patch("_material_control_key_resolved", lambda cur, project, name, unit, company_id=None: (
             str(name or "").strip().lower(), str(unit or "").strip().lower()
         ))
+        self._patch("_material_units_compatible", lambda left, right: True)
+        self._patch("_material_name_match_score", lambda left, right: 0.82)
 
     def _patch(self, name, value):
         original = getattr(helpers, name)
@@ -92,6 +105,21 @@ class StockScopeFollowupTests(unittest.TestCase):
             exact_only=True,
         )
         self.assertEqual([row["id"] for row in rows], [9])
+
+    def test_legacy_in_package_lookup_keeps_fuzzy_matching(self):
+        cur = _LegacyInPackageCursor()
+        rows = helpers._stock_row_by_material_key(
+            cur,
+            project="Школа №14",
+            material_name="Кабель ВВГ 3х2.5",
+            unit="м",
+            work_package="Раздел 2",
+            company_id=55,
+            strict_work_package=False,
+            all_rows=True,
+            exact_only=False,
+        )
+        self.assertEqual([row["id"] for row in rows], [8])
 
     def test_personal_stock_is_found_outside_work_package(self):
         cur = _PersonalBalanceCursor()
