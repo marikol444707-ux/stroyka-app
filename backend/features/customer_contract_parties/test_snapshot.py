@@ -60,6 +60,17 @@ class CustomerContractSnapshotTest(unittest.TestCase):
         with self.assertRaises(HTTPException):
             build_customer_contract_snapshot(DOCUMENT, PROJECT, COMPANY, dict(CUSTOMER, id=9), {})
 
+    def test_snapshot_reports_missing_legal_address_in_russian(self):
+        with self.assertRaises(HTTPException) as raised:
+            build_customer_contract_snapshot(
+                DOCUMENT, PROJECT, dict(COMPANY, legal_address=""), CUSTOMER, {}
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertEqual(
+            raised.exception.detail,
+            "Заполните юридический адрес исполнителя в реквизитах компании",
+        )
+
     def test_snapshot_does_not_invent_missing_legal_identity_or_signer(self):
         for side, broken in (("исполнителя", dict(COMPANY, director_name="")),
                              ("заказчика", dict(CUSTOMER, inn=""))):
