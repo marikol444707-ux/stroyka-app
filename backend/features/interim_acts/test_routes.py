@@ -39,7 +39,8 @@ class FakeCursor:
         self.tool_query = "tool_deduction_allocations" in sql
         self.retention_query = sql.startswith('SELECT retention_amount FROM interim_acts')
         self.project_query = sql.startswith('SELECT id FROM projects WHERE company_id=')
-        self.owner_query = sql.startswith('SELECT id FROM interim_acts WHERE id=%s AND company_id=') or sql.startswith('SELECT id FROM staff WHERE id=')
+        self.staff_query = sql.startswith('SELECT id, name FROM staff WHERE id=')
+        self.owner_query = sql.startswith('SELECT id FROM interim_acts WHERE id=%s AND company_id=')
         self.advance_query = "sum(amount)" in sql and "performer_advance_allocations" in sql
         self.calls.append((" ".join(sql.split()), tuple(params)))
 
@@ -50,6 +51,7 @@ class FakeCursor:
     def fetchone(self):
         if getattr(self,"tool_query",False): return (0,) if "sum(" in self.calls[-1][0] else None
         if getattr(self,"retention_query",False): return (0,)
+        if getattr(self, "staff_query",False): return (7, "Канонический мастер")
         if getattr(self,"owner_query",False): return (7,)
         if getattr(self, "advance_query", False): return (0,)
         return self.fetchone_results.pop(0) if self.fetchone_results else None
@@ -189,7 +191,11 @@ class InterimActsRoutesTest(unittest.TestCase):
         self.assertTrue(connection.committed)
         work_query = next(sql for sql, _ in cursor.calls if "FROM work_journal" in sql)
         self.assertNotIn("room_id IS NOT NULL", work_query)
+        self.assertIn("confirmed_at", work_query)
         self.assertIn("LOWER(TRIM(COALESCE(master_name", work_query)
+        insert = next((args for sql, args in cursor.calls if sql.startswith("INSERT INTO interim_acts")), None)
+        self.assertIsNotNone(insert)
+        self.assertEqual(insert[2], "Канонический мастер")
 
 
     def test_pay_blocks_daily_control_act(self):
