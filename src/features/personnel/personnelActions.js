@@ -503,7 +503,6 @@ export const createPersonnelActions = ({
     const workAmount = (work) => Number(work.executionTotal ?? work.execution_total ?? work.total ?? 0);
     const selectedStaff = (staff || []).find(row => Number(row.id) === Number(newAct.masterId));
     const selectedAccess = selectedStaff ? findUserForStaff(selectedStaff) : null;
-    const normalizeName = value => String(value || '').trim().toLowerCase();
     const matchesSelectedPerformer = work => {
       const rowStaffId = work.masterStaffId ?? work.master_staff_id;
       if (rowStaffId !== null && rowStaffId !== undefined && rowStaffId !== '') {
@@ -514,10 +513,24 @@ export const createPersonnelActions = ({
           && Number(rowUserId) === Number(selectedAccess.id)) {
         return true;
       }
-      const selectedName = normalizeName(selectedStaff?.name || newAct.masterName);
-      const rowName = normalizeName(work.masterName || work.master_name);
-      return Boolean(selectedName && rowName && selectedName === rowName);
+      // Do not attribute a journal entry to a staff card by display name.
+      // Names can be reordered, duplicated, or changed; only the explicit
+      // staff id or the company-scoped account link is authoritative.
+      return false;
     };
+    const hasUnlinkedAccountWork = workJournal.some(work => {
+      const rowStaffId = work.masterStaffId ?? work.master_staff_id;
+      const rowUserId = work.masterId ?? work.master_id;
+      return (rowStaffId === null || rowStaffId === undefined || rowStaffId === '')
+        && rowUserId !== null && rowUserId !== undefined && rowUserId !== ''
+        && work.project === newAct.project
+        && work.status === 'Подтверждено'
+        && (allPeriod || inActPeriod(work))
+        && workAmount(work) > 0
+        && !alreadyActedWorkIds.has(Number(work.id))
+        && (!selectedPackage || String(work.workPackage || work.work_package || 'Основная').trim() === selectedPackage);
+    });
+    const missingStaffLinkMessage = 'Не удалось создать акт: аккаунт исполнителя не связан с карточкой сотрудника. Сначала свяжите его через «Люди → Сотрудники», затем повторите создание акта.';
     const mw = workJournal.filter(j => (
       matchesSelectedPerformer(j)
       && j.project === newAct.project
@@ -531,7 +544,7 @@ export const createPersonnelActions = ({
     const periodStart = allPeriod ? workDates[0] : newAct.periodStart;
     const periodEnd = allPeriod ? workDates[workDates.length - 1] : newAct.periodEnd;
     if (!periodStart || !periodEnd) {
-      alert('Нет подтверждённых работ без акта для выбранного подрядчика');
+      alert(!selectedAccess && hasUnlinkedAccountWork ? missingStaffLinkMessage : 'Нет подтверждённых работ без акта для выбранного подрядчика');
       return;
     }
     const contract = contracts.find(c => c.masterId === Number(newAct.masterId) && c.project === newAct.project);
@@ -545,7 +558,7 @@ export const createPersonnelActions = ({
       }, {}));
     const groups = groupsRaw.filter(([, works]) => works.length > 0);
     if (!groups.length) {
-      alert('Нет подтверждённых работ без акта за выбранный период');
+      alert(!selectedAccess && hasUnlinkedAccountWork ? missingStaffLinkMessage : 'Нет подтверждённых работ без акта за выбранный период');
       return;
     }
     let createdCount = 0;
