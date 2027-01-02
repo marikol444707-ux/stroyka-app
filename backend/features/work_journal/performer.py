@@ -107,8 +107,8 @@ def journal_period_date_sql(table="work_journal"):
         CASE
             WHEN {table}.confirmed_at ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}[T ]'
                 THEN {table}.confirmed_at::timestamptz AT TIME ZONE 'Europe/Moscow'
-            WHEN {table}.confirmed_at ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}$'
-                THEN {table}.confirmed_at::date
+            -- Date-only confirmedAt values are already business dates; use the
+            -- journal date fallback below. Only timestamps need timezone conversion.
         END,
         CASE
             WHEN {table}.date ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}'
