@@ -157,9 +157,22 @@ describe('supply request source grouping', () => {
     });
   });
 
+  it('keeps a hand-made request in the manual group even if estimate control asks for a check', () => {
+    const request = {
+      project: 'Тестовый объект',
+      materialName: 'Гипсокартон',
+      notes: 'Купить на завтра',
+      itemsJson: JSON.stringify([
+        { materialName: 'Гипсокартон', quantity: 6, unit: 'л', estimateControl: { status: 'no_estimate_material' } },
+      ]),
+    };
+    expect(supplyRequestSourceBucket(request)).toBe('manual');
+  });
+
   it('moves estimate-control problems into the review group', () => {
     const request = {
       project: 'Тестовый объект',
+      notes: 'Создано из контроля материалов: строка `Докупить`.\nMATERIAL_CONTROL_REQUEST:1|2|3',
       itemsJson: JSON.stringify([
         {
           materialName: 'Кабель',

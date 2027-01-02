@@ -541,7 +541,7 @@ export default function DashboardPage({
     if (currentUserRole==='прораб') return r.status==='Новая';
     if (currentUserRole==='кладовщик') return r.status==='Утверждена';
     if (isLeadershipUser()) return ['Новая','Подтверждена прорабом','Утверждена','КП запрошены'].includes(r.status || 'Новая');
-    return r.status==='Утверждена'||r.status==='КП запрошены';
+    return ['Новая','Подтверждена прорабом','Утверждена','КП запрошены'].includes(r.status || 'Новая');
   }) : [];
   const supplyOffersToReview = showDashboardExtra || (logisticsDay && canOpenSupplyWork) ? supplierOffersList.filter(o=>o.status==='Получено') : [];
   const supplyInvoicesToPay = showDashboardExtra || (logisticsDay && canOpenSupplyWork) ? supplierInvoicesList.filter(i=>i.status==='На утверждении'||i.status==='Утверждён'||i.status==='Частично оплачен'||!i.status) : [];

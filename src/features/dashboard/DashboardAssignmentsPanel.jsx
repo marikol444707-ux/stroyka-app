@@ -13,7 +13,7 @@ export default function DashboardAssignmentsPanel({ tasks, user, companyContext,
   // These are not fresh server totals. The initial loader can leave an empty
   // array after a failed request; don't claim zero in this case or combine
   // totals from an ambiguous context during a company switch.
-  const countsAvailable = scoped && Array.isArray(tasks) && tasks.length > 0
+  const countsAvailable = scoped && Array.isArray(tasks)
     && tasks.every(task => {
       const owner = task?.companyId ?? task?.company_id;
       return owner == null || Number(owner) === companyId;

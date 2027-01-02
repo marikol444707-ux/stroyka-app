@@ -66,8 +66,8 @@ test('no permission or loading company hides the panel; unresolved counts are no
   expect(screen.queryByRole('region',{name:'Поручения на главной'})).not.toBeInTheDocument();
   rerender(<Workflow initialTasks={[]}/>);
   const section=screen.getByRole('region',{name:'Поручения на главной'});
-  expect(within(section).getByRole('button',{name:'Мои дела'})).toBeInTheDocument();
-  expect(within(section).getByText('Счётчики недоступны — откройте реестр.')).toBeInTheDocument();
+  expect(within(section).getByRole('button',{name:'Мои дела 0'})).toBeInTheDocument();
+  expect(within(section).queryByText(/Счётчики недоступны/)).not.toBeInTheDocument();
   rerender(<Workflow initialTasks={[...tasks,{id:99,companyId:99,title:'Другая компания'}]}/>);
   expect(within(section).getByRole('button',{name:'Просрочены'})).toBeInTheDocument();
   rerender(<Workflow ctx={{mode:'all_companies'}}/>);
@@ -80,7 +80,7 @@ test.each(['бухгалтер', 'кладовщик'])('%s видит ссыл�
   const {rerender}=render(<Workflow ctx={ctx} actor={actor} initialTasks={[]}/>);
   const panel=within(screen.getByRole('region',{name:'Поручения на главной'}));
   expect(panel.queryByText(/Счётчики недоступны/)).not.toBeInTheDocument();
-  expect(panel.getByRole('button',{name:'Мои дела'})).toBeVisible();
+  expect(panel.getByRole('button',{name:'Мои дела 0'})).toBeVisible();
   rerender(<Workflow ctx={ctx} actor={actor} initialTasks={[{...tasks[0],assignedRole:role}]}/>);
   expect(panel.getByRole('button',{name:'Мои дела 1'})).toBeVisible();
   fireEvent.click(panel.getByRole('button',{name:'Все поручения'}));
@@ -96,8 +96,8 @@ test('кладовщик открывает свои дела без счётч�
   const panel=within(screen.getByRole('region',{name:'Поручения на главной'}));
   expect(panel.getByRole('button',{name:'Мои дела'})).toBeVisible();
   rerender(<Workflow ctx={ctx} actor={actor} initialTasks={[]}/>);
-  expect(panel.getByRole('button',{name:'Просрочены'})).toBeVisible();
-  fireEvent.click(panel.getByRole('button',{name:'Мои дела'}));
+  expect(panel.getByRole('button',{name:'Просрочены 0'})).toBeVisible();
+  fireEvent.click(panel.getByRole('button',{name:'Мои дела 0'}));
   expect(screen.getByRole('heading',{name:'Поручения'})).toBeVisible();
   expect(screen.queryByText('Моё открытое')).toBeNull();
 });

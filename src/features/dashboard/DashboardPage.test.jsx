@@ -587,9 +587,10 @@ test.each([false,true])('снабженец открывает только ут
     data={{initialDataLoaded:true, user:{id:7,companyId:12,role}, companyContext, supplyRequests}}/>;
   const approved = {status:'Утверждена',company_id:12};
   const quoted = {status:'КП запрошены',companyId:12};
-  const {rerender} = render(view([approved,quoted,{...approved,company_id:55},{status:'Утверждена'}]));
+  const fresh = {status:'Новая',companyId:12};
+  const {rerender} = render(view([approved,quoted,fresh,{...approved,company_id:55},{status:'Утверждена'}]));
   const nav = within(screen.getByRole('navigation',{name:'Рабочие разделы снабженца'}));
-  expect(nav.getByText('В работе: 2')).toBeVisible();
+  expect(nav.getByText('В работе: 3')).toBeVisible();
   fireEvent.click(nav.getByRole('button',{name:'Утверждённые заявки · 1'}));
   expect(actions.navigateTo).toHaveBeenCalledWith('supply');
   expect(actions.setSupplyTab).toHaveBeenCalledWith('approved');
