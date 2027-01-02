@@ -108,6 +108,9 @@ describe('interim act creation', () => {
       method: 'POST',
       body: expect.stringContaining('"workJournalIds":[43]'),
     }));
+    const body = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(body.periodStart).toBe('2027-01-01');
+    expect(body.periodEnd).toBe('2027-01-01');
   });
 
 });
