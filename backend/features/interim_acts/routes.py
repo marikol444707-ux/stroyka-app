@@ -191,7 +191,6 @@ def register_interim_acts_module(app, deps):
             staff_row = cur.fetchone()
             if not staff_row:
                 raise HTTPException(404, 'Сотрудник не найден в выбранной компании')
-            require_explicit_staff_link(cur, company_id, a.masterId)
             staff_name = (staff_row.get('name') if isinstance(staff_row, dict) else (staff_row[1] if len(staff_row) > 1 else None)) or a.masterName or ''
             staff_name = str(staff_name).strip()
             if deps.get('lock_settlement'):
@@ -230,6 +229,8 @@ def register_interim_acts_module(app, deps):
                              AND {linked_journal_staff_id_sql()}=%s""",
                         (work_journal_ids, company_id, a.project, package, a.periodStart, a.periodEnd, a.masterId))
             selected_rows = cur.fetchall() or []
+            if not selected_rows:
+                require_explicit_staff_link(cur, company_id, a.masterId)
             selected_ids = {int(r["id"]) for r in selected_rows}
             missing_ids = sorted(set(work_journal_ids) - selected_ids)
             if missing_ids:
@@ -340,7 +341,6 @@ def register_interim_acts_module(app, deps):
                 if not work_journal_ids:
                     cur.close(); conn.close()
                     raise HTTPException(status_code=400, detail="Акт должен быть привязан к конкретным подтверждённым работам ЖПР")
-                require_explicit_staff_link(cur, company_id, master_id)
                 cur.execute(f"""SELECT id, COALESCE({amount_column('work_journal','execution_total', cur)},0) AS execution_total
                                FROM work_journal
                                WHERE id = ANY(%s)
@@ -351,6 +351,8 @@ def register_interim_acts_module(app, deps):
                                  AND {linked_journal_staff_id_sql()}=%s""",
                             (work_journal_ids, company_id, project, work_package, period_start, period_end, master_id))
                 selected_rows = cur.fetchall() or []
+                if not selected_rows:
+                    require_explicit_staff_link(cur, company_id, master_id)
                 selected_ids = {int(r[0]) for r in selected_rows}
                 missing_ids = sorted(set(work_journal_ids) - selected_ids)
                 if missing_ids:
