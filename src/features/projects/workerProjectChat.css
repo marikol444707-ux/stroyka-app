@@ -1,0 +1,28 @@
+.executor-chat-project {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ex-line);
+  background: var(--ex-card);
+  color: var(--ex-ink);
+  font-size: 16px;
+}
+.executor-chat-target {
+  display: block;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+  color: var(--ex-green);
+  font-size: 14px;
+  font-weight: 700;
+}
+.executor-chat-target + div :is(input, textarea) { min-width: 0; }
+.executor-chat-target + div > button {
+  /* Override the shared inline orange action style in the two executor chats. */
+  background: var(--ex-green) !important;
+  color: var(--ex-card) !important;
+  min-height: 44px !important;
+  min-width: 44px;
+}

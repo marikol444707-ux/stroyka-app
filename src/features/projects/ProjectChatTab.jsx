@@ -17,8 +17,11 @@ export default function ProjectChatTab({
   sendProjectChatMessage,
   setProjectChatMessage,
   setShowPhotoModal,
+  showDestination = false,
   user,
 }) {
+  const inputId = React.useId();
+  const sendLabel = showDestination ? `Отправить в чат объекта «${project.name}»` : 'Отправить сообщение';
   const zone=useCompanyZone();
   const feed = projectChatFeed(projectChatMessages, companyId, project.name);
   const messages = feed.messages;
@@ -56,15 +59,17 @@ export default function ProjectChatTab({
           );
         })}
       </div>
+      {showDestination && <label className="executor-chat-target" htmlFor={inputId}>Чат объекта «{project.name}»</label>}
       <div style={{ display: 'flex', gap: '8px' }}>
         <input
+          id={inputId}
           placeholder="Написать..."
           value={projectChatMessage}
           onChange={event => setProjectChatMessage(event.target.value)}
           onKeyDown={event => event.key === 'Enter' && sendProjectChatMessage(project.name, projectChatMessage, '')}
           style={{ ...inp, marginBottom: 0, flex: 1 }}
         />
-        <button aria-label="Отправить сообщение" title="Отправить сообщение"
+        <button aria-label={sendLabel} title={sendLabel}
           onClick={() => {
             if (!feed.loaded) loadProjectChat(project.name);
             sendProjectChatMessage(project.name, projectChatMessage, '');

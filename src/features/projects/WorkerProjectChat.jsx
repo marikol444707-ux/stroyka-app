@@ -1,4 +1,5 @@
 import React, {useState} from 'react';
+import './workerProjectChat.css';
 import ProjectChatTab from './ProjectChatTab';
 import {projectChatCacheKey} from '../data-loaders/dataLoadActions';
 
@@ -27,7 +28,7 @@ function Conversation({API, project, companyId, ...props}) {
     }catch(e){setError('Не удалось отправить сообщение');}
   };
   return <>{error && <p role="alert">{error}</p>}
-    <ProjectChatTab {...props} project={project} companyId={companyId}
+    <ProjectChatTab {...props} showDestination project={project} companyId={companyId}
       projectChatMessage={draft} setProjectChatMessage={setDraft} projectChatMessages={messages}
       loadProjectChat={load} sendProjectChatMessage={send}/>
   </>;
@@ -39,7 +40,7 @@ export default function WorkerProjectChat({projects=[],companyId,...props}){
   const project=available.find(p=>String(p.id)===selected)||available[0];
   if (!project) return null;
   return <section style={{...props.card,padding:12,marginBottom:12}}>
-    <select aria-label="Чат объекта" value={project.id} onChange={e=>setSelected(e.target.value)}>
+    <select className="executor-chat-project" aria-label="Чат объекта" value={project.id} onChange={e=>setSelected(e.target.value)}>
       {available.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
     </select>
     <Conversation key={[companyId,props.user.id,project.id].join(':')} project={project} companyId={companyId} {...props}/>
