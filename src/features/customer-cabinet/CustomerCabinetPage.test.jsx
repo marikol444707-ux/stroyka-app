@@ -459,7 +459,7 @@ test('stages distinguish pending, error and confirmed empty and never reuse stal
   expect(screen.getByText('Монтаж')).toBeVisible();
 });
 
-test('customer sees the path to a signed interim act when journal rows are not signed', () => {
+test('customer sees only KS publication guidance when journal rows are not signed', () => {
   useProgressData.mockReturnValue({ loading: false, estimates: [], journal: [] });
   render(<CustomerCabinetPage
     {...props}
@@ -468,13 +468,13 @@ test('customer sees the path to a signed interim act when journal rows are not s
   />);
   const statements = document.getElementById('customer-statements');
   expect(statements).toHaveTextContent(
-    'Работы в журнале уже есть, но подписанный промежуточный акт ещё не создан.'
+    'Работы в журнале уже есть, но подписанные КС-2 и КС-3 ещё не опубликованы подрядчиком.'
   );
-  expect(statements).toHaveTextContent('Документы → Акты');
-  expect(statements).toHaveTextContent('после подписи КС-2 и КС-3 появятся здесь');
+  expect(statements).not.toHaveTextContent('Документы → Акты');
+  expect(statements).toHaveTextContent('После оформления и публикации КС-2/КС-3 они появятся здесь.');
 });
 
-test('customer sees the same path for confirmed work without a signed settlement act', () => {
+test('customer sees the same KS publication guidance for confirmed work without a signed settlement act', () => {
   useProgressData.mockReturnValue({ loading: false, estimates: [], journal: [] });
   render(<CustomerCabinetPage
     {...props}
@@ -485,6 +485,6 @@ test('customer sees the same path for confirmed work without a signed settlement
     }]}
   />);
   expect(document.getElementById('customer-statements')).toHaveTextContent(
-    'Работы в журнале уже есть, но подписанный промежуточный акт ещё не создан.'
+    'Работы в журнале уже есть, но подписанные КС-2 и КС-3 ещё не опубликованы подрядчиком.'
   );
 });
