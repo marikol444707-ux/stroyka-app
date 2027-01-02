@@ -815,6 +815,10 @@ export const estimateTotal = (estimate) => {
 };
 
 export const estimateKind = (estimate) => String(estimate?.smetaType || '').trim() || 'Заказчик';
+export const estimateKindLabel = (estimate) => {
+  const kind = estimateKind(estimate);
+  return ({ work: 'Работы', works: 'Работы', customer: 'Заказчик', materials: 'Материалы' })[kind.toLowerCase()] || kind;
+};
 export const estimatePackage = (estimate) => String(estimate?.workPackage || estimate?.work_package || '').trim() || 'Основная';
 export const estimateTypeIcon = (type) => ({ Заказчик: '📋', Работы: '👷', Материалы: '📦' }[type || 'Заказчик'] || '📄');
 export const isArchivedEstimate = (estimate) => (estimate?.status || 'Черновик') === 'Архив';

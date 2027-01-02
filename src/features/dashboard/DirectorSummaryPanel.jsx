@@ -1,6 +1,7 @@
 import React from 'react';
 import {formatRub} from '../../utils/formatMoney';
 import {formatRuDate} from '../../utils/ruDate';
+import {ruCount} from '../../utils/ruPlural';
 
 const GROUP_LABELS = {
   balances: 'Остатки',
@@ -162,7 +163,7 @@ export default function DirectorSummaryPanel({
                         <span style={{display: 'block', color: 'var(--day-muted, #94a3b8)', fontSize: '13px'}}>{metric.label}</span>
                         <b style={{display: 'block', marginTop: '4px', fontSize: '16px'}}>{formatMetric(metric)}</b>
                         {metric.count != null && <span style={{display: 'block', marginTop: '4px', color: 'var(--day-muted, #94a3b8)', fontSize: '13px'}}>
-                          {metric.count} запис.
+                          {ruCount(metric.count, 'запись', 'записи', 'записей')}
                         </span>}
                       </button>
                     ))}

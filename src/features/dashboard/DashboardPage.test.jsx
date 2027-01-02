@@ -787,7 +787,7 @@ test.each([true,false])('контроль снабжения бухгалтер�
   const {rerender}=render(view(true));
   const control=within(screen.getByRole('region',{name:'Контроль бухгалтера'}));
   expect(control.queryByText('Нет текущих предупреждений')).not.toBeInTheDocument();
-  fireEvent.click(control.getByRole('button',{name:'Снабжение требует внимания: 2 замеч.'}));
+  fireEvent.click(control.getByRole('button',{name:'Снабжение требует внимания: 2 замечания'}));
   expect(setActivePage).toHaveBeenCalledWith('supply');
   supplyControlIssues.mockClear();
   rerender(view(false));

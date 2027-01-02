@@ -468,7 +468,7 @@ export default function ProjectFinancePanel({
                 <div style={{minWidth: 0}}>
                   <div style={{display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap'}}>
                     <b style={{fontSize: '13px', color: C.text, overflowWrap: 'anywhere'}}>{category}</b>
-                    {expense.source && <span style={{fontSize: '10px', color: C.textMuted, backgroundColor: C.bg, border: '1px solid ' + C.border, borderRadius: '999px', padding: '1px 6px'}}>{expense.source === 'manual' ? 'Введено вручную' : expense.source}</span>}
+                    {expense.source && <span style={{fontSize: '10px', color: C.textMuted, backgroundColor: C.bg, border: '1px solid ' + C.border, borderRadius: '999px', padding: '1px 6px'}}>{expense.source === 'manual' ? 'Введено вручную' : expense.source === 'own_expense' ? 'Собственный расход' : expense.source}</span>}
                   </div>
                   {(expense.note || expense.date || expense.addedBy) && (
                     <p style={{color: C.textSec, margin: '2px 0', fontSize: '12px', overflowWrap: 'anywhere'}}>
@@ -532,7 +532,7 @@ export default function ProjectFinancePanel({
             const expense = row.expense;
             const signed = pay ? projectPaymentSignedAmount(pay) : -Math.abs(Number(expense.amount || 0));
             const title = pay ? (pay.note || 'Оплата')
-              : 'Расход: ' + (expense.note || categoryById.get(expense.category)?.label || 'Прямой расход');
+              : 'Расход: ' + (expense.note || categoryById.get(expense.category)?.label || (expense.source === 'own_expense' ? 'Собственный расход' : 'Прямой расход'));
             return (
               <div key={row.key} style={{display: 'flex', justifyContent: 'space-between', gap: '8px', padding: '6px 0', borderBottom: '1px solid ' + C.border}}>
                 <div style={{minWidth: 0, overflowWrap: 'anywhere'}}>
