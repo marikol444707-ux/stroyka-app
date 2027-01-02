@@ -159,7 +159,7 @@ export default function CustomerCabinetPage(props) {
   if (!actIssue) {
     try {
       actRows = customerActRows(myProject, progressData.estimates, statementJournal, unexpectedWorksList);
-      if (actRows) actRows.period = statementPeriod;
+      if (actRows) Object.defineProperty(actRows, 'period', {value: statementPeriod, enumerable: false});
     }
     catch (error) { actIssue = error.message; }
   }
