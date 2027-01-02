@@ -231,7 +231,7 @@ def register_interim_acts_module(app, deps):
             cur.execute("""INSERT INTO interim_acts
                            (company_id,master_id,master_name,project,work_package,period_start,period_end,total_amount,paid_amount,contract_id,work_journal_ids)
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
-                        (company_id,a.masterId,a.masterName,a.project,a.workPackage or "",a.periodStart,a.periodEnd,total_amount,paid_amount,a.contractId,_json.dumps(work_journal_ids, ensure_ascii=False)))
+                        (company_id,a.masterId,staff_name,a.project,a.workPackage or "",a.periodStart,a.periodEnd,total_amount,paid_amount,a.contractId,_json.dumps(work_journal_ids, ensure_ascii=False)))
             row = cur.fetchone()
             conn.commit()
             conn.close()
