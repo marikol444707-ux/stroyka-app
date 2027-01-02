@@ -21,9 +21,10 @@ describe('interim act creation', () => {
       companyContext: { mode: 'company', selectedCompanyId: 3 },
       contracts: [],
       interimActs: [],
+      staff: [{ id: 355, name: 'Иванов Андрей' }],
       newAct: {
         allPeriod: false,
-        masterId: 7,
+        masterId: 355,
         masterName: 'Иванов Андрей',
         project: 'ЖК «Тихий берег»',
         workPackage: 'Основная',
@@ -32,7 +33,7 @@ describe('interim act creation', () => {
       },
       workJournal: [{
         id: 42,
-        masterStaffId: 7,
+        masterId: 1672,
         masterName: 'Иванов Андрей',
         project: 'ЖК «Тихий берег»',
         workPackage: 'Основная',
