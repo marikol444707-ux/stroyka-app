@@ -78,7 +78,8 @@ def register_interim_acts_module(app, deps):
         cur.execute(
             """SELECT user_id FROM user_company_roles
                 WHERE company_id=%s AND staff_id=%s
-                ORDER BY id LIMIT 2""",
+                GROUP BY user_id
+                ORDER BY MIN(id) LIMIT 2""",
             (company_id, staff_id),
         )
         links = list(cur.fetchall() or [])

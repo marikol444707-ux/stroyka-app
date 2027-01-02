@@ -284,6 +284,8 @@ class StaffRoutesTest(unittest.TestCase):
 
     def test_existing_performer_account_can_be_linked_by_company_scoped_id(self):
         app, conn, cursor = build([
+            {"row": {"id": 1672}},
+            {"rows": [{"id": 71}]},
             {"row": {"id": 355, "name": "Волков Андрей", "status": "Активен"}},
             {"rows": [{"id": 71, "user_id": 1672, "staff_id": None, "role": "мастер", "active": True, "email": "worker@example.test"}]},
             {"row": None},

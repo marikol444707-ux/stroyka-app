@@ -876,6 +876,26 @@ def register_staff_module(app, deps):
             if actor is None:
                 raise HTTPException(status_code=403, detail="Недостаточно прав для сотрудников")
             company_id = actor["companyId"]
+            # Lock the selected account and all of its memberships before the
+            # staff card.  Assignment/lifecycle writers use the same order;
+            # keeping it here prevents deadlocks during relinking.
+            cur.execute(
+                """SELECT id FROM public.users
+                     WHERE id=%s AND COALESCE(active,TRUE) IS TRUE
+                     FOR UPDATE""",
+                (data.userId,),
+            )
+            if cur.fetchone() is None:
+                raise HTTPException(status_code=404, detail="Аккаунт не найден")
+            cur.execute(
+                """SELECT id
+                     FROM public.user_company_roles
+                    WHERE user_id=%s
+                    ORDER BY COALESCE(active,TRUE) DESC, id DESC
+                    FOR UPDATE""",
+                (data.userId,),
+            )
+            cur.fetchall()
             staff_row = _exact_staff(cur, company_id, staff_id, lock="update", columns="id,name,status")
             if staff_is_fired(staff_row.get("status")):
                 raise HTTPException(status_code=409, detail="Сначала восстановите карточку сотрудника")
@@ -887,7 +907,7 @@ def register_staff_module(app, deps):
                     WHERE m.user_id=%s AND m.company_id=%s
                       AND COALESCE(m.active,TRUE) IS TRUE
                       AND COALESCE(u.active,TRUE) IS TRUE
-                    ORDER BY m.id LIMIT 2 FOR UPDATE OF m""",
+                    ORDER BY m.id LIMIT 2""",
                 (data.userId, company_id),
             )
             memberships = list(cur.fetchall() or [])

@@ -105,6 +105,41 @@ export const createPersonnelActions = ({
     return result;
   };
 
+  const selectExistingUserToStaff = async (staffRow) => {
+    const performerRoles = ['мастер', 'субподрядчик', 'бригадир'];
+    const candidates = (users || []).filter(account => (
+      account?.id && account.active !== false && performerRoles.includes(String(account.role || ''))
+    ));
+    if (!candidates.length) {
+      alert('В выбранной компании нет активных аккаунтов мастеров, бригадиров или субподрядчиков');
+      return null;
+    }
+    return promptAction({
+      title: 'Связать аккаунт с карточкой сотрудника',
+      message: 'Выберите аккаунт исполнителя по имени/email. Сопоставление выполняется по ID, не по ФИО.',
+      submitLabel: 'Связать',
+      fields: [{
+        name: 'userId',
+        label: 'Аккаунт исполнителя',
+        required: true,
+        options: candidates.map(account => ({
+          value: String(account.id),
+          label: [account.name || 'Без имени', account.email || 'без email', account.role || ''].filter(Boolean).join(' · '),
+        })),
+      }],
+      onSubmit: async ({userId}) => {
+        const account = candidates.find(item => String(item.id) === String(userId));
+        if (!account) return 'Выберите аккаунт исполнителя';
+        try {
+          await linkExistingUserToStaff(staffRow, account);
+          return '';
+        } catch (error) {
+          return error?.message || 'Не удалось связать аккаунт';
+        }
+      },
+    });
+  };
+
   const upsertStaffAccess = async ({staffRow={}, fullName, email, password, role, projectName, assignedProjects=[], assignedPackages=[]}) => {
     const cleanEmail = String(email||'').trim().toLowerCase();
     const cleanPassword = String(password||'').trim();
@@ -561,6 +596,7 @@ export const createPersonnelActions = ({
     findUserForStaff,
     linkCurrentUserToStaff,
     linkExistingUserToStaff: reportStaffError(linkExistingUserToStaff),
+    selectExistingUserToStaff,
     openStaffProfile,
     paySalary,
     ratemaster,
