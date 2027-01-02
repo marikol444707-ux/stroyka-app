@@ -106,6 +106,11 @@ def linked_journal_staff_id_sql(table="work_journal"):
         -- Preserve legacy rows where the journal used the staff id directly
         -- and the company has no membership row for that account at all.
         WHEN COUNT(*)=0 AND NOT EXISTS (
+            SELECT 1 FROM user_company_roles assigned
+             WHERE assigned.company_id={table}.company_id
+               AND assigned.staff_id={table}.master_id
+               AND COALESCE(assigned.active, TRUE) IS TRUE
+        ) AND NOT EXISTS (
             SELECT 1 FROM user_company_roles historical
              WHERE historical.company_id={table}.company_id
                AND historical.user_id={table}.master_id

@@ -206,6 +206,8 @@ def register_interim_acts_module(app, deps):
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail="Сумма акта должна быть больше нуля")
             if total_amount > cents(available_total):
+                if cents(available_total) == 0:
+                    require_explicit_staff_link(cur, company_id, a.masterId)
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail=f"Сумма акта превышает подтверждённые работы за период. Доступно к акту: {available_total:.2f} ₽")
             if paid_amount != 0:
