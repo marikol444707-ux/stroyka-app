@@ -49,6 +49,21 @@ test('snake-case ownership is accepted only when both exact IDs are proven', () 
   expect(journalLink({ materialInspections: [{ id: 1, company_id: 2, project_id: 11 }] }).count).toBe(1);
 });
 
+test('finance links count object expenses, not employee own-expense rows', () => {
+  const link = buildProjectObjectLinks({
+    project, user, companyContext, C: {},
+    isFinanceRole: () => true,
+    projectPayments: [{ id: 1, companyId: 2, projectId: 11, projectName: 'Школа', amount: 100 }],
+    ownExpenses: [{ id: 8, project: 'Школа', amount: 500 }],
+    manualExpenses: [
+      { id: 3, companyId: 2, projectId: 11, project: 'Школа', amount: 28000, source: 'manual' },
+      { id: 4, companyId: 2, projectId: 11, project: 'Школа', amount: 500, source: 'own_expense', ownExpenseId: 8 },
+      { id: 5, companyId: 3, projectId: 11, project: 'Школа', amount: 900, source: 'manual' },
+    ],
+  }).find(item => item.key === 'finance');
+  expect(link).toMatchObject({ count: 2, hint: '1 оплата, 1 расход' });
+});
+
 test('N107 counts planned positions and reports a position with two issues once', () => {
   const planned = {planQty: 1, unitMismatch: true, stockMismatch: true};
   const extra = {planQty: 0};

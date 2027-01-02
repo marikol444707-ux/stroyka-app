@@ -128,6 +128,7 @@ export function createProjectDashboardRuntime({
     projectLetters,
     projectPayments,
     ownExpenses,
+    manualExpenses,
     visibleEstimatesForCurrentUser,
     isArchivedEstimate,
     activeEstimatesForProject,
