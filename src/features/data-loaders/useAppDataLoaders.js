@@ -104,6 +104,9 @@ export const useAppDataLoaders = (ctx) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [journalScope]);
 
+  const documentGeneration = useRef(0);
+  useLayoutEffect(() => () => { documentGeneration.current += 1; }, [journalScope]);
+
   const journalRequests = useRef({ inspections: 0, cables: 0 });
   const journalStatuses = useRef({});
   const journalMounted = useRef(true);
@@ -623,7 +626,10 @@ export const useAppDataLoaders = (ctx) => {
       return;
     }
     if (page === 'project-documents') {
-      const rows = role !== 'заказчик' && (isInternalRole || isFinanceRole) ? await getApi('/project-documents') : [];
+      const generation = documentGeneration.current;
+      const rows = role !== 'заказчик' && (isInternalRole || isFinanceRole)
+        ? await getApi('/project-documents', [], 'project-documents:' + generation) : [];
+      if (generation !== documentGeneration.current || journalScope !== currentJournalScope.current) return;
       if (role !== 'заказчик') setProjectDocuments(Array.isArray(rows) ? rows : []);
       return;
     }
@@ -1053,7 +1059,8 @@ export const useAppDataLoaders = (ctx) => {
     const decision = page === 'reimbursements';
     const expenseWrite = decision || (page === 'myexpenses' && afterWrite);
     const refreshStaffLink = page === 'myexpenses' && afterWrite && user && canRefreshPersonalStaff(roleFlags().role);
-    const refreshKey = page === 'crm' ? 'crm:' + crmGeneration.current
+    const refreshKey = page === 'project-documents' ? 'project-documents:' + documentGeneration.current
+      : page === 'crm' ? 'crm:' + crmGeneration.current
       : ['warehouse','materials'].includes(page) ? `warehouse:${warehouseProjectGeneration.current}:${journalScope}`
       : `${journalScope}:${mobileScopeForPage(page) || page}`;
     // A rejection deletes the associated cost. A reimbursement also writes a

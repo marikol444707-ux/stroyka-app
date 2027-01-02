@@ -10,6 +10,7 @@ import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { createProjectDocumentForm } from '../features/documents/projectDocumentInitialForms';
 import { canReviewProjectDocuments, displayDueDate } from '../features/documents/projectDocumentReviewLinks';
 import { AssignmentLink } from '../features/notifications/AssignmentLink';
+import { positiveStoredId } from '../features/estimates/projectEstimateOwnership';
 import { RecordFocus } from '../features/navigation/RecordFocus';
 import { openOrCreateSourceAssignment, sourceAssignmentPayload } from '../features/assignments/openSourceAssignment';
 import { remainingJournalRows } from '../features/documents/ks2Volumes';
@@ -197,18 +198,68 @@ export default function ProjectDocumentsRegistryPanel({
   const setAssignmentLink = Array.isArray(linkState) ? linkState[1] : null;
   const focusState = React.useContext(RecordFocus);
   const focus = Array.isArray(focusState) ? focusState[0] : null;
-  React.useEffect(() => {
-    if (focus?.recordType !== 'document' || !focus.id) return undefined;
-    const focused = projectDocuments.find(doc => Number(doc.id) === Number(focus.id));
-    if (focused && Boolean(focused.archivedAt) !== archiveView) {
-      setArchiveView(Boolean(focused.archivedAt));
-      return undefined;
+  const requested = React.useRef(null);
+  const openedDocument = React.useRef(null);
+  const [completed, setCompleted] = useState(null);
+  const [dismissedFocus, setDismissedFocus] = useState(null);
+  const belongs = doc => {
+    const owner=doc.companyId ?? doc.company_id;
+    const parent=doc.projectId ?? doc.project_id;
+    if (companyId && Number(owner)!==Number(companyId)) return false;
+    if (parent) return Number(parent)===Number(projectId);
+    return (doc.projectName || doc.project || doc.project_name)===projectName;
+  };
+  const documentId = focus !== dismissedFocus && focus?.recordType === 'document' && positiveStoredId(focus.id);
+  const selectedDocument = documentId && positiveStoredId(focus.companyId) === Number(companyId)
+    && positiveStoredId(focus.projectId) === Number(projectId);
+  // Old notifications carry just the ID. They may target a row already in
+  // this registry, but must never trigger a lookup in another scope.
+  const localNotice = documentId && focus.companyId == null && focus.projectId == null;
+  const focused = (selectedDocument || localNotice) && projectDocuments.find(doc => {
+    if (positiveStoredId(doc.id) !== documentId) return false;
+    if (focus.version && String(focus.version) !== String(doc.contractVersion || doc.contract_version || '')) return false;
+    const owner = doc.companyId ?? doc.company_id;
+    if (localNotice) return (companyId != null || owner == null) && belongs(doc);
+    return positiveStoredId(owner) === Number(companyId)
+      && positiveStoredId(doc.projectId ?? doc.project_id) === Number(projectId);
+  });
+  const membership = companyContext?.selectedCompany;
+  const missing = selectedDocument && !focused && typeof loadAll === 'function'
+    && companyContext?.mode === 'company' && !companyContext.loading && !companyContext.error
+    && Number(companyContext.selectedCompanyId) === Number(companyId)
+    && Number(membership?.companyId) === Number(companyId) && membership.role === user?.role
+    && membership.active !== false && membership.companyActive !== false && !user?.supportDataSession;
+  // Search can see a new document before the open registry does. Only reload
+  // this scope once per selection, even when the parent recreates loadAll.
+  useEffect(() => {
+    if (!missing || requested.current === focus) return;
+    requested.current = focus;
+    const finish = () => {
+      if (requested.current === focus) setCompleted(focus);
+    };
+    Promise.resolve(loadAll()).then(finish, finish);
+  }, [missing, focus, loadAll]);
+  useEffect(() => {
+    if (!missing) return;
+    // The user moved on while the registry was loading. Keep the refreshed
+    // data, but leave the current tab and keyboard focus alone.
+    const dismiss = () => setDismissedFocus(focus);
+    document.addEventListener('focusin', dismiss, {once:true});
+    return () => document.removeEventListener('focusin', dismiss);
+  }, [missing, focus]);
+  const archivedTarget = focused && Boolean(focused.archivedAt);
+  useEffect(() => {
+    if (!focused || openedDocument.current === focus) return;
+    if (archivedTarget !== archiveView) {
+      setArchiveView(archivedTarget);
+      return;
     }
-    const node = document.getElementById('project-document-' + focus.id);
-    node?.scrollIntoView?.({block: 'center'});
-    node?.focus?.({preventScroll: true});
-    return undefined;
-  }, [focus, archiveView, projectDocuments]);
+    const node = document.getElementById('project-document-' + documentId);
+    if (!node) return;
+    openedDocument.current = focus;
+    node.scrollIntoView?.({block: 'center'});
+    node.focus({preventScroll: true});
+  }, [focus, focused, archivedTarget, archiveView, documentId]);
   const readOnly = user?.role === 'стройконтроль';
   const canApprove = canReviewProjectDocuments(user?.role);
   const member = companyContext?.selectedCompany;
@@ -219,13 +270,6 @@ export default function ProjectDocumentsRegistryPanel({
     && Number(member?.companyId) === Number(companyId) && member.role === user.role
     && member.active !== false && member.companyActive !== false;
   const showAmounts = !['прораб', 'технадзор', 'стройконтроль'].includes(user?.role);
-  const belongs = doc => {
-    const owner=doc.companyId ?? doc.company_id;
-    const parent=doc.projectId ?? doc.project_id;
-    if (companyId && Number(owner)!==Number(companyId)) return false;
-    if (parent) return Number(parent)===Number(projectId);
-    return (doc.projectName || doc.project || doc.project_name)===projectName;
-  };
   const linked=relatedDocuments.filter(belongs);
   const contractRow = React.useRef(null);
   const contractKind = focus?.recordType === 'contract' ? 'Договор исполнителя'
@@ -463,6 +507,9 @@ export default function ProjectDocumentsRegistryPanel({
         </p>
       </div>
 
+      {missing && <p role="status" style={{color:C.text, fontSize:'14px'}}>
+        {completed === focus ? 'Документ не найден в доступном реестре. Повторите поиск.' : 'Обновляем реестр документов…'}
+      </p>}
       {projectId && (readOnly || user?.role==='директор') && projectDocuments.some(d=>belongs(d) && (d.scanUrl || d.originalApprovalRequired)) &&
         <ControlOriginals key={projectId+':'+user.id+':'+user.role} projectId={projectId} director={!readOnly}
           fileSrc={fileSrc} docs={projectDocuments.filter(belongs)}/>}
@@ -665,13 +712,13 @@ export default function ProjectDocumentsRegistryPanel({
 
               return (
                 <div key={doc.id} id={'project-document-' + doc.id} tabIndex={-1}
+                  role="group" aria-labelledby={'project-document-title-' + doc.id}
                   style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', padding: '8px 0', borderBottom: '1px solid ' + C.border, flexWrap: 'wrap',
-                    outline: focus?.recordType === 'document' && Number(focus.id) === Number(doc.id)
-                      && (!focus.version || String(focus.version) === String(doc.contractVersion || doc.contract_version || ''))
+                    outline: doc === focused
                       ? '2px solid ' + (C.accent || '#f97316') : undefined}}>
                   <div role="group" aria-label="Сведения о документе"
                     style={{flexGrow: 1, flexBasis: '24rem', minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.45}}>
-                    <b style={{fontSize: '14px', color: C.text}}>{doc.docType}{doc.number ? ' № ' + doc.number : ''}{doc.contractVersion ? ' · версия ' + doc.contractVersion : ''}{doc.contentVersion ? ' · ред. ' + doc.contentVersion : ''}</b>
+                    <b id={'project-document-title-' + doc.id} style={{fontSize: '14px', color: C.text}}>{doc.docType}{doc.number ? ' № ' + doc.number : ''}{doc.contractVersion ? ' · версия ' + doc.contractVersion : ''}{doc.contentVersion ? ' · ред. ' + doc.contentVersion : ''}</b>
                     <p style={{color: C.textSec, margin: '2px 0', fontSize: '13px'}}>{[displayDueDate(doc.docDate), doc.counterparty, doc.notes, doc.reviewStatus].filter(Boolean).join(' · ') || '—'}</p>
                     {doc.reviewReason && <p style={{color: C.warning, margin: '2px 0', fontSize: '13px'}}>Возврат: {doc.reviewReason}{doc.reviewDueAt ? ' · срок ' + displayDueDate(doc.reviewDueAt) : ''}</p>}
                     {showAmounts&&isCustomerKsAct(doc)&&doc.amount!=null&&<p style={{fontSize:12,margin:'4px 0'}}>За период {rubles(doc.amount)}</p>}

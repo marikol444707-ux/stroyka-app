@@ -1574,3 +1574,39 @@ test.each(['снабженец', 'кладовщик'])('a slow dashboard cannot
   await act(async () => { finish([]); await pending; });
   expect(setUsers).toHaveBeenLastCalledWith([own]);
 });
+
+test('возврат к компании заново читает реестр и игнорирует оба старых ответа', async () => {
+  const previous = global.fetch;
+  const pending = [];
+  const setProjectDocuments = jest.fn();
+  const options = {
+    activePage:'projects', setProjectDocuments,
+    mobileApiRequestsRef:{current:new Map()}, mobileLoadedScopesRef:{current:new Set()},
+    roleFlagsForUser:() => ({role:'директор', isInternalRole:true, isFinanceRole:true}),
+  };
+  global.fetch = jest.fn(url => {
+    if (url !== '/api/project-documents') throw new Error('Unexpected mock URL');
+    return new Promise(resolve => pending.push(id => resolve({ok:true, json:async () => [{id}]})));
+  });
+  try {
+    const {result,rerender} = renderHook(id => useJournalHarness(company(id), options), {initialProps:2});
+    const read = () => result.current.refreshData('project-documents');
+    const first = read();
+    rerender(3);
+    const second = read();
+    rerender(2);
+    const last = read();
+    expect(pending).toHaveLength(3);
+    await act(async () => {
+      pending[2](3);
+      await last;
+      pending[0](1);
+      pending[1](2);
+      await Promise.all([first,second]);
+    });
+    expect(setProjectDocuments).toHaveBeenCalledTimes(1);
+    expect(setProjectDocuments).toHaveBeenCalledWith([{id:3}]);
+  } finally {
+    global.fetch = previous;
+  }
+});

@@ -1,5 +1,5 @@
 import React from 'react';
-import {fireEvent, render, screen, within} from '@testing-library/react';
+import {act, fireEvent, render, screen, within} from '@testing-library/react';
 import {Archive, Plus} from 'lucide-react';
 import ProjectCardHeader from '../../components/ProjectCardHeader';
 import ProjectDocumentsRegistryPanel from '../../components/ProjectDocumentsRegistryPanel';
@@ -314,5 +314,88 @@ describe('поиск договора исполнителя', () => {
     expect(screen.getByText(/Договор исполнителя № И-14/)).toBeVisible();
     expect(screen.getByText(/Договор исполнителя № И-14/)).toHaveFocus();
     expect(screen.getByText(/Договор бригады № И-14/)).not.toHaveFocus();
+  });
+});
+
+describe('документ из поиска после изменения в другой сессии', () => {
+  const intent = {recordType:'document', id:81, companyId:4, projectId:3, version:'2'};
+  const item = {id:81, companyId:4, projectId:3, side:'customer', docType:'Чертёж',
+    number:'Новый', contractVersion:2, archivedAt:'2026-02-05'};
+  const documentRow = {name:/^Чертёж № Новый · версия 2/};
+  const view = (refreshData, docs=[], hit=intent, scope=company(4)) => (
+    <RecordFocus.Provider value={[hit, jest.fn()]}>
+      {page({expandedProject:3, showArchive:true, activeProjectTab:'📁 Реестр', ProjectDocumentsRegistryPanel,
+        newProjectDoc:{}, projectDocuments:docs, refreshData, companyContext:scope})}
+    </RecordFocus.Provider>
+  );
+
+  test('один запрос реестра и фокус на полученной архивной версии без перезагрузки', () => {
+    const refresh = jest.fn(() => new Promise(() => {}));
+    const {rerender} = render(view(refresh));
+    expect(refresh).toHaveBeenCalledWith('project-documents');
+    rerender(view(refresh, [{...item, contractVersion:1, archivedAt:null}]));
+    expect(screen.getByText(/Чертёж № Новый/)).not.toHaveFocus();
+    rerender(view(refresh, [item]));
+    expect(screen.getByRole('group', documentRow)).toHaveFocus();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', {name:'Активные', pressed:false}));
+    expect(screen.queryByRole('group', documentRow)).toBeNull();
+  });
+
+  test.each([null, '2026-02-05'])('поздний ответ не забирает фокус из нового поиска (архив: %s)', archivedAt => {
+    const refresh = jest.fn(() => new Promise(() => {}));
+    const screenWithSearch = (docs, hit) => (
+      <><input aria-label="Поиск по компании"/>{view(refresh, docs, hit)}</>
+    );
+    const {rerender} = render(screenWithSearch([], intent));
+    const search = screen.getByRole('textbox', {name:'Поиск по компании'});
+    act(() => search.focus());
+    fireEvent.change(search, {target:{value:'Другой запрос'}});
+    const docs = [{...item, archivedAt}];
+    rerender(screenWithSearch(docs, intent));
+    expect(search).toHaveFocus();
+    expect(screen.getByRole('button', {name:'Активные', pressed:true})).toBeVisible();
+
+    // Новый выбор того же документа должен по-прежнему открывать его.
+    rerender(screenWithSearch(docs, {...intent}));
+    expect(screen.getByRole('group', documentRow)).toHaveFocus();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  test('при недоступной записи сообщает об этом, новый выбор повторяет чтение', async () => {
+    const refresh = jest.fn().mockRejectedValue(new Error('offline'));
+    const {rerender} = render(view(refresh));
+    expect(await screen.findByText(/Документ не найден в доступном реестре/)).toBeVisible();
+    rerender(view(refresh));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    rerender(view(refresh, [], {...intent}));
+    expect(await screen.findByText(/Документ не найден в доступном реестре/)).toBeVisible();
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([{...intent, companyId:8}, {...intent, projectId:1}, {...intent, id:0}, {...intent, recordType:'contract'}])(
+    'не обновляет реестр по неподходящему переходу %#', hit => {
+      const refresh = jest.fn();
+      render(view(refresh, [], hit));
+      expect(refresh).not.toHaveBeenCalled();
+    });
+  test('уведомление только с ID открывает архив своей записи без запроса реестра', () => {
+    const refresh = jest.fn();
+    const notice = {recordType:'document', id:81};
+    const {rerender} = render(view(refresh, [], notice));
+    rerender(view(refresh, [{...item, companyId:8}, {...item, projectId:1}], notice));
+    expect(screen.queryByRole('group', documentRow)).toBeNull();
+    rerender(view(refresh, [item], notice));
+    expect(screen.getByRole('group', documentRow)).toHaveFocus();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  test('при старой компании, отключённом участии и уже загруженном документе запроса нет', () => {
+    const refresh = jest.fn();
+    const {rerender} = render(view(refresh, [], intent, company(8)));
+    rerender(view(refresh, [], intent, {...company(4), selectedCompany:{...company(4).selectedCompany, active:false}}));
+    rerender(view(refresh, [item]));
+    expect(refresh).not.toHaveBeenCalled();
+    expect(screen.getByRole('group', documentRow)).toHaveFocus();
   });
 });
