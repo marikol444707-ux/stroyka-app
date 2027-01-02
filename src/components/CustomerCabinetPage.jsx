@@ -13,7 +13,7 @@ import { customerProgress } from '../features/customer-cabinet/progress';
 import useProgressData from '../features/customer-cabinet/useProgressData';
 import { hasChangePrice } from '../utils/estimateChangeUtils';
 import { customerActRows } from '../features/customer-cabinet/actAmounts';
-import { customerSettlementJournal } from '../features/customer-cabinet/statementJournal';
+import { customerSettlementJournal, SIGNED_SETTLEMENT_STATUSES } from '../features/customer-cabinet/statementJournal';
 import { buildCustomerActPreview, customerStatementPeriod } from '../features/customer-cabinet/actPreview';
 import { customerRecordsScope } from '../features/customer-cabinet/useCustomerRecordsLoader';
 import CustomerDocuments, { recordLoadIssue } from '../features/customer-cabinet/CustomerDocuments';
@@ -136,6 +136,19 @@ export default function CustomerCabinetPage(props) {
   );
   const progressData = useProgressData(myProject, user.id, workJournal);
   const confirmedJournal = progressData.journal;
+  // The customer cabinet receives the unfiltered journal as well. Keep the
+  // pending rows so an empty KS preview explains the missing signed interim act
+  // instead of incorrectly saying that there are no recorded works.
+  const pendingInterimActRows = (workJournal || [])
+    .filter(row => customerProjectRecord(row, myProject))
+    .filter(row => {
+      const status = String(row.status || '');
+      if (['Аннулирован', 'Отклонено'].includes(status)) return false;
+      if (row.settlementActStatus != null) {
+        return !SIGNED_SETTLEMENT_STATUSES.has(String(row.settlementActStatus));
+      }
+      return status !== 'Подтверждено';
+    });
   const progress = progressData.loading || progressData.error
     ? { percent: null, plan: null, done: null, source: progressData.error ? 'error' : 'loading' }
     : customerProgress(myProject, progressData.estimates, confirmedJournal);
@@ -606,7 +619,11 @@ export default function CustomerCabinetPage(props) {
                 </button>
               </div>
               <p style={{ color: C.textMuted, fontSize: '11px', marginTop: '10px', lineHeight: 1.4 }}>
-                {actIssue || (!hasActRows ? 'Подтверждённых работ для расчёта пока нет.' : excludedActCount ? 'Частичный расчёт: исключены несвязанные работы (' + excludedActCount + '). Допработы учитываются только после выполнения и приёмки. Подписанные акты доступны в документах.' : 'Предварительный расчёт по полному подтверждённому журналу. Допработы учитываются только после выполнения и приёмки. Подписанные акты доступны в документах.')}
+                {actIssue || (!hasActRows
+                  ? pendingInterimActRows.length
+                    ? 'Работы в журнале уже есть, но подписанный промежуточный акт ещё не создан. Подрядчику или директору нужно открыть «Документы → Акты», создать и подписать промежуточный акт; после подписи КС-2 и КС-3 появятся здесь.'
+                    : 'Подтверждённых работ для расчёта пока нет.'
+                  : excludedActCount ? 'Частичный расчёт: исключены несвязанные работы (' + excludedActCount + '). Допработы учитываются только после выполнения и приёмки. Подписанные акты доступны в документах.' : 'Предварительный расчёт по полному подтверждённому журналу. Допработы учитываются только после выполнения и приёмки. Подписанные акты доступны в документах.')}
               </p>
             </div>
 
