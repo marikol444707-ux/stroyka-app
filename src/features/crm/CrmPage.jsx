@@ -1,4 +1,6 @@
 import '../../styles/cabinetFieldFocus.css';
+import { RecordFocus } from '../navigation/RecordFocus';
+import { workflowNotifications } from '../notifications/workflowNotifications';
 import CrmDay from './CrmDay';
 import SubmitButton from '../../components/common/SubmitButton';
 import { checkedWrite } from '../../utils/checkedWrite';
@@ -86,6 +88,7 @@ export default function CrmPage({
   setNewLead,
   setShowForm,
   showForm,
+  noticeActor,
   managerDay = false,
   isMobile = false,
   appendPhotos,
@@ -161,13 +164,13 @@ export default function CrmPage({
     setDetails({ documents: [], tasks: [], stageHistory: [] });
   };
 
-  const editLead = (lead) => {
+  const editLead = React.useCallback((lead) => {
     setEditingItem(lead);
     setNewLead({ ...EMPTY_LEAD, ...lead });
     setShowForm(true);
     loadDetails(lead.id);
     setInviteResult(null);
-  };
+  }, [loadDetails, setEditingItem, setNewLead, setShowForm]);
 
   const saveCurrentLead = async () => {
     if (!newLead?.name) return fail('Укажите имя / название заявки');
@@ -375,8 +378,48 @@ export default function CrmPage({
   };
 
   const allLeads = safeList(leads);
+  const [focus, clearFocus] = React.useContext(RecordFocus);
+  const notice = focus?.recordType === 'crm_lead' ? focus : null;
+  const inScope = notice && noticeActor && notice.userId === noticeActor.id
+    && notice.companyId === noticeActor.companyId && notice.role === noticeActor.role;
+  const target = inScope && allLeads.find(row => Number(row.id) === notice.id
+    && workflowNotifications(noticeActor, [], [], [], [row]).some(event => event.id === notice.eventId));
+  const formRef = React.useRef(null);
+  const listRef = React.useRef(null);
+  const noticeForm = React.useRef(false);
+  const pendingRef = React.useRef(null);
+  const sameCard = showForm && target && crmSection === 'leads' && !possibleOrders
+    && Number(editingItem?.id) === notice.id && Number(editingItem?.companyId) === notice.companyId;
+  React.useLayoutEffect(() => {
+    if (!notice || !inScope) return;
+    const destination = sameCard ? formRef.current : pendingRef.current;
+    destination?.focus({preventScroll:true});
+    destination?.scrollIntoView?.({block:'start'});
+  }, [notice, inScope, sameCard]);
   React.useEffect(() => {
-    if (typeof window === 'undefined' || showForm) return undefined;
+    if (!notice) return;
+    if (!inScope) {
+      clearFocus(null);
+      return;
+    }
+    if (!target || (showForm && !sameCard)) return;
+    clearFocus(null);
+    if (sameCard) return;
+    setCrmSection('leads');
+    setPossibleOrders(false);
+    noticeForm.current = true;
+    editLead(target);
+  }, [notice, inScope, target, showForm, sameCard, clearFocus, editLead]);
+
+  React.useLayoutEffect(() => {
+    if (!noticeForm.current) return;
+    const destination = showForm ? formRef.current : listRef.current;
+    destination?.focus({preventScroll:true});
+    destination?.scrollIntoView?.({block:'start'});
+    if (!showForm) noticeForm.current = false;
+  }, [showForm]);
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || showForm || notice) return undefined;
     let leadId = '';
     let storage = null;
     try {
@@ -390,13 +433,9 @@ export default function CrmPage({
     if (!lead) return undefined;
     takeRememberedCrmLead(storage);
     setPossibleOrders(false);
-    setEditingItem(lead);
-    setNewLead({ ...EMPTY_LEAD, ...lead });
-    setShowForm(true);
-    loadDetails(lead.id);
-    setInviteResult(null);
+    editLead(lead);
     return undefined;
-  }, [allLeads, loadDetails, setEditingItem, setInviteResult, setNewLead, setShowForm, showForm]);
+  }, [allLeads, editLead, showForm, notice]);
   const attentionForLead = React.useCallback((lead) => ({
     fresh: (lead.stage || 'Новый') === 'Новый',
     overdue: (!managerDay || lead.stage !== 'Отказ') && (isPastDue(lead.nextContactAt) || isPastDue(lead.nextTaskDueDate)),
@@ -581,6 +620,13 @@ export default function CrmPage({
   return (
     <div className="cabinet-field-focus" onChange={() => { if (formError) setFormError(''); }} style={{ width: '100%', maxWidth: '100%', minWidth: 0, overflowX: 'auto' }}>
       <FormErrorNotice message={formError} onClose={() => setFormError('')} />
+      {inScope && !sameCard && (showForm || !target) && (
+        <div ref={pendingRef} tabIndex={-1} style={{...card, padding:12, color:C.text, overflowWrap:'anywhere', scrollMarginTop:88}}>
+          <p role="status">{showForm ? 'Сохраните или закройте открытую форму для перехода к заявке.'
+            : 'Заявки пока нет в доступном списке. Когда она появится, карточка откроется.'}</p>
+          <button type="button" style={{...btnG, minHeight:44}} onClick={() => clearFocus(null)}>Отменить переход</button>
+        </div>
+      )}
       {showClientsTab && (
         <div role="tablist" aria-label="Разделы CRM" style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px', marginBottom: '14px' }}>
           <button type="button" role="tab" aria-selected={crmSection === 'leads'} onClick={() => setCrmSection('leads')} style={btnG}>Заявки</button>
@@ -651,7 +697,7 @@ export default function CrmPage({
       </>}
       <PublicSiteLeadStats C={C} card={card} compact={compact} leads={publicSiteLeads} />
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-        <button type="button" aria-pressed={!possibleOrders} onClick={() => setPossibleOrders(false)} style={btnG}>Обращения</button>
+        <button type="button" ref={listRef} aria-pressed={!possibleOrders} onClick={() => setPossibleOrders(false)} style={{...btnG, scrollMarginTop:88}}>Обращения</button>
         <button type="button" aria-pressed={possibleOrders} onClick={() => setPossibleOrders(true)} style={btnG}>Возможные заказы</button>
         {!managerDay && <button type="button" onClick={() => setFilters(current => ({ ...current, attention: 'today' }))} style={btnG}>
           Ждут ответа сегодня: {summary.today}
@@ -675,7 +721,8 @@ export default function CrmPage({
       />
 
       {showForm && (
-        <section style={{ ...card, padding: compact ? '14px' : '18px', marginBottom: '18px', maxWidth: '1180px', boxSizing: 'border-box' }}>
+        <section ref={formRef} tabIndex={-1} aria-label={editingItem ? 'Карточка заявки' : 'Новая заявка'}
+          style={{ ...card, scrollMarginTop: '88px', padding: compact ? '14px' : '18px', marginBottom: '18px', maxWidth: '1180px', boxSizing: 'border-box' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', marginBottom: '14px' }}>
             <div>
               <b style={{ color: C.text, fontSize: '14px' }}>{editingItem ? 'Карточка заявки' : 'Новая заявка'}</b>
