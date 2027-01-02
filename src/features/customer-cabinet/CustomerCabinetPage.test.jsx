@@ -463,6 +463,7 @@ test('customer sees the path to a signed interim act when journal rows are not s
   useProgressData.mockReturnValue({ loading: false, estimates: [], journal: [] });
   render(<CustomerCabinetPage
     {...props}
+    customerRecordsLoadState={{ extraWorks: { scope: '1:2:3:', status: 'ready' } }}
     workJournal={[{ id: 32, companyId: 2, projectId: 3, status: 'Новый', description: 'Дневной акт' }]}
   />);
   const statements = document.getElementById('customer-statements');
@@ -471,4 +472,19 @@ test('customer sees the path to a signed interim act when journal rows are not s
   );
   expect(statements).toHaveTextContent('Документы → Акты');
   expect(statements).toHaveTextContent('после подписи КС-2 и КС-3 появятся здесь');
+});
+
+test('customer sees the same path for confirmed work without a signed settlement act', () => {
+  useProgressData.mockReturnValue({ loading: false, estimates: [], journal: [] });
+  render(<CustomerCabinetPage
+    {...props}
+    customerRecordsLoadState={{ extraWorks: { scope: '1:2:3:', status: 'ready' } }}
+    workJournal={[{
+      id: 37, companyId: 2, projectId: 3, status: 'Подтверждено',
+      settlementActStatus: 'Не подписан', description: 'Подтверждённая работа',
+    }]}
+  />);
+  expect(document.getElementById('customer-statements')).toHaveTextContent(
+    'Работы в журнале уже есть, но подписанный промежуточный акт ещё не создан.'
+  );
 });
