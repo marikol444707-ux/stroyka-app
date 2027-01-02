@@ -10,7 +10,7 @@ need arrives through deps. The model moved here — sole user.
 
 from typing import Optional
 from decimal import Decimal
-from ..work_journal.performer import journal_staff_id_sql
+from ..work_journal.performer import journal_period_date_sql, journal_staff_id_sql
 from ..money import amount_column, cents
 from .npd import require_receipt, save_receipt
 from .work_claims import journal_ids, require_available_work
@@ -209,7 +209,7 @@ def register_interim_acts_module(app, deps):
                              AND company_id=%s AND project=%s
                              AND COALESCE(NULLIF(work_package,''),'Основная')=%s
                              AND status='Подтверждено'
-                             AND date BETWEEN %s AND %s
+                             AND {journal_period_date_sql()} BETWEEN %s::date AND %s::date
                              AND (
                                  {journal_staff_id_sql()}=%s
                                  OR (
@@ -335,7 +335,7 @@ def register_interim_acts_module(app, deps):
                                  AND company_id=%s AND project=%s
                                  AND COALESCE(NULLIF(work_package,''),'Основная')=%s
                                  AND status='Подтверждено'
-                                     AND date BETWEEN %s AND %s
+                                     AND {journal_period_date_sql()} BETWEEN %s::date AND %s::date
                                  AND (
                                      (
                                          %s::int IS NOT NULL
