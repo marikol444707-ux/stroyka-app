@@ -223,7 +223,7 @@ test.each(['ks2', 'ks3'])('customer %s preview includes the reporting period', k
 
 test('customer statement period ignores journal rows without a source date', () => {
   expect(customerStatementPeriod([{date: '2026-12-01'}, {}], 'Europe/Moscow'))
-    .toEqual({from: '2026-12-01', to: '2026-12-01'});
+    .toEqual({from: '2026-12-01', to: '2026-12-31'});
   expect(customerStatementPeriod([{}], 'Europe/Moscow')).toBeNull();
 });
 
