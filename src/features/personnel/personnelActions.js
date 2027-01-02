@@ -530,7 +530,7 @@ export const createPersonnelActions = ({
         && !alreadyActedWorkIds.has(Number(work.id))
         && (!selectedPackage || String(work.workPackage || work.work_package || 'Основная').trim() === selectedPackage);
     });
-    const missingStaffLinkMessage = 'Не удалось создать акт: аккаунт исполнителя не связан с карточкой сотрудника. Сначала свяжите его через «Люди → Персонал», затем повторите создание акта.';
+    const missingStaffLinkMessage = 'Не удалось создать акт: аккаунт исполнителя не связан с карточкой сотрудника. Сначала свяжите его через «Люди → Сотрудники», затем повторите создание акта.';
     const mw = workJournal.filter(j => (
       matchesSelectedPerformer(j)
       && j.project === newAct.project

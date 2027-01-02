@@ -29,9 +29,10 @@ class FakeApp:
 
 
 class FakeCursor:
-    def __init__(self, rows=(), fetchone_results=()):
+    def __init__(self, rows=(), fetchone_results=(), staff_links=None):
         self.rows = list(rows)
         self.fetchone_results = list(fetchone_results)
+        self.staff_links = list(staff_links if staff_links is not None else ({"user_id": 1672},))
         self.calls = []
 
     def execute(self, sql, params=()):
@@ -47,7 +48,7 @@ class FakeCursor:
 
     def fetchall(self):
         if getattr(self,"project_query",False): return [{"id":1}]
-        if getattr(self,"staff_link_query",False): return [{"user_id":1672}]
+        if getattr(self,"staff_link_query",False): return list(self.staff_links)
         return list(self.rows)
 
     def fetchone(self):
@@ -200,6 +201,15 @@ class InterimActsRoutesTest(unittest.TestCase):
         insert = next((args for sql, args in cursor.calls if sql.startswith("INSERT INTO interim_acts")), None)
         self.assertIsNotNone(insert)
         self.assertEqual(insert[2], "Канонический мастер")
+
+    def test_create_returns_link_guidance_when_staff_account_link_is_missing(self):
+        cursor = FakeCursor(rows=[], staff_links=[])
+        app, _conn = build(cursor, confirmed_total=1000.0)
+        with self.assertRaises(HTTPException) as ctx:
+            app.routes[("POST", "/interim-acts")](act_model(totalAmount=500), _current_user={"role": "директор"})
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertIn("связана с единственным аккаунтом", ctx.exception.detail)
+        self.assertIn("Персонал", ctx.exception.detail)
 
 
     def test_namesake_is_not_used_for_interim_act_selection(self):

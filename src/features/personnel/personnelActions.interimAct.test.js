@@ -87,8 +87,38 @@ describe('interim act creation', () => {
 
     await actions.createInterimAct();
 
-    expect(global.alert).toHaveBeenCalledWith(expect.stringContaining('Люди → Персонал'));
+    expect(global.alert).toHaveBeenCalledWith(expect.stringContaining('Люди → Сотрудники'));
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('surfaces the server link detail when an email match lacks staff_id', async () => {
+    global.alert = jest.fn();
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({detail: 'Карточка сотрудника не связана с единственным аккаунтом компании. Сначала свяжите аккаунт в разделе «Персонал».'}),
+    });
+    const actions = createPersonnelActions({
+      API: '/api', ROLE_LABELS: {}, contracts: [], interimActs: [],
+      staff: [{ id: 355, name: 'Волков Андрей', email: 'worker@example.com' }],
+      users: [{ id: 1672, email: 'worker@example.com', role: 'мастер' }],
+      newAct: {
+        allPeriod: false, masterId: 355, masterName: 'Волков Андрей',
+        project: 'ЖК «Тихий берег»', workPackage: 'Основная',
+        periodStart: '2027-01-01', periodEnd: '2027-01-31',
+      },
+      workJournal: [{
+        id: 43, masterId: 1672, masterName: 'Андрей Волков',
+        project: 'ЖК «Тихий берег»', workPackage: 'Основная',
+        status: 'Подтверждено', date: '2027-01-01', executionTotal: 1250,
+      }],
+      notify: jest.fn(), refreshData: jest.fn(),
+      setNewAct: jest.fn(), setShowForm: jest.fn(),
+    });
+
+    await actions.createInterimAct();
+
+    expect(global.alert).toHaveBeenCalledWith(expect.stringContaining('Карточка сотрудника не связана'));
+    expect(global.alert).not.toHaveBeenCalledWith(expect.stringContaining('Нет подтверждённых работ'));
   });
   it('uses the company business date for confirmedAt timestamps', async () => {
     const setNewAct = jest.fn();
