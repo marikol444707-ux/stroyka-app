@@ -1,5 +1,26 @@
 import { docEsc } from '../../utils/documentFormatUtils';
 
+import { businessDate } from '../../utils/moscowTime';
+
+export function customerStatementPeriod(rows = [], zone) {
+  const days = rows.map(row => row?.confirmedAt || row?.date || row?.workDate || row?.acceptedAt
+    ? businessDate(row.confirmedAt || row.date || row.workDate || row.acceptedAt, zone)
+    : '')
+    .filter(value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')))
+    .sort();
+  return days.length ? {from: days[0], to: days[days.length - 1]} : null;
+}
+
+const displayPeriod = period => {
+  if (!period?.from || !period?.to) return '';
+  const format = value => {
+    const text = String(value).slice(0, 10);
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    return match ? `${match[3]}.${match[2]}.${match[1]}` : text;
+  };
+  return `Отчётный период: ${format(period.from)} — ${format(period.to)}`;
+};
+
 const money = value => Number(value).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const sum = rows => rows.reduce((cents, row) => cents + Math.round(row.total * 100), 0) / 100;
 
@@ -10,6 +31,8 @@ export function buildCustomerActPreview(project, data, kind) {
     ['Работы вне сметы', data.outsideEstimateItems],
   ];
   let html = `<h2>Расчёт для ${kind === 'ks3' ? 'КС-3' : 'КС-2'}</h2><p>Объект: ${docEsc(project.name)}</p>`;
+  const period = displayPeriod(data.period);
+  if (period) html += `<p>${docEsc(period)}</p>`;
   const excluded = Array.isArray(data.excludedEntries) ? data.excludedEntries : [];
   html += excluded.length
     ? '<p role="alert">Частичный расчёт. Не включены работы без связи со сметой: №' + excluded.join(', №') + '.</p>'

@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import { createDocumentActions } from './documentActions';
 import { customerActRows } from '../customer-cabinet/actAmounts';
-import { buildCustomerActPreview } from '../customer-cabinet/actPreview';
+import { buildCustomerActPreview, customerStatementPeriod } from '../customer-cabinet/actPreview';
 import { statementPdf, statementWorkbook } from '../../utils/print/statementExport';
 import { PREVIEW_INVALIDATED } from '../../hooks/usePreviewInvalidation';
 
@@ -206,4 +206,23 @@ test('customer act refuses a mixed-scale unit instead of changing its dimension'
   const entry = {...owner, id: 100, estimateId: 8, estimateItemKey: 'work-1',
     quantity: 1, unit: '100 м2', status: 'Подтверждено'};
   expect(() => customerActRows(project, localEstimates, [entry])).toThrow();
+});
+
+
+test.each(['ks2', 'ks3'])('customer %s preview includes the reporting period', kind => {
+  const datedJournal = [
+    {...journal[0], date: '2026-12-01'},
+    {...journal[1], confirmedAt: '2026-12-31T12:00:00Z'},
+  ];
+  const rows = customerActRows(project, estimates, datedJournal);
+  rows.period = customerStatementPeriod(datedJournal, 'Europe/Moscow');
+  const html = buildCustomerActPreview(project, rows, kind);
+  expect(html).toContain('Отчётный период: 01.12.2026 — 31.12.2026');
+});
+
+
+test('customer statement period ignores journal rows without a source date', () => {
+  expect(customerStatementPeriod([{date: '2026-12-01'}, {}], 'Europe/Moscow'))
+    .toEqual({from: '2026-12-01', to: '2026-12-01'});
+  expect(customerStatementPeriod([{}], 'Europe/Moscow')).toBeNull();
 });
