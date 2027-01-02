@@ -7899,27 +7899,6 @@
         }
       ],
       "methods": [
-        "POST"
-      ],
-      "path": "/staff/{staff_id}/link-account"
-    },
-    {
-      "dependencies": [
-        {
-          "callable": "_dep",
-          "parameter": "_current_user",
-          "roles": [
-            "директор",
-            "зам_директора"
-          ]
-        },
-        {
-          "callable": "get_current_user",
-          "parameter": "user",
-          "roles": null
-        }
-      ],
-      "methods": [
         "DELETE"
       ],
       "path": "/staff/{id}"
@@ -8028,6 +8007,27 @@
         "GET"
       ],
       "path": "/staff/{staff_id}/lifecycle"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "_current_user",
+          "roles": [
+            "директор",
+            "зам_директора"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/staff/{staff_id}/link-account"
     },
     {
       "dependencies": [
