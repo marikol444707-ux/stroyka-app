@@ -419,6 +419,26 @@ test('legacy journal quantity remains valued beside a newer sourced writeoff', (
   expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(700);
 });
 
+test('version-2 warehouse quantity is valued without a source bucket', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    materials: [{
+      id: 704, project: project.name, name: 'Кабель', unit: 'м',
+      quantity: 3, price: 100, workPackage: 'Пакет-работа',
+    }],
+    workJournal: [{
+      project: project.name, workPackage: 'Пакет-работа',
+      materialsUsed: [{
+        name: 'Кабель', unit: 'м', quantity: 2,
+        personalQuantity: 0, warehouseQuantity: 2, warehouseMaterialId: 704,
+      }],
+    }],
+  });
+  const [row] = app.materialReconciliationRows(project);
+  expect(row).toMatchObject({used: 2, writeoffCost: 200, receivedSum: 500});
+  expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(500);
+});
+
 test('object transfer cost stays after write-off and movements count as supplied', () => {
   const cement = { project: project.name, name: 'Цемент', unit: 'мешок', quantity: 3, price: 520 };
   const sand = { project: project.name, name: 'Песок', unit: 'мешок', quantity: 5, price: 150 };
