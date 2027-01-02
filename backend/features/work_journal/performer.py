@@ -100,25 +100,28 @@ def journal_staff_id_sql(table="work_journal"):
 def journal_period_date_sql(table="work_journal"):
     if table not in {"work_journal", "wj"}:
         raise ValueError("Unknown journal alias")
-    # ConfirmedAt is legacy text: newer rows store a business date while old rows
-    # may store an ISO timestamp. Prefer it for the act period, then fall back to
-    # the journal's entered date when it is absent or not parseable.
+    # Some legacy PostgreSQL fixtures predate confirmed_at. Read optional
+    # columns through the row JSON so the shared query remains compatible;
+    # timestamps are converted to the company business date, while date-only
+    # confirmations use the journal date fallback.
+    confirmed = f"(to_jsonb({table})->>'confirmed_at')"
+    journal_date = f"(to_jsonb({table})->>'date')"
     return f"""COALESCE(
         CASE
-            WHEN {table}.confirmed_at ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}[T ]'
+            WHEN {confirmed} ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}[T ]'
                  AND (
-                     {table}.date !~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}'
+                     {journal_date} !~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}'
                      OR ABS(
-                         ({table}.confirmed_at::timestamptz AT TIME ZONE 'Europe/Moscow')::date
-                         - {table}.date::date
+                         ({confirmed}::timestamptz AT TIME ZONE 'Europe/Moscow')::date
+                         - {journal_date}::date
                      ) <= 1
                  )
-                THEN {table}.confirmed_at::timestamptz AT TIME ZONE 'Europe/Moscow'
+                THEN {confirmed}::timestamptz AT TIME ZONE 'Europe/Moscow'
             -- Date-only confirmedAt values are already business dates; use the
             -- journal date fallback below. Only timestamps need timezone conversion.
         END,
         CASE
-            WHEN {table}.date ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}'
-                THEN {table}.date::date
+            WHEN {journal_date} ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}'
+                THEN {journal_date}::date
         END
     )"""
