@@ -1,3 +1,4 @@
+import {workflowNotifications} from '../notifications/workflowNotifications';
 import AccountingActsPanel from '../../components/AccountingActsPanel';
 import {RecordFocus} from './RecordFocus';
 import React from 'react';
@@ -529,7 +530,7 @@ describe('акт из общего поиска', () => {
   const context = {mode:'company', selectedCompanyId:3, selectedCompany:{companyId:3, role:accountant.role}};
   const item = {id:25, companyId:3, project:'Сосны', masterName:'Исполнитель', status:'Черновик'};
   const hit = {page:'accounting', recordType:'interim_act', companyId:3, id:25, title:'Акт № 25'};
-  function navigation(member = accountant, scope = context, state = {}) {
+  function navigation(member = accountant, scope = context, state = {}, interimActs = [item]) {
     const actions = {
       setAccountingTab:jest.fn(), setRecordFocus:jest.fn(), setActivePage:jest.fn(),
       setShowForm:jest.fn(), setEditingItem:jest.fn(), setExpandedProject:jest.fn(),
@@ -539,10 +540,49 @@ describe('акт из общего поиска', () => {
       setShowArchive:jest.fn(), setSelectedInventory:jest.fn(), setSidebarVisible:jest.fn(),
       setSelectedWarehouseProject:jest.fn(), setInlineEditPl:jest.fn(), setShowRoomForm:jest.fn(),
     };
-    const {result} = renderHook(() => useAppNavigationRuntime({ROLES, actions, data:{interimActs:[item]},
+    const {result} = renderHook(() => useAppNavigationRuntime({ROLES, actions, data:{interimActs},
       state:{user:member, companyContext:scope, globalSearch:hit.title, ...state}}));
     return {...result.current, actions};
   }
+
+  const review = {...item, status:'На проверке'};
+  const noticeFor = member => workflowNotifications(member, [], [], [review])[0];
+
+  test.each(['директор','бухгалтер'])('%s открывает точную строку по уведомлению, не теряя форму в актах', role => {
+    const member = {...accountant, role};
+    const scope = {...context, selectedCompany:{companyId:3, role}};
+    const notice = noticeFor(member);
+    const {navigateTo, actions} = navigation(member, scope,
+      {activePage:'accounting', accountingTab:'acts', showForm:true}, [{...review, id:250}, review]);
+    navigateTo('accounting', notice);
+    expect(actions.setAccountingTab).toHaveBeenCalledWith('acts');
+    expect(actions.setRecordFocus).toHaveBeenCalledWith({
+      recordType:'interim_act', companyId:3, id:25, role, userId:member.id,
+    });
+    expect(actions.setShowForm).not.toHaveBeenCalled();
+    expect(actions.setEditingItem).not.toHaveBeenCalled();
+    expect(notice.id).toBe('act:3:25:На проверке');
+  });
+
+  test.each([
+    ['заместитель', {...accountant, role:'зам_директора'}, {}, [review], {}],
+    ['другой получатель', accountant, {}, [review], {recipientUserId:88}],
+    ['другая компания', accountant, {selectedCompanyId:4}, [review], {}],
+    ['сводный режим', accountant, {mode:'all_companies'}, [review], {}],
+    ['другая запись', accountant, {}, [{...review, id:250}], {}],
+    ['акт удалён', accountant, {}, [], {}],
+    ['другой статус', accountant, {}, [{...review, status:'Подписан'}], {}],
+    ['собственный акт', accountant, {}, [{...review, createdById:accountant.id}], {}],
+    ['акт другой компании', accountant, {}, [{...review, companyId:4}], {}],
+  ])('уведомление не меняет вкладку и форму — %s', (_, member, patch, acts, overrides) => {
+    const scope = {...context, selectedCompany:{companyId:3, role:member.role}, ...patch};
+    const {navigateTo, actions} = navigation(member, scope, {}, acts);
+    navigateTo('accounting', {...noticeFor(member), ...overrides});
+    expect(actions.setRecordFocus).not.toHaveBeenCalled();
+    expect(actions.setAccountingTab).not.toHaveBeenCalled();
+    expect(actions.setActivePage).not.toHaveBeenCalled();
+    expect(actions.setShowForm).not.toHaveBeenCalled();
+  });
 
   test('директор видит один акт с исполнителем и сохраняет фокус при ответе компании', async () => {
     const director = {...accountant, role:'директор'};

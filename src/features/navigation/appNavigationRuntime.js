@@ -1,3 +1,4 @@
+import { workflowNotifications } from '../notifications/workflowNotifications';
 import {actSearchTarget} from '../accounting/accountingTabs';
 import { useEffect } from 'react';
 import { projectIsClosed } from '../estimates/estimateProjectScope';
@@ -101,9 +102,21 @@ export function useAppNavigationRuntime({
 
   const navigateTo = (page, target) => {
     if (!canAccess(page)) return;
-    const actHit = page === 'accounting' && target?.recordType === 'interim_act';
+    const actNotice = page === 'accounting' && target?.type === 'act' && String(target.id).startsWith('act:');
+    const actHit = actNotice || (page === 'accounting' && target?.recordType === 'interim_act');
     if (actHit) {
-      const focus = actSearchTarget(target, user, state.companyContext);
+      let hit = target;
+      if (actNotice) {
+        // The receipt ID includes the decision status. Recheck the live row
+        // before changing tabs, without parsing the receipt as a record ID.
+        if (target.recipientUserId !== user.id || positiveStoredId(target.companyId) !== company) return;
+        const rows = (data.interimActs || []).filter(row => positiveStoredId(row.id) === positiveStoredId(target.actId));
+        const current = workflowNotifications({...user, companyId:company}, [], [], rows)
+          .find(event => event.id === target.id);
+        if (!current) return;
+        hit = {recordType:'interim_act', companyId:current.companyId, id:current.actId};
+      }
+      const focus = actSearchTarget(hit, user, state.companyContext);
       if (!focus) return;
       actions.setAccountingTab('acts');
       actions.setRecordFocus(focus);
