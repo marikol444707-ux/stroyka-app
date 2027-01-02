@@ -1676,8 +1676,7 @@ def _confirmed_execution_total_for_act(cur, master_id, master_name, project, wor
              AND (
                  {journal_staff_id_sql()}=%s
                  OR (
-                     {journal_staff_id_sql()} IS NULL
-                     AND LOWER(TRIM(COALESCE(master_name,'')))=LOWER(TRIM(%s))
+                     LOWER(TRIM(COALESCE(master_name,'')))=LOWER(TRIM(%s))
                  )
              )""",
         (company_id, project, package, period_start, period_end, master_id, master_name),
