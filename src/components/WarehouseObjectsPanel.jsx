@@ -567,7 +567,7 @@ export default function WarehouseObjectsPanel({
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: '8px' }}>
                       <div>
                         <div style={{ fontSize: '10px', color: C.textSec, textTransform: 'uppercase', letterSpacing: '.03em' }}>Кол-во</div>
-                        <b style={{ color: C.text, fontSize: '13px', overflowWrap: 'anywhere' }}>{material.quantity} {material.unit}</b>
+                        <b style={{ color: C.text, fontSize: '13px', overflowWrap: 'anywhere' }}>{material.quantity} {m29DisplayUnit(material.name, material.unit)}</b>
                       </div>
                       {showMoney && <><div>
                         <div style={{ fontSize: '10px', color: C.textSec, textTransform: 'uppercase', letterSpacing: '.03em' }}>Цена</div>
@@ -609,7 +609,7 @@ export default function WarehouseObjectsPanel({
                         {material.minQuantity && material.quantity < material.minQuantity && <span style={{ ...badge(C.danger, C.dangerLight, C.dangerBorder), marginLeft: '6px', fontSize: '10px' }}>Мало!</span>}
                       </td>
                       <td style={{ ...tblC, fontSize: '11px', color: C.textSec }}>{material.category || '—'}</td>
-                      <td style={tblC}>{material.quantity + ' ' + material.unit}</td>
+                      <td style={tblC}>{material.quantity + ' ' + m29DisplayUnit(material.name, material.unit)}</td>
                       {showMoney && <><td style={tblC}>{formatRub(Number(material.price || 0))}</td>
                       <td style={{ ...tblC, fontWeight: '600' }}>{formatRub((Number(material.price || 0) * Number(material.quantity || 0)))}</td></>}
                     </tr>
@@ -709,7 +709,7 @@ export default function WarehouseObjectsPanel({
                     {material.name}
                     {(material.workPackage || material.work_package) && <span style={{ color: C.textSec }}> · 📁 {material.workPackage || material.work_package}</span>}
                   </span>
-                  <span style={{ fontSize: '11px', color: C.textSec, flex: isMobile ? '0 0 100%' : '0 0 auto', paddingLeft: isMobile ? '24px' : 0 }}>Остаток: {material.quantity} {material.unit}</span>
+                  <span style={{ fontSize: '11px', color: C.textSec, flex: isMobile ? '0 0 100%' : '0 0 auto', paddingLeft: isMobile ? '24px' : 0 }}>Остаток: {material.quantity} {m29DisplayUnit(material.name, material.unit)}</span>
                 </div>
               ))}
               {filteredTransferSourceMaterials.length === 0 && (

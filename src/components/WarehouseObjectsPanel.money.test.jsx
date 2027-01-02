@@ -60,6 +60,35 @@ test('object remainder Excel export shows sheet materials in лист and keeps 
   expect(rows.find(row => row.Количество === 0).Единица).not.toBe('л');
 });
 
+test('object stock table shows the zero gypsum row in лист and keeps liquids in л', () => {
+  render(
+    <WarehouseObjectsPanel
+      C={{ text: '#111', textSec: '#666', textMuted: '#999' }}
+      card={{}}
+      tbl={{}}
+      tblH={{}}
+      tblC={{}}
+      user={{ role: 'директор' }}
+      projects={[{ id: 1, companyId: 2, name: 'Школа №14' }]}
+      visibleActiveProjects={rows => rows}
+      selectedWarehouseProject="Школа №14"
+      setSelectedWarehouseProject={() => {}}
+      materials={[
+        { id: 3, companyId: 2, project: 'Школа №14', name: 'Гипсокартон', quantity: 10, unit: 'лист', price: 200 },
+        { id: 4, companyId: 2, project: 'Школа №14', name: 'Гипсокартон', quantity: 0, unit: 'л', price: 0 },
+        { id: 5, companyId: 2, project: 'Школа №14', name: 'Грунтовка', quantity: 2, unit: 'л', price: 50 },
+      ]}
+      materialsPage={{}}
+      newTransfer={{}}
+      renderMaterialReconciliationPanel={() => null}
+    />,
+  );
+  expect(screen.getByText('0 лист')).toBeInTheDocument();
+  expect(screen.getByText('10 лист')).toBeInTheDocument();
+  expect(screen.getByText('2 л')).toBeInTheDocument();
+  expect(screen.queryByText('0 л')).toBeNull();
+});
+
 test('director materials by object keep the sum', () => {
   render(
     <WarehouseObjectsPanel
