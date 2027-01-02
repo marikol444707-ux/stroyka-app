@@ -1,6 +1,9 @@
 import { positiveStoredId } from '../features/estimates/projectEstimateOwnership';
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 import { qualityJournalLoadIssue } from './qualityJournalScope';
+import { financeRowMatchesProject } from './projectEconomyUtils';
+import { isDirectObjectExpense } from './projectPaymentUtils';
+import { ruCount } from './ruPlural';
 
 export const qualityJournalOwnerId = (row, ...keys) => {
   const values = keys.map(key => row?.[key]).filter(value => value != null);
@@ -43,7 +46,7 @@ export const buildProjectObjectLinks = ({
   projectDocuments = [],
   projectLetters = [],
   projectPayments = [],
-  ownExpenses = [],
+  manualExpenses = [],
   visibleEstimatesForCurrentUser = list => list,
   isArchivedEstimate = () => false,
   activeEstimatesForProject = () => [],
@@ -100,7 +103,9 @@ export const buildProjectObjectLinks = ({
   const aiOpen = aiFindingsForProject(projectName).length;
   const aiTasksOpen = aiTasksForProject(projectName).length;
   const payments = projectRows(projectPayments);
-  const objectExpenses = (ownExpenses || []).filter(expense => rowProject(expense) === projectName);
+  const objectExpenses = (manualExpenses || []).filter(expense => (
+    isDirectObjectExpense(expense) && financeRowMatchesProject(expense, project)
+  ));
   const items = [
     {
       key: 'estimates',
@@ -208,7 +213,7 @@ export const buildProjectObjectLinks = ({
       icon: '💰',
       label: 'Финансы',
       count: payments.length + objectExpenses.length,
-      hint: payments.length + ' оплат, ' + objectExpenses.length + ' расходов',
+      hint: ruCount(payments.length, 'оплата', 'оплаты', 'оплат') + ', ' + ruCount(objectExpenses.length, 'расход', 'расхода', 'расходов'),
       color: C.success,
       bg: C.bg,
       border: C.border,
