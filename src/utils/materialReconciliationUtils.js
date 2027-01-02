@@ -332,6 +332,10 @@ export const buildMaterialReconciliationRows = ({
         // Keep explicit warehouse quantities separate from legacy journal
         // rows that predate personalQuantity/warehouseSources.
         warehouseUsedByUnit: {},
+        // Version-2 journal rows may carry warehouseQuantity without a
+        // warehouseSources array. Keep that confirmed warehouse part separate
+        // so a missing source bucket does not erase its stock valuation.
+        confirmedWarehouseUsedByUnit: {},
         legacyUsedByUnit: {},
         directWriteoffByUnit: {},
         sourceUnitValues: {},
@@ -696,7 +700,20 @@ export const buildMaterialReconciliationRows = ({
             + materialQty(personalQuantity, m.unit || r.unit).qty;
         }
         const hasWarehouseSource = Array.isArray(m.warehouseSources) && m.warehouseSources.length > 0;
-        if (personalQuantity === null && !hasWarehouseSource) {
+        const warehouseQuantity = nonNegativeNumber(m.warehouseQuantity);
+        if (!hasWarehouseSource && warehouseQuantity !== null && warehouseQuantity > 0) {
+          // Version-2 records confirm only the warehouse part explicitly
+          // persisted by the write-off. Cap it by the line quantity so a
+          // shortage cannot turn into confirmed material consumption.
+          const lineQuantity = Math.max(0, materialQty(m.quantity, m.unit || r.unit).qty);
+          const confirmedWarehouse = Math.min(
+            lineQuantity || warehouseQuantity,
+            materialQty(warehouseQuantity, m.unit || r.unit).qty,
+          );
+          r.confirmedWarehouseUsedByUnit[usedUnit] = (r.confirmedWarehouseUsedByUnit[usedUnit] || 0)
+            + confirmedWarehouse;
+        }
+        if (personalQuantity === null && warehouseQuantity === null && !hasWarehouseSource) {
           // Legacy journal rows have no source split. They remain independently
           // valued and must not be swallowed by a newer sourced row.
           r.legacyUsedByUnit[usedUnit] = (r.legacyUsedByUnit[usedUnit] || 0)
@@ -988,14 +1005,17 @@ export const buildMaterialReconciliationRows = ({
         const personalQty = Number(r.personalUsedByUnit?.[unit] || 0);
         const legacyQty = Number(r.legacyUsedByUnit?.[unit] || 0);
         const warehouseQty = Number(r.warehouseUsedByUnit?.[unit] || 0);
+        const confirmedWarehouseQty = Number(r.confirmedWarehouseUsedByUnit?.[unit] || 0);
         const sourceQty = exactSource && Number(exactSource.quantity) > 0
           ? Math.min(warehouseQty, Number(exactSource.quantity))
           : 0;
         // Only explicit warehouse quantities consume the exact source bucket.
-        // Old journal rows without a split remain independently valued.
+        // Old journal rows and version-2 warehouseQuantity without a source
+        // bucket remain independently valued.
+        const fallbackWarehouseQty = exactSource ? 0 : confirmedWarehouseQty;
         const pricedPersonalQty = Math.min(
           Math.max(0, journalQty - sourceQty),
-          personalQty + legacyQty,
+          personalQty + legacyQty + fallbackWarehouseQty,
         );
         const warehouseValue = sourceQty > 0
           ? Number(exactSource.value || 0) * sourceQty / Number(exactSource.quantity || sourceQty)
