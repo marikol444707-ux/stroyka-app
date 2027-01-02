@@ -35,6 +35,31 @@ describe('project chat cache', () => {
   });
 });
 
+test('incomplete master profile stays hidden after Позже until the choice is cleared', async () => {
+  const original = global.fetch;
+  const setShowProfileForm = jest.fn();
+  const setMasterProfile = jest.fn();
+  localStorage.setItem('stroyka.profileLater.4', '1');
+  const { loadMasterProfile } = createDataLoadActions({
+    API: '',
+    setMasterProfile,
+    setShowProfileForm,
+    user: { id: 4 },
+  });
+  try {
+    global.fetch = jest.fn().mockResolvedValue({ json: async () => ({ profileCompleted: false }) });
+    await loadMasterProfile();
+    expect(setMasterProfile).toHaveBeenCalledWith({ profileCompleted: false });
+    expect(setShowProfileForm).not.toHaveBeenCalled();
+    localStorage.removeItem('stroyka.profileLater.4');
+    await loadMasterProfile();
+    expect(setShowProfileForm).toHaveBeenCalledWith(true);
+  } finally {
+    localStorage.removeItem('stroyka.profileLater.4');
+    global.fetch = original;
+  }
+});
+
 test('clearing a project never fetches null or stores a price directory error as rows', async () => {
   const old = global.fetch;
   const setPricelistItems = jest.fn();
