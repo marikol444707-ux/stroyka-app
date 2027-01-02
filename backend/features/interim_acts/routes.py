@@ -342,8 +342,7 @@ def register_interim_acts_module(app, deps):
                                          AND (
                                              {journal_staff_id_sql()}=%s
                                              OR (
-                                                 {journal_staff_id_sql()} IS NULL
-                                                 AND LOWER(TRIM(COALESCE(master_name,'')))=%s
+                                                 LOWER(TRIM(COALESCE(master_name,'')))=%s
                                              )
                                          )
                                      )
