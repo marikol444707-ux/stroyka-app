@@ -226,3 +226,9 @@ test('customer statement period ignores journal rows without a source date', () 
     .toEqual({from: '2026-12-01', to: '2026-12-01'});
   expect(customerStatementPeriod([{}], 'Europe/Moscow')).toBeNull();
 });
+
+
+test('customer statement period expands a single journal date to its calendar month', () => {
+  expect(customerStatementPeriod([{date: '2026-12-31'}], 'Europe/Moscow'))
+    .toEqual({from: '2026-12-01', to: '2026-12-31'});
+});
