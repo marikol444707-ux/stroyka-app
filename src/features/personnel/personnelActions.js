@@ -93,6 +93,53 @@ export const createPersonnelActions = ({
     return result;
   };
 
+  const linkExistingUserToStaff = async (staffRow, account) => {
+    if (!staffRow?.id || !account?.id) throw new Error('Выберите сотрудника и аккаунт компании');
+    const result = await readApiResult(await fetch(API + '/staff/' + staffRow.id + '/link-account', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({userId: Number(account.id)}),
+    }));
+    await refreshData();
+    notify('Аккаунт связан с карточкой сотрудника', 'staff');
+    return result;
+  };
+
+  const selectExistingUserToStaff = async (staffRow) => {
+    const performerRoles = ['мастер', 'субподрядчик', 'бригадир'];
+    const candidates = (users || []).filter(account => (
+      account?.id && account.active !== false && performerRoles.includes(String(account.role || ''))
+    ));
+    if (!candidates.length) {
+      alert('В выбранной компании нет активных аккаунтов мастеров, бригадиров или субподрядчиков');
+      return null;
+    }
+    return promptAction({
+      title: 'Связать аккаунт с карточкой сотрудника',
+      message: 'Выберите аккаунт исполнителя по имени/email. Сопоставление выполняется по ID, не по ФИО.',
+      submitLabel: 'Связать',
+      fields: [{
+        name: 'userId',
+        label: 'Аккаунт исполнителя',
+        required: true,
+        options: candidates.map(account => ({
+          value: String(account.id),
+          label: [account.name || 'Без имени', account.email || 'без email', account.role || ''].filter(Boolean).join(' · '),
+        })),
+      }],
+      onSubmit: async ({userId}) => {
+        const account = candidates.find(item => String(item.id) === String(userId));
+        if (!account) return 'Выберите аккаунт исполнителя';
+        try {
+          await linkExistingUserToStaff(staffRow, account);
+          return '';
+        } catch (error) {
+          return error?.message || 'Не удалось связать аккаунт';
+        }
+      },
+    });
+  };
+
   const upsertStaffAccess = async ({staffRow={}, fullName, email, password, role, projectName, assignedProjects=[], assignedPackages=[]}) => {
     const cleanEmail = String(email||'').trim().toLowerCase();
     const cleanPassword = String(password||'').trim();
@@ -548,6 +595,8 @@ export const createPersonnelActions = ({
     restoreStaff: reportStaffError(restoreStaff),
     findUserForStaff,
     linkCurrentUserToStaff,
+    linkExistingUserToStaff: reportStaffError(linkExistingUserToStaff),
+    selectExistingUserToStaff,
     openStaffProfile,
     paySalary,
     ratemaster,

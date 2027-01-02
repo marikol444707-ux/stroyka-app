@@ -64,8 +64,7 @@ export const findUserForStaff = (staffRow, users = []) => {
     .filter(Boolean);
   const byEmail = (users || []).find(u => emails.includes(String(u.email || '').trim().toLowerCase()));
   if (byEmail) return byEmail;
-  const name = normalizePersonKey(staffRow.name);
-  return (users || []).find(u => normalizePersonKey(u.name) === name) || null;
+  return null;
 };
 
 export const findProfileForPerformer = (contract = {}, staffRow = null, preferredProfile = null, masterProfiles = [], users = []) => {

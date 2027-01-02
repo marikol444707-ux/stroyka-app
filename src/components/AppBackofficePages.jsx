@@ -110,6 +110,8 @@ export default function AppBackofficePages({ activePage, ui, constants, state, a
     loadAuditLog,
     loadEstimateDetails,
     linkCurrentUserToStaff,
+    linkExistingUserToStaff,
+    selectExistingUserToStaff,
     matchSearch,
     materialControlSummaryForProject,
     normalizePersonKey,
@@ -327,6 +329,8 @@ export default function AppBackofficePages({ activePage, ui, constants, state, a
           companyContext={companyContext}
           currentUser={user}
           linkCurrentUserToStaff={linkCurrentUserToStaff}
+          linkExistingUserToStaff={linkExistingUserToStaff}
+          selectExistingUserToStaff={selectExistingUserToStaff}
           masterProfiles={masterProfiles}
           masterRatings={masterRatings}
           matchSearch={matchSearch}

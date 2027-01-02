@@ -44,4 +44,30 @@ describe('current account staff linkage', () => {
     );
     expect(result.staffId).toBe(12);
   });
+
+  it('links an existing company account to a staff card by id', async () => {
+    const refreshData = jest.fn().mockResolvedValue(undefined);
+    const notify = jest.fn();
+    const readApiResult = jest.fn().mockResolvedValue({ok: true, staffId: 355, userId: 1672});
+    global.fetch = jest.fn().mockResolvedValue({ok: true});
+    const actions = createPersonnelActions({
+      API: '/api', ROLE_LABELS: {}, contracts: [], interimActs: [], masterProfiles: [],
+      masterRatings: {}, projects: [], staff: [], users: [], workJournal: [],
+      readApiResult, refreshData, notify,
+    });
+
+    const result = await actions.linkExistingUserToStaff(
+      {id: 355, name: 'Волков Андрей'},
+      {id: 1672, email: 'worker@example.test'},
+    );
+
+    expect(global.fetch).toHaveBeenCalledWith('/api/staff/355/link-account', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({userId: 1672}),
+    });
+    expect(refreshData).toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith('Аккаунт связан с карточкой сотрудника', 'staff');
+    expect(result.userId).toBe(1672);
+  });
 });

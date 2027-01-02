@@ -37,6 +37,12 @@ describe('findUserForStaff', () => {
       assignedPackages: ['Раздел'],
     });
   });
+
+  it('does not infer an account from a namesake', () => {
+    expect(findUserForStaff({id: 5, name: 'Волков Андрей'}, [
+      {id: 1672, name: 'Андрей Волков', email: 'worker@example.test'},
+    ])).toBeNull();
+  });
 });
 
 describe('legal entity contractor requisites', () => {

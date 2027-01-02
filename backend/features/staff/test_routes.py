@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 
-from backend.features.staff.routes import StaffModel, register_staff_module
+from backend.features.staff.routes import StaffAccountLinkModel, StaffModel, register_staff_module
 
 
 class FakeApp:
@@ -130,6 +130,7 @@ class StaffRoutesTest(unittest.TestCase):
             ("GET", "/staff"),
             ("GET", "/staff/{staff_id}/reveal"),
             ("POST", "/staff/current-user-link"),
+            ("POST", "/staff/{staff_id}/link-account"),
             ("POST", "/staff"),
             ("PUT", "/staff/{id}"),
             ("PUT", "/staff/{staff_id}/assignments"),
@@ -279,6 +280,25 @@ class StaffRoutesTest(unittest.TestCase):
         update_sql, update_params = cursor.calls[4]
         self.assertIn("UPDATE public.user_company_roles", update_sql)
         self.assertEqual(update_params, (12, 71, 9, 4))
+        self.assertEqual(conn.commits, 1)
+
+    def test_existing_performer_account_can_be_linked_by_company_scoped_id(self):
+        app, conn, cursor = build([
+            {"row": {"id": 1672}},
+            {"rows": [{"id": 71}]},
+            {"row": {"id": 355, "name": "Волков Андрей", "status": "Активен"}},
+            {"rows": [{"id": 71, "user_id": 1672, "staff_id": None, "role": "мастер", "active": True, "email": "worker@example.test"}]},
+            {"row": None},
+            {"rowcount": 1},
+        ])
+        result = call(
+            app.routes[("POST", "/staff/{staff_id}/link-account")],
+            staff_id=355, data=StaffAccountLinkModel(userId=1672),
+        )
+        self.assertEqual(result["staffId"], 355)
+        self.assertEqual(result["userId"], 1672)
+        update = next((params for sql, params in cursor.calls if sql.startswith("UPDATE public.user_company_roles")), None)
+        self.assertEqual(update, (355, 71, 4, 1672))
         self.assertEqual(conn.commits, 1)
 
     def test_current_user_link_is_idempotent_for_existing_exact_link(self):

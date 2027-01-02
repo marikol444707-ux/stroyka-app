@@ -129,6 +129,8 @@ export default function PersonnelPage({
   isMobile = false,
   listSearch,
   linkCurrentUserToStaff,
+  linkExistingUserToStaff,
+  selectExistingUserToStaff,
   masterProfiles,
   masterRatings,
   matchSearch,
@@ -876,8 +878,11 @@ export default function PersonnelPage({
                                     {hasAccess
                                       ? <button onClick={()=>resetStaffAccessPassword(hasAccess,s)} style={{...btnG,padding:'6px 9px',fontSize:'11px'}}>🔑 Пароль</button>
                                       : suggestedAccess
-                                        ? null
-                                        : <SubmitButton onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'6px 9px',fontSize:'11px'}}>🔐 Доступ</SubmitButton>}
+                                        ? <button onClick={()=>linkExistingUserToStaff(s,suggestedAccess)} style={{...btnB,padding:'6px 9px',fontSize:'11px'}}>🔗 Связать</button>
+                                        : <>
+                                            <button onClick={()=>selectExistingUserToStaff(s)} style={{...btnB,padding:'6px 9px',fontSize:'11px'}}>🔗 Выбрать аккаунт</button>
+                                            <SubmitButton onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'6px 9px',fontSize:'11px'}}>🔐 Доступ</SubmitButton>
+                                          </>}
                                     <button aria-label={"Изменить сотрудника " + s.name} title="Изменить данные, email и роль" onClick={()=>openStaffEdit(s)} style={{...btnG,padding:'6px 9px',fontSize:'11px'}}><Edit2 size={11}/>Изменить</button>
                                     {staffIsFired(s)
                                       ? <button aria-label={"Восстановить сотрудника " + s.name} title="Восстановить сотрудника и прежние назначения" onClick={()=>openLifecycle(s,'restore')} style={{...btnG,padding:'6px 9px',fontSize:'11px'}}>Восстановить</button>
@@ -959,8 +964,11 @@ export default function PersonnelPage({
                             {hasAccess
                               ? <div style={{display:'flex',alignItems:'center',gap:'6px',flexWrap:'wrap'}}><span style={{padding:'2px 8px',borderRadius:'10px',backgroundColor:C.successLight,color:C.success,fontSize:'11px',fontWeight:'600'}}>✅ {hasAccess.email||'есть'}</span><button onClick={()=>resetStaffAccessPassword(hasAccess,s)} style={{...btnG,padding:'3px 8px',fontSize:'11px'}}>🔑 Пароль</button></div>
                               : suggestedAccess
-                                ? <span style={{padding:'2px 8px',borderRadius:'10px',backgroundColor:C.warningLight,color:C.warning,fontSize:'11px',fontWeight:'600'}}>не связан · {suggestedAccess.email||'аккаунт'}</span>
-                                : <SubmitButton onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'3px 8px',fontSize:'11px'}}>🔐 Выдать</SubmitButton>}
+                                ? <div style={{display:'flex',alignItems:'center',gap:'6px',flexWrap:'wrap'}}><span style={{padding:'2px 8px',borderRadius:'10px',backgroundColor:C.warningLight,color:C.warning,fontSize:'11px',fontWeight:'600'}}>не связан · {suggestedAccess.email||'аккаунт'}</span><button onClick={()=>linkExistingUserToStaff(s,suggestedAccess)} style={{...btnB,padding:'3px 8px',fontSize:'11px'}}>🔗 Связать</button></div>
+                                : <div style={{display:'flex',alignItems:'center',gap:'6px',flexWrap:'wrap'}}>
+                                    <button onClick={()=>selectExistingUserToStaff(s)} style={{...btnB,padding:'3px 8px',fontSize:'11px'}}>🔗 Выбрать аккаунт</button>
+                                    <SubmitButton onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'3px 8px',fontSize:'11px'}}>🔐 Выдать</SubmitButton>
+                                  </div>}
                           </td>
                           <td style={tblC} onClick={e=>e.stopPropagation()}>
                             <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
