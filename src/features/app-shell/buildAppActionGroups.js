@@ -292,11 +292,14 @@ export function buildAppActionGroups({
     setWarehouseTab,
   } = appMainState;
 
+  const businessZone = companyBusinessZone(companyContext.selectedCompanyId, companyRequisites);
+
   const personnelActions = createPersonnelActions({
     saveCompanyRecord:coreRuntime.saveCompanyRecord,
     API,
     ROLE_LABELS,
     companyContext,
+    businessZone,
     contracts,
     editingItem,
     expandedStaffId,
@@ -413,7 +416,6 @@ export function buildAppActionGroups({
     addActivity
   });
 
-  const businessZone = companyBusinessZone(companyContext.selectedCompanyId, companyRequisites);
   const warehouseActions = createWarehouseCrudActions({
     API,
     businessZone,
