@@ -27,6 +27,39 @@ test.each([
   expect(screen.queryByText(/₽/)).toBeNull();
 });
 
+test('object remainder Excel export shows sheet materials in лист and keeps liquids in л', () => {
+  const exportToExcel = jest.fn();
+  render(
+    <WarehouseObjectsPanel
+      C={{ text: '#111', textSec: '#666', textMuted: '#999' }}
+      card={{}}
+      user={{ role: 'директор' }}
+      projects={[{ id: 1, companyId: 2, name: 'Школа №14' }]}
+      visibleActiveProjects={rows => rows}
+      selectedWarehouseProject="Школа №14"
+      setSelectedWarehouseProject={() => {}}
+      materials={[
+        { id: 3, companyId: 2, project: 'Школа №14', name: 'Гипсокартон', quantity: 10, unit: 'лист', price: 200 },
+        { id: 4, companyId: 2, project: 'Школа №14', name: 'Гипсокартон', quantity: 0, unit: 'л', price: 0 },
+        { id: 5, companyId: 2, project: 'Школа №14', name: 'Грунтовка', quantity: 2, unit: 'л', price: 50 },
+      ]}
+      materialsPage={{}}
+      newTransfer={{}}
+      exportToExcel={exportToExcel}
+      renderMaterialReconciliationPanel={() => null}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: /Excel/ }));
+  expect(exportToExcel).toHaveBeenCalledTimes(1);
+  const [rows] = exportToExcel.mock.calls[0];
+  expect(rows).toEqual(expect.arrayContaining([
+    expect.objectContaining({ Наименование: 'Гипсокартон', Количество: 10, Единица: 'лист' }),
+    expect.objectContaining({ Наименование: 'Гипсокартон', Количество: 0, Единица: 'лист' }),
+    expect.objectContaining({ Наименование: 'Грунтовка', Количество: 2, Единица: 'л' }),
+  ]));
+  expect(rows.find(row => row.Количество === 0).Единица).not.toBe('л');
+});
+
 test('director materials by object keep the sum', () => {
   render(
     <WarehouseObjectsPanel

@@ -27,6 +27,11 @@ const isCustomerContract = doc => doc?.side === 'customer' && /(договор|�
 const isCustomerKsAct = doc => doc?.side === 'customer' && ['Акт КС-2', 'Акт КС-3'].includes(doc?.docType);
 
 const isKs3 = doc => isCustomerKsAct(doc) && doc.docType === 'Акт КС-3';
+const documentReviewLabel = doc => {
+  const status = doc?.reviewStatus;
+  if (doc?.signStatus === 'Подписан' && (!status || status === 'Черновик')) return '';
+  return status;
+};
 const rubles = amount => Number(amount || 0).toLocaleString('ru-RU', {minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';
 const cents = doc => Math.round(Number(doc.amount || 0)*100);
 
@@ -467,7 +472,8 @@ export default function ProjectDocumentsRegistryPanel({
         <ControlOriginals key={projectId+':'+user.id+':'+user.role} projectId={projectId} director={!readOnly}
           fileSrc={fileSrc} docs={projectDocuments.filter(belongs)}/>}
       {projectId && showAmounts && ['директор', 'зам_директора', 'бухгалтер'].includes(user?.role) &&
-        <CustomerSettlementPanel project={{ id: projectId, companyId }} C={C} card={card} btnG={btnG} compact />}
+        <CustomerSettlementPanel project={{ id: projectId, companyId }} C={C} card={card} btnG={btnG} compact
+          reloadToken={projectDocuments} />}
       {projectId && !archiveView && (
         <LegalTemplateConstructor
           projectId={projectId}
@@ -672,7 +678,7 @@ export default function ProjectDocumentsRegistryPanel({
                   <div role="group" aria-label="Сведения о документе"
                     style={{flexGrow: 1, flexBasis: '24rem', minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.45}}>
                     <b style={{fontSize: '14px', color: C.text}}>{doc.docType}{doc.number ? ' № ' + doc.number : ''}{doc.contractVersion ? ' · версия ' + doc.contractVersion : ''}{doc.contentVersion ? ' · ред. ' + doc.contentVersion : ''}</b>
-                    <p style={{color: C.textSec, margin: '2px 0', fontSize: '13px'}}>{[displayDueDate(doc.docDate), doc.counterparty, doc.notes, doc.reviewStatus].filter(Boolean).join(' · ') || '—'}</p>
+                    <p style={{color: C.textSec, margin: '2px 0', fontSize: '13px'}}>{[displayDueDate(doc.docDate), doc.counterparty, doc.notes, documentReviewLabel(doc)].filter(Boolean).join(' · ') || '—'}</p>
                     {doc.reviewReason && <p style={{color: C.warning, margin: '2px 0', fontSize: '13px'}}>Возврат: {doc.reviewReason}{doc.reviewDueAt ? ' · срок ' + displayDueDate(doc.reviewDueAt) : ''}</p>}
                     {showAmounts&&isCustomerKsAct(doc)&&doc.amount!=null&&<p style={{fontSize:12,margin:'4px 0'}}>За период {rubles(doc.amount)}</p>}
                     {showAmounts&&doc.docType==='Акт КС-2'&&(doc.ks2Volumes||[]).length>0&&

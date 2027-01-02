@@ -7,6 +7,14 @@ import { buildPerformerContractHtml } from '../utils/contractTemplates';
 
 afterEach(() => localStorage.clear());
 
+test('customer KS calculation table keeps padded columns and a horizontal scroll region', () => {
+  const content = '<h2>Расчёт для КС-2</h2><div class="customer-ks-scroll" role="region" aria-label="Таблица расчёта КС-2 — горизонтальная прокрутка" tabindex="0"><table class="customer-ks-table"><thead><tr><th style="padding:8px 10px">Работа</th><th style="padding:8px 10px">Сумма, ₽</th></tr></thead><tbody><tr><td style="padding:8px 10px">Штукатурка стен</td><td style="padding:8px 10px">1 250,00</td></tr></tbody></table></div>';
+  render(<PreviewModal content={content} title="Расчёт КС-2" onPrint={jest.fn()} onClose={jest.fn()} />);
+  expect(screen.getByRole('region', { name: 'Таблица расчёта КС-2 — горизонтальная прокрутка' })).toHaveAttribute('tabindex', '0');
+  expect(screen.getByRole('cell', { name: 'Штукатурка стен' })).toHaveStyle({ padding: '8px 10px' });
+  expect(screen.getByRole('columnheader', { name: 'Сумма, ₽' })).toHaveStyle({ padding: '8px 10px' });
+});
+
 test('contract work table has its own accessible scroll area and retains full print data', () => {
   const content = buildPerformerContractHtml({
     contract: { id: 23, project: 'Школа' },

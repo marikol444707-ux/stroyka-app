@@ -29,6 +29,19 @@ test('a late payment reply stays in the company that started it', async () => {
   localStorage.clear();
 });
 
+test('a saved act payment refreshes accounting totals without a page reload', async () => {
+  const refreshData = jest.fn().mockResolvedValue(undefined);
+  global.fetch = jest.fn().mockResolvedValue({ok:true, json:async()=>({ok:true})});
+  const actions = createPaymentActions({
+    API:'', actPayments:[], interimActs:[{id:4, masterName:'Мастер'}],
+    newPayment:{amount:'50', date:'2026-12-11', notes:'', paidBy:'Директор'},
+    refreshData, setActPayments:jest.fn(), setNewPayment:jest.fn(), setShowPayActModal:jest.fn(),
+    user:{id:7, name:'Директор'},
+  });
+  await actions.saveActPayment(4);
+  expect(refreshData).toHaveBeenCalledWith('accounting', {afterWrite: true});
+});
+
 test.each(['1 500,25', '1500.25', '1500,25 ₽', '1e3', '1.234'])('act and brigade payments validate rubles before posting %s', async amount => {
   const valid = amount.includes('500');
   const previous = global.fetch;

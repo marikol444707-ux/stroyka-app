@@ -1075,6 +1075,20 @@ export const useAppDataLoaders = (ctx) => {
       const reads=[refreshRequests.current.get(key),...['/supply-requests','/supplier-offers'].map(path=>mobileApiRequestsRef.current.get(path))].filter(Boolean);
       if (reads.length) await Promise.allSettled(reads);
     }
+    // Act creation, signature and payment must not reuse a GET that started
+    // before the write; otherwise closing totals stay at the previous snapshot.
+    if (page === 'accounting' && afterWrite) {
+      const pendingReads = [refreshRequests.current.get(refreshKey)];
+      for (const [key, request] of mobileApiRequestsRef.current.entries()) {
+        if (['/interim-acts', '/project-payments', '/accountable-payments'].includes(key)
+            || String(key).startsWith('/work-journal')) {
+          pendingReads.push(request);
+        }
+      }
+      const reads = pendingReads.filter(Boolean);
+      if (reads.length) await Promise.allSettled(reads);
+      if (journalScope !== currentJournalScope.current) return;
+    }
     const pending = refreshRequests.current.get(refreshKey);
     if (pending) return pending;
     const request = (async () => {

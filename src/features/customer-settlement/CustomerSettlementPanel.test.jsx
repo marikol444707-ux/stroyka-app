@@ -57,4 +57,5 @@ test('reloads the settlement when the finance journal refreshes', async () => {
   view.rerender(<CustomerSettlementPanel project={{ id: 17, companyId: 7 }} C={{}} card={{}} reloadToken={1} />);
   await waitFor(() => expect(screen.getByLabelText('Окончательный расчёт по договору')).toHaveTextContent('0,00 ₽'));
   expect(global.fetch).toHaveBeenCalledTimes(2);
+  expect(global.fetch.mock.calls[1][1]).toEqual(expect.objectContaining({ cache: 'no-store' }));
 });
