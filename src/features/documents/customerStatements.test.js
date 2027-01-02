@@ -219,3 +219,10 @@ test.each(['ks2', 'ks3'])('customer %s preview includes the reporting period', k
   const html = buildCustomerActPreview(project, rows, kind);
   expect(html).toContain('Отчётный период: 01.12.2026 — 31.12.2026');
 });
+
+
+test('customer statement period ignores journal rows without a source date', () => {
+  expect(customerStatementPeriod([{date: '2026-12-01'}, {}], 'Europe/Moscow'))
+    .toEqual({from: '2026-12-01', to: '2026-12-01'});
+  expect(customerStatementPeriod([{}], 'Europe/Moscow')).toBeNull();
+});
