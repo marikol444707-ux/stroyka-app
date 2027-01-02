@@ -1,4 +1,4 @@
-import { projectRealProgressValue } from './projectEconomyUtils';
+import { projectProgressReading, projectRealProgressValue } from './projectEconomyUtils';
 import { createProjectDashboardRuntime } from '../features/dashboard/projectDashboardRuntime';
 
 const project = { id: 12, companyId: 2, name: 'Корпус', budget: 1000, progress: 20 };
@@ -30,4 +30,14 @@ test.each([[120, 100], [-10, 0], ['42', 42], [null, 0], [undefined, 0], ['bad', 
 
 test('no project has zero progress', () => {
   expect(projectRealProgressValue()).toBe(0);
+});
+
+test('partial journal progress is the same reading for every role', () => {
+  expect(projectProgressReading({
+    progress: 0,
+    estimateSummary: { source: 'partial', percent: 1 },
+  })).toEqual({
+    percent: 1,
+    label: 'По связанным работам журнала; есть работы без связи со сметой',
+  });
 });
