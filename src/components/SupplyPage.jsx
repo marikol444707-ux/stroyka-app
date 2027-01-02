@@ -198,7 +198,11 @@ export default function SupplyPage({
   }, [canViewSuppliers, setListSearch, setShowForm, setSupplyTab, companyContext?.selectedCompanyId]);
 
   let list = supplyRequests || [];
-  const curTab = tabs.find(tab => tab.id === supplyTab) ? supplyTab : tabs[0].id;
+  const curTab = tabs.some(tab => tab.id === supplyTab)
+    ? supplyTab
+    : (supplyTab === 'inbox' && !tabs.some(tab => tab.id === 'inbox') && tabs.some(tab => tab.id === 'all')
+      ? 'all'
+      : tabs[0].id);
   if (['мастер','субподрядчик','бригадир'].includes(role)) {
     list = list.filter(request => request.createdBy === currentUser.name || request.requestedById === currentUser.id);
   } else if (role === 'прораб') {

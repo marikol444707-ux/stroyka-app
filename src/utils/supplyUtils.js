@@ -135,8 +135,9 @@ export const supplyEstimateControlSnapshotLabel = (control = {}, zone) => {
 };
 
 export const supplyRequestSourceBucket = (req) => {
-  if (supplyRequestHasReviewIssue(req)) return 'review';
-  return supplyRequestOrigin(req) ? 'estimate' : 'manual';
+  // A request typed by hand stays manual even when estimate control asks for a check.
+  if (!supplyRequestOrigin(req)) return 'manual';
+  return supplyRequestHasReviewIssue(req) ? 'review' : 'estimate';
 };
 
 export const supplyRequestEstimateGroupLabel = (req) => {

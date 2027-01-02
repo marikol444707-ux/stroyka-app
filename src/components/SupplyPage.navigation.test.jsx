@@ -120,6 +120,13 @@ test.each([
   }
 });
 
+test('supply specialist reload opens all requests instead of an empty approved queue', () => {
+  render(<Harness role="снабженец" initialTab="inbox"/>);
+  expect(queue().getByRole('button', {name:/Все/})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByText('Тестовая новая')).toBeInTheDocument();
+  expect(screen.getByText('Тестовая утверждена')).toBeInTheDocument();
+});
+
 test('existing approved destination and source list still work for the supply specialist', () => {
   render(<Harness role="снабженец" initialTab="approved"/>);
   expect(queue().getByRole('button', {name:/Утверждённые/})).toHaveAttribute('aria-pressed','true');
