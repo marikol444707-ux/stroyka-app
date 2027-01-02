@@ -434,12 +434,23 @@ export const createPersonnelActions = ({
   const createInterimAct = async () => {
     const allPeriod = Boolean(newAct.allPeriod);
     if (!newAct.masterId || !newAct.project || (!allPeriod && (!newAct.periodStart || !newAct.periodEnd))) return;
-    const inActPeriod = (d) => {
-      if (!d) return false;
-      const day = businessDate(d, businessZone);
-      return day >= newAct.periodStart && day <= newAct.periodEnd;
+    const workDate = work => {
+      const journalDay = businessDate(work?.date || work?.workDate, businessZone);
+      const rawConfirmed = String(work?.confirmedAt ?? work?.confirmed_at ?? '').trim();
+      const hasTimestamp = /^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ]\\d{2}:\\d{2}/.test(rawConfirmed);
+      if (!hasTimestamp) return journalDay || businessDate(rawConfirmed, businessZone);
+      const confirmedDay = businessDate(rawConfirmed, businessZone);
+      if (!confirmedDay) return journalDay;
+      if (!journalDay) return confirmedDay;
+      const diffDays = Math.abs(
+        Date.parse(confirmedDay + 'T00:00:00Z') - Date.parse(journalDay + 'T00:00:00Z')
+      ) / 86400000;
+      return diffDays <= 1 ? confirmedDay : journalDay;
     };
-    const workDate = work => businessDate(work.confirmedAt || work.date, businessZone);
+    const inActPeriod = work => {
+      const day = workDate(work);
+      return Boolean(day && day >= newAct.periodStart && day <= newAct.periodEnd);
+    };
     const selectedPackage = String(newAct.workPackage || '').trim();
     const alreadyActedWorkIds = settlementClaimedWorkIds(interimActs);
     const workAmount = (work) => Number(work.executionTotal ?? work.execution_total ?? work.total ?? 0);
@@ -464,7 +475,7 @@ export const createPersonnelActions = ({
       matchesSelectedPerformer(j)
       && j.project === newAct.project
       && j.status === 'Подтверждено'
-      && (allPeriod || inActPeriod(j.confirmedAt || j.date))
+      && (allPeriod || inActPeriod(j))
       && workAmount(j) > 0
       && !alreadyActedWorkIds.has(Number(j.id))
       && (!selectedPackage || String(j.workPackage || j.work_package || 'Основная').trim() === selectedPackage)
