@@ -46,6 +46,7 @@ test.each(['КС-2','КС-3'])('%s uses exact client rows for both exports, inde
   expect(html).toContain('Вручную');
   expect(html).not.toMatch(/240,00|40,00|80,00|Автоподпись|ВСЕГО к оплате/);
   expect(buildCustomerActPreview(project,customerActRows(project,estimates,journal),kind==='КС-2'?'ks2':'ks3')).toContain('824,10');
+  expect(buildCustomerActPreview(project,customerActRows(project,estimates,journal),kind==='КС-2'?'ks2':'ks3')).toContain('работам из подписанных актов');
   const bytes=XLSX.write(statementWorkbook(XLSX,html),{type:'array',bookType:'xlsx'});
   const cells=Object.values(XLSX.read(bytes,{type:'array'}).Sheets['Документ']);
   expect(cells).toContainEqual(expect.objectContaining({t:'n',v:824.1}));

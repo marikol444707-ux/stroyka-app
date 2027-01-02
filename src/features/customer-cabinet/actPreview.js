@@ -39,7 +39,7 @@ export function buildCustomerActPreview(project, data, kind) {
   const excluded = Array.isArray(data.excludedEntries) ? data.excludedEntries : [];
   html += excluded.length
     ? '<p role="alert">Частичный расчёт. Не включены работы без связи со сметой: №' + excluded.join(', №') + '.</p>'
-    : '<p>Предварительный расчёт по всем подтверждённым работам. Подписанные документы доступны в разделе документов.</p>';
+    : '<p>Предварительный расчёт по работам из подписанных актов. Подписанные документы доступны в разделе документов.</p>';
   for (const [title, rows] of sections) {
     if (!rows.length) continue;
     const cell = 'padding:8px 10px;border:1px solid #cbd5e1;text-align:left;vertical-align:top';
