@@ -571,7 +571,9 @@ export const createPersonnelActions = ({
       return;
     }
     notify('Акт подрядчику создан: ' + newAct.masterName + ' · ' + periodStart + ' — ' + periodEnd + (createdCount > 1 ? ' · разделов ' + createdCount : ''), 'act');
-    await refreshData();
+    // Creating from the personnel screen must invalidate the accounting scope too;
+    // otherwise the new interim act only appears after a full page reload.
+    await refreshData('accounting');
     setNewAct(createInterimActForm());
     setShowForm(false);
   };
