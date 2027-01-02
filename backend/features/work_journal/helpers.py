@@ -1677,6 +1677,12 @@ def _confirmed_execution_total_for_act(cur, master_id, master_name, project, wor
                  {journal_staff_id_sql()}=%s
                  OR (
                      LOWER(TRIM(COALESCE(master_name,'')))=LOWER(TRIM(%s))
+                     AND NOT EXISTS (
+                         SELECT 1 FROM staff bound
+                         WHERE bound.company_id=work_journal.company_id
+                           AND bound.id={journal_staff_id_sql()}
+                           AND COALESCE(bound.company_scope_verified, TRUE) IS TRUE
+                     )
                  )
              )""",
         (company_id, project, package, period_start, period_end, master_id, master_name),
