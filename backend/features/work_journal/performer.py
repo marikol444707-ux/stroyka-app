@@ -116,7 +116,7 @@ def journal_period_date_sql(table="work_journal"):
                          - {journal_date}::date
                      ) <= 1
                  )
-                THEN {confirmed}::timestamptz AT TIME ZONE 'Europe/Moscow'
+                THEN ({confirmed}::timestamptz AT TIME ZONE 'Europe/Moscow')::date
             -- Date-only confirmedAt values are already business dates; use the
             -- journal date fallback below. Only timestamps need timezone conversion.
         END,
