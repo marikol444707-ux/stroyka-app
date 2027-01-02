@@ -49,13 +49,26 @@ def _party(row, *, identity_key, identity_value):
     return party
 
 
+FIELD_LABELS = {
+    "fullName": "полное наименование",
+    "inn": "ИНН",
+    "legalAddress": "юридический адрес",
+    "directorName": "ФИО подписанта",
+    "directorPosition": "должность подписанта",
+    "basis": "основание полномочий",
+}
+
+
 def _validate_party(label, party):
     missing = [field for field in REQUIRED_FIELDS if not _text(party.get(field))]
     if missing:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Заполните реквизиты {label} перед фиксацией подписанного договора: " + ", ".join(missing),
-        )
+        location = "в реквизитах компании" if label == "исполнителя" else "в карточке заказчика"
+        if len(missing) == 1:
+            detail = f"Заполните {FIELD_LABELS[missing[0]]} {label} {location}"
+        else:
+            labels = ", ".join(FIELD_LABELS[field] for field in missing)
+            detail = f"Заполните реквизиты {label} {location}: {labels}"
+        raise HTTPException(status_code=409, detail=detail)
 
 
 def build_customer_contract_snapshot(document, project, company, customer, actor):
