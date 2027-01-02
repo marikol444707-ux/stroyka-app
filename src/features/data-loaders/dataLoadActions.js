@@ -1,3 +1,5 @@
+import { profileLaterRemembered } from '../master-cabinet/profileLater';
+
 export function projectChatCacheKey(companyId, projectName) {
   const id = Number(companyId);
   const name = String(projectName || '').trim();
@@ -28,7 +30,7 @@ export const createDataLoadActions = ({
     try {
       const profile = await fetch(API + '/master-profile/' + user.id).then(r => r.json());
       setMasterProfile(profile);
-      if (!profile.profileCompleted) setShowProfileForm(true);
+      if (!profile.profileCompleted && !profileLaterRemembered(user.id)) setShowProfileForm(true);
     } catch (e) {}
   };
 

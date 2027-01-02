@@ -1,6 +1,7 @@
 import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import { clearLegacyBrowserAuthToken, normalizeStoredUser } from '../../utils/appRuntimeUtils';
 import { passwordTooShort, REGISTRATION_CONSENT_VERSION, SHORT_PASSWORD_MESSAGE } from './passwordPolicy';
+import { forgetProfileLater } from '../master-cabinet/profileLater';
 
 export const createAuthActions = ({
   API,
@@ -201,6 +202,7 @@ export const createAuthActions = ({
       return;
     }
     setMasterProfile(result);
+    forgetProfileLater(user.id);
     setShowProfileForm(false);
     await refreshData();
   };

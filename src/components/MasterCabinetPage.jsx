@@ -52,6 +52,7 @@ import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { profileNeedsReveal, revealMasterProfile } from '../utils/personalDataAccess';
 import { formatRub } from '../utils/formatMoney';
 import { ruCount } from '../utils/ruPlural';
+import { rememberProfileLater } from '../features/master-cabinet/profileLater';
 import { formatRuDate } from '../utils/ruDate';
 
 const GENERAL_WORK_ROOM_NAME = 'Без помещения';
@@ -668,7 +669,7 @@ export default function MasterCabinetPage(props) {
           <SubmitButton onClick={saveProfile} style={{ ...btnO, width: '100%', padding: '13px', justifyContent: 'center', fontSize: '15px' }}>
             ✅ Сохранить профиль
           </SubmitButton>
-          <button onClick={() => setShowProfileForm(false)} style={{ width: '100%', padding: '10px', marginTop: '10px', backgroundColor: 'transparent', border: '1.5px solid ' + C.border, borderRadius: '8px', cursor: 'pointer', color: C.textSec }}>
+          <button onClick={() => { rememberProfileLater(user.id); setShowProfileForm(false); }} style={{ width: '100%', padding: '10px', marginTop: '10px', backgroundColor: 'transparent', border: '1.5px solid ' + C.border, borderRadius: '8px', cursor: 'pointer', color: C.textSec }}>
             Позже
           </button>
         </div>
