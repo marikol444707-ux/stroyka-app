@@ -189,6 +189,7 @@ class InterimActsRoutesTest(unittest.TestCase):
         self.assertTrue(connection.committed)
         work_query = next(sql for sql, _ in cursor.calls if "FROM work_journal" in sql)
         self.assertNotIn("room_id IS NOT NULL", work_query)
+        self.assertIn("LOWER(TRIM(COALESCE(master_name", work_query)
 
 
     def test_pay_blocks_daily_control_act(self):
