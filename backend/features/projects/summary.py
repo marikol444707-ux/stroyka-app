@@ -7,7 +7,7 @@ from ..estimates.calculations import _estimate_item_total_for_summary, _estimate
 from ..work_journal.service import work_journal_project_join_sql
 from ..estimate_access.journal_keys import statement_keys
 
-SUMMARY_ROLES = {'директор', 'зам_директора', 'бухгалтер', 'главный_инженер', 'сметчик', 'заказчик', 'технадзор', 'стройконтроль'}
+SUMMARY_ROLES = {'директор', 'зам_директора', 'бухгалтер', 'главный_инженер', 'сметчик', 'заказчик', 'технадзор', 'стройконтроль', 'прораб'}
 CENT = Decimal('0.01')
 
 
@@ -48,21 +48,28 @@ def summarize(project, estimates, entries, fetch=None):
     # Contract budget includes supplies. Only priced work can be accepted in the journal.
     work_plan = sum((total for _, total in lines.values()), Decimal(0))
     done_by_line = defaultdict(Decimal)
+    matched = 0
+    unmatched = 0
     for row in entries:
         key = str(row['line_key'] or '')
         eid = row['estimate_id']
         position = aliases.get((eid, key)) if eid else (key if key in lines else None)
         qty = Decimal(str(row['quantity'] or 0))
         if not position or not qty.is_finite() or qty < 0:
-            return dict(result, source='unlinked')
+            unmatched += 1
+            continue
+        matched += 1
         done_by_line[position] += qty
+    if unmatched and not matched:
+        return dict(result, source='unlinked')
     done = sum((min(done_by_line[key], qty) * total / qty).quantize(CENT, rounding=ROUND_HALF_UP)
                for key, (qty, total) in lines.items())
     percent = None
     if work_plan:
         complete = all(done_by_line[key] >= qty for key, (qty, _) in lines.items())
         percent = 100 if complete else min(99, int((done * 100 / work_plan).quantize(Decimal(1), rounding=ROUND_HALF_UP)))
-    return dict(result, done=float(done), percent=percent)
+    source = 'partial' if unmatched else 'confirmed'
+    return dict(result, source=source, done=float(done), percent=percent)
 
 
 def attach_summaries(cur, projects, actors):
@@ -75,7 +82,7 @@ def attach_summaries(cur, projects, actors):
         return cur.fetchall()
     calculate_visible_projects(fetch, visible)
     for (company_id, _), project in visible.items():
-        if actors[company_id].get('role') in ('главный_инженер','технадзор','стройконтроль') and 'estimateSummary' in project:
+        if actors[company_id].get('role') in ('главный_инженер','технадзор','стройконтроль','прораб') and 'estimateSummary' in project:
             summary = project['estimateSummary']
             project['estimateSummary'] = {k: summary[k] for k in ('source', 'percent') if k in summary}
 
