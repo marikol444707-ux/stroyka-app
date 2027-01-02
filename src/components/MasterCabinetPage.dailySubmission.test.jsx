@@ -609,7 +609,14 @@ test('поля наряда сохраняют рамку фокуса и отс
     const rules = Array.from(style.sheet.cssRules);
     const scroll = rules.find(rule => rule.selectorText?.includes('html:has(.executor-day > .master-cabinet-nav)'));
     expect(scroll.selectorText).toContain('.executor-scroll');
-    expect(scroll.style.getPropertyValue('scroll-padding-bottom')).toContain('var(--safe-bottom');
+    // Tab с даты на комментарий и Shift+Tab обратно на узком экране.
+    // При прокрутке к каретке нужен запас для всего поля и рамки фокуса.
+    const top = scroll.style.getPropertyValue('scroll-padding-top');
+    const bottom = scroll.style.getPropertyValue('scroll-padding-bottom');
+    expect(top).toContain('var(--safe-top');
+    expect(bottom).toContain('var(--safe-bottom');
+    expect(Number(top.match(/(\d+)px/)?.[1])).toBeGreaterThanOrEqual(24);
+    expect(Number(bottom.match(/(\d+)px/)?.[1])).toBeGreaterThanOrEqual(112);
     const focus = rules.find(rule => rule.selectorText === '.executor-day :focus-visible');
     expect(focus.style.getPropertyValue('outline')).toContain('solid');
     expect(focus.style.getPropertyPriority('outline')).toBe('important');
