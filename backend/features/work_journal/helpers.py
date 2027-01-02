@@ -16,7 +16,7 @@ import math
 import re
 from decimal import Decimal
 from .estimate_norms import load_position_norms, position_norm
-from .performer import journal_staff_id_sql
+from .performer import journal_period_date_sql, journal_staff_id_sql
 from ..money import amount_column, cents
 from ..interim_acts.work_claims import lock_act_writers, other_act_holding_journal
 
@@ -1672,9 +1672,20 @@ def _confirmed_execution_total_for_act(cur, master_id, master_name, project, wor
            WHERE company_id=%s AND project=%s
              AND COALESCE(NULLIF(work_package,''),'Основная')=%s
              AND status='Подтверждено'
-             AND date BETWEEN %s AND %s
-             AND %s::int IS NOT NULL AND {journal_staff_id_sql()}=%s""",
-        (company_id, project, package, period_start, period_end, master_id, master_id),
+             AND {journal_period_date_sql()} BETWEEN %s::date AND %s::date
+             AND (
+                 {journal_staff_id_sql()}=%s
+                 OR (
+                     LOWER(TRIM(COALESCE(master_name,'')))=LOWER(TRIM(%s))
+                     AND NOT EXISTS (
+                         SELECT 1 FROM staff bound
+                         WHERE bound.company_id=work_journal.company_id
+                           AND bound.id={journal_staff_id_sql()}
+                           AND COALESCE(bound.company_scope_verified, TRUE) IS TRUE
+                     )
+                 )
+             )""",
+        (company_id, project, package, period_start, period_end, master_id, master_name),
     )
     confirmed_total = cents(scalar(cur.fetchone()) or 0)
     cur.execute(

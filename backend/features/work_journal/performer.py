@@ -95,3 +95,33 @@ def journal_staff_id_sql(table="work_journal"):
         END FROM user_company_roles link
         WHERE link.company_id={table}.company_id AND link.user_id={table}.master_id
           AND COALESCE(link.active, TRUE) IS TRUE)"""
+
+
+def journal_period_date_sql(table="work_journal"):
+    if table not in {"work_journal", "wj"}:
+        raise ValueError("Unknown journal alias")
+    # Some legacy PostgreSQL fixtures predate confirmed_at. Read optional
+    # columns through the row JSON so the shared query remains compatible;
+    # timestamps are converted to the company business date, while date-only
+    # confirmations use the journal date fallback.
+    confirmed = f"(to_jsonb({table})->>'confirmed_at')"
+    journal_date = f"(to_jsonb({table})->>'date')"
+    return f"""COALESCE(
+        CASE
+            WHEN {confirmed} ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}[T ]'
+                 AND (
+                     {journal_date} !~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}'
+                     OR ABS(
+                         ({confirmed}::timestamptz AT TIME ZONE 'Europe/Moscow')::date
+                         - {journal_date}::date
+                     ) <= 1
+                 )
+                THEN ({confirmed}::timestamptz AT TIME ZONE 'Europe/Moscow')::date
+            -- Date-only confirmedAt values are already business dates; use the
+            -- journal date fallback below. Only timestamps need timezone conversion.
+        END,
+        CASE
+            WHEN {journal_date} ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}'
+                THEN {journal_date}::date
+        END
+    )"""

@@ -15,6 +15,7 @@ import { formatRub, roundKopecks } from '../../utils/formatMoney';
 import { settlementClaimedWorkIds } from '../../utils/actedWorkJournal';
 import { confirmAction, promptAction } from '../../utils/actionDialogs';
 import { isIsoTimesheetDay } from '../../utils/appRuntimeUtils';
+import { businessDate } from '../../utils/moscowTime';
 
 export const canEditTimesheet = (companyContext) => companyContext?.mode !== 'all_companies';
 
@@ -22,6 +23,7 @@ export const createPersonnelActions = ({
   API,
   ROLE_LABELS,
   companyContext,
+  businessZone = 'Europe/Moscow',
   contracts,
   editingItem,
   expandedStaffId,
@@ -432,20 +434,48 @@ export const createPersonnelActions = ({
   const createInterimAct = async () => {
     const allPeriod = Boolean(newAct.allPeriod);
     if (!newAct.masterId || !newAct.project || (!allPeriod && (!newAct.periodStart || !newAct.periodEnd))) return;
-    const inActPeriod = (d) => {
-      if (!d) return false;
-      const day = String(d).split('T')[0];
-      return day >= newAct.periodStart && day <= newAct.periodEnd;
+    const workDate = work => {
+      const journalDay = businessDate(work?.date || work?.workDate, businessZone);
+      const rawConfirmed = String(work?.confirmedAt ?? work?.confirmed_at ?? '').trim();
+      const hasTimestamp = /^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ]\d{2}:\d{2}/.test(rawConfirmed);
+      if (!hasTimestamp) return journalDay || businessDate(rawConfirmed, businessZone);
+      const confirmedDay = businessDate(rawConfirmed, businessZone);
+      if (!confirmedDay) return journalDay;
+      if (!journalDay) return confirmedDay;
+      const diffDays = Math.abs(
+        Date.parse(confirmedDay + 'T00:00:00Z') - Date.parse(journalDay + 'T00:00:00Z')
+      ) / 86400000;
+      return diffDays <= 1 ? confirmedDay : journalDay;
     };
-    const workDate = work => String(work.confirmedAt || work.date || '').split('T')[0];
+    const inActPeriod = work => {
+      const day = workDate(work);
+      return Boolean(day && day >= newAct.periodStart && day <= newAct.periodEnd);
+    };
     const selectedPackage = String(newAct.workPackage || '').trim();
     const alreadyActedWorkIds = settlementClaimedWorkIds(interimActs);
     const workAmount = (work) => Number(work.executionTotal ?? work.execution_total ?? work.total ?? 0);
+    const selectedStaff = (staff || []).find(row => Number(row.id) === Number(newAct.masterId));
+    const selectedAccess = selectedStaff ? findUserForStaff(selectedStaff) : null;
+    const normalizeName = value => String(value || '').trim().toLowerCase();
+    const matchesSelectedPerformer = work => {
+      const rowStaffId = work.masterStaffId ?? work.master_staff_id;
+      if (rowStaffId !== null && rowStaffId !== undefined && rowStaffId !== '') {
+        return Number(rowStaffId) === Number(newAct.masterId);
+      }
+      const rowUserId = work.masterId ?? work.master_id;
+      if (selectedAccess?.id && rowUserId !== null && rowUserId !== undefined
+          && Number(rowUserId) === Number(selectedAccess.id)) {
+        return true;
+      }
+      const selectedName = normalizeName(selectedStaff?.name || newAct.masterName);
+      const rowName = normalizeName(work.masterName || work.master_name);
+      return Boolean(selectedName && rowName && selectedName === rowName);
+    };
     const mw = workJournal.filter(j => (
-      Number('masterStaffId' in j ? j.masterStaffId : (j.masterId ?? j.master_id)) === Number(newAct.masterId)
+      matchesSelectedPerformer(j)
       && j.project === newAct.project
       && j.status === 'Подтверждено'
-      && (allPeriod || inActPeriod(j.confirmedAt || j.date))
+      && (allPeriod || inActPeriod(j))
       && workAmount(j) > 0
       && !alreadyActedWorkIds.has(Number(j.id))
       && (!selectedPackage || String(j.workPackage || j.work_package || 'Основная').trim() === selectedPackage)

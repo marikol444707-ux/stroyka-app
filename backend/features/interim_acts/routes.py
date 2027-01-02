@@ -10,7 +10,7 @@ need arrives through deps. The model moved here — sole user.
 
 from typing import Optional
 from decimal import Decimal
-from ..work_journal.performer import journal_staff_id_sql
+from ..work_journal.performer import journal_period_date_sql, journal_staff_id_sql
 from ..money import amount_column, cents
 from .npd import require_receipt, save_receipt
 from .work_claims import journal_ids, require_available_work
@@ -171,9 +171,12 @@ def register_interim_acts_module(app, deps):
             cur.execute('SELECT id FROM projects WHERE company_id=%s AND name=%s ORDER BY id LIMIT 2', (company_id, a.project))
             if len(cur.fetchall()) != 1:
                 raise HTTPException(409, 'Объект акта не определён однозначно в выбранной компании')
-            cur.execute('SELECT id FROM staff WHERE id=%s AND company_id=%s AND company_scope_verified IS TRUE', (a.masterId, company_id))
-            if not cur.fetchone():
+            cur.execute('SELECT id, name FROM staff WHERE id=%s AND company_id=%s AND company_scope_verified IS TRUE', (a.masterId, company_id))
+            staff_row = cur.fetchone()
+            if not staff_row:
                 raise HTTPException(404, 'Сотрудник не найден в выбранной компании')
+            staff_name = (staff_row.get('name') if isinstance(staff_row, dict) else (staff_row[1] if len(staff_row) > 1 else None)) or a.masterName or ''
+            staff_name = str(staff_name).strip()
             if deps.get('lock_settlement'):
                 deps['lock_settlement'](cur)
                 deps['require_legacy_work'](cur, a.workJournalIds, a.contractId)
@@ -182,7 +185,7 @@ def register_interim_acts_module(app, deps):
             if _current_user.get("role") not in finance_roles and paid_amount > 0:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=403, detail="Оплату по акту указывает только директор, замдиректора или бухгалтер")
-            available_total = confirmed_execution_total_for_act(cur, a.masterId, a.masterName, a.project, a.workPackage, a.periodStart, a.periodEnd, company_id)
+            available_total = confirmed_execution_total_for_act(cur, a.masterId, staff_name, a.project, a.workPackage, a.periodStart, a.periodEnd, company_id)
             if total_amount <= 0:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail="Сумма акта должна быть больше нуля")
@@ -206,9 +209,20 @@ def register_interim_acts_module(app, deps):
                              AND company_id=%s AND project=%s
                              AND COALESCE(NULLIF(work_package,''),'Основная')=%s
                              AND status='Подтверждено'
-                             AND date BETWEEN %s AND %s
-                             AND {journal_staff_id_sql()}=%s""",
-                        (work_journal_ids, company_id, a.project, package, a.periodStart, a.periodEnd, a.masterId))
+                             AND {journal_period_date_sql()} BETWEEN %s::date AND %s::date
+                             AND (
+                                 {journal_staff_id_sql()}=%s
+                                 OR (
+                                     LOWER(TRIM(COALESCE(master_name,'')))=LOWER(TRIM(%s))
+                                     AND NOT EXISTS (
+                                         SELECT 1 FROM staff bound
+                                         WHERE bound.company_id=work_journal.company_id
+                                           AND bound.id={journal_staff_id_sql()}
+                                           AND COALESCE(bound.company_scope_verified, TRUE) IS TRUE
+                                     )
+                                 )
+                             )""",
+                        (work_journal_ids, company_id, a.project, package, a.periodStart, a.periodEnd, a.masterId, staff_name))
             selected_rows = cur.fetchall() or []
             selected_ids = {int(r["id"]) for r in selected_rows}
             missing_ids = sorted(set(work_journal_ids) - selected_ids)
@@ -223,7 +237,7 @@ def register_interim_acts_module(app, deps):
             cur.execute("""INSERT INTO interim_acts
                            (company_id,master_id,master_name,project,work_package,period_start,period_end,total_amount,paid_amount,contract_id,work_journal_ids)
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
-                        (company_id,a.masterId,a.masterName,a.project,a.workPackage or "",a.periodStart,a.periodEnd,total_amount,paid_amount,a.contractId,_json.dumps(work_journal_ids, ensure_ascii=False)))
+                        (company_id,a.masterId,staff_name,a.project,a.workPackage or "",a.periodStart,a.periodEnd,total_amount,paid_amount,a.contractId,_json.dumps(work_journal_ids, ensure_ascii=False)))
             row = cur.fetchone()
             conn.commit()
             conn.close()
@@ -327,9 +341,20 @@ def register_interim_acts_module(app, deps):
                                  AND company_id=%s AND project=%s
                                  AND COALESCE(NULLIF(work_package,''),'Основная')=%s
                                  AND status='Подтверждено'
-                                     AND date BETWEEN %s AND %s
-                                 AND ((%s::int IS NOT NULL AND {journal_staff_id_sql()}=%s) OR (%s::int IS NULL AND LOWER(TRIM(COALESCE(master_name,'')))=%s))""",
-                            (work_journal_ids, company_id, project, work_package, period_start, period_end, master_id, master_id, master_id, master_name_key))
+                                     AND {journal_period_date_sql()} BETWEEN %s::date AND %s::date
+                                 AND (
+                                     {journal_staff_id_sql()}=%s
+                                     OR (
+                                         LOWER(TRIM(COALESCE(master_name,'')))=%s
+                                         AND NOT EXISTS (
+                                             SELECT 1 FROM staff bound
+                                             WHERE bound.company_id=work_journal.company_id
+                                               AND bound.id={journal_staff_id_sql()}
+                                               AND COALESCE(bound.company_scope_verified, TRUE) IS TRUE
+                                         )
+                                     )
+                                 )""",
+                            (work_journal_ids, company_id, project, work_package, period_start, period_end, master_id, master_name_key))
                 selected_rows = cur.fetchall() or []
                 selected_ids = {int(r[0]) for r in selected_rows}
                 missing_ids = sorted(set(work_journal_ids) - selected_ids)
