@@ -95,3 +95,23 @@ def journal_staff_id_sql(table="work_journal"):
         END FROM user_company_roles link
         WHERE link.company_id={table}.company_id AND link.user_id={table}.master_id
           AND COALESCE(link.active, TRUE) IS TRUE)"""
+
+
+def journal_period_date_sql(table="work_journal"):
+    if table not in {"work_journal", "wj"}:
+        raise ValueError("Unknown journal alias")
+    # ConfirmedAt is legacy text: newer rows store a business date while old rows
+    # may store an ISO timestamp. Prefer it for the act period, then fall back to
+    # the journal's entered date when it is absent or not parseable.
+    return f"""COALESCE(
+        CASE
+            WHEN {table}.confirmed_at ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}[T ]'
+                THEN {table}.confirmed_at::timestamptz AT TIME ZONE 'Europe/Moscow'
+            WHEN {table}.confirmed_at ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}$'
+                THEN {table}.confirmed_at::date
+        END,
+        CASE
+            WHEN {table}.date ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}'
+                THEN {table}.date::date
+        END
+    )"""
