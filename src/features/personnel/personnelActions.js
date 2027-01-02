@@ -560,7 +560,7 @@ export const createPersonnelActions = ({
     restoreStaff: reportStaffError(restoreStaff),
     findUserForStaff,
     linkCurrentUserToStaff,
-    linkExistingUserToStaff,
+    linkExistingUserToStaff: reportStaffError(linkExistingUserToStaff),
     openStaffProfile,
     paySalary,
     ratemaster,

@@ -105,7 +105,6 @@ def linked_journal_staff_id_sql(table="work_journal"):
         FROM user_company_roles link
         WHERE link.company_id={table}.company_id
           AND link.user_id={table}.master_id
-          AND COALESCE(link.active, TRUE) IS TRUE
           AND link.staff_id IS NOT NULL)"""
 
 
