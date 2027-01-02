@@ -175,6 +175,23 @@ export const supplyRequestListGroup = (req) => {
   };
 };
 
+export const supplyDisplayName = (value) => String(value || '')
+  .replace(/\s*\(#\d+\)/g, '')
+  .replace(/\s+/g, ' ')
+  .trim();
+
+export const supplyAuthorLabel = (createdBy, role) => {
+  const name = supplyDisplayName(createdBy);
+  const roleText = String(role || '').trim();
+  if (!roleText) return name;
+  const folded = name.toLocaleLowerCase('ru');
+  const roleFolded = roleText.toLocaleLowerCase('ru');
+  if (folded.includes('(' + roleFolded + ')') || folded.endsWith(' ' + roleFolded) || folded === roleFolded) {
+    return name;
+  }
+  return name ? name + ' (' + roleText + ')' : roleText;
+};
+
 export const supplyMaterialKey = (value) => String(value || '')
   .toLowerCase()
   .replace(/[.,;:()«»"']/g, ' ')

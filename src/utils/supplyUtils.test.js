@@ -5,6 +5,8 @@ import {
   supplyEstimateControlSnapshotLabel,
   supplyRequestEstimateGroupLabel,
   supplyRequestListGroup,
+  supplyAuthorLabel,
+  supplyDisplayName,
   supplyRequestSourceBucket,
   supplierRecipientLinkAction,
   supplierRecipientStatusSummary,
@@ -103,6 +105,17 @@ describe('supplierRecipient diagnostics helpers', () => {
       { status: 'Ожидает ответа' },
       { status: 'Отозвано' },
     ])).toBe('Отозвано: 2 · Ожидает ответа: 1');
+  });
+});
+
+describe('supply request author and service numbers', () => {
+  it('does not repeat a role already written in the author name', () => {
+    expect(supplyAuthorLabel('Павел Смирнов (Снабженец)', 'снабженец')).toBe('Павел Смирнов (Снабженец)');
+    expect(supplyAuthorLabel('Павел Смирнов', 'снабженец')).toBe('Павел Смирнов (снабженец)');
+  });
+
+  it('hides internal catalog numbers from displayed names', () => {
+    expect(supplyDisplayName('Гипсокартон (#1010)')).toBe('Гипсокартон');
   });
 });
 

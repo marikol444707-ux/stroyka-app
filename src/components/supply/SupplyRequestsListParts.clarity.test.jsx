@@ -29,6 +29,17 @@ const cardProps = (extra = {}) => ({
 });
 
 describe('supply request card clarity', () => {
+  it('shows drywall in sheets and does not repeat the author role or internal numbers', () => {
+    render(<SupplyRequestCard {...cardProps()} request={request([
+      item('Гипсокартон (#1010)', { quantity: 6, unit: 'л' }),
+    ], { createdBy: 'Павел Смирнов (Снабженец)', requestedByRole: 'снабженец' })} />);
+    expect(screen.getByText('Гипсокартон')).toBeVisible();
+    expect(screen.getByText(/6 лист/)).toBeVisible();
+    expect(screen.queryByText(/#1010/)).toBeNull();
+    expect(screen.getByText(/Павел Смирнов \(Снабженец\)/)).toBeVisible();
+    expect(screen.queryByText(/Снабженец\) \(снабженец\)/)).toBeNull();
+  });
+
   it('shows a single item name once while retaining all estimate figures and warnings', () => {
     render(<SupplyRequestCard {...cardProps()} request={request([item('Кабель')])} />);
 
