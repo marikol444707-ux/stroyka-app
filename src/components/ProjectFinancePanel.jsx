@@ -199,6 +199,7 @@ export default function ProjectFinancePanel({
           note: customerPaymentForm.note || '',
           date: customerPaymentForm.date || today(),
           addedBy: user.name,
+          moneyAccount: customerPaymentForm.moneyAccount || 'bank',
         }), ...allocation}),
       });
       const result = await response.json().catch(() => null);
@@ -216,7 +217,7 @@ export default function ProjectFinancePanel({
       }
       receiptKey.current = null;
       setUnconfirmed(false);
-      setCustomerPaymentForm({ amount: '', date: today(), note: '' });
+      setCustomerPaymentForm({ amount: '', date: today(), note: '', moneyAccount: 'bank' });
       setShowCustomerPaymentForm(false);
       if (result.duplicate) {
         setCustomerPaymentError('Поступление №' + result.id + ' уже есть в журнале. Повторно деньги не учтены.');
@@ -270,7 +271,7 @@ export default function ProjectFinancePanel({
           onClick={() => {
             receiptKey.current = null;
             setUnconfirmed(false);
-            setCustomerPaymentForm({ amount: '', date: today(), note: '' });
+            setCustomerPaymentForm({ amount: '', date: today(), note: '', moneyAccount: 'bank' });
             setCustomerPaymentError('');
             setShowCustomerPaymentForm(true);
           }}
@@ -346,6 +347,15 @@ export default function ProjectFinancePanel({
               onChange={e => setCustomerPaymentForm({...customerPaymentForm, date: e.target.value})}
               style={{...inp, marginBottom: 0}}
             />
+            <label style={{display:'grid',gap:4,fontSize:12}}>
+              Куда поступили деньги
+              <select aria-label="Куда поступили деньги" style={{...inp,margin:0}} disabled={paymentLocked}
+                value={customerPaymentForm.moneyAccount || 'bank'}
+                onChange={e => setCustomerPaymentForm({...customerPaymentForm, moneyAccount: e.target.value})}>
+                <option value="bank">Расчётный счёт</option>
+                <option value="cash">Касса</option>
+              </select>
+            </label>
             <input
               placeholder="Договор, счёт или комментарий"
               disabled={paymentLocked}

@@ -313,6 +313,44 @@ def _cash_balance(cur, company_id: int) -> tuple[Decimal, list[dict]]:
     return money(balance), records
 
 
+def _unposted_customer_receipts(cur, company_id: int) -> Decimal:
+    if not table_exists(cur, "project_payments"):
+        return Decimal("0.00")
+    has_account = column_exists(cur, "project_payments", "money_account_code")
+    account_sql = " AND COALESCE(money_account_code, '') = ''" if has_account else ""
+    rows = _fetchall(
+        cur,
+        f"""SELECT id, amount, note
+              FROM project_payments
+             WHERE company_id=%s AND amount > 0{account_sql}
+             ORDER BY id""",
+        (company_id,),
+    )
+    reversed_ids = set()
+    if table_exists(cur, "project_payments"):
+        undos = _fetchall(
+            cur,
+            """SELECT note FROM project_payments
+                WHERE company_id=%s AND amount < 0 AND note LIKE 'Сторно платежа #%%'""",
+            (company_id,),
+        )
+        for row in undos:
+            note = str(row.get("note") or "")
+            digits = "".join(ch for ch in note.split("#", 1)[-1] if ch.isdigit() or ch == " ")
+            number = digits.strip().split(" ")[0] if digits.strip() else ""
+            if number.isdigit():
+                reversed_ids.add(int(number))
+    total = Decimal("0.00")
+    for row in rows:
+        note = str(row.get("note") or "").casefold().replace("ё", "е")
+        if note.startswith(("оплата счета", "оплата бригаде", "возмещение", "выплата исполнителю", "оплата исполнителю", "сторно")):
+            continue
+        if int(row.get("id") or 0) in reversed_ids:
+            continue
+        total += money(row.get("amount"))
+    return money(total)
+
+
 def _bank_accounts(cur, company_id: int) -> tuple[Decimal, list[dict]]:
     records = []
     total = Decimal("0.00")
@@ -928,7 +966,7 @@ def _deviations(cur, company_id: int, projects: list[dict], today: date) -> dict
         project_id = project.get("id")
         plan = money(project.get("budget"))
         spent, spend_rows = _project_spend(cur, company_id, project)
-        difference = money(spent - plan)
+        difference = money(plan - spent)
         budget_records.append(make_record(
             record_id=project_id,
             record_type="project",
@@ -939,7 +977,7 @@ def _deviations(cur, company_id: int, projects: list[dict], today: date) -> dict
             title=project.get("name") or f"Объект {project_id}",
             project_id=project_id,
             project_name=project.get("name"),
-            basis=f"план {money_text(plan)} · факт {money_text(spent)}",
+            basis=f"бюджет {money_text(plan)} · расходы {money_text(spent)}",
             href=_href("projects", tab="Финансы", projectId=project_id),
             extra={"plan": money_text(plan), "fact": money_text(spent), "spendRecords": spend_rows},
         ))
@@ -1048,6 +1086,18 @@ def collect_records(cur, company_id: int, *, include_archived=False, today=None)
     projects = _projects(cur, company_id, include_archived)
     cash_total, cash_records = _cash_balance(cur, company_id)
     bank_total, bank_records = _bank_accounts(cur, company_id)
+    unposted = _unposted_customer_receipts(cur, company_id)
+    if unposted:
+        bank_total = money(bank_total + unposted)
+        bank_records.append(make_record(
+            record_id=0,
+            record_type="money_account",
+            document_type="Расчётный счёт",
+            amount=unposted,
+            status="поступления без разноски",
+            title="Поступления от заказчика",
+            href=_href("accounting", tab="payments"),
+        ))
     transfer_total, transfer_records = _internal_transfers(cur, company_id)
     money_records = []
     money_records.append(make_record(

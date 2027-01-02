@@ -108,6 +108,7 @@ def _numeric_precision(cur, table, column):
 
 def ensure_company_money_schema(cur):
     """Create or widen money tables. Call only from startup, never from cash requests."""
+    cur.execute("ALTER TABLE IF EXISTS project_payments ADD COLUMN IF NOT EXISTS money_account_code TEXT")
     cur.execute(SCHEMA_SQL)
     existing = _table_columns(cur, 'company_money_accounts')
     for name, definition in ACCOUNT_COLUMNS:

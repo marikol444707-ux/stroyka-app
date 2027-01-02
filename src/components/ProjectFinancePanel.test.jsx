@@ -68,6 +68,7 @@ test('balance keeps this company payment and save sends the object id with the c
     note: '12',
     date: '2026-12-07',
     addedBy: 'Директор',
+    moneyAccount: 'bank',
   }));
 });
 
