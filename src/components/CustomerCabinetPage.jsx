@@ -13,7 +13,7 @@ import { customerProgress } from '../features/customer-cabinet/progress';
 import useProgressData from '../features/customer-cabinet/useProgressData';
 import { hasChangePrice } from '../utils/estimateChangeUtils';
 import { customerActRows } from '../features/customer-cabinet/actAmounts';
-import { customerSettlementJournal } from '../features/customer-cabinet/statementJournal';
+import { customerSettlementJournal, SIGNED_SETTLEMENT_STATUSES } from '../features/customer-cabinet/statementJournal';
 import { buildCustomerActPreview, customerStatementPeriod } from '../features/customer-cabinet/actPreview';
 import { customerRecordsScope } from '../features/customer-cabinet/useCustomerRecordsLoader';
 import CustomerDocuments, { recordLoadIssue } from '../features/customer-cabinet/CustomerDocuments';
@@ -141,7 +141,14 @@ export default function CustomerCabinetPage(props) {
   // instead of incorrectly saying that there are no recorded works.
   const pendingInterimActRows = (workJournal || [])
     .filter(row => customerProjectRecord(row, myProject))
-    .filter(row => !['Подтверждено', 'Аннулирован', 'Отклонено'].includes(String(row.status || '')));
+    .filter(row => {
+      const status = String(row.status || '');
+      if (['Аннулирован', 'Отклонено'].includes(status)) return false;
+      if (row.settlementActStatus != null) {
+        return !SIGNED_SETTLEMENT_STATUSES.has(String(row.settlementActStatus));
+      }
+      return status !== 'Подтверждено';
+    });
   const progress = progressData.loading || progressData.error
     ? { percent: null, plan: null, done: null, source: progressData.error ? 'error' : 'loading' }
     : customerProgress(myProject, progressData.estimates, confirmedJournal);
