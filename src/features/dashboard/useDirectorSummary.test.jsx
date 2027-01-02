@@ -43,6 +43,22 @@ async function openPayables(amount) {
   await screen.findByText(/сходится с итогом/);
 }
 
+test('a summary request that never answers stops loading and shows the timeout', async () => {
+  jest.useFakeTimers();
+  global.fetch = jest.fn((_url, options) => new Promise((_resolve, reject) => {
+    options.signal.addEventListener('abort', () => {
+      const error = new Error('aborted');
+      error.name = 'AbortError';
+      reject(error);
+    });
+  }));
+  render(<Harness/>);
+  expect(screen.getByText(/Загружаю остатки/)).toBeVisible();
+  await act(async () => { jest.advanceTimersByTime(20000); });
+  expect(await screen.findByRole('alert')).toHaveTextContent('Сводка не ответила');
+  jest.useRealTimers();
+});
+
 test('historical total defaults to all objects and includes the archive contribution exactly once', async () => {
   render(<Harness/>);
   expect(screen.getByLabelText('Объекты в финансовой сводке')).toHaveValue('all');
