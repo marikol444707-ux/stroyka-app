@@ -2,6 +2,7 @@ import CompanyTraining from '../demo-data/CompanyTraining';
 import React from 'react';
 import {accountingProjectScope} from '../../utils/accountingProjectScope';
 import { projectProfit, projectProgressReading } from '../../utils/projectEconomyUtils';
+import { ruCount } from '../../utils/ruPlural';
 import { Bot, Calculator, FileText, Package } from 'lucide-react';
 import DeputyDay from './DeputyDay';
 import {businessDate, moscowTime, useCompanyZone} from '../../utils/moscowTime';
@@ -496,7 +497,7 @@ export default function DashboardPage({
   const pendingExp = ownExpensesList.filter(e=>e.status==='Ожидает');
   if (showMoney && pendingExp.length > 0) {
     const sum = pendingExp.reduce((s,e)=>s+Number(e.amount||0),0);
-    risks.push({icon:'💸',text:'К возмещению сотрудникам: '+formatRub(sum) + ' ('+pendingExp.length+' трат)',severity:'warn',action:'reimburse'});
+    risks.push({icon:'💸',text:'К возмещению сотрудникам: '+formatRub(sum) + ' ('+ruCount(pendingExp.length, 'трата', 'траты', 'трат')+')',severity:'warn',action:'reimburse'});
   }
   const {count:controlCount, importantCount} = controlSummary(aiFindingsList, aiTasks,
     companyContext?.mode === 'all_companies' ? null : companyContext?.selectedCompanyId || user?.companyId);
@@ -550,7 +551,7 @@ export default function DashboardPage({
   const showSupplyWarnings = subscriptionRole === 'бухгалтер' ? canOpenAccountantSupply : showDashboardExtra;
   const supplyControlIssueRowsRaw = showSupplyWarnings ? getSupplyControlIssues() : [];
   const supplyControlIssueRows = Array.isArray(supplyControlIssueRowsRaw) ? supplyControlIssueRowsRaw : [];
-  if (supplyControlIssueRows.length > 0) risks.push({icon:'🛒',text:'Снабжение требует внимания: '+supplyControlIssueRows.length+' замеч.',severity:'danger',page:'supply'});
+  if (supplyControlIssueRows.length > 0) risks.push({icon:'🛒',text:'Снабжение требует внимания: '+ruCount(supplyControlIssueRows.length, 'замечание', 'замечания', 'замечаний'),severity:'danger',page:'supply'});
   const directorSkillDate = (showDashboardExtra && formatDocDate(dailyReportDate)) || today;
   const directorSkillDailyWorks = showDashboardExtra ? workJournalList.filter(w=>getWorkDocDate(w)===directorSkillDate) : [];
   const directorSkillEstimateIssues = showDashboardExtra && isLeadershipUser() ? getEstimateControlIssues().length : 0;
@@ -558,10 +559,10 @@ export default function DashboardPage({
     ? supplyControlIssueRows.length+supplyPendingRequests.length+supplyOffersToReview.length+supplyInvoicesToPay.length
     : 0;
   const directorSkillCards = showDashboardExtra ? [
-    {label:'Сводка директору',sub:'риски, деньги, задачи',icon:<Bot size={18}/>,color:'#fdba74',bg:'rgba(234,88,12,.14)',border:'rgba(234,88,12,.32)',metric:risks.length+' рисков',onClick:()=>previewDocument(buildDirectorBriefReport(directorSkillDate),'Сводка директора — '+new Date(directorSkillDate+'T00:00:00').toLocaleDateString('ru-RU'))},
-    {label:'ИИ-контроль',sub:'обмеры и поручения',icon:<Bot size={18}/>,color:'#fca5a5',bg:'rgba(239,68,68,.12)',border:'rgba(239,68,68,.28)',metric:controlCount+' замеч.',onClick:()=>safeNavigateTo('projects')},
-    {label:'Ежедневный отчёт',sub:'работы по объектам',icon:<FileText size={18}/>,color:'#86efac',bg:'rgba(34,197,94,.12)',border:'rgba(34,197,94,.28)',metric:directorSkillDailyWorks.length+' работ',onClick:()=>previewDocument(buildDailyObjectReport(directorSkillDate),'Ежедневный отчет — '+new Date(directorSkillDate+'T00:00:00').toLocaleDateString('ru-RU'))},
-    {label:'Проверка смет',sub:'нули, дубли, бюджет',icon:<Calculator size={18}/>,color:'#93c5fd',bg:'rgba(59,130,246,.12)',border:'rgba(59,130,246,.28)',metric:directorSkillEstimateIssues+' замеч.',onClick:openEstimateControl},
+    {label:'Сводка директору',sub:'риски, деньги, задачи',icon:<Bot size={18}/>,color:'#fdba74',bg:'rgba(234,88,12,.14)',border:'rgba(234,88,12,.32)',metric:ruCount(risks.length, 'риск', 'риска', 'рисков'),onClick:()=>previewDocument(buildDirectorBriefReport(directorSkillDate),'Сводка директора — '+new Date(directorSkillDate+'T00:00:00').toLocaleDateString('ru-RU'))},
+    {label:'ИИ-контроль',sub:'обмеры и поручения',icon:<Bot size={18}/>,color:'#fca5a5',bg:'rgba(239,68,68,.12)',border:'rgba(239,68,68,.28)',metric:ruCount(controlCount, 'замечание', 'замечания', 'замечаний'),onClick:()=>safeNavigateTo('projects')},
+    {label:'Ежедневный отчёт',sub:'работы по объектам',icon:<FileText size={18}/>,color:'#86efac',bg:'rgba(34,197,94,.12)',border:'rgba(34,197,94,.28)',metric:ruCount(directorSkillDailyWorks.length, 'работа', 'работы', 'работ'),onClick:()=>previewDocument(buildDailyObjectReport(directorSkillDate),'Ежедневный отчет — '+new Date(directorSkillDate+'T00:00:00').toLocaleDateString('ru-RU'))},
+    {label:'Проверка смет',sub:'нули, дубли, бюджет',icon:<Calculator size={18}/>,color:'#93c5fd',bg:'rgba(59,130,246,.12)',border:'rgba(59,130,246,.28)',metric:ruCount(directorSkillEstimateIssues, 'замечание', 'замечания', 'замечаний'),onClick:openEstimateControl},
     {label:'Склад и снабжение',sub:'остатки, заявки, счета',icon:<Package size={18}/>,color:'#c4b5fd',bg:'rgba(139,92,246,.12)',border:'rgba(139,92,246,.28)',metric:directorSkillSupplyIssues+' задач',onClick:()=>previewDocument(buildSupplyControlReport(),'Контроль снабжения и склада')},
   ] : [];
 

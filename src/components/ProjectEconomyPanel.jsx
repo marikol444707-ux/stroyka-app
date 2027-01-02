@@ -1,5 +1,6 @@
 import React from 'react';
 import { formatRub } from '../utils/formatMoney';
+import { ruCount } from '../utils/ruPlural';
 
 const fmtMoney = (value) => value===null ? 'Нужна сверка выполнения' : formatRub(Number(value || 0));
 const fmtPct = (value) => {
@@ -30,7 +31,7 @@ export default function ProjectEconomyPanel({
 
   const buildManagementReport = () => {
     const rows = [
-      ['Смета заказчика', fmtMoney(economy.customerPlan), economy.activeEstimates + ' активных смет'],
+      ['Смета заказчика', fmtMoney(economy.customerPlan), ruCount(economy.activeEstimates, 'активная смета', 'активные сметы', 'активных смет')],
       ['Выполнено по смете заказчика', fmtMoney(economy.customerClosed), fmtPct(economy.customerProgress) + ' от сметы'],
       ['К оплате исполнителям', fmtMoney(economy.executionConfirmed), economy.confirmedWorks + ' подтверждено, ' + fmtMoney(economy.executionPending) + ' на проверке'],
       ['Материалы по смете', fmtMoney(economy.materialPlan), economy.materialRows + ' позиций потребности'],
@@ -82,7 +83,7 @@ export default function ProjectEconomyPanel({
       </div>
 
       <div style={{display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4,minmax(0,1fr))', gap: '10px', marginBottom: '10px'}}>
-        {metricCard('Смета заказчика', fmtMoney(economy.customerPlan), C.success, economy.activeEstimates + ' активных смет')}
+        {metricCard('Смета заказчика', fmtMoney(economy.customerPlan), C.success, ruCount(economy.activeEstimates, 'активная смета', 'активные сметы', 'активных смет'))}
         {metricCard('Выполнено по смете заказчика', fmtMoney(economy.customerClosed), progressColor, fmtPct(economy.customerProgress) + ' от сметы')}
         {metricCard('К оплате исполнителям', fmtMoney(economy.executionConfirmed), C.warning, economy.confirmedWorks + ' подтверждено, ' + fmtMoney(economy.executionPending) + ' на проверке')}
         {metricCard('Материалы по смете', fmtMoney(economy.materialPlan), C.info, economy.materialRows + ' позиций потребности')}

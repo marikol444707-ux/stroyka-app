@@ -4,6 +4,7 @@ import SubmitButton from '../../components/common/SubmitButton';
 import { confirmAction } from '../../utils/actionDialogs';
 import {formatRub} from '../../utils/formatMoney';
 import {displayedProjectBudget} from '../../utils/projectBudgetDisplay';
+import {estimateKindLabel} from '../../utils/estimateUtils';
 import React from 'react';
 import {RecordFocus} from '../navigation/RecordFocus';
 import {ProjectListSummary, ProjectListTools, useProjectList} from './DirectorProjectList';
@@ -547,7 +548,7 @@ export default function ProjectsPage({ ctx }) {
                         if(projEstimates.length===0) return(<div style={{textAlign:'center',padding:'30px',color:C.textMuted}}><p>Смета не привязана</p>{!projectIsClosed(p)&&<button onClick={()=>openProjectEstimateRegister(p,ctx)} style={btnO}>Сметы этого объекта</button>}</div>);
                         return projEstimates.map(est=>(<div key={est.id} style={{...card,padding:'14px',marginBottom:'10px'}}>
                           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-                            <div><b style={{color:C.text,fontSize:'13px'}}>{est.name}</b><p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{estimateKind(est)+' · 📁 '+estimatePackage(est)+' · v'+est.version}</p></div>
+                            <div><b style={{color:C.text,fontSize:'13px'}}>{est.name}</b><p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{estimateKindLabel(est)+' · 📁 '+estimatePackage(est)+' · v'+est.version}</p></div>
                             <div style={{display:'flex',gap:'6px'}}>
                               {!projectIsClosed(p) && <button onClick={()=>{openEstimateDetail(est);openProjectEstimateRegister(p,ctx,true);}} style={btnB}><Eye size={13}/>Открыть</button>}
                             </div>
