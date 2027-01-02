@@ -16,7 +16,7 @@ import math
 import re
 from decimal import Decimal
 from .estimate_norms import load_position_norms, position_norm
-from .performer import journal_staff_id_sql
+from .performer import journal_period_date_sql, journal_staff_id_sql
 from ..money import amount_column, cents
 from ..interim_acts.work_claims import lock_act_writers, other_act_holding_journal
 
@@ -1672,7 +1672,7 @@ def _confirmed_execution_total_for_act(cur, master_id, master_name, project, wor
            WHERE company_id=%s AND project=%s
              AND COALESCE(NULLIF(work_package,''),'Основная')=%s
              AND status='Подтверждено'
-             AND date BETWEEN %s AND %s
+             AND {journal_period_date_sql()} BETWEEN %s::date AND %s::date
              AND (
                  {journal_staff_id_sql()}=%s
                  OR (
