@@ -106,6 +106,13 @@ def journal_period_date_sql(table="work_journal"):
     return f"""COALESCE(
         CASE
             WHEN {table}.confirmed_at ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}[T ]'
+                 AND (
+                     {table}.date !~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}'
+                     OR ABS(
+                         ({table}.confirmed_at::timestamptz AT TIME ZONE 'Europe/Moscow')::date
+                         - {table}.date::date
+                     ) <= 1
+                 )
                 THEN {table}.confirmed_at::timestamptz AT TIME ZONE 'Europe/Moscow'
             -- Date-only confirmedAt values are already business dates; use the
             -- journal date fallback below. Only timestamps need timezone conversion.
