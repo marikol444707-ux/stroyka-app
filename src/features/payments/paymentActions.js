@@ -58,7 +58,7 @@ export const createPaymentActions = ({
       const existing = readPrivateJson('actPayments', paymentScope, []);
       writePrivateJson('actPayments', [...(Array.isArray(existing) ? existing : []), payment], paymentScope);
     }
-    await refreshData();
+    await refreshData('accounting', {afterWrite: true});
     setNewPayment(createActPaymentForm());
     setShowPayActModal(null);
   };

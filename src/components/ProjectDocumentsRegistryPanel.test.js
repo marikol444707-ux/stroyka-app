@@ -381,6 +381,55 @@ describe('ProjectDocumentsRegistryPanel', () => {
   });
 });
 
+test('a signed KS does not keep the draft review label next to the signed status', () => {
+  const original=global.fetch;
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>({companyId:3,projectId:17,contracts:[]})}));
+  try {
+    const props=buildProps({
+      showDocForm:false,
+      companyId:3,
+      user:{id:7,role:'директор',name:'Директор'},
+      projectDocuments:[{
+        id:73,companyId:3,projectId:17,projectName:'Лицей',side:'customer',docType:'Акт КС-2',
+        number:'73',signStatus:'Подписан',scanUrl:'/tenant-files/73/content',reviewStatus:'Черновик',
+        amount:1200,docDate:'2027-01-31',
+      }],
+    });
+    const {getByRole,queryByText}=render(<ProjectDocumentsRegistryPanel {...props}/>);
+    expect(getByRole('group',{name:'Сведения о документе'})).toHaveTextContent('КС-2 № 73');
+    expect(queryByText(/Черновик/)).toBeNull();
+    expect(getByRole('group',{name:'Сведения о документе'}).parentElement).toHaveTextContent('Подписан');
+  } finally {global.fetch=original;}
+});
+
+test('director settlement reloads after the document registry refreshes', async () => {
+  const original=global.fetch;
+  const settlement={companyId:3,projectId:17,projectName:'Лицей',contractAmount:'1200.00',
+    acceptedAmount:'0.00',paidAmount:'0.00',advanceCredited:'0.00',retentionAmount:'0.00',
+    remainingDebt:'0.00',cashReceived:'0.00',unlinkedAmount:'0.00',reconciled:true,issues:[],contracts:[]};
+  let settlementReads=0;
+  global.fetch=jest.fn(async url=>{
+    if (!String(url).includes('/customer-settlement')) return {ok:true,json:async()=>[]};
+    settlementReads += 1;
+    const amount = settlementReads>1 ? '1200.00' : '0.00';
+    return {ok:true,json:async()=>({...settlement,acceptedAmount:amount,remainingDebt:amount})};
+  });
+  try {
+    const props=buildProps({
+      showDocForm:false,companyId:3,user:{id:7,role:'директор',name:'Директор'},
+      projectDocuments:[{id:73,companyId:3,projectId:17,projectName:'Лицей',side:'customer',
+        docType:'Акт КС-3',number:'3',signStatus:'На подписи',scanUrl:'/scan',reviewStatus:'Черновик'}],
+    });
+    const view=render(<ProjectDocumentsRegistryPanel {...props}/>);
+    expect(await screen.findByLabelText('Окончательный расчёт по договору')).toHaveTextContent('0,00 ₽');
+    view.rerender(<ProjectDocumentsRegistryPanel {...props} projectDocuments={[{
+      ...props.projectDocuments[0],signStatus:'Подписан',reviewStatus:'Черновик',
+    }]}/>);
+    await waitFor(()=>expect(screen.getByLabelText('Окончательный расчёт по договору')).toHaveTextContent('1 200,00 ₽'));
+    expect(global.fetch.mock.calls.filter(([url])=>String(url).includes('/customer-settlement')).length).toBeGreaterThan(1);
+  } finally {global.fetch=original;}
+});
+
 test('registry binds same-name documents and related records to the exact company and project',()=>{
   const props=buildProps({showDocForm:false,companyId:3,projectDocuments:[
     {id:1,companyId:3,projectId:17,projectName:'Старое название',side:'customer',docType:'Договор',number:'DOC-17'},

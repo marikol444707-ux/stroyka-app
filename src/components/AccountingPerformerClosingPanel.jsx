@@ -407,7 +407,7 @@ export default function AccountingPerformerClosingPanel({
           }),
         });
         if (!response.ok) throw new Error(await readActWriteError(response, 'Не удалось дополнить акт'));
-        await refreshData?.();
+        await refreshData?.('accounting', {afterWrite: true});
       } catch (error) {
         setActionError('Не удалось дополнить акт: ' + (error?.message || error));
       } finally {
@@ -443,7 +443,7 @@ export default function AccountingPerformerClosingPanel({
         }),
       });
       if (!response.ok) throw new Error(await readActWriteError(response, 'Не удалось зафиксировать акт'));
-      await refreshData?.();
+      await refreshData?.('accounting', {afterWrite: true});
     } catch (error) {
       setActionError('Не удалось зафиксировать акт: ' + (error?.message || error));
     } finally {
@@ -535,7 +535,7 @@ export default function AccountingPerformerClosingPanel({
         }
         throw new Error(failed.detail || 'Выплата не сохранена');
       }
-      await refreshData?.();
+      await refreshData?.('accounting', {afterWrite: true});
     } catch (error) {
       setActionError('Не удалось провести выплату: ' + (error?.message || error));
     }

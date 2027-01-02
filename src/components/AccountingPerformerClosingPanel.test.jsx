@@ -386,3 +386,29 @@ test('legacy signed act without journal links can pay its remaining balance', as
   expect(global.fetch.mock.calls[0][0]).toContain('/interim-acts/40/pay');
   expect(JSON.parse(global.fetch.mock.calls[0][1].body).amount).toBe(100);
 });
+
+test('creating and paying a closing act refreshes accounting totals immediately', async () => {
+  const { start, end } = monthBounds();
+  const refreshData = jest.fn().mockResolvedValue(undefined);
+  promptAction.mockResolvedValue({ amount: '200' });
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 51 }) });
+  const view = render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} staff={[]} listSearch=""
+    refreshData={refreshData}
+    workJournal={[closingWork({ id: 1, executionTotal: 200 })]}
+    interimActs={[]} />);
+  fireEvent.click(screen.getByText('Сохранить'));
+  await screen.findByText('Сохранить');
+  expect(refreshData).toHaveBeenCalledWith('accounting', {afterWrite: true});
+  refreshData.mockClear();
+  view.rerender(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} staff={[]} listSearch=""
+    refreshData={refreshData}
+    workJournal={[closingWork({ id: 1, executionTotal: 200 })]}
+    interimActs={[{
+      id: 51, masterId: 1, project: 'Объект', workPackage: 'Основная', status: 'Подписан',
+      periodStart: start, periodEnd: end, totalAmount: 200, paidAmount: 0, scanUrl: '/act-51.pdf',
+      workJournalIds: [1], confirmedRemainingAmount: 200,
+    }]} />);
+  fireEvent.click(screen.getByText('Выплатить'));
+  await screen.findByText('Выплатить');
+  expect(refreshData).toHaveBeenCalledWith('accounting', {afterWrite: true});
+});

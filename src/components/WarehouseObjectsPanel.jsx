@@ -18,6 +18,7 @@ import { positiveStoredId, uniqueStoredProjectForName } from '../features/estima
 import { isInvoiceLineIndex } from '../utils/warehouseInvoiceSource';
 import { canReadWarehousePrices } from '../utils/accessUtils';
 import { formatRub } from '../utils/formatMoney';
+import { m29DisplayUnit } from '../utils/materialDocumentUtils';
 import FormErrorNotice from './common/FormErrorNotice';
 
 // Stock carries the project name. Only resolve it within visible projects,
@@ -494,7 +495,7 @@ export default function WarehouseObjectsPanel({
                 selectedProjectMaterials.map(material => ({
                   Наименование: material.name,
                   Пакет: material.workPackage || material.work_package || '',
-                  Единица: material.unit,
+                  Единица: m29DisplayUnit(material.name, material.unit),
                   Количество: material.quantity,
                   ...(showMoney ? {Цена: material.price,
                   Сумма: Number(material.quantity || 0) * Number(material.price || 0)} : {}),

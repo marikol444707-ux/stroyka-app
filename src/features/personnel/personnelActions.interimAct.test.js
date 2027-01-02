@@ -56,7 +56,7 @@ describe('interim act creation', () => {
       method: 'POST',
       body: expect.stringContaining('"workJournalIds":[42]'),
     }));
-    expect(refreshData).toHaveBeenCalledWith('accounting');
+    expect(refreshData).toHaveBeenCalledWith('accounting', {afterWrite: true});
     expect(setShowForm).toHaveBeenCalledWith(false);
     expect(notify).toHaveBeenCalledWith(
       expect.stringContaining('Акт подрядчику создан'),

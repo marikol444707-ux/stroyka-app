@@ -34,6 +34,7 @@ export default function CustomerSettlementPanel({
     }
     Promise.resolve(fetch(API + '/projects/' + projectId + '/customer-settlement', {
       credentials: 'include',
+      cache: 'no-store',
       headers: { 'X-Company-Id': String(companyId), 'X-Company-Mode': 'company' },
     })).then(async response => {
       if (!response || typeof response.json !== 'function') {

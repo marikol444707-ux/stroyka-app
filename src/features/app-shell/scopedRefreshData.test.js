@@ -7,7 +7,12 @@ describe('scoped refresh callback', () => {
 
     refresh();
     refresh('accounting');
+    refresh('accounting', {afterWrite: true});
 
-    expect(refreshData.mock.calls).toEqual([['personnel'], ['accounting']]);
+    expect(refreshData.mock.calls).toEqual([
+      ['personnel', undefined],
+      ['accounting', undefined],
+      ['accounting', {afterWrite: true}],
+    ]);
   });
 });

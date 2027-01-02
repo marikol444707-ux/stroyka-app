@@ -17,6 +17,12 @@ const props = {
   deleteInterimAct: () => {}, brigadeContracts: [],
 };
 
+beforeEach(() => {
+  checkedWrite.mockReset();
+  checkedWrite.mockResolvedValue(true);
+  props.refreshData.mockClear();
+});
+
 test('an unpaid act with a signed scan can be confirmed without the first payment', async () => {
   render(<AccountingActsPanel {...props} interimActs={[{
     id: 4, masterName: 'Иван', project: 'Школа', workPackage: 'Основная',
@@ -30,6 +36,7 @@ test('an unpaid act with a signed scan can be confirmed without the first paymen
     expect.stringContaining('/interim-acts/4'),
     expect.objectContaining({ body: JSON.stringify({ status: 'Подписан' }) }),
   ));
+  await waitFor(() => expect(props.refreshData).toHaveBeenCalledWith('accounting', {afterWrite: true}));
 });
 
 test('status filter keeps a signed unpaid act visible as confirmed debt', () => {

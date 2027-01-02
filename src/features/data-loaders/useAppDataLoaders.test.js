@@ -1574,3 +1574,32 @@ test.each(['снабженец', 'кладовщик'])('a slow dashboard cannot
   await act(async () => { finish([]); await pending; });
   expect(setUsers).toHaveBeenLastCalledWith([own]);
 });
+
+test('accounting refresh after an act write waits for the in-flight interim-acts read', async () => {
+  const pending = [];
+  global.fetch = jest.fn(url => new Promise(resolve => pending.push({url, resolve})));
+  const setInterimActs = jest.fn();
+  const {result} = renderHook(() => useJournalHarness(company(2), {
+    activePage: 'accounting',
+    setInterimActs,
+    roleFlagsForUser: () => ({
+      role: 'директор', isFinanceRole: true, isLeadershipRole: true,
+      isInternalRole: true, canSeeProjectDocs: true,
+    }),
+  }));
+  let first;
+  act(() => { first = result.current.refreshData('accounting'); });
+  expect(pending.some(item => String(item.url).includes('/interim-acts'))).toBe(true);
+  const stale = pending.slice();
+  const mutation = result.current.refreshData('accounting', {afterWrite: true});
+  global.fetch = jest.fn(async url => ({
+    ok: true, headers: snapshotHeaders,
+    json: async () => String(url).includes('/interim-acts') ? [{id: 51, status: 'Подписан', remainingAmount: 200}] : [],
+  }));
+  await act(async () => {
+    stale.forEach(({resolve}) => resolve({ok: true, headers: snapshotHeaders, json: async () => [{id: 1, status: 'Новый'}]}));
+    await Promise.all([first, mutation]);
+  });
+  expect(global.fetch.mock.calls.some(([url]) => String(url).includes('/interim-acts'))).toBe(true);
+  expect(setInterimActs).toHaveBeenLastCalledWith([{id: 51, status: 'Подписан', remainingAmount: 200}]);
+});

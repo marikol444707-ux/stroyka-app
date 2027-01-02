@@ -42,13 +42,15 @@ export function buildCustomerActPreview(project, data, kind) {
     : '<p>Предварительный расчёт по всем подтверждённым работам. Подписанные документы доступны в разделе документов.</p>';
   for (const [title, rows] of sections) {
     if (!rows.length) continue;
-    html += `<h3>${title}</h3><table><thead><tr><th>Работа</th>${kind === 'ks3' ? '' : '<th>Ед.</th><th>Объём</th><th>Цена, ₽</th>'}<th>Сумма, ₽</th></tr></thead><tbody>`;
+    const cell = 'padding:8px 10px;border:1px solid #cbd5e1;text-align:left;vertical-align:top';
+    const amount = cell + ';white-space:nowrap;text-align:right';
+    html += `<h3>${title}</h3><div class="customer-ks-scroll" role="region" aria-label="Таблица расчёта ${kind === 'ks3' ? 'КС-3' : 'КС-2'} — горизонтальная прокрутка" tabindex="0"><table class="customer-ks-table"><thead><tr><th style="${cell}">Работа</th>${kind === 'ks3' ? '' : `<th style="${cell}">Ед.</th><th style="${amount}">Объём</th><th style="${amount}">Цена, ₽</th>`}<th style="${amount}">Сумма, ₽</th></tr></thead><tbody>`;
     for (const row of rows) {
-      html += `<tr><td>${docEsc(row.description)}</td>`;
-      if (kind !== 'ks3') html += `<td>${docEsc(row.unit || '')}</td><td>${Number(row.quantity).toLocaleString('ru-RU', { maximumFractionDigits: 6 })}</td><td>${money(row.pricePerUnit)}</td>`;
-      html += `<td>${money(row.total)}</td></tr>`;
+      html += `<tr><td style="${cell}">${docEsc(row.description)}</td>`;
+      if (kind !== 'ks3') html += `<td style="${cell}">${docEsc(row.unit || '')}</td><td style="${amount}">${Number(row.quantity).toLocaleString('ru-RU', { maximumFractionDigits: 6 })}</td><td style="${amount}">${money(row.pricePerUnit)}</td>`;
+      html += `<td style="${amount}">${money(row.total)}</td></tr>`;
     }
-    html += `</tbody></table><p>Итого по разделу: ${money(sum(rows))} ₽</p>`;
+    html += `</tbody></table></div><p>Итого по разделу: ${money(sum(rows))} ₽</p>`;
   }
   html += `<p><b>Итого выполнено: ${money(sum(sections.flatMap(([, rows]) => rows)))} ₽</b></p>`;
   return html;

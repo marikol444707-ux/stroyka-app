@@ -443,7 +443,7 @@ export default function AccountingActsPanel({
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ scanUrl: url, status: 'Подписан' }),
                           })) return false;
-                          await refreshData();
+                          await refreshData('accounting', {afterWrite: true});
                         }}
                       />
                     </label>
@@ -461,7 +461,7 @@ export default function AccountingActsPanel({
                       headers: { 'Content-Type': 'application/json' },
                       body: JSON.stringify({ status: 'Подписан' }),
                     })) return false;
-                    await refreshData();
+                    await refreshData('accounting', {afterWrite: true});
                   }} style={btnO}>
                     Подписать
                   </button>
