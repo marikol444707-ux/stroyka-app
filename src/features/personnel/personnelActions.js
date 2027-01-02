@@ -437,7 +437,7 @@ export const createPersonnelActions = ({
     const workDate = work => {
       const journalDay = businessDate(work?.date || work?.workDate, businessZone);
       const rawConfirmed = String(work?.confirmedAt ?? work?.confirmed_at ?? '').trim();
-      const hasTimestamp = /^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ]\\d{2}:\\d{2}/.test(rawConfirmed);
+      const hasTimestamp = /^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ]\d{2}:\d{2}/.test(rawConfirmed);
       if (!hasTimestamp) return journalDay || businessDate(rawConfirmed, businessZone);
       const confirmedDay = businessDate(rawConfirmed, businessZone);
       if (!confirmedDay) return journalDay;
