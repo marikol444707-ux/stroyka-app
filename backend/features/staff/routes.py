@@ -922,7 +922,7 @@ def register_staff_module(app, deps):
             cur.execute(
                 """SELECT user_id FROM public.user_company_roles
                     WHERE company_id=%s AND staff_id=%s
-                      AND COALESCE(active,TRUE) IS TRUE AND user_id<>%s
+                      AND user_id<>%s
                     LIMIT 1 FOR UPDATE""",
                 (company_id, staff_id, data.userId),
             )
