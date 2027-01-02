@@ -4,7 +4,7 @@ import { businessDate } from '../../utils/moscowTime';
 
 export function customerStatementPeriod(rows = [], zone) {
   const days = rows.map(row => businessDate(row?.confirmedAt || row?.date || row?.workDate || row?.acceptedAt, zone))
-    .filter(value => /^\\d{4}-\\d{2}-\\d{2}$/.test(String(value || '')))
+    .filter(value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')))
     .sort();
   return days.length ? {from: days[0], to: days[days.length - 1]} : null;
 }
@@ -13,7 +13,7 @@ const displayPeriod = period => {
   if (!period?.from || !period?.to) return '';
   const format = value => {
     const text = String(value).slice(0, 10);
-    const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(text);
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
     return match ? `${match[3]}.${match[2]}.${match[1]}` : text;
   };
   return `Отчётный период: ${format(period.from)} — ${format(period.to)}`;
