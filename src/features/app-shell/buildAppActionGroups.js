@@ -9,6 +9,7 @@ import { createSupplyActions } from '../supply/supplyActions';
 import { createSupplyPlanningUi } from '../supply/supplyPlanningUi';
 import { createWarehouseCrudActions } from '../warehouse/warehouseCrudActions';
 import { createWorkJournalActions } from '../work-journal/workJournalActions';
+import { scopedRefreshData } from './scopedRefreshData';
 
 export function buildAppActionGroups({
   API,
@@ -313,7 +314,7 @@ export function buildAppActionGroups({
     newStaffDoc,
     notify,
     readApiResult,
-    refreshData: () => refreshData('personnel'),
+    refreshData: scopedRefreshData(refreshData, 'personnel'),
     setEditingItem,
     setExpandedStaffId,
     setNewAct,
