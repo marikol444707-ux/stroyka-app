@@ -352,6 +352,12 @@ def register_project_payments_module(app, deps):
                 from ..customer_contract_parties.act_payments import record_receipt
                 result = record_receipt(cur, data, actor, company_id, project_id, project_name, work_package,
                                         amount, pay_date, note, added_by)
+                if not result.get("duplicate"):
+                    from .customer_receipt_money import credit_customer_receipt
+                    credit_customer_receipt(
+                        cur, company_id, result["id"], amount, data.get("moneyAccount"),
+                        added_by, note or "Поступление от заказчика", actor.get("id"),
+                    )
                 conn.commit()
                 return result
             from ..customer_contract_parties.act_payments import receipt_amount
@@ -386,6 +392,11 @@ def register_project_payments_module(app, deps):
                            VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                         (company_id, project_name, work_package, amount, note, pay_date, added_by))
             row = cur.fetchone()
+            from .customer_receipt_money import credit_customer_receipt
+            credit_customer_receipt(
+                cur, company_id, row.get("id"), amount, data.get("moneyAccount"),
+                added_by, note or "Поступление от заказчика", actor.get("id"),
+            )
             conn.commit()
             return {"id": row.get("id"), "companyId": company_id, "ok": True}
         except Exception:
@@ -500,6 +511,9 @@ def register_project_payments_module(app, deps):
             reversal = cur.fetchone()
             if ks_link:
                 attach_reversal(cur, company_id, actor, ks_link, id, reversal["id"])
+            if float(amount or 0) > 0:
+                from .customer_receipt_money import reverse_customer_receipt
+                reverse_customer_receipt(cur, company_id, id, amount, actor_name, actor.get("id"))
             conn.commit()
             return {
                 "ok": True,
