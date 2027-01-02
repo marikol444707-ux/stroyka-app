@@ -14,13 +14,16 @@ import { formatRub } from '../utils/formatMoney';
 import { journalActClaims, journalActLabel, readActWriteError, settlementClaimedWorkIds } from '../utils/actedWorkJournal';
 import FormErrorNotice from './common/FormErrorNotice';
 import { confirmAction, promptAction } from '../utils/actionDialogs';
+import { businessDate } from '../utils/moscowTime';
 import './AccountingPerformerClosingPanel.css';
 
 const toNumber = value => Number(String(value ?? 0).replace(',', '.')) || 0;
 const money = value => formatRub(toNumber(value));
 const safeText = value => String(value ?? '').trim();
-const monthNow = () => new Date().toISOString().slice(0, 7);
-const dateOnly = value => safeText(value).split('T')[0];
+const BUSINESS_ZONE = 'Europe/Moscow';
+const monthNow = () => businessDate(new Date(), BUSINESS_ZONE).slice(0, 7);
+export const workBusinessDate = value => businessDate(value, BUSINESS_ZONE) || safeText(value).split('T')[0];
+const dateOnly = value => workBusinessDate(value);
 const monthOf = value => dateOnly(value).slice(0, 7);
 const workExecutionTotal = work => toNumber(work?.executionTotal ?? work?.execution_total ?? 0);
 const workCustomerTotal = work => toNumber(work?.customerTotal ?? work?.customer_total ?? work?.total);
