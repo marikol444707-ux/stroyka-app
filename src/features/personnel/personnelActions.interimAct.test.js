@@ -5,11 +5,12 @@ describe('interim act creation', () => {
     jest.restoreAllMocks();
   });
 
-  it('includes confirmed work without a room in the act payload', async () => {
+  it('includes confirmed work without a room when the account is explicitly linked', async () => {
     const setNewAct = jest.fn();
     const setShowForm = jest.fn();
     const notify = jest.fn();
     const refreshData = jest.fn().mockResolvedValue(undefined);
+    global.alert = jest.fn();
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: async () => ({ id: 501 }),
@@ -21,7 +22,8 @@ describe('interim act creation', () => {
       companyContext: { mode: 'company', selectedCompanyId: 3 },
       contracts: [],
       interimActs: [],
-      staff: [{ id: 355, name: 'Иванов Андрей' }],
+      staff: [{ id: 355, name: 'Иванов Андрей', accessUserId: 1672 }],
+      users: [{ id: 1672, name: 'Андрей Иванов', role: 'мастер' }],
       newAct: {
         allPeriod: false,
         masterId: 355,
@@ -60,6 +62,33 @@ describe('interim act creation', () => {
       expect.stringContaining('Акт подрядчику создан'),
       'act',
     );
+  });
+
+  it('explains the missing account link instead of matching names', async () => {
+    global.alert = jest.fn();
+    global.fetch = jest.fn();
+    const actions = createPersonnelActions({
+      API: '/api', ROLE_LABELS: {}, contracts: [], interimActs: [],
+      staff: [{ id: 355, name: 'Волков Андрей' }],
+      users: [],
+      newAct: {
+        allPeriod: false, masterId: 355, masterName: 'Волков Андрей',
+        project: 'ЖК «Тихий берег»', workPackage: 'Основная',
+        periodStart: '2027-01-01', periodEnd: '2027-01-31',
+      },
+      workJournal: [{
+        id: 42, masterId: 1672, masterName: 'Андрей Волков',
+        project: 'ЖК «Тихий берег»', workPackage: 'Основная',
+        status: 'Подтверждено', date: '2027-01-01', executionTotal: 1250,
+      }],
+      notify: jest.fn(), refreshData: jest.fn(),
+      setNewAct: jest.fn(), setShowForm: jest.fn(),
+    });
+
+    await actions.createInterimAct();
+
+    expect(global.alert).toHaveBeenCalledWith(expect.stringContaining('Люди → Персонал'));
+    expect(fetch).not.toHaveBeenCalled();
   });
   it('uses the company business date for confirmedAt timestamps', async () => {
     const setNewAct = jest.fn();
