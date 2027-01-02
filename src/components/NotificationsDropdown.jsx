@@ -90,6 +90,7 @@ export default function NotificationsDropdown({
   closeNotifications,
   navigateTo,
   getNotifPage,
+  getDetail,
   setShowNotifications,
   setNotifications,
   user,
@@ -121,6 +122,9 @@ export default function NotificationsDropdown({
     }
   }, [showNotifications]);
 
+  const [detailId, setDetailId] = useState(null);
+  const detailBack = useRef(null);
+  const detailSource = useRef(null);
   const dismiss = () => {
     if (typeof closeNotifications === 'function') closeNotifications();
     else setShowNotifications?.(false);
@@ -130,7 +134,8 @@ export default function NotificationsDropdown({
     if (showNotifications && event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      dismiss();
+      if (detailId != null) setDetailId(null);
+      else dismiss();
     }
   };
   const onToggle = event => {
@@ -153,6 +158,22 @@ export default function NotificationsDropdown({
     !item?.companyId || !selectedCompanyId || Number(item.companyId) === selectedCompanyId
   ));
   const list = fullList.slice(0, compactDropdown ? 20 : 50);
+  const selected = showNotifications && detailId != null && list.find(row => row.id === detailId);
+  const detail = selected && getDetail?.(selected);
+  const viewingDetail = Boolean(detail);
+  useLayoutEffect(() => {
+    if (viewingDetail) {
+      detailBack.current?.focus();
+    } else if (detailSource.current) {
+      if (showNotifications) {
+        const entry = detailSource.current.isConnected ? detailSource.current : closeRef.current;
+        entry?.focus();
+        entry?.scrollIntoView?.({ block: 'nearest' });
+      }
+      detailSource.current = null;
+      setDetailId(null);
+    }
+  }, [showNotifications, viewingDetail]);
   const [focus, setFocus] = React.useContext(RecordFocus);
   const returnEntry = useRef(null);
   const returning = focus?.recordType === 'master_report_return' && focus.userId === user?.id;
@@ -199,16 +220,20 @@ export default function NotificationsDropdown({
     };
   }, [showNotifications, compactDropdown]);
 
-  const markReadAndOpen = (n) => {
+  const markReadAndOpen = (n, source) => {
     const resolveNotifPage = typeof getNotifPage === 'function' ? getNotifPage : () => 'dashboard';
-    if (typeof navigateTo === 'function') {
-      if (n.companyId && selectedCompanyId && Number(n.companyId) !== selectedCompanyId) return;
+    if (n.companyId && selectedCompanyId && Number(n.companyId) !== selectedCompanyId) return;
+    const inline = getDetail?.(n);
+    if (inline) {
+      detailSource.current = source;
+      setDetailId(n.id);
+    } else if (typeof navigateTo === 'function') {
       if (n.type === 'assignment' && n.taskId && n.companyId && n.recipientUserId === user?.id) {
         setAssignmentLink?.({id: n.taskId, companyId: n.companyId, userId: user.id});
       }
       navigateTo(resolveNotifPage(n.type), n);
     }
-    if (typeof setShowNotifications === 'function') setShowNotifications(false);
+    if (!inline && typeof setShowNotifications === 'function') setShowNotifications(false);
     const sourceNotifications = Array.isArray(notifications) ? notifications : [];
     const updated = markNotificationsRead(sourceNotifications, [n]);
     if (typeof setNotifications === 'function') setNotifications(updated);
@@ -284,14 +309,25 @@ export default function NotificationsDropdown({
         data-notification-list="1"
         style={shortPanel ? {flex: '0 0 auto'} : compactDropdown ? {overflowY:'auto',overflowX:'hidden',flex:'1 1 auto',minHeight:0,minWidth:0,maxWidth:'100%',WebkitOverflowScrolling:'touch',overscrollBehavior:'contain'}:undefined}
       >
+        {detail && (
+          <section aria-label={detail.title} style={{padding:12, color:C.text, fontSize:14, overflowWrap:'anywhere'}}>
+            <button type="button" ref={detailBack} onClick={() => setDetailId(null)}
+              style={{...btnG, minHeight:44, color:C.text, maxWidth:'100%'}}>К уведомлениям</button>
+            <h3 style={{fontSize:14, margin:'12px 0 6px'}}>{detail.title}</h3>
+            <strong>{detail.status}</strong>
+            <p style={{color:C.textSec, margin:'6px 0'}}>{detail.caption}</p>
+            <div>{detail.heading}</div>
+          </section>
+        )}
         {list.map(n=>(
           <button
             key={n.id}
             type="button"
             className="notification-entry"
             ref={returning && focus.id === n.id ? returnEntry : null}
-            onClick={() => markReadAndOpen(n)}
+            onClick={event => markReadAndOpen(n, event.currentTarget)}
             style={{
+              display: detail ? 'none' : undefined,
               padding: compactDropdown ? '12px' : '12px 18px',
               borderBottom: '1px solid ' + C.border,
               backgroundColor: n.read ? 'transparent' : C.accentLight,
@@ -303,7 +339,7 @@ export default function NotificationsDropdown({
             <span style={{display:'block', marginTop:'4px', fontSize:'11px', color:C.textMuted}}>{n.time}</span>
           </button>
         ))}
-        {fullList.length>list.length&&(
+        {!detail&&fullList.length>list.length&&(
           <div style={{padding:'10px 18px',fontSize:'11px',color:C.textMuted,textAlign:'center',overflowWrap:'anywhere'}}>
             Показаны последние {list.length} из {fullList.length}
           </div>

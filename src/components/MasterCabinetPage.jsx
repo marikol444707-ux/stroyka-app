@@ -1,3 +1,4 @@
+import { executorChangeNotice } from '../features/master-cabinet/executorChangeNotice';
 import { businessDate, useCompanyZone } from '../utils/moscowTime';
 import { materialPersonMatches } from '../utils/materialPersonIdentity';
 import { askText } from '../utils/actionDialogs';
@@ -1327,6 +1328,10 @@ export default function MasterCabinetPage(props) {
               </div>
             </details>
             <NotificationsDropdown
+              getDetail={notice => executorChangeNotice({
+                notice, user, context: props.companyContext, projects: masterProjectOptions,
+                changes: unexpectedWorksList, format: safeFmtMeasure,
+              })}
               showNotifications={showNotifications}
               toggleNotifications={toggleNotifications}
               unreadNotifications={unreadNotifications}
