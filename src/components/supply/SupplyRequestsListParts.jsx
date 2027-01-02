@@ -12,10 +12,13 @@ import { Bot, Check, X } from 'lucide-react';
 import {
   splitSupplierOffersByStatus,
   offerPartyName,
+  supplyAuthorLabel,
+  supplyDisplayName,
   supplyEstimateControlSnapshotLabel,
   supplierRecipientLinkAction,
   supplierRecipientStatusSummary,
 } from '../../utils/supplyUtils';
+import { m29DisplayUnit } from '../../utils/materialDocumentUtils';
 import { supplierEmailNotificationLabel, supplierMaxNotificationLabel } from '../../utils/supplyNotificationUtils';
 import { formatRub } from '../../utils/formatMoney';
 import { ruCount } from '../../utils/ruPlural';
@@ -199,8 +202,8 @@ function OfferItemsDetails({ C, offer, parseOfferItems }) {
         <tbody>
           {items.map((it, i) => (
             <tr key={i}>
-              <td style={{ padding: '3px 6px', color: C.text }}>{it.materialName}</td>
-              <td style={{ padding: '3px 6px', color: C.text, textAlign: 'center' }}>{fmtQty(it.quantity)} {it.unit}</td>
+              <td style={{ padding: '3px 6px', color: C.text }}>{supplyDisplayName(it.materialName)}</td>
+              <td style={{ padding: '3px 6px', color: C.text, textAlign: 'center' }}>{fmtQty(it.quantity)} {m29DisplayUnit(it.materialName, it.unit)}</td>
               <td style={{ padding: '3px 6px', color: C.text, textAlign: 'right' }}>{formatRub(Number(it.pricePerUnit || 0))}</td>
               <td style={{ padding: '3px 6px', color: C.text, textAlign: 'right', fontWeight: '600' }}>{formatRub(Number(it.totalPrice || it.pricePerUnit * it.quantity || 0))}</td>
             </tr>
@@ -697,19 +700,19 @@ export function SupplyRequestCard(props) {
             const it = items[0] || { materialName: request.materialName, quantity: request.quantity, unit: request.unit };
             return (
               <>
-                <b style={{ color: C.text, fontSize: '14px' }}>{it.materialName || it.name || 'Материал'}</b>
-                <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px' }}>{fmtQty(it.quantity) + ' ' + it.unit + ' · 🏗 ' + (request.project || '—')}</p>
+                <b style={{ color: C.text, fontSize: '14px' }}>{supplyDisplayName(it.materialName || it.name) || 'Материал'}</b>
+                <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px' }}>{fmtQty(it.quantity) + ' ' + m29DisplayUnit(it.materialName || it.name, it.unit) + ' · 🏗 ' + (request.project || '—')}</p>
               </>
             );
           })() : (
             <>
               <b style={{ color: C.text, fontSize: '14px' }}>📋 Заявка из {items.length} позиций <span style={{ color: C.textSec, fontSize: '12px', fontWeight: '400' }}>· 🏗 {request.project || '—'}</span></b>
               <ol style={{ margin: '4px 0 6px', paddingLeft: '20px', color: C.text, fontSize: '12px' }}>
-                {items.map((it, i) => <li key={i} style={{ marginBottom: '2px' }}>{it.materialName || it.name || 'Материал'} <span style={{ color: C.textSec }}>— {fmtQty(it.quantity)} {it.unit}</span></li>)}
+                {items.map((it, i) => <li key={i} style={{ marginBottom: '2px' }}>{supplyDisplayName(it.materialName || it.name) || 'Материал'} <span style={{ color: C.textSec }}>— {fmtQty(it.quantity)} {m29DisplayUnit(it.materialName || it.name, it.unit)}</span></li>)}
               </ol>
             </>
           )}
-          <p style={{ color: C.textMuted, margin: '0', fontSize: '11px' }}><span>Заявка #{request.id}</span>{' · ' + companyStamp(request.createdAt || request.date,zone) + ' · ' + (request.createdBy || '') + (request.requestedByRole ? ' (' + request.requestedByRole + ')' : '')}</p>
+          <p style={{ color: C.textMuted, margin: '0', fontSize: '11px' }}><span>Заявка #{request.id}</span>{' · ' + companyStamp(request.createdAt || request.date,zone) + (supplyAuthorLabel(request.createdBy, request.requestedByRole) ? ' · ' + supplyAuthorLabel(request.createdBy, request.requestedByRole) : '')}</p>
           <SupplyDestinationField project={request.project} role={effectiveRole} value={request.deliveryWarehouseTarget}
             onChange={canEditDestination ? setDestination : undefined} disabled={savingDestination} style={inp}/>
           {destinationError && <p role="alert">{destinationError}</p>}
