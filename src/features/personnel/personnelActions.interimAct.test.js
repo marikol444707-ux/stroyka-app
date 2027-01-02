@@ -1,0 +1,63 @@
+import { createPersonnelActions } from './personnelActions';
+
+describe('interim act creation', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('includes confirmed work without a room in the act payload', async () => {
+    const setNewAct = jest.fn();
+    const setShowForm = jest.fn();
+    const notify = jest.fn();
+    const refreshData = jest.fn().mockResolvedValue(undefined);
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: 501 }),
+    });
+
+    const actions = createPersonnelActions({
+      API: '/api',
+      ROLE_LABELS: {},
+      companyContext: { mode: 'company', selectedCompanyId: 3 },
+      contracts: [],
+      interimActs: [],
+      newAct: {
+        allPeriod: false,
+        masterId: 7,
+        masterName: 'Иванов Андрей',
+        project: 'ЖК «Тихий берег»',
+        workPackage: 'Основная',
+        periodStart: '2027-01-01',
+        periodEnd: '2027-01-31',
+      },
+      workJournal: [{
+        id: 42,
+        masterStaffId: 7,
+        masterName: 'Иванов Андрей',
+        project: 'ЖК «Тихий берег»',
+        workPackage: 'Основная',
+        status: 'Подтверждено',
+        date: '2027-01-01',
+        roomName: 'Без помещения',
+        executionTotal: 1250,
+      }],
+      notify,
+      refreshData,
+      setNewAct,
+      setShowForm,
+    });
+
+    await actions.createInterimAct();
+
+    expect(fetch).toHaveBeenCalledWith('/api/interim-acts', expect.objectContaining({
+      method: 'POST',
+      body: expect.stringContaining('"workJournalIds":[42]'),
+    }));
+    expect(refreshData).toHaveBeenCalledTimes(1);
+    expect(setShowForm).toHaveBeenCalledWith(false);
+    expect(notify).toHaveBeenCalledWith(
+      expect.stringContaining('Акт подрядчику создан'),
+      'act',
+    );
+  });
+});

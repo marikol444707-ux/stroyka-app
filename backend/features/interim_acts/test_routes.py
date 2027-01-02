@@ -176,6 +176,21 @@ class InterimActsRoutesTest(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 400)
         self.assertIn("12", ctx.exception.detail)
 
+    def test_create_accepts_confirmed_work_without_room(self):
+        cursor = FakeCursor(
+            rows=[{"id": 11, "execution_total": 250}, {"id": 12, "execution_total": 250}],
+            fetchone_results=[None, {"id": 99}],
+        )
+        app, connection = build(cursor, confirmed_total=500.0)
+        result = app.routes[("POST", "/interim-acts")](
+            act_model(totalAmount=500), _current_user={"role": "директор"}
+        )
+        self.assertEqual(result["id"], 99)
+        self.assertTrue(connection.committed)
+        work_query = next(sql for sql, _ in cursor.calls if "FROM work_journal" in sql)
+        self.assertNotIn("room_id IS NOT NULL", work_query)
+
+
     def test_pay_blocks_daily_control_act(self):
         act = (500, 0, "Объект", "", "Мастер", "daily_work")
         cursor = FakeCursor(fetchone_results=[act])

@@ -1672,7 +1672,6 @@ def _confirmed_execution_total_for_act(cur, master_id, master_name, project, wor
            WHERE company_id=%s AND project=%s
              AND COALESCE(NULLIF(work_package,''),'Основная')=%s
              AND status='Подтверждено'
-             AND (room_id IS NOT NULL OR COALESCE(NULLIF(room_name,''),'') <> '')
              AND date BETWEEN %s AND %s
              AND %s::int IS NOT NULL AND {journal_staff_id_sql()}=%s""",
         (company_id, project, package, period_start, period_end, master_id, master_id),

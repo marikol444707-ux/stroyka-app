@@ -446,7 +446,6 @@ export const createPersonnelActions = ({
       && j.project === newAct.project
       && j.status === 'Подтверждено'
       && (allPeriod || inActPeriod(j.confirmedAt || j.date))
-      && String(j.roomName || j.room_name || '').trim()
       && workAmount(j) > 0
       && !alreadyActedWorkIds.has(Number(j.id))
       && (!selectedPackage || String(j.workPackage || j.work_package || 'Основная').trim() === selectedPackage)

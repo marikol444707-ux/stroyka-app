@@ -206,7 +206,6 @@ def register_interim_acts_module(app, deps):
                              AND company_id=%s AND project=%s
                              AND COALESCE(NULLIF(work_package,''),'Основная')=%s
                              AND status='Подтверждено'
-                             AND (room_id IS NOT NULL OR COALESCE(NULLIF(room_name,''),'') <> '')
                              AND date BETWEEN %s AND %s
                              AND {journal_staff_id_sql()}=%s""",
                         (work_journal_ids, company_id, a.project, package, a.periodStart, a.periodEnd, a.masterId))
@@ -328,8 +327,7 @@ def register_interim_acts_module(app, deps):
                                  AND company_id=%s AND project=%s
                                  AND COALESCE(NULLIF(work_package,''),'Основная')=%s
                                  AND status='Подтверждено'
-                                 AND (room_id IS NOT NULL OR COALESCE(NULLIF(room_name,''),'') <> '')
-                                 AND date BETWEEN %s AND %s
+                                     AND date BETWEEN %s AND %s
                                  AND ((%s::int IS NOT NULL AND {journal_staff_id_sql()}=%s) OR (%s::int IS NULL AND LOWER(TRIM(COALESCE(master_name,'')))=%s))""",
                             (work_journal_ids, company_id, project, work_package, period_start, period_end, master_id, master_id, master_id, master_name_key))
                 selected_rows = cur.fetchall() or []
