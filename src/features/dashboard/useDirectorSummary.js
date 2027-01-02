@@ -61,6 +61,7 @@ export function useDirectorSummary({
 
     const controller = new AbortController();
     let active = true;
+    const timer = setTimeout(() => controller.abort(), 20000);
     readJson((API || '') + '/director-summary?' + archiveQuery, controller.signal, companyId)
       .then((payload) => {
         if (!active) return;
@@ -71,11 +72,17 @@ export function useDirectorSummary({
         setState({status: 'ready', data: payload, error: '', scopeKey});
       })
       .catch((error) => {
-        if (!active || error?.name === 'AbortError') return;
+        if (!active) return;
+        if (error?.name === 'AbortError') {
+          setState({status: 'error', data: null, error: 'Сводка не ответила. Обновите страницу.', scopeKey});
+          return;
+        }
         setState({status: 'error', data: null, error: error?.message || 'Не удалось загрузить сводку', scopeKey});
-      });
+      })
+      .finally(() => clearTimeout(timer));
     return () => {
       active = false;
+      clearTimeout(timer);
       controller.abort();
       cancelRecords();
     };
