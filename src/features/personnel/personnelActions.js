@@ -15,6 +15,7 @@ import { formatRub, roundKopecks } from '../../utils/formatMoney';
 import { settlementClaimedWorkIds } from '../../utils/actedWorkJournal';
 import { confirmAction, promptAction } from '../../utils/actionDialogs';
 import { isIsoTimesheetDay } from '../../utils/appRuntimeUtils';
+import { businessDate } from '../../utils/moscowTime';
 
 export const canEditTimesheet = (companyContext) => companyContext?.mode !== 'all_companies';
 
@@ -22,6 +23,7 @@ export const createPersonnelActions = ({
   API,
   ROLE_LABELS,
   companyContext,
+  businessZone = 'Europe/Moscow',
   contracts,
   editingItem,
   expandedStaffId,
@@ -434,10 +436,10 @@ export const createPersonnelActions = ({
     if (!newAct.masterId || !newAct.project || (!allPeriod && (!newAct.periodStart || !newAct.periodEnd))) return;
     const inActPeriod = (d) => {
       if (!d) return false;
-      const day = String(d).split('T')[0];
+      const day = businessDate(d, businessZone);
       return day >= newAct.periodStart && day <= newAct.periodEnd;
     };
-    const workDate = work => String(work.confirmedAt || work.date || '').split('T')[0];
+    const workDate = work => businessDate(work.confirmedAt || work.date, businessZone);
     const selectedPackage = String(newAct.workPackage || '').trim();
     const alreadyActedWorkIds = settlementClaimedWorkIds(interimActs);
     const workAmount = (work) => Number(work.executionTotal ?? work.execution_total ?? work.total ?? 0);
