@@ -443,8 +443,25 @@ export const createPersonnelActions = ({
     const selectedPackage = String(newAct.workPackage || '').trim();
     const alreadyActedWorkIds = settlementClaimedWorkIds(interimActs);
     const workAmount = (work) => Number(work.executionTotal ?? work.execution_total ?? work.total ?? 0);
+    const selectedStaff = (staff || []).find(row => Number(row.id) === Number(newAct.masterId));
+    const selectedAccess = selectedStaff ? findUserForStaff(selectedStaff) : null;
+    const normalizeName = value => String(value || '').trim().toLowerCase();
+    const matchesSelectedPerformer = work => {
+      const rowStaffId = work.masterStaffId ?? work.master_staff_id;
+      if (rowStaffId !== null && rowStaffId !== undefined && rowStaffId !== '') {
+        return Number(rowStaffId) === Number(newAct.masterId);
+      }
+      const rowUserId = work.masterId ?? work.master_id;
+      if (selectedAccess?.id && rowUserId !== null && rowUserId !== undefined
+          && Number(rowUserId) === Number(selectedAccess.id)) {
+        return true;
+      }
+      const selectedName = normalizeName(selectedStaff?.name || newAct.masterName);
+      const rowName = normalizeName(work.masterName || work.master_name);
+      return Boolean(selectedName && rowName && selectedName === rowName);
+    };
     const mw = workJournal.filter(j => (
-      Number('masterStaffId' in j ? j.masterStaffId : (j.masterId ?? j.master_id)) === Number(newAct.masterId)
+      matchesSelectedPerformer(j)
       && j.project === newAct.project
       && j.status === 'Подтверждено'
       && (allPeriod || inActPeriod(j.confirmedAt || j.date))
