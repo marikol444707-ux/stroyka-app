@@ -1,12 +1,17 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import AccountingPerformerClosingPanel from './AccountingPerformerClosingPanel';
+import AccountingPerformerClosingPanel, { workBusinessDate } from './AccountingPerformerClosingPanel';
 import { promptAction } from '../utils/actionDialogs';
 
 jest.mock('../utils/actionDialogs', () => ({
   confirmAction: jest.fn(),
   promptAction: jest.fn(),
 }));
+
+test('uses Moscow business date for confirmed ЖПР timestamps near midnight UTC', () => {
+  expect(workBusinessDate('2026-12-31T23:36:00Z')).toBe('2027-01-01');
+  expect(workBusinessDate('2027-01-01')).toBe('2027-01-01');
+});
 
 function show(payments) {
   const month = new Date().toISOString().slice(0, 7);
