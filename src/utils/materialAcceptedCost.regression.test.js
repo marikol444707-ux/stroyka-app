@@ -141,6 +141,304 @@ describe('accepted material cost through the real application selectors', () => 
   });
 });
 
+test('cross-package warehouse source valuation is included once', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    materials: [{
+      project: project.name, name: 'Гипсокартон', unit: 'лист',
+      quantity: 8, price: 500, workPackage: 'Пакет-остаток',
+    }],
+    workJournal: [{
+      project: project.name, workPackage: 'Пакет-работа',
+      materialsUsed: [{
+        name: 'Гипсокартон', unit: 'лист', quantity: 2,
+        workPackage: 'Пакет-работа',
+        warehouseSources: [{quantity: 2, unit: 'лист', price: 500}],
+      }],
+    }],
+  });
+  const summary = app.materialControlSummaryForProject(project);
+  const writeoffRow = summary.rows.find(row => row.workPackage === 'Пакет-работа');
+  expect(writeoffRow).toMatchObject({used: 2, writeoffCost: 1000, receivedSum: 1000});
+  expect(summary.suppliedSum).toBe(5000);
+});
+
+test('cross-package warehouse source valuation is not duplicated after an accepted invoice', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    invoices: [{
+      id: 61, companyId: 7, project: project.name, location: project.name, status: 'Принята',
+      items: [{name: 'Гипсокартон', quantity: 10, unit: 'лист', price: 500, total: 5000, workPackage: 'Пакет-остаток'}],
+    }],
+    materials: [{
+      id: 601, project: project.name, name: 'Гипсокартон', unit: 'лист',
+      quantity: 8, price: 500, workPackage: 'Пакет-остаток',
+    }],
+    workJournal: [{
+      project: project.name, workPackage: 'Пакет-работа',
+      materialsUsed: [{
+        name: 'Гипсокартон', unit: 'лист', quantity: 2, workPackage: 'Пакет-работа',
+        warehouseSources: [{id: 601, quantity: 2, unit: 'лист', price: 500}],
+      }],
+    }],
+  });
+  const summary = app.materialControlSummaryForProject(project);
+  const sourceRow = summary.rows.find(row => row.workPackage === 'Пакет-остаток');
+  const writeoffRow = summary.rows.find(row => row.workPackage === 'Пакет-работа');
+  expect(sourceRow).toMatchObject({receivedSum: 5000});
+  expect(writeoffRow).toMatchObject({writeoffCost: 0, receivedSum: 0});
+  expect(summary.suppliedSum).toBe(5000);
+});
+
+test('warehouse source valuation uses only physically written-off quantity on shortage', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    materials: [{
+      id: 602, project: project.name, name: 'Песок', unit: 'кг',
+      quantity: 0, price: 15, workPackage: 'Пакет-остаток',
+    }],
+    workJournal: [{
+      project: project.name, workPackage: 'Пакет-работа',
+      materialsUsed: [{
+        name: 'Песок', unit: 'кг', quantity: 5, workPackage: 'Пакет-работа',
+        warehouseSources: [{id: 602, quantity: 2, unit: 'кг', price: 15}],
+      }],
+    }],
+  });
+  const summary = app.materialControlSummaryForProject(project);
+  const writeoffRow = summary.rows.find(row => row.workPackage === 'Пакет-работа');
+  expect(writeoffRow).toMatchObject({used: 5, writeoffCost: 30, receivedSum: 30});
+  expect(summary.suppliedSum).toBe(30);
+});
+
+test('independent package invoice is not reduced by another package source writeoff', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    invoices: [{
+      id: 61, companyId: 7, project: project.name, location: project.name, status: 'Принята',
+      items: [{name: 'Гипсокартон', quantity: 10, unit: 'лист', price: 500, total: 5000, workPackage: 'Пакет-остаток'}],
+    }, {
+      id: 62, companyId: 7, project: project.name, location: project.name, status: 'Принята',
+      items: [{name: 'Гипсокартон', quantity: 4, unit: 'лист', price: 500, total: 2000, workPackage: 'Пакет-работа'}],
+    }],
+    materials: [{
+      id: 601, project: project.name, name: 'Гипсокартон', unit: 'лист',
+      quantity: 8, price: 500, workPackage: 'Пакет-остаток',
+    }],
+    workJournal: [{
+      project: project.name, workPackage: 'Пакет-работа',
+      materialsUsed: [{
+        name: 'Гипсокартон', unit: 'лист', quantity: 2, workPackage: 'Пакет-работа',
+        warehouseSources: [{id: 601, quantity: 2, unit: 'лист', price: 500}],
+      }],
+    }],
+  });
+  const summary = app.materialControlSummaryForProject(project);
+  const writeoffRow = summary.rows.find(row => row.workPackage === 'Пакет-работа');
+  expect(writeoffRow).toMatchObject({receivedSum: 2000});
+  expect(summary.suppliedSum).toBe(7000);
+});
+
+test('mixed personal and warehouse writeoff values both parts', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    materials: [{
+      id: 603, project: project.name, name: 'Кабель', unit: 'м',
+      quantity: 0, price: 100, workPackage: 'Пакет-работа',
+    }],
+    workJournal: [{
+      project: project.name, workPackage: 'Пакет-работа',
+      materialsUsed: [{
+        name: 'Кабель', unit: 'м', quantity: 5, personalQuantity: 3, warehouseQuantity: 2,
+        warehouseSources: [{id: 603, quantity: 2, unit: 'м', price: 100}],
+      }],
+    }],
+  });
+  const summary = app.materialControlSummaryForProject(project);
+  const writeoffRow = summary.rows.find(row => row.workPackage === 'Пакет-работа');
+  expect(writeoffRow).toMatchObject({used: 5, writeoffCost: 500, receivedSum: 500});
+  expect(summary.suppliedSum).toBe(500);
+});
+
+test('direct and warehouse writeoffs both remain valued once', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    materials: [{
+      id: 604, project: project.name, name: 'Кабель', unit: 'м',
+      quantity: 3, price: 100, workPackage: 'Пакет-работа',
+    }],
+    history: [{
+      id: 6041, project: project.name, material: 'Кабель', unit: 'м',
+      quantity: 2, sourceType: 'project_writeoff', workPackage: 'Пакет-работа',
+    }],
+    workJournal: [{
+      project: project.name, workPackage: 'Пакет-работа',
+      materialsUsed: [{
+        name: 'Кабель', unit: 'м', quantity: 2,
+        warehouseSources: [{id: 604, quantity: 2, unit: 'м', price: 100}],
+      }],
+    }],
+  });
+  const [row] = app.materialReconciliationRows(project);
+  expect(row).toMatchObject({used: 4, writeoffCost: 400, receivedSum: 700});
+  expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(700);
+});
+
+test('warehouse source price does not value an incompatible unit', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    materials: [{
+      id: 605, project: project.name, name: 'Кабель', unit: 'м',
+      quantity: 3, price: 100, workPackage: 'Пакет-работа',
+    }],
+    workJournal: [{
+      project: project.name, workPackage: 'Пакет-работа',
+      materialsUsed: [{
+        name: 'Кабель', unit: 'м', quantity: 2,
+        warehouseSources: [{id: 605, quantity: 2, unit: 'м', price: 100}],
+      }, {
+        name: 'Кабель', unit: 'шт', quantity: 2,
+      }],
+    }],
+  });
+  const [row] = app.materialReconciliationRows(project);
+  expect(row).toMatchObject({used: 4, writeoffCost: 200, receivedSum: 500});
+  expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(500);
+});
+
+test('warehouse source price is not averaged with incoming movement value', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    materials: [{
+      id: 607, project: project.name, name: 'Гипсокартон', unit: 'лист',
+      quantity: 0, price: 500, workPackage: 'Пакет-остаток',
+    }, {
+      id: 608, project: project.name, name: 'Гипсокартон', unit: 'лист',
+      quantity: 100, price: 100, workPackage: 'Пакет-работа',
+    }],
+    warehouseMovements: [{
+      companyId: 7, fromLocation: 'Основной склад', toLocation: project.name,
+      materialName: 'Гипсокартон', unit: 'лист', quantity: 100,
+      total: 10000, pricePerUnit: 100, workPackage: 'Пакет-работа',
+    }],
+    workJournal: [{
+      project: project.name, workPackage: 'Пакет-работа',
+      materialsUsed: [{
+        name: 'Гипсокартон', unit: 'лист', quantity: 2,
+        warehouseSources: [{id: 607, quantity: 2, unit: 'лист', price: 500}],
+      }],
+    }],
+  });
+  const summary = app.materialControlSummaryForProject(project);
+  const writeoffRow = summary.rows.find(row => row.workPackage === 'Пакет-работа');
+  expect(writeoffRow).toMatchObject({writeoffCost: 1000, receivedSum: 11000});
+  expect(summary.suppliedSum).toBe(11000);
+});
+
+test('movement floor is preserved when a cross-package source is already valued elsewhere', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    invoices: [{
+      id: 71, companyId: 7, project: project.name, location: project.name,
+      status: 'Принята',
+      items: [{
+        name: 'Гипсокартон', quantity: 10, unit: 'лист', price: 500,
+        total: 5000, workPackage: 'Пакет-остаток', invoiceLineIndex: 0,
+      }],
+    }],
+    materials: [{
+      id: 609, project: project.name, name: 'Гипсокартон', unit: 'лист',
+      quantity: 10, price: 500, workPackage: 'Пакет-остаток',
+    }, {
+      id: 610, project: project.name, name: 'Гипсокартон', unit: 'лист',
+      quantity: 100, price: 0, workPackage: 'Пакет-перемещение',
+    }],
+    warehouseMovements: [{
+      companyId: 7, fromLocation: 'Основной склад', toLocation: project.name,
+      materialName: 'Гипсокартон', unit: 'лист', quantity: 100,
+      total: 10000, pricePerUnit: 100, workPackage: 'Пакет-перемещение',
+    }],
+    workJournal: [{
+      project: project.name, workPackage: 'Пакет-перемещение',
+      materialsUsed: [{
+        name: 'Гипсокартон', unit: 'лист', quantity: 2,
+        warehouseSources: [{id: 609, quantity: 2, unit: 'лист', price: 500}],
+      }],
+    }],
+  });
+  const summary = app.materialControlSummaryForProject(project);
+  const movementRow = summary.rows.find(row => row.workPackage === 'Пакет-перемещение');
+  expect(movementRow).toMatchObject({writeoffCost: 1000, receivedSum: 10000});
+  expect(summary.suppliedSum).toBe(15000);
+});
+
+test('partial incoming movement does not mark all source stock as already valued', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    materials: [{
+      id: 702, project: project.name, name: 'Кабель', unit: 'м',
+      quantity: 8, price: 500, workPackage: 'Пакет-источник',
+    }],
+    warehouseMovements: [{
+      companyId: 7, fromLocation: 'Основной склад', toLocation: project.name,
+      materialName: 'Кабель', unit: 'м', quantity: 1,
+      total: 500, pricePerUnit: 500, workPackage: 'Пакет-источник',
+    }],
+    workJournal: [{
+      project: project.name, workPackage: 'Пакет-получатель',
+      materialsUsed: [{
+        name: 'Кабель', unit: 'м', quantity: 2,
+        warehouseSources: [{id: 702, quantity: 2, unit: 'м', price: 500}],
+      }],
+    }],
+  });
+  const summary = app.materialControlSummaryForProject(project);
+  expect(summary.suppliedSum).toBe(5000);
+});
+
+test('legacy journal quantity remains valued beside a newer sourced writeoff', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    materials: [{
+      id: 703, project: project.name, name: 'Кабель', unit: 'м',
+      quantity: 3, price: 100, workPackage: 'Пакет-работа',
+    }],
+    workJournal: [{
+      project: project.name, workPackage: 'Пакет-работа',
+      materialsUsed: [{name: 'Кабель', unit: 'м', quantity: 2}],
+    }, {
+      project: project.name, workPackage: 'Пакет-работа',
+      materialsUsed: [{
+        name: 'Кабель', unit: 'м', quantity: 2,
+        warehouseSources: [{id: 703, quantity: 2, unit: 'м', price: 100}],
+      }],
+    }],
+  });
+  const [row] = app.materialReconciliationRows(project);
+  expect(row).toMatchObject({used: 4, writeoffCost: 400, receivedSum: 700});
+  expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(700);
+});
+
+test('version-2 warehouse quantity is valued without a source bucket', () => {
+  const app = runtime({
+    supplyDeliveries: [],
+    materials: [{
+      id: 704, project: project.name, name: 'Кабель', unit: 'м',
+      quantity: 3, price: 100, workPackage: 'Пакет-работа',
+    }],
+    workJournal: [{
+      project: project.name, workPackage: 'Пакет-работа',
+      materialsUsed: [{
+        name: 'Кабель', unit: 'м', quantity: 2,
+        personalQuantity: 0, warehouseQuantity: 2, warehouseMaterialId: 704,
+      }],
+    }],
+  });
+  const [row] = app.materialReconciliationRows(project);
+  expect(row).toMatchObject({used: 2, writeoffCost: 200, receivedSum: 500});
+  expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(500);
+});
+
 test('object transfer cost stays after write-off and movements count as supplied', () => {
   const cement = { project: project.name, name: 'Цемент', unit: 'мешок', quantity: 3, price: 520 };
   const sand = { project: project.name, name: 'Песок', unit: 'мешок', quantity: 5, price: 150 };

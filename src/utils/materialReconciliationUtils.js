@@ -326,7 +326,25 @@ export const buildMaterialReconciliationRows = ({
         stockPriceUnit: '',
         stockByUnit: {},
         usedByUnit: {},
+        // Split accepted write-offs so personal/direct material remains valued
+        // when the same line also consumed a warehouse source.
+        personalUsedByUnit: {},
+        // Keep explicit warehouse quantities separate from legacy journal
+        // rows that predate personalQuantity/warehouseSources.
+        warehouseUsedByUnit: {},
+        // Version-2 journal rows may carry warehouseQuantity without a
+        // warehouseSources array. Keep that confirmed warehouse part separate
+        // so a missing source bucket does not erase its stock valuation.
+        confirmedWarehouseUsedByUnit: {},
+        legacyUsedByUnit: {},
+        directWriteoffByUnit: {},
         sourceUnitValues: {},
+        // Exact warehouse consumption prices must not be averaged with
+        // incoming movement/transfer valuations of the consuming package.
+        warehouseWriteoffSourceValues: {},
+        // Material-row IDs let the summary identify a source already valued by
+        // an invoice/movement when a later work-package write-off references it.
+        stockSourceIds: {},
         movementValueIn: 0,
         movementValueOut: 0,
         transferValue: 0,
@@ -359,15 +377,21 @@ export const buildMaterialReconciliationRows = ({
     if (!row.unit && converted.unit) row.unit = converted.unit;
     row[field] += converted.qty;
   };
-  const addSourceValue = (row, qty, unit, value) => {
+  const addSourceValue = (row, qty, unit, value, sourceId = null, target = 'sourceUnitValues') => {
     if (!row || !Number.isFinite(Number(value)) || Number(value) <= 0) return;
     const sourceUnit = materialUnit(unit || row.unit);
     const normalizedQty = materialQty(qty, unit || row.unit).qty;
     if (!sourceUnit || normalizedQty <= 0) return;
-    const source = row.sourceUnitValues[sourceUnit] || {quantity: 0, value: 0};
+    const values = row[target] || (row[target] = {});
+    const source = values[sourceUnit] || {quantity: 0, value: 0};
     source.quantity += normalizedQty;
     source.value += Number(value);
-    row.sourceUnitValues[sourceUnit] = source;
+    if (sourceId !== null && sourceId !== undefined && String(sourceId).trim() !== '') {
+      const key = String(sourceId);
+      source.sourceIds = source.sourceIds || {};
+      source.sourceIds[key] = (source.sourceIds[key] || 0) + Number(value);
+    }
+    values[sourceUnit] = source;
   };
 
   const addHolderQty = (row, person, role, field, qty, unit, personId, transfer) => {
@@ -668,7 +692,48 @@ export const buildMaterialReconciliationRows = ({
       const r = ensure(m.name, m.unit, writeoffPackage);
       addQty(r, 'used', m.quantity, m.unit);
       const usedUnit = materialUnit(m.unit || r?.unit);
-      if (r && usedUnit) r.usedByUnit[usedUnit] = (r.usedByUnit[usedUnit] || 0) + materialQty(m.quantity, m.unit || r.unit).qty;
+      if (r && usedUnit) {
+        r.usedByUnit[usedUnit] = (r.usedByUnit[usedUnit] || 0) + materialQty(m.quantity, m.unit || r.unit).qty;
+        const personalQuantity = nonNegativeNumber(m.personalQuantity);
+        if (personalQuantity !== null && personalQuantity > 0) {
+          r.personalUsedByUnit[usedUnit] = (r.personalUsedByUnit[usedUnit] || 0)
+            + materialQty(personalQuantity, m.unit || r.unit).qty;
+        }
+        const hasWarehouseSource = Array.isArray(m.warehouseSources) && m.warehouseSources.length > 0;
+        const warehouseQuantity = nonNegativeNumber(m.warehouseQuantity);
+        if (!hasWarehouseSource && warehouseQuantity !== null && warehouseQuantity > 0) {
+          // Version-2 records confirm only the warehouse part explicitly
+          // persisted by the write-off. Cap it by the line quantity so a
+          // shortage cannot turn into confirmed material consumption.
+          const lineQuantity = Math.max(0, materialQty(m.quantity, m.unit || r.unit).qty);
+          const confirmedWarehouse = Math.min(
+            lineQuantity || warehouseQuantity,
+            materialQty(warehouseQuantity, m.unit || r.unit).qty,
+          );
+          r.confirmedWarehouseUsedByUnit[usedUnit] = (r.confirmedWarehouseUsedByUnit[usedUnit] || 0)
+            + confirmedWarehouse;
+        }
+        if (personalQuantity === null && warehouseQuantity === null && !hasWarehouseSource) {
+          // Legacy journal rows have no source split. They remain independently
+          // valued and must not be swallowed by a newer sourced row.
+          r.legacyUsedByUnit[usedUnit] = (r.legacyUsedByUnit[usedUnit] || 0)
+            + materialQty(m.quantity, m.unit || r.unit).qty;
+        }
+      }
+      // Acceptance stores the exact object-stock source and price in the
+      // journal row. Keep that valuation with the write-off package so a
+      // source stock row and the work package may be reconciled separately.
+      (Array.isArray(m.warehouseSources) ? m.warehouseSources : []).forEach(source => {
+        const sourceQty = nonNegativeNumber(source?.quantity);
+        const sourcePrice = nonNegativeNumber(source?.price ?? source?.unitPrice ?? source?.pricePerUnit);
+        if (sourceQty === null || sourcePrice === null || sourceQty <= 0 || sourcePrice <= 0) return;
+        const sourceUnit = materialUnit(source?.unit || m.unit || r?.unit);
+        if (r && sourceUnit) {
+          r.warehouseUsedByUnit[sourceUnit] = (r.warehouseUsedByUnit[sourceUnit] || 0)
+            + materialQty(sourceQty, source?.unit || m.unit || r.unit).qty;
+        }
+        addSourceValue(r, sourceQty, source?.unit || m.unit, sourceQty * sourcePrice, source?.id, 'warehouseWriteoffSourceValues');
+      });
       addHolderQty(r, w.masterName || w.master_name || 'Без ответственного', '', 'used', m.quantity, m.unit, w.masterId ?? w.master_id);
     });
   });
@@ -695,13 +760,21 @@ export const buildMaterialReconciliationRows = ({
     addQty(r,'directWriteoff',h.quantity,h.unit);
     addQty(r,'used',h.quantity,h.unit);
     const usedUnit = materialUnit(h.unit || r?.unit);
-    if (r && usedUnit) r.usedByUnit[usedUnit] = (r.usedByUnit[usedUnit] || 0) + materialQty(h.quantity, h.unit || r.unit).qty;
+    if (r && usedUnit) {
+      const quantity = materialQty(h.quantity, h.unit || r.unit).qty;
+      r.usedByUnit[usedUnit] = (r.usedByUnit[usedUnit] || 0) + quantity;
+      r.directWriteoffByUnit[usedUnit] = (r.directWriteoffByUnit[usedUnit] || 0) + quantity;
+    }
   });
   (materials || []).filter(m => sameProject(m) && sourcePackageMatches(sourcePackageOf({}, m))).forEach(m => {
     const stockPackage = sourcePackageOf({}, m);
     const r = ensure(m.name, m.unit, stockPackage);
     if (r) {
       addQty(r, 'stock', m.quantity, m.unit);
+      const stockId = m.id ?? m.materialId ?? m.material_id;
+      if (stockId !== null && stockId !== undefined && String(stockId).trim() !== '') {
+        r.stockSourceIds[String(stockId)] = true;
+      }
       const stockUnit = materialUnit(m.unit || r.unit);
       const stockQty = materialQty(m.quantity, m.unit || r.unit).qty;
       if (stockUnit && stockQty > 0) r.stockByUnit[stockUnit] = (r.stockByUnit[stockUnit] || 0) + stockQty;
@@ -901,8 +974,13 @@ export const buildMaterialReconciliationRows = ({
     // Write-off must not reduce «Материалы факт».
     let receivedSum = Number(r.receivedSum || 0);
     let writeoffCost = 0;
+    let valuationExplicitSourceValue = 0;
+    let valuationMovedValueNet = 0;
+    let valuationEffectiveTransferValue = 0;
     if (!r.invoiceDetails.length && !r.supplyDetails.length &&
-        (Number(r.stockPrice || 0) > 0 || Number(r.movementValueIn || 0) > 0 || Number(r.movementValueOut || 0) > 0 || Number(r.transferValue || 0))) {
+        (Number(r.stockPrice || 0) > 0 || Number(r.movementValueIn || 0) > 0 || Number(r.movementValueOut || 0) > 0
+          || Number(r.transferValue || 0) || Object.keys(r.sourceUnitValues || {}).length > 0
+          || Object.keys(r.warehouseWriteoffSourceValues || {}).length > 0)) {
       // Value the current balance and each accepted write-off exactly once.
       // Never multiply a quantity by a price from an incompatible unit.
       const sameStockUnit = !r.unitMismatch || !r.stockPriceUnit || r.stockPriceUnit === materialUnit(r.unit);
@@ -914,14 +992,44 @@ export const buildMaterialReconciliationRows = ({
       writeoffCost = Object.entries(r.usedByUnit || {}).reduce((sum, [unit, qty]) => {
         let unitPrice = 0;
         if (r.stockPriceUnit === unit) unitPrice = Number(r.stockPrice || 0);
-        const source = r.sourceUnitValues?.[unit];
-        if (!unitPrice && source && Number(source.quantity) > 0) {
-          unitPrice = Number(source.value || 0) / Number(source.quantity);
+        const receiptSource = r.sourceUnitValues?.[unit];
+        const exactSource = r.warehouseWriteoffSourceValues?.[unit];
+        if (!unitPrice && receiptSource && Number(receiptSource.quantity) > 0) {
+          unitPrice = Number(receiptSource.value || 0) / Number(receiptSource.quantity);
         }
-        return sum + (unitPrice > 0 ? Number(qty || 0) * unitPrice : 0);
+        if (!unitPrice && exactSource && Number(exactSource.quantity) > 0) {
+          unitPrice = Number(exactSource.value || 0) / Number(exactSource.quantity);
+        }
+        const directQty = Number(r.directWriteoffByUnit?.[unit] || 0);
+        const journalQty = Math.max(0, Number(qty || 0) - directQty);
+        const personalQty = Number(r.personalUsedByUnit?.[unit] || 0);
+        const legacyQty = Number(r.legacyUsedByUnit?.[unit] || 0);
+        const warehouseQty = Number(r.warehouseUsedByUnit?.[unit] || 0);
+        const confirmedWarehouseQty = Number(r.confirmedWarehouseUsedByUnit?.[unit] || 0);
+        const sourceQty = exactSource && Number(exactSource.quantity) > 0
+          ? Math.min(warehouseQty, Number(exactSource.quantity))
+          : 0;
+        // Only explicit warehouse quantities consume the exact source bucket.
+        // Old journal rows and version-2 warehouseQuantity without a source
+        // bucket remain independently valued.
+        const fallbackWarehouseQty = exactSource ? 0 : confirmedWarehouseQty;
+        const pricedPersonalQty = Math.min(
+          Math.max(0, journalQty - sourceQty),
+          personalQty + legacyQty + fallbackWarehouseQty,
+        );
+        const warehouseValue = sourceQty > 0
+          ? Number(exactSource.value || 0) * sourceQty / Number(exactSource.quantity || sourceQty)
+          : 0;
+        const priceMatchesUnit = r.stockPriceUnit === unit;
+        const personalUnitPrice = Number(r.stockPrice || 0) > 0 && priceMatchesUnit
+          ? Number(r.stockPrice)
+          : unitPrice;
+        const personalValue = personalUnitPrice > 0 ? pricedPersonalQty * personalUnitPrice : 0;
+        const directValue = personalUnitPrice > 0 ? directQty * personalUnitPrice : 0;
+        return sum + warehouseValue + personalValue + directValue;
       }, 0);
-      const explicitSourceValue = currentStockValue + writeoffCost;
-      const movedValueNet = Math.max(0, Number(r.movementValueIn || 0) - Number(r.movementValueOut || 0));
+      valuationExplicitSourceValue = currentStockValue + writeoffCost;
+      valuationMovedValueNet = Math.max(0, Number(r.movementValueIn || 0) - Number(r.movementValueOut || 0));
       const linkedGross = Object.values(r.transferSources || {}).reduce((sum, source) => sum + Number(source.value || 0), 0);
       const linkedNet = Object.values(r.transferSources || {}).reduce((sum, source) => {
         const quantity = Number(source.quantity || 0);
@@ -931,8 +1039,8 @@ export const buildMaterialReconciliationRows = ({
       }, 0);
       const unlinkedValue = Math.max(0, Number(r.transferValue || 0) - linkedGross);
       const outgoingMovementValue = Math.max(0, Number(r.movementValueOut || 0));
-      const effectiveTransferValue = roundKopecks(Math.max(0, unlinkedValue + linkedNet - outgoingMovementValue));
-      receivedSum = roundKopecks(Math.max(explicitSourceValue, movedValueNet, effectiveTransferValue));
+      valuationEffectiveTransferValue = roundKopecks(Math.max(0, unlinkedValue + linkedNet - outgoingMovementValue));
+      receivedSum = roundKopecks(Math.max(valuationExplicitSourceValue, valuationMovedValueNet, valuationEffectiveTransferValue));
     }
     return {
       ...r,
@@ -950,6 +1058,13 @@ export const buildMaterialReconciliationRows = ({
       planningSource: hasEstimatePlan ? 'estimate' : normPlanQty > 0 ? 'norm_hint' : 'activity',
       movedNet,
       supplied,
+      // Keep valuation floors available to summary normalization. A duplicate
+      // source may be removed only when the explicit-source value actually
+      // determined this row's receivedSum; independent movement/transfer
+      // valuation must remain intact.
+      valuationExplicitSourceValue,
+      valuationMovedValueNet,
+      valuationEffectiveTransferValue,
       holders,
       masterBalance,
       pendingAtMasters,
@@ -984,29 +1099,68 @@ export const buildMaterialReconciliationRows = ({
 };
 
 export const buildMaterialControlSummary = (rows = []) => {
-  const planRows = rows.filter(r => r.planQty > 0);
-  const suppliedRows = rows.filter(r => r.supplied > 0);
-  const invoiceRows = rows.filter(r => r.invoiceReceived > 0);
-  const deliveryRows = rows.filter(r => r.supplyReceived > 0);
-  const movedRows = rows.filter(r => r.movedNet !== 0);
-  const toBuyRows = rows.filter(r => r.toBuy > 0);
-  const outsideRows = rows.filter(r => r.isOutsideEstimate);
-  const overRows = rows.filter(r => r.over > 0);
-  const mismatchRows = rows.filter(r => r.unitMismatch);
-  const stockMismatchRows = rows.filter(r => r.stockMismatch);
-  const masterBalanceRows = rows.filter(r => r.masterBalance > 0);
-  const usedWithoutIssueRows = rows.filter(r => r.issued > 0 && r.usedWithoutIssue > 0);
-  const invalidPlanRows = rows.filter(r => r.invalidPlanCount > 0);
-  const reviewRows = rows.filter(r => r.reviewRequired);
-  const normRows = rows.filter(r => r.normPlanQty > 0);
-  const normOverEstimateRows = rows.filter(r => r.normOverEstimateQty > 0);
-  const normWithoutEstimateRows = rows.filter(r => r.normWithoutEstimateQty > 0);
-  const usedOverControlRows = rows.filter(r => r.usedOverControlQty > 0);
-  const usedOverEstimateRows = rows.filter(r => r.usedOverEstimateQty > 0);
-  const planSum = roundKopecks(rows.reduce((s, r) => s + Number(r.planSum || 0), 0));
-  const suppliedSum = roundKopecks(rows.reduce((s, r) => s + Number(r.receivedSum || 0), 0));
+  // A warehouse source can be emitted again by a work-package write-off even
+  // though its accepted invoice/movement already values the source stock row.
+  // Remove only that exact source value; never subtract an unrelated package.
+  const authoritativeSourceIds = new Set(rows
+    .filter(r => (r.invoiceDetails || []).length || (r.supplyDetails || []).length)
+    .flatMap(r => Object.keys(r.stockSourceIds || {})));
+  const normalizedRows = rows.map(row => {
+    const duplicateSourceValue = Object.values(row.warehouseWriteoffSourceValues || {}).reduce((sum, source) => (
+      sum + Object.entries(source.sourceIds || {}).reduce((sourceSum, [sourceId, value]) => (
+        authoritativeSourceIds.has(sourceId) && !row.stockSourceIds?.[sourceId]
+          ? sourceSum + Number(value || 0)
+          : sourceSum
+      ), 0)
+    ), 0);
+    // A row with its own invoice/supply evidence did not include this
+    // warehouse source in writeoffCost, so its independent receipt must stay.
+    if (duplicateSourceValue <= 0 || (row.invoiceDetails || []).length || (row.supplyDetails || []).length) return row;
+    const explicitSourceValue = Number(row.valuationExplicitSourceValue || 0);
+    const valuationFloor = Math.max(
+      Number(row.valuationMovedValueNet || 0),
+      Number(row.valuationEffectiveTransferValue || 0),
+    );
+    // Do not subtract a duplicate warehouse source from an independent
+    // movement/transfer floor. The source value only participated in the
+    // row total when the explicit-source valuation was strictly above that
+    // floor; otherwise it was not part of receivedSum at all.
+    const duplicateWasInTotal = explicitSourceValue > valuationFloor;
+    if (!duplicateWasInTotal) return row;
+    const normalizedExplicitSourceValue = Math.max(0, explicitSourceValue - duplicateSourceValue);
+    const normalizedReceivedSum = roundKopecks(Math.max(
+      normalizedExplicitSourceValue,
+      valuationFloor,
+    ));
+    return {
+      ...row,
+      writeoffCost: roundKopecks(Math.max(0, Number(row.writeoffCost || 0) - duplicateSourceValue)),
+      receivedSum: normalizedReceivedSum,
+    };
+  });
+  const planRows = normalizedRows.filter(r => r.planQty > 0);
+  const suppliedRows = normalizedRows.filter(r => r.supplied > 0);
+  const invoiceRows = normalizedRows.filter(r => r.invoiceReceived > 0);
+  const deliveryRows = normalizedRows.filter(r => r.supplyReceived > 0);
+  const movedRows = normalizedRows.filter(r => r.movedNet !== 0);
+  const toBuyRows = normalizedRows.filter(r => r.toBuy > 0);
+  const outsideRows = normalizedRows.filter(r => r.isOutsideEstimate);
+  const overRows = normalizedRows.filter(r => r.over > 0);
+  const mismatchRows = normalizedRows.filter(r => r.unitMismatch);
+  const stockMismatchRows = normalizedRows.filter(r => r.stockMismatch);
+  const masterBalanceRows = normalizedRows.filter(r => r.masterBalance > 0);
+  const usedWithoutIssueRows = normalizedRows.filter(r => r.issued > 0 && r.usedWithoutIssue > 0);
+  const invalidPlanRows = normalizedRows.filter(r => r.invalidPlanCount > 0);
+  const reviewRows = normalizedRows.filter(r => r.reviewRequired);
+  const normRows = normalizedRows.filter(r => r.normPlanQty > 0);
+  const normOverEstimateRows = normalizedRows.filter(r => r.normOverEstimateQty > 0);
+  const normWithoutEstimateRows = normalizedRows.filter(r => r.normWithoutEstimateQty > 0);
+  const usedOverControlRows = normalizedRows.filter(r => r.usedOverControlQty > 0);
+  const usedOverEstimateRows = normalizedRows.filter(r => r.usedOverEstimateQty > 0);
+  const planSum = roundKopecks(normalizedRows.reduce((s, r) => s + Number(r.planSum || 0), 0));
+  const suppliedSum = roundKopecks(normalizedRows.reduce((s, r) => s + Number(r.receivedSum || 0), 0));
   return {
-    rows,
+    rows: normalizedRows,
     planRows,
     suppliedRows,
     invoiceRows,
