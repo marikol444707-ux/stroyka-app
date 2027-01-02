@@ -214,6 +214,12 @@ def register_interim_acts_module(app, deps):
                                  {journal_staff_id_sql()}=%s
                                  OR (
                                      LOWER(TRIM(COALESCE(master_name,'')))=LOWER(TRIM(%s))
+                                     AND NOT EXISTS (
+                                         SELECT 1 FROM staff bound
+                                         WHERE bound.company_id=work_journal.company_id
+                                           AND bound.id={journal_staff_id_sql()}
+                                           AND COALESCE(bound.company_scope_verified, TRUE) IS TRUE
+                                     )
                                  )
                              )""",
                         (work_journal_ids, company_id, a.project, package, a.periodStart, a.periodEnd, a.masterId, staff_name))
@@ -337,21 +343,18 @@ def register_interim_acts_module(app, deps):
                                  AND status='Подтверждено'
                                      AND {journal_period_date_sql()} BETWEEN %s::date AND %s::date
                                  AND (
-                                     (
-                                         %s::int IS NOT NULL
-                                         AND (
-                                             {journal_staff_id_sql()}=%s
-                                             OR (
-                                                 LOWER(TRIM(COALESCE(master_name,'')))=%s
-                                             )
+                                     {journal_staff_id_sql()}=%s
+                                     OR (
+                                         LOWER(TRIM(COALESCE(master_name,'')))=%s
+                                         AND NOT EXISTS (
+                                             SELECT 1 FROM staff bound
+                                             WHERE bound.company_id=work_journal.company_id
+                                               AND bound.id={journal_staff_id_sql()}
+                                               AND COALESCE(bound.company_scope_verified, TRUE) IS TRUE
                                          )
                                      )
-                                     OR (
-                                         %s::int IS NULL
-                                         AND LOWER(TRIM(COALESCE(master_name,'')))=%s
-                                     )
                                  )""",
-                            (work_journal_ids, company_id, project, work_package, period_start, period_end, master_id, master_id, master_name_key, master_id, master_name_key))
+                            (work_journal_ids, company_id, project, work_package, period_start, period_end, master_id, master_name_key))
                 selected_rows = cur.fetchall() or []
                 selected_ids = {int(r[0]) for r in selected_rows}
                 missing_ids = sorted(set(work_journal_ids) - selected_ids)
