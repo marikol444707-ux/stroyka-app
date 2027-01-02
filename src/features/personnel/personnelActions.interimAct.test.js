@@ -60,4 +60,53 @@ describe('interim act creation', () => {
       'act',
     );
   });
+  it('uses the company business date for confirmedAt timestamps', async () => {
+    const setNewAct = jest.fn();
+    const setShowForm = jest.fn();
+    const notify = jest.fn();
+    const refreshData = jest.fn().mockResolvedValue(undefined);
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: 502 }),
+    });
+
+    const actions = createPersonnelActions({
+      API: '/api',
+      ROLE_LABELS: {},
+      businessZone: 'Europe/Moscow',
+      contracts: [],
+      interimActs: [],
+      newAct: {
+        allPeriod: false,
+        masterId: 7,
+        masterName: 'Иванов Андрей',
+        project: 'ЖК «Тихий берег»',
+        workPackage: 'Основная',
+        periodStart: '2027-01-01',
+        periodEnd: '2027-01-01',
+      },
+      workJournal: [{
+        id: 43,
+        masterStaffId: 7,
+        masterName: 'Иванов Андрей',
+        project: 'ЖК «Тихий берег»',
+        workPackage: 'Основная',
+        status: 'Подтверждено',
+        confirmedAt: '2026-12-31T23:36:00Z',
+        executionTotal: 900,
+      }],
+      notify,
+      refreshData,
+      setNewAct,
+      setShowForm,
+    });
+
+    await actions.createInterimAct();
+
+    expect(fetch).toHaveBeenCalledWith('/api/interim-acts', expect.objectContaining({
+      method: 'POST',
+      body: expect.stringContaining('"workJournalIds":[43]'),
+    }));
+  });
+
 });
