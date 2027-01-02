@@ -120,6 +120,10 @@ class StaffAssignmentsModel(BaseModel):
     systemRole: Optional[str] = None
 
 
+class StaffAccountLinkModel(BaseModel):
+    userId: int = Field(gt=0)
+
+
 def register_staff_module(app, deps):
     get_db = deps["get_db"]
     get_current_user = deps["get_current_user"]
@@ -845,6 +849,84 @@ def register_staff_module(app, deps):
                 "staffId": staff_id,
                 "email": email,
             }
+        except BaseException:
+            conn.rollback()
+            raise
+        finally:
+            cur.close()
+            conn.close()
+
+    @app.post("/staff/{staff_id}/link-account")
+    def link_staff_account(
+        staff_id: int,
+        data: StaffAccountLinkModel,
+        x_company_id: Optional[str] = Header(None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(None, alias="X-Company-Mode"),
+        _current_user: dict = Depends(require_roles(*staff_manage_roles)),
+    ):
+        """Bind an existing company performer login to one staff card by id."""
+        conn = get_db()
+        conn.autocommit = False
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        try:
+            actor = _selected_actor(
+                cur, _current_user, "write", x_company_id, x_company_mode,
+                staff_manage_roles,
+            )
+            if actor is None:
+                raise HTTPException(status_code=403, detail="Недостаточно прав для сотрудников")
+            company_id = actor["companyId"]
+            staff_row = _exact_staff(cur, company_id, staff_id, lock="update", columns="id,name,status")
+            if staff_is_fired(staff_row.get("status")):
+                raise HTTPException(status_code=409, detail="Сначала восстановите карточку сотрудника")
+            cur.execute(
+                """SELECT m.id,m.user_id,m.staff_id,m.role,m.active,
+                          u.name,u.email,u.active AS user_active
+                     FROM public.user_company_roles m
+                     JOIN public.users u ON u.id=m.user_id
+                    WHERE m.user_id=%s AND m.company_id=%s
+                      AND COALESCE(m.active,TRUE) IS TRUE
+                      AND COALESCE(u.active,TRUE) IS TRUE
+                    ORDER BY m.id LIMIT 2 FOR UPDATE OF m""",
+                (data.userId, company_id),
+            )
+            memberships = list(cur.fetchall() or [])
+            if len(memberships) != 1:
+                raise HTTPException(status_code=404, detail="Аккаунт не найден в выбранной компании")
+            membership = memberships[0]
+            if membership.get("role") not in ("мастер", "субподрядчик", "бригадир"):
+                raise HTTPException(status_code=400, detail="Связать с ЖПР можно только аккаунт мастера, бригадира или субподрядчика")
+            current_staff_id = _positive_int(membership.get("staff_id"))
+            if current_staff_id is not None and current_staff_id != staff_id:
+                raise HTTPException(status_code=409, detail="Аккаунт уже связан с другой карточкой сотрудника")
+            cur.execute(
+                """SELECT user_id FROM public.user_company_roles
+                    WHERE company_id=%s AND staff_id=%s
+                      AND COALESCE(active,TRUE) IS TRUE AND user_id<>%s
+                    LIMIT 1 FOR UPDATE""",
+                (company_id, staff_id, data.userId),
+            )
+            if cur.fetchone() is not None:
+                raise HTTPException(status_code=409, detail="Карточка сотрудника уже связана с другим аккаунтом")
+            if current_staff_id == staff_id:
+                return {"ok": True, "staffId": staff_id, "userId": data.userId,
+                        "email": membership.get("email"), "linked": False}
+            cur.execute(
+                """UPDATE public.user_company_roles
+                      SET staff_id=%s,updated_at=NOW()
+                    WHERE id=%s AND company_id=%s AND user_id=%s
+                      AND COALESCE(active,TRUE) IS TRUE""",
+                (staff_id, membership["id"], company_id, data.userId),
+            )
+            if cur.rowcount != 1:
+                raise HTTPException(status_code=409, detail="Не удалось связать аккаунт с карточкой сотрудника")
+            conn.commit()
+            log_audit(
+                _actor_name(actor), actor.get("role", ""), "link", "staff", staff_id,
+                "Существующий аккаунт исполнителя связан с карточкой сотрудника", "",
+            )
+            return {"ok": True, "staffId": staff_id, "userId": data.userId,
+                    "email": membership.get("email"), "linked": True}
         except BaseException:
             conn.rollback()
             raise

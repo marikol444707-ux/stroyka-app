@@ -93,6 +93,18 @@ export const createPersonnelActions = ({
     return result;
   };
 
+  const linkExistingUserToStaff = async (staffRow, account) => {
+    if (!staffRow?.id || !account?.id) throw new Error('Выберите сотрудника и аккаунт компании');
+    const result = await readApiResult(await fetch(API + '/staff/' + staffRow.id + '/link-account', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({userId: Number(account.id)}),
+    }));
+    await refreshData();
+    notify('Аккаунт связан с карточкой сотрудника', 'staff');
+    return result;
+  };
+
   const upsertStaffAccess = async ({staffRow={}, fullName, email, password, role, projectName, assignedProjects=[], assignedPackages=[]}) => {
     const cleanEmail = String(email||'').trim().toLowerCase();
     const cleanPassword = String(password||'').trim();
@@ -548,6 +560,7 @@ export const createPersonnelActions = ({
     restoreStaff: reportStaffError(restoreStaff),
     findUserForStaff,
     linkCurrentUserToStaff,
+    linkExistingUserToStaff,
     openStaffProfile,
     paySalary,
     ratemaster,

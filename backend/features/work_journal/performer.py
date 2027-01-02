@@ -97,6 +97,18 @@ def journal_staff_id_sql(table="work_journal"):
           AND COALESCE(link.active, TRUE) IS TRUE)"""
 
 
+def linked_journal_staff_id_sql(table="work_journal"):
+    """Return only an explicit company membership -> staff-card link."""
+    if table not in {"work_journal", "wj"}:
+        raise ValueError("Unknown journal alias")
+    return f"""(SELECT CASE WHEN COUNT(DISTINCT link.staff_id)=1 THEN MIN(link.staff_id) END
+        FROM user_company_roles link
+        WHERE link.company_id={table}.company_id
+          AND link.user_id={table}.master_id
+          AND COALESCE(link.active, TRUE) IS TRUE
+          AND link.staff_id IS NOT NULL)"""
+
+
 def journal_period_date_sql(table="work_journal"):
     if table not in {"work_journal", "wj"}:
         raise ValueError("Unknown journal alias")

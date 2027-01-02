@@ -10,7 +10,7 @@ need arrives through deps. The model moved here — sole user.
 
 from typing import Optional
 from decimal import Decimal
-from ..work_journal.performer import journal_period_date_sql, journal_staff_id_sql
+from ..work_journal.performer import journal_period_date_sql, linked_journal_staff_id_sql
 from ..money import amount_column, cents
 from .npd import require_receipt, save_receipt
 from .work_claims import journal_ids, require_available_work
@@ -73,6 +73,22 @@ def register_interim_acts_module(app, deps):
         cur.execute('SELECT id FROM interim_acts WHERE id=%s AND company_id=%s', (act_id, company_id))
         if not cur.fetchone():
             raise HTTPException(404, 'Акт не найден в выбранной компании')
+
+    def require_explicit_staff_link(cur, company_id, staff_id):
+        cur.execute(
+            """SELECT user_id FROM user_company_roles
+                WHERE company_id=%s AND staff_id=%s
+                  AND COALESCE(active,TRUE) IS TRUE
+                ORDER BY id LIMIT 2""",
+            (company_id, staff_id),
+        )
+        links = list(cur.fetchall() or [])
+        if len(links) != 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Карточка сотрудника не связана с единственным аккаунтом компании. Сначала свяжите аккаунт в разделе «Персонал».",
+            )
+        return links[0]
 
     register_tool_deductions(app, deps, company_actor)
 
@@ -175,6 +191,7 @@ def register_interim_acts_module(app, deps):
             staff_row = cur.fetchone()
             if not staff_row:
                 raise HTTPException(404, 'Сотрудник не найден в выбранной компании')
+            require_explicit_staff_link(cur, company_id, a.masterId)
             staff_name = (staff_row.get('name') if isinstance(staff_row, dict) else (staff_row[1] if len(staff_row) > 1 else None)) or a.masterName or ''
             staff_name = str(staff_name).strip()
             if deps.get('lock_settlement'):
@@ -210,19 +227,8 @@ def register_interim_acts_module(app, deps):
                              AND COALESCE(NULLIF(work_package,''),'Основная')=%s
                              AND status='Подтверждено'
                              AND {journal_period_date_sql()} BETWEEN %s::date AND %s::date
-                             AND (
-                                 {journal_staff_id_sql()}=%s
-                                 OR (
-                                     LOWER(TRIM(COALESCE(master_name,'')))=LOWER(TRIM(%s))
-                                     AND NOT EXISTS (
-                                         SELECT 1 FROM staff bound
-                                         WHERE bound.company_id=work_journal.company_id
-                                           AND bound.id={journal_staff_id_sql()}
-                                           AND COALESCE(bound.company_scope_verified, TRUE) IS TRUE
-                                     )
-                                 )
-                             )""",
-                        (work_journal_ids, company_id, a.project, package, a.periodStart, a.periodEnd, a.masterId, staff_name))
+                             AND {linked_journal_staff_id_sql()}=%s""",
+                        (work_journal_ids, company_id, a.project, package, a.periodStart, a.periodEnd, a.masterId))
             selected_rows = cur.fetchall() or []
             selected_ids = {int(r["id"]) for r in selected_rows}
             missing_ids = sorted(set(work_journal_ids) - selected_ids)
@@ -334,7 +340,7 @@ def register_interim_acts_module(app, deps):
                 if not work_journal_ids:
                     cur.close(); conn.close()
                     raise HTTPException(status_code=400, detail="Акт должен быть привязан к конкретным подтверждённым работам ЖПР")
-                master_name_key = (master_name or "").strip().lower()
+                require_explicit_staff_link(cur, company_id, master_id)
                 cur.execute(f"""SELECT id, COALESCE({amount_column('work_journal','execution_total', cur)},0) AS execution_total
                                FROM work_journal
                                WHERE id = ANY(%s)
@@ -342,19 +348,8 @@ def register_interim_acts_module(app, deps):
                                  AND COALESCE(NULLIF(work_package,''),'Основная')=%s
                                  AND status='Подтверждено'
                                      AND {journal_period_date_sql()} BETWEEN %s::date AND %s::date
-                                 AND (
-                                     {journal_staff_id_sql()}=%s
-                                     OR (
-                                         LOWER(TRIM(COALESCE(master_name,'')))=%s
-                                         AND NOT EXISTS (
-                                             SELECT 1 FROM staff bound
-                                             WHERE bound.company_id=work_journal.company_id
-                                               AND bound.id={journal_staff_id_sql()}
-                                               AND COALESCE(bound.company_scope_verified, TRUE) IS TRUE
-                                         )
-                                     )
-                                 )""",
-                            (work_journal_ids, company_id, project, work_package, period_start, period_end, master_id, master_name_key))
+                                 AND {linked_journal_staff_id_sql()}=%s""",
+                            (work_journal_ids, company_id, project, work_package, period_start, period_end, master_id))
                 selected_rows = cur.fetchall() or []
                 selected_ids = {int(r[0]) for r in selected_rows}
                 missing_ids = sorted(set(work_journal_ids) - selected_ids)
