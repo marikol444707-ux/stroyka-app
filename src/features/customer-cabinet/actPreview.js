@@ -8,7 +8,13 @@ export function customerStatementPeriod(rows = [], zone) {
     : '')
     .filter(value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')))
     .sort();
-  return days.length ? {from: days[0], to: days[days.length - 1]} : null;
+  if (!days.length) return null;
+  const monthStart = day => day.slice(0, 7) + '-01';
+  const monthEnd = day => {
+    const [year, month] = day.slice(0, 7).split('-').map(Number);
+    return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+  };
+  return {from: monthStart(days[0]), to: monthEnd(days[days.length - 1])};
 }
 
 const displayPeriod = period => {
